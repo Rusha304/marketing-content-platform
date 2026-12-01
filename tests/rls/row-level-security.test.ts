@@ -1,0 +1,83 @@
+import { describe, expect, it } from "vitest";
+import { inRolledBackTransaction } from "./database";
+
+const BROWSER_ROLES = ["anon", "authenticated"] as const;
+
+describe("every table in the public schema", () => {
+  it("has row-level security enabled", () =>
+    inRolledBackTransaction(async (db) => {
+      const { rows } = await db.query(
+        `select relname from pg_class
+         where relnamespace = 'public'::regnamespace
+           and relkind in ('r', 'p') and not relrowsecurity`,
+      );
+      expect(rows).toEqual([]);
+    }));
+
+  it("cannot be truncated by a browser role, which row-level security would not stop", () =>
+    inRolledBackTransaction(async (db) => {
+      const { rows } = await db.query(
+        `select c.relname, r.rolname from pg_class c
+         cross join pg_roles r
+         where c.relnamespace = 'public'::regnamespace
+           and c.relkind in ('r', 'p')
+           and r.rolname in ('anon', 'authenticated')
+           and has_table_privilege(r.oid, c.oid, 'truncate')`,
+      );
+      expect(rows).toEqual([]);
+    }));
+});
+
+// Grants normally stop browser roles first. Granting everything here leaves
+// row-level security as the only thing between the role and the row.
+describe.each(BROWSER_ROLES)("workspaces with full grants, as %s", (role) => {
+  const asRole = (body: Parameters<typeof inRolledBackTransaction>[0]) =>
+    inRolledBackTransaction(async (db) => {
+      await db.query("insert into public.workspaces (name) values ('Private')");
+      await db.query(`grant all on public.workspaces to ${role}`);
+      await db.query(`set local role ${role}`);
+      await body(db);
+    });
+
+  it("reads no rows", () =>
+    asRole(async (db) => {
+      const { rows } = await db.query("select id from public.workspaces");
+      expect(rows).toEqual([]);
+    }));
+
+  it("cannot insert", () =>
+    asRole(async (db) => {
+      await expect(
+        db.query("insert into public.workspaces (name) values ('Intruder')"),
+      ).rejects.toThrow("violates row-level security policy");
+    }));
+
+  it("updates and deletes no rows", () =>
+    asRole(async (db) => {
+      const updated = await db.query("update public.workspaces set name = 'X'");
+      const deleted = await db.query("delete from public.workspaces");
+      expect([updated.rowCount, deleted.rowCount]).toEqual([0, 0]);
+    }));
+});
+
+describe.each(BROWSER_ROLES)("objects created later, as %s", (role) => {
+  it("start out unreachable", () =>
+    inRolledBackTransaction(async (db) => {
+      await db.query(`
+        create table public.later_table (id bigint generated always as identity);
+        create sequence public.later_sequence;
+        create function public.later_function() returns int
+          language sql as 'select 1';
+      `);
+      const { rows } = await db.query(
+        `select
+           has_table_privilege($1, 'public.later_table',
+             'select, insert, update, delete, truncate, references, trigger') as "table",
+           has_sequence_privilege($1, 'public.later_sequence',
+             'usage, select, update') as "sequence",
+           has_function_privilege($1, 'public.later_function()', 'execute') as "function"`,
+        [role],
+      );
+      expect(rows).toEqual([{ table: false, sequence: false, function: false }]);
+    }));
+});
