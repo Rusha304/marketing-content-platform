@@ -18,6 +18,9 @@ export default defineConfig({
         test: {
           name: "unit",
           environment: "node",
+          // Tests never call real AI providers or social networks, whatever
+          // .env.local says.
+          env: { AI_MOCK: "1", CHANNELS_MOCK: "1" },
           include: ["tests/unit/**/*.test.ts"],
         },
       },
@@ -26,6 +29,7 @@ export default defineConfig({
         test: {
           name: "rls",
           environment: "node",
+          env: { AI_MOCK: "1", CHANNELS_MOCK: "1" },
           include: ["tests/rls/**/*.test.ts"],
           setupFiles: ["./tests/rls/setup.ts"],
           fileParallelism: false,

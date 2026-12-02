@@ -60,8 +60,9 @@ Background work runs through a job queue. Locally the database calls
 that, `.env.local` needs `CRON_SECRET` and `JOBS_TICK_URL`, which
 `pnpm env:local` fills in for local use.
 
-If `pnpm dev` starts reloading pages endlessly after `next.config.ts` changes,
-stop it and start it again.
+If `pnpm dev` starts reloading pages endlessly (usually after `next.config.ts`
+changes or a production build), its build cache is stale: stop it, delete
+`.next/dev`, and start it again.
 
 ## Mock mode
 
