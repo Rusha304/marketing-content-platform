@@ -1,6 +1,6 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { DEFAULT_COLORS, DEFAULT_FONTS } from "@/lib/brand/defaults";
-import { ready, serviceClient, signUp, uniqueEmail, workspaceId } from "./helpers";
+import { addMember, ready, serviceClient, signUp, uniqueEmail, workspaceId } from "./helpers";
 
 async function openBrand(page: Page) {
   await signUp(page, uniqueEmail("brand"));
@@ -8,23 +8,6 @@ async function openBrand(page: Page) {
   await page.getByRole("link", { name: "Brand" }).click();
   await expect(page).toHaveURL(/\/brand$/);
   await ready(page);
-}
-
-/** Invites a new person with `role` and returns their signed-in page. */
-async function addMember(page: Page, browser: Browser, role: "editor" | "reviewer") {
-  const ws = workspaceId(page);
-  const email = uniqueEmail(role);
-  await page.goto(`/${ws}/settings/members`);
-  await ready(page);
-  await page.getByLabel("Their email").fill(email);
-  await page.getByLabel("Their role").selectOption(role);
-  await page.getByRole("button", { name: "Send invite" }).click();
-  const link = await page.getByTestId("invite-link").inputValue();
-  const member = await (await browser.newContext()).newPage();
-  await signUp(member, email, new URL(link).pathname);
-  await member.getByRole("button", { name: "Join workspace" }).click();
-  await expect(member).toHaveURL(`http://localhost:3000/${ws}/dashboard`);
-  return member;
 }
 
 async function uploadLogo(page: Page) {
@@ -60,33 +43,49 @@ test("an owner's brand kit is what every member sees, and it styles the sample d
   await expect(editor.getByRole("button", { name: /logo/i })).toHaveCount(0);
   await expect(editor.getByLabel("How should posts sound?")).toHaveValue("Warm and plain. 친근하게.");
 
-  // What the editor's browser actually draws.
+  // What the editor's browser actually draws, read back from the canvas.
   const scene = editor.getByTestId("scene");
-  await expect(scene).toHaveCSS("background-color", "rgb(253, 246, 227)");
-  await expect(scene.locator('[data-layer="headline"]')).toHaveCSS("color", "rgb(31, 41, 55)");
-  await expect(scene.locator('[data-layer="band"]')).toHaveCSS("background-color", "rgb(15, 118, 110)");
-  await expect(scene.locator('[data-layer="subhead"]')).toHaveCSS("color", "rgb(91, 107, 127)");
-  const fonts = await editor.evaluate(async () => {
+  await expect(scene).toHaveAttribute("data-ready", "true");
+  const drawn = await scene.evaluate(async (element) => {
     await document.fonts.ready;
-    const style = (layer: string) => getComputedStyle(document.querySelector(`[data-layer="${layer}"]`) as HTMLElement);
-    const loaded = (family: string) =>
-      [...document.fonts].some((face) => face.family.includes(family) && face.status === "loaded");
+    const canvas = element.querySelector("canvas") as HTMLCanvasElement;
+    const context = canvas.getContext("2d") as CanvasRenderingContext2D;
+    const at = (x: number, y: number) => [...context.getImageData(Math.floor(x * canvas.width), Math.floor(y * canvas.height), 1, 1).data.slice(0, 3)];
+    // Every colour drawn in a box of the canvas, sampled on a grid.
+    const colours = (x0: number, y0: number, x1: number, y1: number) => {
+      const found: number[][] = [];
+      for (let y = y0; y < y1; y += 0.005) for (let x = x0; x < x1; x += 0.005) found.push(at(x, y));
+      return found;
+    };
+    const loaded = (family: string) => [...document.fonts].some((face) => face.family.includes(family) && face.status === "loaded");
     return {
-      heading: style("headline").fontFamily,
-      body: style("subhead").fontFamily,
+      background: at(0.5, 0.95),
+      band: at(0.9, 0.5),
+      headline: colours(0.07, 0.24, 0.73, 0.54),
+      subhead: colours(0.07, 0.56, 0.71, 0.7),
+      logo: colours(0.07, 0.07, 0.31, 0.17),
+      fit: JSON.parse(element.getAttribute("data-fit") ?? "{}") as Record<string, { font: string }>,
       headingLoaded: loaded("Black Han Sans"),
       bodyLoaded: loaded("Nanum Myeongjo"),
     };
   });
-  expect(fonts).toEqual({
-    heading: expect.stringContaining("Black Han Sans"),
-    body: expect.stringContaining("Nanum Myeongjo"),
-    headingLoaded: true,
-    bodyLoaded: true,
-  });
-  const logo = scene.locator('[data-layer="logo"]');
-  await expect(logo).toBeVisible();
-  expect(await logo.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth)).toBeGreaterThan(0);
+  const near = (a: number[], b: number[], within = 3) => a.every((value, i) => Math.abs(value - b[i]!) <= within);
+  /** True when `colour` is at least 60% of the way from `background` to `target`, in its direction. */
+  const blendsTowards = (colour: number[], background: number[], target: number[]) => {
+    const shares = colour.map((value, i) => (background[i]! - value) / (background[i]! - target[i]!));
+    return Math.min(...shares) >= 0.6 && Math.max(...shares) - Math.min(...shares) <= 0.2;
+  };
+  expect(near(drawn.background, [253, 246, 227])).toBe(true);
+  expect(near(drawn.band, [15, 118, 110])).toBe(true);
+  // Text is anti-aliased, so its own colour shows at the core of each stroke.
+  expect(drawn.headline.some((colour) => near(colour, [31, 41, 55], 12))).toBe(true);
+  // Thin strokes may never reach their full colour on a 1x screen; look for a strong blend towards it.
+  expect(drawn.subhead.some((colour) => blendsTowards(colour, [253, 246, 227], [91, 107, 127]))).toBe(true);
+  expect(drawn.fit.headline?.font).toContain("Black Han Sans");
+  expect(drawn.fit.subhead?.font).toContain("Nanum Myeongjo");
+  expect(drawn.headingLoaded && drawn.bodyLoaded).toBe(true);
+  // The logo is drawn where the sample puts it: something other than the background is there.
+  expect(drawn.logo.filter((colour) => !near(colour, [253, 246, 227], 40)).length).toBeGreaterThan(20);
   await editor.context().close();
 });
 

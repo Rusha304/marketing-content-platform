@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Browser, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
 
@@ -98,4 +98,21 @@ export function serviceClient() {
   return createClient<Database>(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+}
+
+/** Invites a new person with `role` and returns their signed-in page. */
+export async function addMember(page: Page, browser: Browser, role: "editor" | "reviewer") {
+  const ws = workspaceId(page);
+  const email = uniqueEmail(role);
+  await page.goto(`/${ws}/settings/members`);
+  await ready(page);
+  await page.getByLabel("Their email").fill(email);
+  await page.getByLabel("Their role").selectOption(role);
+  await page.getByRole("button", { name: "Send invite" }).click();
+  const link = await page.getByTestId("invite-link").inputValue();
+  const member = await (await browser.newContext()).newPage();
+  await signUp(member, email, new URL(link).pathname);
+  await member.getByRole("button", { name: "Join workspace" }).click();
+  await expect(member).toHaveURL(`http://localhost:3000/${ws}/dashboard`);
+  return member;
 }

@@ -1,0 +1,224 @@
+import { readFile } from "node:fs/promises";
+import { expect, test, type Page } from "@playwright/test";
+import { unzipSync } from "fflate";
+import { IMAGE_SIZES, type ImageRatio } from "@/lib/channels/specs";
+import { addMember, ready, signUp, uniqueEmail, workspaceId } from "./helpers";
+
+/** Signs up, adds notes.docx as a fact source and writes a campaign in mock mode. */
+async function campaign(page: Page, languages: ("English" | "Korean")[] = ["English"]) {
+  await signUp(page, uniqueEmail("design"));
+  await expect(page).toHaveURL(/\/dashboard$/);
+  const ws = workspaceId(page);
+  await page.goto(`/${ws}/library`);
+  await ready(page);
+  await page.getByTestId("file-input").setInputFiles("tests/fixtures/notes.docx");
+  await expect(page.getByTestId("source-row").locator("[data-status]")).toHaveAttribute("data-status", "ready", { timeout: 45_000 });
+  await page.goto(`/${ws}/campaigns/new`);
+  await ready(page);
+  await page.getByLabel("Campaign name").fill("Spring sale");
+  await page.getByLabel("Audience").fill("Neighbourhood shoppers");
+  await page.getByLabel("Link (optional)").fill("https://shop.example.test/spring");
+  if (!languages.includes("English")) await page.getByRole("checkbox", { name: "English" }).uncheck();
+  if (languages.includes("Korean")) await page.getByRole("checkbox", { name: "Korean" }).check();
+  await page.getByRole("button", { name: "Write the posts" }).click();
+  await expect(page).toHaveURL(/\/campaigns\/[0-9a-f-]{36}$/);
+  await expect(page.getByText("Ready", { exact: true })).toBeVisible({ timeout: 60_000 });
+  await ready(page);
+  return ws;
+}
+
+/** Opens the graphic of the post for `channel` in `language`. */
+async function openGraphic(page: Page, channel: string, language = "en") {
+  await page
+    .locator(`[data-testid="post-card"][data-channel="${channel}"][data-language="${language}"]`)
+    .getByRole("link", { name: /graphic|그래픽/i })
+    .click();
+  await expect(page).toHaveURL(/\/posts\/[0-9a-f-]{36}\/design$/);
+  await expect(page.getByTestId("design-canvas")).toBeVisible({ timeout: 20_000 });
+}
+
+/** A JPEG's pixel size, from its frame header. */
+function jpegSize(bytes: Uint8Array): { width: number; height: number } {
+  let i = 2;
+  while (i + 9 < bytes.length) {
+    if (bytes[i] !== 0xff) {
+      i++;
+      continue;
+    }
+    const marker = bytes[i + 1]!;
+    const length = (bytes[i + 2]! << 8) | bytes[i + 3]!;
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+      return { height: (bytes[i + 5]! << 8) | bytes[i + 6]!, width: (bytes[i + 7]! << 8) | bytes[i + 8]! };
+    }
+    i += 2 + length;
+  }
+  throw new Error("Not a JPEG");
+}
+
+async function downloadFrom(page: Page, item: string) {
+  await page.getByRole("button", { name: "Download" }).click();
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: item }).click()]);
+  const path = await file.path();
+  return { name: file.suggestedFilename(), bytes: new Uint8Array(await readFile(path)) };
+}
+
+const RATIO_NAMES: Record<ImageRatio, string> = {
+  "1:1": "Square 1:1",
+  "4:5": "Portrait 4:5",
+  "1.91:1": "Landscape 1.91:1",
+  "9:16": "Story 9:16",
+};
+
+test("every size downloads at the pixel size the channels expect", async ({ page }) => {
+  test.setTimeout(120_000);
+  await campaign(page);
+  await openGraphic(page, "facebook");
+  for (const ratio of Object.keys(IMAGE_SIZES) as ImageRatio[]) {
+    const file = await downloadFrom(page, `Download ${RATIO_NAMES[ratio]}`);
+    expect(file.name).toMatch(new RegExp(`${ratio.replace(":", "x").replace(".", "\\.")}\\.jpg$`));
+    expect(jpegSize(file.bytes), ratio).toEqual(IMAGE_SIZES[ratio]);
+  }
+});
+
+test("a carousel exports one image per slide, in every size", async ({ page }) => {
+  test.setTimeout(120_000);
+  await campaign(page);
+  await openGraphic(page, "instagram");
+  const slides = await page.getByTestId("slides").getByRole("button").count();
+  expect(slides).toBeGreaterThanOrEqual(2);
+  const zip = await downloadFrom(page, "Download all sizes (zip)");
+  expect(zip.name).toMatch(/\.zip$/);
+  const files = unzipSync(zip.bytes);
+  const names = Object.keys(files).sort();
+  expect(names).toHaveLength(slides * 4);
+  for (let slide = 1; slide <= slides; slide++) {
+    for (const ratio of Object.keys(IMAGE_SIZES) as ImageRatio[]) {
+      const name = names.find((entry) => entry.endsWith(`-${slide}-${ratio.replace(":", "x")}.jpg`));
+      expect(name, `slide ${slide} at ${ratio}`).toBeDefined();
+      expect(jpegSize(files[name!]!)).toEqual(IMAGE_SIZES[ratio]);
+    }
+  }
+});
+
+test("Korean text is drawn in the Korean font and fits its box, shrinking and then cutting short when it must", async ({ page }) => {
+  test.setTimeout(120_000);
+  await campaign(page, ["Korean"]);
+  await openGraphic(page, "facebook", "ko");
+  const canvas = page.getByTestId("design-canvas");
+
+  /** Measures each fitted line in the page, with the font the canvas used, against its box. */
+  const check = () =>
+    page.evaluate(async () => {
+      const element = document.querySelector('[data-testid="design-canvas"]');
+      const fit = JSON.parse(element?.getAttribute("data-fit") ?? "{}") as Record<
+        string,
+        { lines: string[]; font: string; boxWidth: number; boxHeight: number; height: number; truncated: boolean }
+      >;
+      const context = document.createElement("canvas").getContext("2d") as CanvasRenderingContext2D;
+      const result: Record<string, { fits: boolean; korean: boolean; loaded: boolean; truncated: boolean }> = {};
+      for (const [id, text] of Object.entries(fit)) {
+        await document.fonts.load(text.font, text.lines.join(""));
+        context.font = text.font;
+        const widest = Math.max(0, ...text.lines.map((line) => context.measureText(line).width));
+        result[id] = {
+          fits: widest <= text.boxWidth + 0.5 && text.height <= text.boxHeight + 0.5,
+          korean: /[가-힣]/.test(text.lines.join("")),
+          loaded: document.fonts.check(text.font, "가"),
+          truncated: text.truncated,
+        };
+      }
+      return result;
+    });
+
+  await expect(canvas).toBeVisible();
+  await expect.poll(async () => Object.keys(await check()).length).toBeGreaterThan(0);
+  const first = await check();
+  // Every text layer fits its box, drawn in a face that has Hangul loaded; the mock writes Korean in most of them.
+  for (const [id, layer] of Object.entries(first)) expect(layer, id).toMatchObject({ fits: true, loaded: true });
+  expect(Object.values(first).some((layer) => layer.korean)).toBe(true);
+
+  // A headline far too long for its box shrinks, then is cut short with a warning, still inside the box.
+  await page.getByTestId("layer-list").getByRole("button", { name: "Headline", exact: true }).click();
+  const field = page.getByTestId("properties").getByRole("textbox", { name: "Text" });
+  await field.fill("가을 세일이 오늘 시작됩니다 ".repeat(20).trim());
+  await field.blur();
+  await expect(page.getByTestId("fit-warning")).toBeVisible();
+  await expect.poll(async () => (await check()).headline?.truncated).toBe(true);
+  expect((await check()).headline).toMatchObject({ fits: true, korean: true, loaded: true });
+});
+
+test("undo and redo step through changes, and a saved graphic stays saved", async ({ page }) => {
+  test.setTimeout(120_000);
+  const ws = await campaign(page);
+  await openGraphic(page, "facebook");
+  const state = page.getByTestId("save-state");
+  await expect(state).toHaveText("Saved");
+
+  await page.getByTestId("layer-list").getByRole("button", { name: "Headline", exact: true }).click();
+  const swatch = (name: string) => page.getByTestId("properties").getByRole("button", { name, exact: true });
+  const before = await page.getByTestId("properties").getByRole("button", { pressed: true }).getAttribute("aria-label");
+  await swatch("Accent").click();
+  await expect(swatch("Accent")).toHaveAttribute("aria-pressed", "true");
+  await expect(state).toHaveText("Unsaved changes");
+
+  // A second change: move the headline with the keyboard (picking it in the list puts focus on the canvas).
+  await page.getByTestId("layer-list").getByRole("button", { name: "Headline", exact: true }).click();
+  await page.keyboard.press("ArrowDown");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(state).toHaveText("Saved");
+  await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
+  if (before) await expect(swatch(before)).toHaveAttribute("aria-pressed", "true");
+  await expect(swatch("Accent")).toHaveAttribute("aria-pressed", "false");
+
+  await page.getByRole("button", { name: "Redo" }).click();
+  await expect(swatch("Accent")).toHaveAttribute("aria-pressed", "true");
+  await expect(state).toHaveText("Unsaved changes");
+  // Keyboard shortcuts do the same, from the canvas.
+  await page.getByTestId("layer-list").getByRole("button", { name: "Headline", exact: true }).click();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(swatch("Accent")).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(swatch("Accent")).toHaveAttribute("aria-pressed", "true");
+
+  await page.getByTestId("layer-list").getByRole("button", { name: "Headline", exact: true }).click();
+  await expect(swatch("Accent")).toHaveAttribute("aria-pressed", "true");
+  await page.getByTestId("save-design").click();
+  await expect(state).toHaveText("Saved");
+  await page.reload();
+  await ready(page);
+  await page.getByTestId("layer-list").getByRole("button", { name: "Headline", exact: true }).click();
+  await expect(swatch("Accent")).toHaveAttribute("aria-pressed", "true");
+  expect(ws).toBeTruthy();
+});
+
+test("text typed into a graphic is checked like the post's copy, and reviewers only view and download", async ({ page, browser }) => {
+  test.setTimeout(150_000);
+  const ws = await campaign(page);
+  const campaignUrl = page.url();
+  await openGraphic(page, "facebook");
+  await page.getByTestId("layer-list").getByRole("button", { name: "Headline", exact: true }).click();
+  const field = page.getByTestId("properties").getByRole("textbox", { name: "Text" });
+  await field.fill("Now only $45");
+  await field.blur();
+  await page.getByTestId("save-design").click();
+  await expect(page.getByTestId("save-state")).toHaveText("Saved");
+
+  await page.goto(campaignUrl);
+  await ready(page);
+  const card = page.locator('[data-testid="post-card"][data-channel="facebook"][data-language="en"]');
+  await expect(card.locator('[data-testid="flag"][data-kind="unverified_claim"]')).toContainText("$45", { timeout: 30_000 });
+
+  const reviewer = await addMember(page, browser, "reviewer");
+  await reviewer.goto(campaignUrl);
+  await ready(reviewer);
+  await reviewer
+    .locator('[data-testid="post-card"][data-channel="facebook"][data-language="en"]')
+    .getByRole("link", { name: "View graphic" })
+    .click();
+  await expect(reviewer.getByText("You can view and download this graphic.")).toBeVisible();
+  await expect(reviewer.getByTestId("save-design")).toHaveCount(0);
+  await expect(reviewer.getByRole("button", { name: "Download" })).toBeVisible();
+  expect(ws).toBeTruthy();
+  await reviewer.context().close();
+});
