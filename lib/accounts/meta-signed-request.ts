@@ -7,8 +7,12 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  */
 export function verifySignedRequest(signed: string | null, secrets: (string | undefined)[]): { userId: string } | null {
   if (!signed) return null;
-  const [signature, payload] = signed.split(".", 2);
-  if (!signature || !payload) return null;
+  // Exactly two parts, each in canonical base64url (no padding, no "+" or "/"), so one request
+  // has one spelling and the queue can recognise it when it arrives again.
+  const parts = signed.split(".");
+  if (parts.length !== 2) return null;
+  const [signature, payload] = parts as [string, string];
+  if (!canonical(signature) || !canonical(payload)) return null;
   const given = Buffer.from(signature, "base64url");
   const valid = secrets.some((secret) => {
     if (!secret) return false;
@@ -24,4 +28,8 @@ export function verifySignedRequest(signed: string | null, secrets: (string | un
   } catch {
     return null;
   }
+}
+
+function canonical(part: string): boolean {
+  return /^[A-Za-z0-9_-]+$/.test(part) && Buffer.from(part, "base64url").toString("base64url") === part;
 }

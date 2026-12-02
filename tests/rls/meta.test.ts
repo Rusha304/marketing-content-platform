@@ -71,6 +71,43 @@ describe("Meta's removal requests", () => {
     expect((await db.from("meta_revocations").select("id").eq("signed_request", sign("17841400000000012", "not-the-secret"))).data).toEqual([]);
   });
 
+  it("asking for deletion also wipes the account's names and Meta ids, even after the app was already removed", async () => {
+    const ws = await createWorkspace(owner, "Meta deletion");
+    const connect = (provider: "facebook" | "instagram", external: string, meta: Record<string, string>) =>
+      owner.client.rpc("connect_social_account", {
+        ws,
+        account_provider: provider,
+        account_external_id: external,
+        account_display_name: "Harbor Bakery",
+        account_handle: "harborbakery",
+        access_enc: encrypt("token"),
+        refresh_enc: null as unknown as string,
+        access_expires: null as unknown as string,
+        refresh_expires: null as unknown as string,
+        account_scopes: [],
+        account_meta: meta,
+      });
+    const page = (await connect("facebook", "444", { pageId: "444", userId: "9100" })).data!;
+    const kept = (await connect("facebook", "555", { pageId: "555", userId: "9200" })).data!;
+    const key = process.env.CRON_SECRET ?? "";
+    const anon = anonClient();
+    // First the person removes the app: the Page is disconnected but keeps its name.
+    expect((await anon.rpc("receive_meta_revocation", { signed: sign("9100"), key, request_kind: "deauthorize" })).data).toBe(true);
+    await processMetaRevocations(db);
+    expect((await db.from("social_accounts").select("status, display_name").eq("id", page).single()).data).toEqual({ status: "disconnected", display_name: "Harbor Bakery" });
+    // Then asks Meta to delete their data: what identifies them goes too. The same signed request
+    // arriving at the deletion callback is queued again, this time as a deletion.
+    expect((await anon.rpc("receive_meta_revocation", { signed: sign("9100"), key, request_kind: "deletion" })).data).toBe(true);
+    await processMetaRevocations(db);
+    const { data } = await db.from("social_accounts").select("id, status, display_name, handle, meta, external_id").in("id", [page, kept]).order("display_name");
+    expect(data).toEqual([
+      { id: page, status: "disconnected", display_name: "", handle: null, meta: {}, external_id: `removed:${page}` },
+      { id: kept, status: "active", display_name: "Harbor Bakery", handle: "harborbakery", meta: { pageId: "555", userId: "9200" }, external_id: "555" },
+    ]);
+    // Anything but the two kinds is refused.
+    expect((await anon.rpc("receive_meta_revocation", { signed: sign("9300"), key, request_kind: "everything" })).data).toBe(false);
+  });
+
   it("are refused without the server's key once the database holds the cron secret, as a deployed one does", () =>
     inRolledBackTransaction(async (pg) => {
       const key = "test-cron-secret-for-the-meta-queue-0123456789";

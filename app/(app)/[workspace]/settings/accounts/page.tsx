@@ -74,7 +74,7 @@ export default async function AccountsPage({ params, searchParams }: PageProps<"
                 {accounts.map((account) => (
                   <li key={account.id} className="flex flex-wrap items-center gap-2 py-2" data-testid="account" data-status={account.status}>
                     <span className="min-w-0 flex-1 truncate">
-                      <span className="font-medium">{account.display_name || account.handle}</span>
+                      <span className="font-medium">{account.display_name || account.handle || t("removed")}</span>
                       {account.handle && account.handle !== account.display_name && (
                         <span className="text-muted-foreground"> · {account.handle}</span>
                       )}

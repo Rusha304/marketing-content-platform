@@ -8,7 +8,7 @@ import { receiveMetaCallback } from "@/lib/accounts/meta-callback";
  * it as the "Deauthorize callback URL".
  */
 export async function POST(request: NextRequest) {
-  const result = await receiveMetaCallback(request);
+  const result = await receiveMetaCallback(request, "deauthorize");
   if (result === "invalid") return NextResponse.json({ error: "invalid signed_request" }, { status: 400 });
   if (result === "busy") return NextResponse.json({ error: "try again later" }, { status: 503 });
   return NextResponse.json({ ok: true });

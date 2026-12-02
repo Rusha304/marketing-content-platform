@@ -26,4 +26,18 @@ describe("Meta's signed requests", () => {
     expect(verifySignedRequest(sign({ user_id: "1; drop" }, "s"), ["s"])).toBeNull();
     expect(body).toBeTruthy();
   });
+
+  it("have one spelling: extra parts, padding or standard base64 are refused, so a request cannot be queued twice", () => {
+    const request = sign({ algorithm: "HMAC-SHA256", user_id: "123", issued_at: 7 }, "s");
+    const [signature = "", body = ""] = request.split(".");
+    expect(verifySignedRequest(request, ["s"])).toEqual({ userId: "123" });
+    expect(verifySignedRequest(`${request}.x`, ["s"])).toBeNull();
+    expect(verifySignedRequest(`${signature}=.${body}`, ["s"])).toBeNull();
+    const standard = Buffer.from(signature, "base64url").toString("base64").replace(/=+$/, "");
+    if (standard !== signature) expect(verifySignedRequest(`${standard}.${body}`, ["s"])).toBeNull();
+    // A last character whose unused bits differ decodes to the same bytes: still refused.
+    const last = signature.at(-1)!;
+    const twin = signature.slice(0, -1) + (last === "A" ? "B" : String.fromCharCode(last.charCodeAt(0) ^ 1));
+    if (Buffer.from(twin, "base64url").equals(Buffer.from(signature, "base64url"))) expect(verifySignedRequest(`${twin}.${body}`, ["s"])).toBeNull();
+  });
 });

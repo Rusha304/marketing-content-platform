@@ -903,6 +903,7 @@
     "mockMode": "Mock mode is on: connecting creates a test account, and nothing is posted anywhere.",
     "ownersOnly": "Only owners connect and disconnect accounts.",
     "none": "No account connected.",
+    "removed": "Removed account",
     "connect": "Connect {provider}",
     "reconnect": "Connect {provider} again",
     "connected": "{provider} connected",
@@ -931,7 +932,7 @@
       "network": "Bluesky couldn't be reached. Try again.",
       "invalid": "Check the fields and try again.",
       "expired": "Connecting took too long, so it was stopped. Try again.",
-      "busy": "A post is being published to this account right now. Try again in a minute.",
+      "busy": "A post is going out on this account right now. Try again once it has finished.",
       "failed": "The account couldn't be connected. Try again."
     }
   },
@@ -1006,7 +1007,6 @@
       "other": "Something in this post would be refused."
     },
     "failure": {
-      "needs_attention": "The last attempt may have posted.",
       "not_approved": "This version is no longer the approved one.",
       "snapshot": "The approved version could not be read.",
       "images_missing": "This version's images have not been exported. Export them, then try again.",
@@ -1015,16 +1015,19 @@
       "invalid_post": "The channel would refuse this post. Edit it, then try again.",
       "stopped": "Publishing stopped unexpectedly and was not tried again.",
       "unexpected": "Something went wrong while publishing.",
-      "quota": "The account reached the channel's daily limit. It will be tried again later.",
-      "rate_limited": "The channel is limiting requests. It will be tried again.",
+      "quota": "The account reached the channel's daily posting limit.",
+      "rate_limited": "The channel is limiting requests.",
       "network": "The channel could not be reached.",
       "server_error": "The channel had a problem on its side.",
       "processing": "The channel is taking a long time to prepare the images.",
       "expired": "The channel discarded the prepared post before it was published.",
       "image_too_large": "An image is too large for the channel.",
       "text_too_long": "The text is too long for the channel.",
-      "other": "The channel refused the post."
-    }
+      "temporary": "The channel had a temporary problem.",
+      "media": "The channel could not prepare the images.",
+      "other": "Publishing did not go through."
+    },
+    "willRetry": "It will be tried again on its own."
   },
   "calendar": {
     "title": "Calendar",
@@ -1100,10 +1103,10 @@
     "accountsTitle": "Connected social accounts",
     "accounts": "When an owner connects an account (Bluesky, LinkedIn, Instagram or a Facebook Page), the app keeps the account's id, name and the access token the platform gives it, encrypted, only to publish the posts your team approves. It does not read your feed, messages or followers.",
     "removeTitle": "Removing a connection",
-    "remove": "Disconnect an account in Settings > Accounts, or remove the app in the platform's own settings: either way its tokens are deleted and anything scheduled for it is cancelled. Deleting your user account removes your membership; deleting a workspace removes everything in it.",
+    "remove": "Disconnect an account in Settings > Accounts, or remove the app in the platform's own settings: either way its tokens are deleted and anything scheduled for it is cancelled. Asking Meta to delete your data from this app also deletes the account's name and Meta ids. Deleting your user account removes your membership; deleting a workspace removes everything in it.",
     "aiTitle": "AI services",
     "ai": "Text and images you upload are sent to the AI services the workspace is set up with to read them and to write drafts. Free tiers of those services may use submitted content to improve their products.",
-    "deleted": "The connection data Meta asked about has been deleted. Confirmation code: {code}.",
+    "deleted": "Meta's request to delete your data was received. The connection's tokens, names and Meta ids are deleted within a minute. Confirmation code: {code}.",
     "back": "Back to sign in"
   },
   "activity": {
