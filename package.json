@@ -21,7 +21,8 @@
     "db:stop": "supabase stop",
     "db:reset": "supabase db reset",
     "db:types": "supabase --agent no gen types --lang=typescript --schema public > lib/db/types.ts.tmp && mv lib/db/types.ts.tmp lib/db/types.ts || (rm -f lib/db/types.ts.tmp; exit 1)",
-    "env:local": "node scripts/local-env.mjs"
+    "env:local": "node scripts/local-env.mjs",
+    "seed:demo": "vitest run --project seed"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.129",
@@ -62,6 +63,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@playwright/test": "^1.65.1",
     "@tailwindcss/turbopack": "^4.3.5",
     "@types/negotiator": "^0.6.5",

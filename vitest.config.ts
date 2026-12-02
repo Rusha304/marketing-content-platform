@@ -38,6 +38,21 @@ export default defineConfig({
         },
       },
       {
+        // On demand only (pnpm seed:demo): fills the local database with a
+        // demo workspace, in mock mode. The setup refuses anything not local.
+        resolve: { alias },
+        test: {
+          name: "seed",
+          environment: "node",
+          env: { AI_MOCK: "1", CHANNELS_MOCK: "1" },
+          include: ["scripts/seed/**/*.seed.ts"],
+          setupFiles: ["./tests/rls/setup.ts"],
+          fileParallelism: false,
+          testTimeout: 300_000,
+          hookTimeout: 60_000,
+        },
+      },
+      {
         // On demand only (pnpm test:evals): these call real AI providers.
         resolve: { alias },
         test: {

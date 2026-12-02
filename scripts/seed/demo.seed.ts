@@ -1,0 +1,291 @@
+import { expect, it } from "vitest";
+import { documentInput, EMBEDDING_DIMENSIONS } from "@/lib/ai/embed";
+import { mockEmbedding } from "@/lib/ai/mock";
+import { mockAccount } from "@/lib/accounts/save";
+import { DEFAULT_COLORS } from "@/lib/brand/defaults";
+import type { Database } from "@/lib/db/types";
+import { encrypt } from "@/lib/security/crypto";
+import { addMember, createWorkspace, serviceClient, type TestUser } from "@/tests/rls/clients";
+import { check, deleteWorkspaces, drain, ensureUser, must, ownedWorkspaces, seoulAt } from "./demo-helpers";
+
+// The local demo: pnpm seed:demo (docs/demo.md). It runs as a vitest test so
+// it shares the RLS tests' setup, which loads .env.local, forces mock AI and
+// mock channels, and refuses any database that is not local.
+//
+// Running it again gives the same demo: the two accounts are reused, and the
+// workspace they own is deleted and built again from the start.
+// SEED_REMOVE=1 pnpm seed:demo removes the accounts and the workspace instead.
+
+const OWNER_EMAIL = "demo-owner@example.test";
+const REVIEWER_EMAIL = "demo-reviewer@example.test";
+// LOCAL DATABASE ONLY. Anyone who reads this file knows it.
+const PASSWORD = "demo-password-123";
+const WORKSPACE = "Harbor Bakery (demo)";
+const TIME_ZONE = "Asia/Seoul";
+
+type Channel = Database["public"]["Enums"]["channel"];
+type FactSeed = Pick<
+  Database["public"]["Tables"]["facts"]["Insert"],
+  "attribute" | "subject" | "value_text" | "value_number" | "currency" | "value_date"
+>;
+
+const BRAND = {
+  colors: { ...DEFAULT_COLORS, primary: "#7c2d12", secondary: "#a16207", accent: "#0e7490", background: "#fffbeb", text: "#1c1917" },
+  fonts: { heading: "black-han-sans", body: "gowun-dodum" },
+  voice: "Warm, neighbourly and plain. Short sentences. Talk about the bread, not about us. No exclamation marks.",
+};
+
+// The spring offer's facts. The end date is left out on purpose: generation
+// flags it as a missing detail, and the seed supplies it the way a person would.
+const FACTS: FactSeed[] = [
+  { attribute: "price", subject: "Sourdough loaf", value_text: "₩6,500", value_number: 6500, currency: "KRW" },
+  { attribute: "discount", subject: "Spring bread week", value_text: "20% off", value_number: 20 },
+  { attribute: "terms", subject: "Spring bread week", value_text: "Pre-orders only, picked up in store" },
+  { attribute: "contact", subject: "Harbor Bakery", value_text: "hello@harbor-bakery.example.test" },
+];
+
+/** What a person types for each missing detail, in each language. */
+const SUPPLIED: Record<string, { en: string; ko: string; date?: string }> = {
+  promo_end_date: { en: "April 30, 2027", ko: "2027년 4월 30일", date: "2027-04-30" },
+};
+
+const CAMPAIGN = {
+  campaign_name: "Spring bread week",
+  campaign_audience: "Neighbours and office workers around Mangwon market, Seoul",
+  campaign_objective: "promotion",
+  campaign_objective_details: "",
+  campaign_languages: ["en", "ko"],
+  campaign_channels: ["bluesky", "linkedin", "instagram", "facebook"],
+  campaign_action: "learn_more",
+  campaign_link: "https://harbor-bakery.example.test/spring",
+  campaign_message: "Fresh sourdough from the harbor, baked every morning",
+} as const;
+
+const removing = process.env.SEED_REMOVE === "1";
+
+it.skipIf(removing)("creates the demo workspace", async () => {
+  const service = serviceClient();
+
+  // 1. The two accounts, reused when they exist, and a clean slate.
+  const owner = await ensureUser(service, OWNER_EMAIL, PASSWORD);
+  const reviewer = await ensureUser(service, REVIEWER_EMAIL, PASSWORD);
+  await deleteWorkspaces(service, await ownedWorkspaces(service, [owner.id, reviewer.id]));
+
+  // 2. The workspace, its time zone and the reviewer.
+  const ws = await createWorkspace(owner, WORKSPACE);
+  must(
+    await owner.client.from("workspaces").update({ timezone: TIME_ZONE }).eq("id", ws).select("id").single(),
+    "set the workspace's time zone",
+  );
+  await addMember(owner, ws, reviewer, "reviewer");
+
+  // 3. The brand kit, saved by the owner.
+  check(
+    await owner.client.rpc("save_brand_kit", { ws, kit_colors: BRAND.colors, kit_fonts: BRAND.fonts, kit_voice_notes: BRAND.voice }),
+    "save the brand kit",
+  );
+
+  // 4. A ready fact source: one embedded chunk and its confirmed facts.
+  const source = await factSource(service, ws);
+
+  // 5. The campaign, created by the owner and written by the mock models.
+  const campaign = must(
+    await owner.client.rpc("create_campaign", { ws, ...CAMPAIGN, source_ids: [source] } as never),
+    "create the campaign",
+  ) as string;
+  await drain(service, ws);
+  const generated = must(await service.from("campaigns").select("status, error_code").eq("id", campaign).single(), "read the campaign");
+  if (generated.status !== "ready") throw new Error(`The campaign ended "${generated.status}" (${generated.error_code ?? "no reason"})`);
+
+  // 6. Supply every missing detail, as a person would, and check the posts again.
+  await supplyMissingDetails(owner, service, campaign);
+  await drain(service, ws);
+  const open = must(
+    await service.from("flags").select("kind, field").eq("campaign_id", campaign).eq("status", "open"),
+    "read the open flags",
+  );
+  if (open.length) throw new Error(`Flags still open after supplying the details: ${open.map((f) => `${f.kind} ${f.field}`).join(", ")}`);
+
+  // 7. Review: one post waits for the reviewer; two are approved by them.
+  const posts = must(
+    await service.from("post_variants").select("id, channel, language").eq("campaign_id", campaign),
+    "read the posts",
+  );
+  const post = (channel: Channel, language: string) => {
+    const found = posts.find((row) => row.channel === channel && row.language === language);
+    if (!found) throw new Error(`The campaign has no ${channel} post in ${language}`);
+    return found.id;
+  };
+  const waiting = post("instagram", "en");
+  const tomorrow = post("bluesky", "en");
+  const nextWeek = post("facebook", "ko");
+  for (const id of [waiting, tomorrow, nextWeek]) {
+    check(await owner.client.rpc("transition_post", { post: id, to_status: "in_review" }), "submit a post for review");
+  }
+  for (const id of [tomorrow, nextWeek]) {
+    must(await reviewer.client.rpc("transition_post", { post: id, to_status: "approved" }), "approve a post as the reviewer");
+  }
+
+  // 8. Mock accounts for Bluesky and Facebook, connected by the owner.
+  const accounts: Partial<Record<Channel, string>> = {};
+  for (const provider of ["bluesky", "facebook"] as const) {
+    const account = mockAccount(provider, "Harbor Bakery");
+    accounts[provider] = must(
+      await owner.client.rpc("connect_social_account", {
+        ws,
+        account_provider: provider,
+        account_external_id: account.externalId,
+        account_display_name: account.displayName,
+        account_handle: account.handle as string,
+        access_enc: encrypt(account.tokens.accessToken),
+        refresh_enc: null as unknown as string,
+        access_expires: (account.tokens.expiresAt?.toISOString() ?? null) as string,
+        refresh_expires: null as unknown as string,
+        account_scopes: account.scopes,
+        account_meta: account.meta as never,
+      }),
+      `connect the mock ${provider} account`,
+    );
+  }
+
+  // 9. On the calendar: tomorrow 10:00 and a week from today 10:00, Seoul time.
+  const schedule = async (id: string, provider: Channel, at: Date) =>
+    must(
+      await owner.client.rpc("schedule_post", { post: id, account: accounts[provider]!, publish_at: at.toISOString(), ai_label: false }),
+      `schedule the ${provider} post`,
+    );
+  await schedule(tomorrow, "bluesky", seoulAt(1, 10));
+  await schedule(nextWeek, "facebook", seoulAt(7, 10));
+
+  // 10. Exactly one demo, in the state described in docs/demo.md.
+  const workspaces = await ownedWorkspaces(service, [owner.id, reviewer.id]);
+  expect(workspaces).toEqual([ws]);
+  const [members, kit, sources, campaigns, all, flags, connected, scheduled] = await Promise.all([
+    service.from("workspace_members").select("user_id, role").eq("workspace_id", ws),
+    service.from("brand_kits").select("fonts").eq("workspace_id", ws),
+    service.from("sources").select("id").eq("workspace_id", ws),
+    service.from("campaigns").select("status").eq("workspace_id", ws),
+    service.from("post_variants").select("status").eq("workspace_id", ws),
+    service.from("flags").select("id").eq("workspace_id", ws).eq("status", "open"),
+    service.from("social_accounts").select("provider, status").eq("workspace_id", ws),
+    service.from("scheduled_posts").select("status").eq("workspace_id", ws),
+  ]);
+  expect(must(members, "count members").map((m) => m.role).sort()).toEqual(["owner", "reviewer"]);
+  expect(must(kit, "read the brand kit")).toHaveLength(1);
+  expect(must(sources, "count sources")).toHaveLength(1);
+  expect(must(campaigns, "count campaigns")).toEqual([{ status: "ready" }]);
+  const byStatus = must(all, "count posts").reduce<Record<string, number>>((count, row) => ({ ...count, [row.status]: (count[row.status] ?? 0) + 1 }), {});
+  expect(byStatus).toEqual({ draft: 5, in_review: 1, scheduled: 2 });
+  expect(must(flags, "count open flags")).toHaveLength(0);
+  expect(must(connected, "count accounts").map((a) => a.provider).sort()).toEqual(["bluesky", "facebook"]);
+  expect(must(scheduled, "count scheduled posts")).toEqual([{ status: "scheduled" }, { status: "scheduled" }]);
+
+  const app = process.env.APP_URL ?? "http://localhost:3000";
+  const at = (date: Date) => date.toLocaleString("en-GB", { timeZone: TIME_ZONE, dateStyle: "medium", timeStyle: "short" });
+  console.log(
+    [
+      "",
+      "Demo workspace ready: Harbor Bakery (demo)",
+      "",
+      "  !!! LOCAL DATABASE ONLY: these accounts share a password written in this file and in docs/demo.md. !!!",
+      "",
+      `  Sign in:   ${new URL("/login", app).toString()}`,
+      `  Owner:     ${OWNER_EMAIL}`,
+      `  Reviewer:  ${REVIEWER_EMAIL}`,
+      `  Password:  ${PASSWORD}`,
+      "",
+      "  Look at:",
+      "  - Campaigns > Spring bread week: eight posts, English and Korean, on four channels.",
+      "  - As the reviewer: the Instagram post (English) waits for approval.",
+      `  - Calendar: Bluesky (English) on ${at(seoulAt(1, 10))} and Facebook (Korean) on ${at(seoulAt(7, 10))}, Seoul time.`,
+      "    Open each scheduled post and export its images before then, or it fails with \"images missing\".",
+      "  - Settings: brand kit, members, and the mock Bluesky and Facebook accounts.",
+      "",
+      "  Run pnpm seed:demo again to reset it; SEED_REMOVE=1 pnpm seed:demo removes it.",
+      "",
+    ].join("\n"),
+  );
+});
+
+it.runIf(removing)("removes the demo workspace and accounts", async () => {
+  const service = serviceClient();
+  const users: { id: string; email: string }[] = [];
+  for (const email of [OWNER_EMAIL, REVIEWER_EMAIL]) {
+    for (let page = 1; ; page++) {
+      const { data, error } = await service.auth.admin.listUsers({ page, perPage: 200 });
+      if (error) throw new Error(`Could not list users: ${error.message}`);
+      const found = data.users.find((user) => user.email?.toLowerCase() === email);
+      if (found) users.push({ id: found.id, email });
+      if (found || data.users.length < 200) break;
+    }
+  }
+  await deleteWorkspaces(service, await ownedWorkspaces(service, users.map((user) => user.id)));
+  for (const user of users) {
+    const deleted = await service.auth.admin.deleteUser(user.id);
+    if (deleted.error) throw new Error(`Could not delete ${user.email}: ${deleted.error.message}`);
+  }
+  console.log(users.length ? `Removed ${users.map((user) => user.email).join(" and ")} and their workspaces.` : "No demo accounts to remove.");
+});
+
+/** A ready URL source with one chunk (and a mock embedding) holding the facts. */
+async function factSource(service: ReturnType<typeof serviceClient>, ws: string) {
+  const title = "Harbor Bakery spring menu";
+  const text = FACTS.map((fact) => `${fact.subject}: ${fact.value_text}`).join("\n");
+  const source = must(
+    await service
+      .from("sources")
+      .insert({ workspace_id: ws, kind: "url", role: "fact_source", url: "https://harbor-bakery.example.test/menu", title, status: "ready" })
+      .select("id")
+      .single(),
+    "add the fact source",
+  );
+  const chunk = must(
+    await service
+      .from("source_chunks")
+      .insert({
+        workspace_id: ws,
+        source_id: source.id,
+        ordinal: 0,
+        content: text,
+        embedding: JSON.stringify(mockEmbedding(documentInput(title, text), EMBEDDING_DIMENSIONS)),
+      })
+      .select("id")
+      .single(),
+    "add the fact source's text",
+  );
+  check(
+    await service.from("facts").insert(
+      FACTS.map((fact) => ({ ...fact, workspace_id: ws, source_id: source.id, chunk_id: chunk.id, status: "confirmed" as const, confidence: 1 })),
+    ),
+    "add the facts",
+  );
+  return source.id;
+}
+
+/** Fills every open missing detail through resolve_missing_fact, in each post's language. */
+async function supplyMissingDetails(owner: TestUser, service: ReturnType<typeof serviceClient>, campaign: string) {
+  const posts = must(await service.from("post_variants").select("id, language").eq("campaign_id", campaign), "read the posts");
+  for (let round = 0; round < 10; round++) {
+    const [flag] = must(
+      await service.from("flags").select("id, field").eq("campaign_id", campaign).eq("kind", "missing_fact").eq("status", "open").limit(1),
+      "read the missing details",
+    );
+    if (!flag) return;
+    const value = SUPPLIED[flag.field];
+    if (!value) throw new Error(`The demo has no value for the missing detail "${flag.field}"`);
+    const texts = Object.fromEntries(posts.map((row) => [row.id, row.language === "ko" ? value.ko : value.en]));
+    check(
+      await owner.client.rpc("resolve_missing_fact", {
+        flag: flag.id,
+        post_texts: texts,
+        fact_value_text: value.en,
+        fact_value_number: null as unknown as number,
+        fact_currency: "",
+        fact_value_date: (value.date ?? null) as string,
+        save_fact: false,
+      }),
+      `supply the missing ${flag.field}`,
+    );
+  }
+  throw new Error("Missing details kept coming back");
+}
