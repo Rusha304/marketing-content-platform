@@ -36,6 +36,9 @@ export default async function WorkspaceLayout({
             <Link className="rounded-md px-2 py-1 hover:bg-muted" href={`/${id}/campaigns`}>
               {t("nav.campaigns")}
             </Link>
+            <Link className="rounded-md px-2 py-1 hover:bg-muted" href={`/${id}/calendar`}>
+              {t("nav.calendar")}
+            </Link>
             <Link className="rounded-md px-2 py-1 hover:bg-muted" href={`/${id}/brand`}>
               {t("nav.brand")}
             </Link>
@@ -46,7 +49,11 @@ export default async function WorkspaceLayout({
           <div className="ml-auto flex items-center gap-2">
             <NotificationBell workspace={workspace.id} unread={unread} />
             <LanguageSwitcher />
-            <span className="hidden text-sm text-muted-foreground sm:inline" data-testid="account-email">
+            <span
+              className="hidden max-w-40 truncate text-sm text-muted-foreground sm:inline"
+              title={workspace.userEmail}
+              data-testid="account-email"
+            >
               {workspace.userEmail}
             </span>
             <form action={signOut}>
