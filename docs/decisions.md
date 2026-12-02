@@ -189,3 +189,10 @@ remembered in a cookie and checked against membership before use.
 | With email confirmation on, a confirmation link opened in a different browser loses the invite it was heading to, and the person gets a workspace of their own first. They can still open the invite link afterwards | M6 or M8 |
 | The settings form offers only English and Korean as the default post language. Offer more when generation supports them | M4 |
 | Supabase CLI 3.5.0 was held back by pnpm's 24-hour waiting period for new releases. Update at the start of M2 | M2 |
+
+## M2. Library and ingestion
+
+**Sonner for notifications.** The one new interface dependency: small, free and
+the toast shadcn/ui recommends. It is wrapped in `components/ui/toaster.tsx`
+instead of shadcn's version, which needs `next-themes` for no benefit here.
+Interface guidelines live in `docs/design.md`.

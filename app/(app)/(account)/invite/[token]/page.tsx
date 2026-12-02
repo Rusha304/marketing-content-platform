@@ -20,7 +20,7 @@ export default async function InvitePage({ params }: PageProps<"/invite/[token]"
   const usable = invitation && !invitation.expired && !invitation.accepted;
 
   return (
-    <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-4 px-6 py-16">
+    <main id="main" className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-4 px-6 py-16">
       {!usable ? (
         <>
           <Alert variant="destructive" role="alert">

@@ -14,7 +14,8 @@
     "languages": {
       "en": "English",
       "ko": "한국어"
-    }
+    },
+    "skipToContent": "Skip to content"
   },
   "roles": {
     "owner": "Owner",

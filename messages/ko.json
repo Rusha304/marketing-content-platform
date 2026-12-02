@@ -14,7 +14,8 @@
     "languages": {
       "en": "English",
       "ko": "한국어"
-    }
+    },
+    "skipToContent": "본문으로 건너뛰기"
   },
   "roles": {
     "owner": "소유자",
