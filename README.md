@@ -128,6 +128,58 @@ for publishing. Editing an approved post asks first and makes a new version on
 its next approval. The bell in the header shows unread notifications; with
 `RESEND_API_KEY` set, review steps are emailed too.
 
+## Publishing
+
+Owners connect accounts in Settings > Accounts: Bluesky with a handle and an
+app password, LinkedIn (personal profile), Instagram (professional account)
+and Facebook Pages through their own sign-in pages. An approved post's review
+page schedules it to an account, or publishes it now, and shows each result
+with a link to the live post. The calendar shows everything scheduled and
+published in the workspace's time zone, by month or week, filtered by
+campaign, channel and status; drag a scheduled post to another day or hour to
+move it. Every post also has an export pack (copy the text, download the
+images) for posting by hand anywhere.
+
+What each channel needs from its owner, and the redirect URLs to register,
+are listed under "Connecting channels" below.
+
+## Connecting channels
+
+Set `CHANNELS_MOCK=0` and `TOKEN_ENCRYPTION_KEY` (32 random bytes, base64:
+`openssl rand -base64 32`) on the server, then for each channel you want
+(notes on each API are in `docs/platforms/`):
+
+- **Bluesky.** Nothing to register. In the Bluesky app create an app password
+  (Settings > Privacy and security > App passwords), then in Settings >
+  Accounts enter the handle and that app password. Posts are public at once;
+  use a test account.
+- **LinkedIn (personal profile).** Create an app at
+  https://www.linkedin.com/developers/apps, add the products "Sign In with
+  LinkedIn using OpenID Connect" and "Share on LinkedIn", and add the redirect
+  URL `<APP_URL>/api/oauth/linkedin/callback` (HTTPS). Set
+  `LINKEDIN_CLIENT_ID` and `LINKEDIN_CLIENT_SECRET`. Tokens last 60 days and
+  cannot be renewed automatically: the owners are told a week before, and
+  connect again.
+- **Instagram (professional account).** In a Business-type Meta app, add the
+  Instagram product, open "API setup with Instagram login", note the
+  **Instagram** app id and secret (not the Meta app's), add the permission
+  `instagram_business_content_publish`, and add the redirect URL
+  `<APP_URL>/api/oauth/instagram/callback` under Business login settings
+  (Meta also asks for a deauthorize and a data deletion URL; the app's privacy
+  page will do while testing). Add your own professional account to the app.
+  Set `INSTAGRAM_APP_ID` and `INSTAGRAM_APP_SECRET`. Instagram fetches images
+  from a public URL, so this works only with the hosted Supabase project, not a
+  local one.
+- **Facebook Page.** In the same kind of Meta app, add the use case "Manage
+  everything on your Page" with `pages_manage_posts` and
+  `pages_read_engagement`, add the redirect URL
+  `<APP_URL>/api/oauth/facebook/callback` to Facebook Login, and give your
+  account a role on the app with a test Page. Set `META_APP_ID` and
+  `META_APP_SECRET`. Each Page you share becomes an account.
+
+Until App Review, Meta apps only work for people with a role on the app,
+which is enough to test with your own accounts.
+
 ## Mock mode
 
 `AI_MOCK=1` and `CHANNELS_MOCK=1` are on by default in `.env.example`. With

@@ -709,3 +709,60 @@ step and person; without it nothing is sent and nothing breaks.
 copy and graphic the way each feed does (Instagram's caption under the image,
 LinkedIn's text above it with "see more", and so on), with no logos or brand
 colours of the platforms.
+
+## M7. Publishing and calendar
+
+**Checked against the platforms' documentation on 2 December 2026.** Each
+adapter follows a brief written from the official docs that day, kept in
+`docs/platforms/`. Where they differ from the spec:
+- **PKCE.** LinkedIn offers PKCE only to native apps with loopback
+  redirects, and Instagram and Facebook document none for a server-side web
+  app. All three use `state` (a random value in an encrypted, http-only,
+  ten-minute cookie, compared in constant time) and the app secret on the
+  server, which the spec allows ("PKCE where the provider supports it").
+- **Instagram has its own app id and secret.** Instagram Login uses the
+  Instagram app id shown under Instagram > API setup, not the Meta app id, so
+  there are two more settings: `INSTAGRAM_APP_ID` and `INSTAGRAM_APP_SECRET`.
+- **LinkedIn tokens are not refreshable** for self-serve apps: they last 60
+  days. The daily job tells the owners a week ahead, the account keeps
+  publishing until the token runs out, and then it shows "Needs connecting
+  again".
+- **Instagram's AI label** is the `is_ai_generated` parameter (added June 2026),
+  set on the post (the carousel's parent) when the person ticks it.
+- **Instagram needs public image URLs.** Images are read from the public
+  `renders` bucket, so real Instagram publishing needs the hosted Supabase
+  project: a local `127.0.0.1` address is not reachable from Meta. Bluesky and
+  LinkedIn upload the bytes themselves and work from a local setup.
+
+**One queue.** A scheduled post is a row per approved version and account (the
+unique idempotency key) plus a `publish_post` job that runs at its time on the
+existing job runner; "publish now" is the same with the time set to now.
+Rescheduling moves the job, cancelling ends it, and the post's own status
+follows its schedules.
+
+**A duplicate is worse than a late post.** Every adapter saves its progress
+as it goes (uploaded images, containers) and records `finalSent` immediately
+before the one request that makes the post public. A run that dies before
+that point is resumed; one that dies after it, or fails without a definite
+answer after it, stops as "Needs attention" and asks a person to check the
+account before trying again ("I checked the account and it isn't there"
+starts over). Bluesky goes further: the post's record key is chosen before
+the final call, so a repeated call is recognised as the same post. Temporary
+errors back off 1, 5 and 15 minutes (then 15 again), five attempts in all;
+media still processing (Instagram) is polled without using up attempts.
+
+**Tokens never reach the browser.** They are encrypted with AES-256-GCM
+(`v1.` + base64url of nonce, ciphertext and tag) before they are stored,
+decrypted only by the job runner and the connection routes, and members can
+select every account column except the two token columns (there is also a
+`social_accounts_safe` view without them). Only owners connect and disconnect
+accounts; disconnecting deletes the tokens and cancels what was queued.
+
+**Times are UTC, shown in the workspace's zone.** A date-time picker means
+that wall-clock time in the workspace's IANA zone; it is converted with
+`Intl` (no date library), including the days clocks change.
+
+**Mock mode publishes nowhere.** With `CHANNELS_MOCK=1`, connecting creates a
+stand-in account and publishing returns a link on example.test after a
+moment. A caption containing "[mock-fail]" or "[mock-retry]" tries the
+failure paths by hand.
