@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useId, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { ExportStatus, useExportVersion } from "@/components/review/export-images";
+import { ExportStatus, usePageExporter } from "@/components/review/export-images";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -25,7 +25,6 @@ export function ReviewPanel({
   submitterEmail,
   approvedVersion,
   imagesNeeded,
-  publicKey,
 }: {
   workspace: string;
   campaign: string;
@@ -37,7 +36,6 @@ export function ReviewPanel({
   /** The version publishing would use, with how many of its images exist. */
   approvedVersion: { id: string; version: number; rendered: number } | null;
   imagesNeeded: number;
-  publicKey: string;
 }) {
   const t = useTranslations("review");
   const common = useTranslations("common");
@@ -46,7 +44,7 @@ export function ReviewPanel({
   const [asking, setAsking] = useState<"changes" | "reopen" | null>(null);
   const [note, setNote] = useState("");
   const firstButton = useRef<HTMLButtonElement>(null);
-  const exporter = useExportVersion(workspace, publicKey);
+  const exporter = usePageExporter();
 
   const solo = memberCount === 1;
   const editsCopy = viewer.role === "owner" || viewer.role === "editor";

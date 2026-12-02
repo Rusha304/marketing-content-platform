@@ -28,7 +28,7 @@ async function createCampaign(page: Page, ws: string) {
   await page.getByRole("checkbox", { name: "Korean" }).check();
   await page.getByRole("button", { name: "Write the posts" }).click();
   await expect(page).toHaveURL(/\/campaigns\/[0-9a-f-]{36}$/);
-  await expect(page.getByText("Ready", { exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("Posts written", { exact: true })).toBeVisible({ timeout: 60_000 });
   await ready(page);
 }
 
@@ -90,7 +90,7 @@ async function addReviewer(page: Page, browser: Browser) {
   const reviewer = await (await browser.newContext()).newPage();
   await signUp(reviewer, email, new URL(link).pathname);
   await reviewer.getByRole("button", { name: "Join workspace" }).click();
-  await expect(reviewer).toHaveURL(`http://localhost:3000/${ws}/dashboard`);
+  await expect(reviewer).toHaveURL(`/${ws}/dashboard`);
   return reviewer;
 }
 

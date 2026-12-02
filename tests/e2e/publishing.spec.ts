@@ -17,12 +17,15 @@ async function campaign(page: Page) {
   await page.getByLabel("Link (optional)").fill("https://shop.example.test/spring");
   await page.getByRole("button", { name: "Write the posts" }).click();
   await expect(page).toHaveURL(/\/campaigns\/[0-9a-f-]{36}$/);
-  await expect(page.getByText("Ready", { exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("Posts written", { exact: true })).toBeVisible({ timeout: 60_000 });
   return { ws, url: page.url() };
 }
 
-/** Supplies the missing details and approves the post as the workspace's only member, waiting for its images. */
-async function approve(page: Page, campaignUrl: string, channel: string) {
+/**
+ * Supplies the missing details and approves the post as the workspace's only
+ * member, waiting for its images (or, with `images: false`, for their export to fail).
+ */
+async function approve(page: Page, campaignUrl: string, channel: string, { images = true } = {}) {
   await page.goto(campaignUrl);
   await ready(page);
   await page.locator(`[data-testid="post-card"][data-channel="${channel}"][data-language="en"]`).getByRole("link", { name: "Review" }).click();
@@ -43,7 +46,8 @@ async function approve(page: Page, campaignUrl: string, channel: string) {
   const panel = page.getByTestId("review-panel");
   await expect(panel.getByRole("button", { name: "Approve" })).toBeEnabled({ timeout: 30_000 });
   await panel.getByRole("button", { name: "Approve" }).click();
-  await expect(page.getByTestId("export-done")).toBeVisible({ timeout: 60_000 });
+  if (images) await expect(page.getByTestId("export-done")).toBeVisible({ timeout: 60_000 });
+  else await expect(panel.getByText("The images couldn't be exported. Try again.")).toBeVisible({ timeout: 60_000 });
   await page.reload();
   await ready(page);
   return page.url();
@@ -96,6 +100,58 @@ test("accounts connect in mock mode, and an approved post publishes now with a l
   await section.getByRole("group").getByRole("button", { name: "Disconnect" }).click();
   await expect(section.getByTestId("account")).toHaveAttribute("data-status", "disconnected");
   await expect(section.getByRole("heading", { name: "Bluesky" })).toBeFocused();
+});
+
+test("the campaign page leads to publishing, and Publish now makes missing images first", async ({ page }) => {
+  test.setTimeout(180_000);
+  const { ws, url } = await campaign(page);
+  // Before anything is approved, the page says how a post gets to publishing.
+  await expect(page.getByTestId("how-to-publish")).toBeVisible();
+  await expect(page.getByTestId("ready-to-publish")).toHaveCount(0);
+  await page.goto(`/${ws}/settings/accounts`);
+  await ready(page);
+  await page.getByRole("button", { name: "Connect Facebook" }).click();
+  await expect(page).toHaveURL(/connected=facebook/);
+
+  // Approved, but its images never reached storage (the browser closed, say).
+  const uploads = "**/object/upload/sign/renders/**";
+  await page.route(uploads, (route) => route.abort());
+  await approve(page, url, "facebook", { images: false });
+  await page.unroute(uploads);
+
+  await page.goto(url);
+  await ready(page);
+  const next = page.getByTestId("ready-to-publish");
+  await expect(next.getByRole("heading", { name: "1 post ready to publish" })).toBeVisible();
+  await expect(page.getByTestId("how-to-publish")).toHaveCount(0);
+  const card = page.locator('[data-testid="post-card"][data-channel="facebook"][data-language="en"]');
+  await card.getByRole("link", { name: "Publish or schedule" }).click();
+  await expect(page).toHaveURL(/\/posts\/[0-9a-f-]{36}#publishing$/);
+  const publish = page.getByTestId("publish-panel");
+  await expect(publish).toBeInViewport();
+  await expect(publish.getByText(/make its images first/)).toBeVisible();
+
+  // If making them fails, nothing is published and the panel says so.
+  await page.route(uploads, (route) => route.abort());
+  await publish.getByRole("button", { name: "Publish now" }).click();
+  await expect(publish.getByRole("alert")).toHaveText("The images couldn't be exported. Try again.", { timeout: 60_000 });
+  await expect(publish.getByTestId("schedules")).toHaveCount(0);
+  await page.unroute(uploads);
+
+  // Tried again, the images are made and it publishes; no stale failure stays on the page.
+  await publish.getByRole("button", { name: "Publish now" }).click();
+  await expect(page.getByText("Publishing now")).toBeVisible({ timeout: 60_000 });
+  await expect(publish.getByTestId("schedules").locator("li").first()).toHaveAttribute("data-status", "published", { timeout: 60_000 });
+  await expect(page.getByText("This version's images haven't been exported yet.")).toHaveCount(0);
+  await expect(page.getByText("The images couldn't be exported. Try again.")).toHaveCount(0);
+
+  // Back on the campaign page the card leads to the published post's publishing section, and nothing waits to be published.
+  await page.goto(url);
+  await ready(page);
+  await expect(card.getByTestId("post-status")).toHaveText("Published");
+  await expect(card.getByTestId("post-action")).toHaveText("Open");
+  await expect(card.getByTestId("post-action")).toHaveAttribute("href", /#publishing$/);
+  await expect(page.getByTestId("ready-to-publish")).toHaveCount(0);
 });
 
 test("a scheduled post can be cancelled, and editing an approved post cancels its schedule after asking", async ({ page }) => {

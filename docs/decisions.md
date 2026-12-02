@@ -880,3 +880,32 @@ did what, newest first, a page at a time), read through RLS: owners only.
 **Testing a deployment.** Playwright takes `BASE_URL`; with it set, no local
 server starts and the suite runs against that address (in mock mode, minus
 the magic-link tests, which need the local mail catcher).
+
+### After the first real post (3 December 2026)
+
+The first real Bluesky post went out from the local app, but getting there
+was not obvious. The campaign's green "Ready" meant only that the posts were
+written, and every card offered the same small "Review" link. Changes:
+
+- The campaign badge says **Posts written**.
+- A post card's link follows the post. Once a post is approved, an owner or
+  editor sees a **Publish or schedule** button that opens the post's
+  publishing section. Scheduled, published and failed posts say so on the
+  link too.
+- The campaign page lists the approved posts ready to publish. While nothing
+  is approved, it says in one line how a post gets there.
+- **Schedule and Publish now make missing images first.** Images are exported
+  in the approver's browser at approval. If that browser closed early, or the
+  post was approved before images existed (as with the demo seed), publishing
+  no longer stops at "export first". The button exports what's missing in this
+  browser, then publishes. The server still refuses a post without its images.
+- A review of this change found two exports could race: the review box's,
+  the publishing box's, or one in another member's browser. When they did,
+  the second failed, because storage won't sign an upload for a file that
+  already exists, and the publish was dropped. Now one export at a time runs
+  per page: both boxes share it, and a second click joins it. An image that's
+  already uploaded is simply recorded; versions never change, so it is the
+  right one. A failure message disappears once the images exist.
+- The e2e tests no longer assume `http://localhost:3000`. They follow
+  Playwright's base URL, so `BASE_URL=<APP_URL> pnpm test:e2e` can check a
+  deployment, which the deploy guide says it can.

@@ -448,7 +448,7 @@
       "draft": "초안",
       "generating": "작성 중",
       "needs_model": "AI 대기 중",
-      "ready": "완료",
+      "ready": "작성 완료",
       "failed": "실패",
       "archived": "보관됨"
     },
@@ -526,7 +526,12 @@
       "confirmedHelp": "이 캠페인에서만 쓰입니다.",
       "stopUsing": "사용 안 함",
       "stopped": "더 이상 쓰지 않음",
-      "retryConfirm": "모든 게시물을 처음부터 다시 쓸까요? 다시 쓴 내용과 게시물에 입력한 내용이 바뀝니다."
+      "retryConfirm": "모든 게시물을 처음부터 다시 쓸까요? 다시 쓴 내용과 게시물에 입력한 내용이 바뀝니다.",
+      "next": {
+        "title": "{count, plural, other {게시할 수 있는 게시물 #개}}",
+        "help": "승인된 게시물은 각 게시물 페이지에서 게시합니다. 열어서 지금 게시하거나 시간을 정해 예약하세요.",
+        "howTo": "게시하려면 ‘검토’로 게시물을 열고 승인을 받으세요. 승인되면 카드에 ‘게시 또는 예약’이 나타납니다."
+      }
     },
     "post": {
       "caption": "본문",
@@ -558,7 +563,14 @@
       "waiting": "AI가 이 게시물을 다시 쓰기를 기다리는 중입니다. 자동으로 이어집니다.",
       "failed": "다시 쓰지 못했습니다. 다시 시도해 주세요.",
       "lengthBytes": "{max, number}바이트 중 {length, number}바이트",
-      "review": "검토"
+      "actions": {
+        "review": "검토",
+        "publish": "게시 또는 예약",
+        "scheduled": "예약 보기",
+        "publishing": "진행 상황 보기",
+        "published": "열기",
+        "failed": "실패 원인 보기"
+      }
     },
     "flags": {
       "title": "확인할 항목",
@@ -948,7 +960,6 @@
     "aiLabelHelp": "Instagram이 게시물에 ‘AI 정보’ 라벨을 보여 줍니다.",
     "schedule": "예약",
     "publishNow": "지금 게시",
-    "imagesMissing": "먼저 이 버전의 이미지를 내보내세요.",
     "issues": "채널에서 이 게시물을 거부할 수 있습니다:",
     "viewPost": "게시물 보기",
     "cancel": "취소",
@@ -1027,7 +1038,8 @@
       "media": "채널이 이미지를 준비하지 못했습니다.",
       "other": "게시하지 못했습니다."
     },
-    "willRetry": "자동으로 다시 시도합니다."
+    "willRetry": "자동으로 다시 시도합니다.",
+    "imagesFirst": "‘예약’이나 ‘지금 게시’를 누르면 먼저 이 브라우저에서 이미지를 만듭니다. 끝날 때까지 페이지를 열어 두세요."
   },
   "calendar": {
     "title": "캘린더",

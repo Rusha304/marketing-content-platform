@@ -232,7 +232,9 @@ const renderInput = z.object({
 });
 
 /** Where the browser puts one exported image: a signed upload to the public renders bucket. */
-export async function renderUploadUrl(input: unknown): Promise<{ url: string; path: string } | { error: "invalid" | "notAllowed" }> {
+export async function renderUploadUrl(
+  input: unknown,
+): Promise<{ url: string; path: string } | { exists: true; path: string } | { error: "invalid" | "notAllowed" }> {
   const parsed = renderInput.safeParse(input);
   if (!parsed.success) return { error: "invalid" };
   const { workspace, version, slide, ratio } = parsed.data;
@@ -240,6 +242,9 @@ export async function renderUploadUrl(input: unknown): Promise<{ url: string; pa
   const supabase = await createClient();
   const path = `${workspace}/${version}/${slide}-${ratio.replace(":", "x")}.jpg`;
   const signed = await supabase.storage.from("renders").createSignedUploadUrl(path);
+  // Already uploaded (another browser exporting the same version, or a run that
+  // stopped before recording it): versions never change, so that image is the one.
+  if (signed.error && "statusCode" in signed.error && signed.error.statusCode === "409") return { exists: true, path };
   if (signed.error || !signed.data) return { error: "notAllowed" };
   return { url: signed.data.signedUrl, path };
 }

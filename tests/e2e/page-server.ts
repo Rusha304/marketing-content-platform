@@ -28,7 +28,7 @@ async function refuseRealModels(baseURL: string) {
 }
 
 export default async function startPageServer(config: FullConfig) {
-  await refuseRealModels(config.webServer?.url ?? "http://localhost:3000");
+  await refuseRealModels(process.env.BASE_URL ?? config.webServer?.url ?? "http://localhost:3000");
 
   const server = createServer((req, res) => {
     const page = PAGES[new URL(req.url ?? "/", "http://x").pathname];

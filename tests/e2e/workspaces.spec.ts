@@ -12,6 +12,7 @@ import {
 test("an owner invites an editor, who joins with that role and cannot manage members", async ({
   page,
   browser,
+  baseURL,
 }) => {
   const owner = uniqueEmail("owner");
   const editor = uniqueEmail("editor");
@@ -26,7 +27,8 @@ test("an owner invites an editor, who joins with that role and cannot manage mem
   await page.getByRole("button", { name: "Send invite" }).click();
   await expect(page.getByText(`Invite created for ${editor}.`)).toBeVisible();
   const link = await page.getByTestId("invite-link").inputValue();
-  expect(link).toMatch(/^http:\/\/localhost:3000\/invite\/[0-9a-f]{64}$/);
+  expect(new URL(link).origin).toBe(new URL(baseURL ?? "").origin);
+  expect(new URL(link).pathname).toMatch(/^\/invite\/[0-9a-f]{64}$/);
   await expect(page.getByRole("listitem").filter({ hasText: editor })).toBeVisible();
 
   // The invitee has no account yet.
@@ -43,7 +45,7 @@ test("an owner invites an editor, who joins with that role and cannot manage mem
 
   await expect(invitee.getByRole("heading", { name: "Join My workspace" })).toBeVisible();
   await invitee.getByRole("button", { name: "Join workspace" }).click();
-  await expect(invitee).toHaveURL(`http://localhost:3000/${ws}/dashboard`);
+  await expect(invitee).toHaveURL(`/${ws}/dashboard`);
   await expect(invitee.getByText("Your role: Editor")).toBeVisible();
 
   // Joining through the invite did not create a spare workspace.
@@ -147,11 +149,11 @@ test("an owner renames the workspace, creates another and switches between them"
   await ready(page);
   await page.getByRole("button", { name: "Switch workspace" }).click();
   await page.getByRole("menuitem", { name: /Seoul Studio/ }).click();
-  await expect(page).toHaveURL(`http://localhost:3000/${first}/dashboard`);
+  await expect(page).toHaveURL(`/${first}/dashboard`);
 
   // Home remembers the last workspace.
   await page.goto("/");
-  await expect(page).toHaveURL(`http://localhost:3000/${first}/dashboard`);
+  await expect(page).toHaveURL(`/${first}/dashboard`);
 });
 
 test("someone else's workspace is a 404", async ({ page, browser }) => {
@@ -186,7 +188,7 @@ test("someone with no workspace can still sign out", async ({ page, browser }) =
   const other = await context.newPage();
   await signUp(other, member, new URL(link).pathname);
   await other.getByRole("button", { name: "Join workspace" }).click();
-  await expect(other).toHaveURL(`http://localhost:3000/${ws}/dashboard`);
+  await expect(other).toHaveURL(`/${ws}/dashboard`);
 
   await page.reload();
   await ready(page);
@@ -246,7 +248,7 @@ test("joining after the session ended comes back to the invite", async ({ page, 
   await invitee.getByLabel("Password").fill(PASSWORD);
   await invitee.getByRole("button", { name: "Sign in", exact: true }).click();
   await invitee.getByRole("button", { name: "Join workspace" }).click();
-  await expect(invitee).toHaveURL(`http://localhost:3000/${ws}/dashboard`);
+  await expect(invitee).toHaveURL(`/${ws}/dashboard`);
 
   // No workspace of their own was created along the way.
   await ready(invitee);

@@ -22,7 +22,7 @@ async function campaign(page: Page, languages: ("English" | "Korean")[] = ["Engl
   if (languages.includes("Korean")) await page.getByRole("checkbox", { name: "Korean" }).check();
   await page.getByRole("button", { name: "Write the posts" }).click();
   await expect(page).toHaveURL(/\/campaigns\/[0-9a-f-]{36}$/);
-  await expect(page.getByText("Ready", { exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("Posts written", { exact: true })).toBeVisible({ timeout: 60_000 });
   await ready(page);
   return ws;
 }

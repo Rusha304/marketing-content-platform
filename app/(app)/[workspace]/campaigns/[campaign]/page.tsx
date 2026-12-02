@@ -7,6 +7,7 @@ import { PostCard } from "@/components/campaigns/post-card";
 import { PostGraphic } from "@/components/design/post-graphic";
 import { AutoRefresh } from "@/components/library/auto-refresh";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { buttonVariants } from "@/components/ui/button";
 import { generationQuota, getCampaign } from "@/lib/campaigns/queries";
 import { campaignDesigns } from "@/lib/design/queries";
 import { getWorkspace } from "@/lib/workspaces/queries";
@@ -46,6 +47,10 @@ export default async function CampaignPage({ params }: PageProps<"/[workspace]/c
   // Waiting for AI quota can take minutes; look less often then.
   const waiting = campaign.status === "needs_model" || posts.some((post) => post.waiting_for_model);
   const defaultCurrency = campaign.languages[0]?.split("-")[0] === "ko" ? "KRW" : "USD";
+  // What to do next once the posts are written: publish the approved ones, or how to get one approved.
+  const approvedPosts = posts.filter((post) => post.status === "approved");
+  const underway = posts.some((post) => ["scheduled", "publishing", "published", "failed"].includes(post.status));
+  const showNext = campaign.status === "ready" && canEdit && posts.length > 0;
 
   return (
     <>
@@ -92,6 +97,32 @@ export default async function CampaignPage({ params }: PageProps<"/[workspace]/c
             {canEdit && <RetryCampaign workspace={workspace.id} campaign={campaign.id} restart={posts.length > 0} />}
           </AlertDescription>
         </Alert>
+      )}
+
+      {showNext && approvedPosts.length > 0 && (
+        <section aria-labelledby="publish-next-title" className="flex flex-col gap-2 rounded-lg border p-4" data-testid="ready-to-publish">
+          <h2 id="publish-next-title" className="text-sm font-semibold">
+            {t("page.next.title", { count: approvedPosts.length })}
+          </h2>
+          <p className="text-sm text-muted-foreground">{t("page.next.help")}</p>
+          <ul className="flex flex-wrap gap-2">
+            {approvedPosts.map((post) => (
+              <li key={post.id}>
+                <Link
+                  href={`/${workspace.id}/campaigns/${campaign.id}/posts/${post.id}#publishing`}
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                >
+                  {t(`channels.${post.channel}`)} · {languageName(post.language)}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {showNext && approvedPosts.length === 0 && !underway && (
+        <p className="text-sm text-muted-foreground" data-testid="how-to-publish">
+          {t("page.next.howTo")}
+        </p>
       )}
 
       {brief && (

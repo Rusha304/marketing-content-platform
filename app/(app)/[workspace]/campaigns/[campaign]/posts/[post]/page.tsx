@@ -4,6 +4,7 @@ import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import { FlagItem, ResolvedFlag } from "@/components/campaigns/post-card";
 import { AutoRefresh } from "@/components/library/auto-refresh";
 import { Comments } from "@/components/review/comments";
+import { ExportProvider } from "@/components/review/export-images";
 import { ExportPack } from "@/components/review/export-pack";
 import { PublishPanel } from "@/components/review/publish-panel";
 import { PostPreview } from "@/components/review/post-preview";
@@ -126,32 +127,34 @@ export default async function PostReviewPage({ params }: PageProps<"/[workspace]
         </section>
 
         <aside className="flex flex-col gap-6">
-          <ReviewPanel
-            workspace={workspace.id}
-            campaign={campaign.id}
-            post={{ id: post.id, status: post.status, busy: post.busy, checked: post.checked_at !== null, submittedBy: post.submitted_by }}
-            viewer={{ id: user.id, role: workspace.role }}
-            memberCount={review.memberCount}
-            openFlags={open.length}
-            submitterEmail={review.submitterEmail}
-            approvedVersion={approved ? { id: approved.id, version: approved.version, rendered: approved.rendered } : null}
-            imagesNeeded={slides * CHANNEL_IMAGES[post.channel].ratios.length}
-            publicKey={env().NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
-          />
+          <ExportProvider workspace={workspace.id} publicKey={env().NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}>
+            <ReviewPanel
+              workspace={workspace.id}
+              campaign={campaign.id}
+              post={{ id: post.id, status: post.status, busy: post.busy, checked: post.checked_at !== null, submittedBy: post.submitted_by }}
+              viewer={{ id: user.id, role: workspace.role }}
+              memberCount={review.memberCount}
+              openFlags={open.length}
+              submitterEmail={review.submitterEmail}
+              approvedVersion={approved ? { id: approved.id, version: approved.version, rendered: approved.rendered } : null}
+              imagesNeeded={slides * CHANNEL_IMAGES[post.channel].ratios.length}
+            />
 
-          <PublishPanel
-            workspace={workspace.id}
-            campaign={campaign.id}
-            post={post.id}
-            channel={post.channel}
-            approved={publishedOrPending && post.approved_version_id !== null}
-            imagesReady={imagesReady}
-            accounts={publishing.accounts}
-            schedules={publishing.schedules}
-            canPublish={workspace.role !== "reviewer"}
-            isOwner={workspace.role === "owner"}
-            timeZone={workspace.timezone}
-          />
+            <PublishPanel
+              workspace={workspace.id}
+              campaign={campaign.id}
+              post={post.id}
+              channel={post.channel}
+              approved={publishedOrPending && post.approved_version_id !== null}
+              version={post.approved_version_id}
+              imagesReady={imagesReady}
+              accounts={publishing.accounts}
+              schedules={publishing.schedules}
+              canPublish={workspace.role !== "reviewer"}
+              isOwner={workspace.role === "owner"}
+              timeZone={workspace.timezone}
+            />
+          </ExportProvider>
 
           <ExportPack
             text={composeText({ caption: post.caption, hashtags: post.hashtags, link: post.link })}

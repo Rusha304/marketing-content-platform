@@ -188,7 +188,7 @@ test("a reviewer can read the library but not change it", async ({ page, browser
   const reviewer = await context.newPage();
   await signUp(reviewer, reviewerEmail, new URL(link).pathname);
   await reviewer.getByRole("button", { name: "Join workspace" }).click();
-  await expect(reviewer).toHaveURL(`http://localhost:3000/${ws}/dashboard`);
+  await expect(reviewer).toHaveURL(`/${ws}/dashboard`);
   await reviewer.goto(`/${ws}/library`);
   await expect(reviewer.getByText("Only owners and editors can change the library.")).toBeVisible();
   await expect(reviewer.getByTestId("file-input")).toHaveCount(0);

@@ -113,6 +113,6 @@ export async function addMember(page: Page, browser: Browser, role: "editor" | "
   const member = await (await browser.newContext()).newPage();
   await signUp(member, email, new URL(link).pathname);
   await member.getByRole("button", { name: "Join workspace" }).click();
-  await expect(member).toHaveURL(`http://localhost:3000/${ws}/dashboard`);
+  await expect(member).toHaveURL(`/${ws}/dashboard`);
   return member;
 }

@@ -448,7 +448,7 @@
       "draft": "Draft",
       "generating": "Writing",
       "needs_model": "Waiting for AI",
-      "ready": "Ready",
+      "ready": "Posts written",
       "failed": "Failed",
       "archived": "Archived"
     },
@@ -526,7 +526,12 @@
       "confirmedHelp": "Used in this campaign only.",
       "stopUsing": "Stop using",
       "stopped": "No longer used",
-      "retryConfirm": "Write every post again from the start? Rewrites and details supplied in the posts are replaced."
+      "retryConfirm": "Write every post again from the start? Rewrites and details supplied in the posts are replaced.",
+      "next": {
+        "title": "{count, plural, one {# post ready to publish} other {# posts ready to publish}}",
+        "help": "Approved posts go out from their own page. Open one to publish it now or pick a time.",
+        "howTo": "To publish a post, open it with Review and get it approved. Then “Publish or schedule” appears on its card."
+      }
     },
     "post": {
       "caption": "Caption",
@@ -558,7 +563,14 @@
       "waiting": "Waiting for AI to rewrite this post. It carries on by itself.",
       "failed": "The rewrite failed. Try again.",
       "lengthBytes": "{length, number} of {max, number} bytes",
-      "review": "Review"
+      "actions": {
+        "review": "Review",
+        "publish": "Publish or schedule",
+        "scheduled": "View schedule",
+        "publishing": "View progress",
+        "published": "Open",
+        "failed": "See what went wrong"
+      }
     },
     "flags": {
       "title": "To check",
@@ -948,7 +960,6 @@
     "aiLabelHelp": "Instagram shows an “AI info” label on the post.",
     "schedule": "Schedule",
     "publishNow": "Publish now",
-    "imagesMissing": "Export this version's images first.",
     "issues": "The channel would refuse this post:",
     "viewPost": "View post",
     "cancel": "Cancel",
@@ -1027,7 +1038,8 @@
       "media": "The channel could not prepare the images.",
       "other": "Publishing did not go through."
     },
-    "willRetry": "It will be tried again on its own."
+    "willRetry": "It will be tried again on its own.",
+    "imagesFirst": "Schedule and Publish now make its images first, in this browser. Keep the page open until they’re done."
   },
   "calendar": {
     "title": "Calendar",

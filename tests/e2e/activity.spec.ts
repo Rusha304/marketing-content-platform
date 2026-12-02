@@ -21,7 +21,7 @@ test("owners see audited actions newest first; other members are told the log is
   await page.goto(`/${ws}/settings/members`);
   await ready(page);
   await page.locator(`nav a[href="/${ws}/settings/activity"]`).click();
-  await expect(page).toHaveURL(`http://localhost:3000/${ws}/settings/activity`);
+  await expect(page).toHaveURL(`/${ws}/settings/activity`);
 
   const entries = page.getByTestId("activity-entry");
   await expect(entries.nth(0)).toHaveAttribute("data-action", "member.joined");

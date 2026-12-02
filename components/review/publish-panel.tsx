@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
-import { useId, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
+import { usePageExporter } from "@/components/review/export-images";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -62,6 +63,7 @@ export function PublishPanel({
   post,
   channel,
   approved,
+  version,
   imagesReady,
   accounts,
   schedules,
@@ -75,6 +77,8 @@ export function PublishPanel({
   channel: Channel;
   /** The post has an approved version that is current (approved, scheduled, published or failed). */
   approved: boolean;
+  /** The approved version, whose images are exported first when they are missing. */
+  version: string | null;
   imagesReady: boolean;
   accounts: { id: string; name: string; active: boolean }[];
   schedules: ScheduleItem[];
@@ -83,10 +87,23 @@ export function PublishPanel({
   timeZone: string;
 }) {
   const t = useTranslations("publishing");
+  const exporting = useTranslations("review.export");
   const channels = useTranslations("campaigns.channels");
   const common = useTranslations("common");
   const format = useFormatter();
   const id = useId();
+  const exporter = usePageExporter();
+  // Images just made here count as ready while the page catches up.
+  const ready = imagesReady || (exporter.progress.state === "done" && exporter.progress.version === version);
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  // Opened from the campaign page's publish link: bring this into view and start keyboard focus here.
+  // (The loading screen between pages can swallow the router's own scroll to the hash.)
+  useEffect(() => {
+    if (window.location.hash !== "#publishing") return;
+    heading.current?.scrollIntoView({ block: "start" });
+    heading.current?.focus({ preventScroll: true });
+  }, []);
   const active = accounts.filter((account) => account.active);
   const [account, setAccount] = useState(active[0]?.id ?? "");
   const [at, setAt] = useState(() => utcToZoned(new Date(Date.now() + 3_600_000), timeZone));
@@ -122,14 +139,17 @@ export function PublishPanel({
       return;
     }
     startTransition(async () => {
+      // Images missing (approved elsewhere, or that export stopped): make them here first.
+      if (!ready && (!version || !(await exporter.run(version)))) return;
       const result = await reach(() => schedulePost({ workspace, campaign, post, account, at: now ? null : at, aiLabel }));
       report(result, now ? t("done.publishing") : t("done.scheduled"));
     });
   };
 
   return (
-    <section aria-labelledby={`${id}-title`} className="flex flex-col gap-3" data-testid="publish-panel">
-      <h2 id={`${id}-title`} className="text-sm font-medium">
+    // The campaign page links here (#publishing) from an approved post.
+    <section id="publishing" aria-labelledby={`${id}-title`} className="flex scroll-mt-6 flex-col gap-3" data-testid="publish-panel">
+      <h2 ref={heading} id={`${id}-title`} tabIndex={-1} className="scroll-mt-6 text-sm font-medium outline-none">
         {t("title")}
       </h2>
       {!approved ? (
@@ -184,7 +204,17 @@ export function PublishPanel({
                 </span>
               </label>
             )}
-            {!imagesReady && <p className="text-sm text-muted-foreground">{t("imagesMissing")}</p>}
+            {exporter.progress.state === "running" ? (
+              <p className="text-sm text-muted-foreground tabular-nums" role="status" data-testid="publish-export-progress">
+                {exporting("running", { done: exporter.progress.done, total: exporter.progress.total || "…" })}
+              </p>
+            ) : exporter.progress.state === "failed" && !ready ? (
+              <p className="text-sm text-destructive" role="alert">
+                {exporting("failed")}
+              </p>
+            ) : (
+              !ready && <p className="text-sm text-muted-foreground">{t("imagesFirst")}</p>
+            )}
             {issues.length > 0 && (
               <div role="alert" className="text-sm text-destructive">
                 <p>{t("issues")}</p>
@@ -196,10 +226,10 @@ export function PublishPanel({
               </div>
             )}
             <div className="flex flex-wrap gap-2">
-              <Button type="submit" size="sm" disabled={pending || !imagesReady}>
+              <Button type="submit" size="sm" disabled={pending}>
                 {t("schedule")}
               </Button>
-              <Button type="button" variant="outline" size="sm" disabled={pending || !imagesReady} onClick={() => submit(true)}>
+              <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => submit(true)}>
                 {t("publishNow")}
               </Button>
             </div>

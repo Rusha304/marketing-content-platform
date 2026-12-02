@@ -7,7 +7,7 @@ import { startTransition, useActionState, useId, useRef } from "react";
 import { toast } from "sonner";
 import { CopyText } from "@/components/campaigns/copy-text";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -19,6 +19,18 @@ import { CHECKLIST_FIELDS, valueKind, type ChecklistField } from "@/lib/facts/pl
 import { reach } from "@/lib/reach";
 
 const CURRENCIES = ["KRW", "USD", "EUR", "JPY", "GBP", "CNY", "AUD", "CAD", "SGD"];
+
+/** What the card's link offers, by the post's status; an approved post's says how it goes out. */
+const ACTION = {
+  draft: "review",
+  changes_requested: "review",
+  in_review: "review",
+  approved: "review",
+  scheduled: "scheduled",
+  publishing: "publishing",
+  published: "published",
+  failed: "failed",
+} as const satisfies Record<PostRow["status"], string>;
 
 /**
  * Wraps a post action: its outcome shows as a toast, a dropped connection
@@ -84,6 +96,9 @@ export function PostCard({
   const closed = flags.filter((flag) => flag.status === "resolved");
   const focusCard = () => requestAnimationFrame(() => card.current?.focus());
   const [, rewrite, rewriting] = usePostAction(rewritePost, () => t("post.rewriteQueued"), t("post.errors.invalid"));
+  // Approved and someone here can publish: the next step is publishing, straight to that part of the page.
+  const publishable = canEdit && post.status === "approved";
+  const page = `/${workspace}/campaigns/${campaign}/posts/${post.id}`;
 
   return (
     <article
@@ -103,9 +118,20 @@ export function PostCard({
         <Badge variant={post.status === "approved" ? "secondary" : "outline"} data-testid="post-status">
           {statuses(post.status)}
         </Badge>
-        <Link href={`/${workspace}/campaigns/${campaign}/posts/${post.id}`} className="text-xs font-medium underline-offset-4 hover:underline">
-          {t("post.review")}
-        </Link>
+        {publishable ? (
+          <Link href={`${page}#publishing`} className={buttonVariants({ size: "xs" })} data-testid="post-action">
+            {t("post.actions.publish")}
+          </Link>
+        ) : (
+          <Link
+            // Past approval, what the link names (the schedule, the live post, what failed) is in the publishing section.
+            href={ACTION[post.status] === "review" ? page : `${page}#publishing`}
+            className="text-xs font-medium underline-offset-4 hover:underline"
+            data-testid="post-action"
+          >
+            {t(`post.actions.${ACTION[post.status]}`)}
+          </Link>
+        )}
         {post.busy ? (
           <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" role="status">
             {post.waiting_for_model ? (

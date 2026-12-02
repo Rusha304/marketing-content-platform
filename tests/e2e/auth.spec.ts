@@ -105,10 +105,11 @@ test("a short password is refused before reaching the server", async ({ page }) 
   );
 });
 
-test("an outside next parameter is ignored", async ({ page }) => {
+test("an outside next parameter is ignored", async ({ page, baseURL }) => {
   const email = uniqueEmail("redirect");
   await signUp(page, email, "https://evil.test/steal");
-  await expect(page).toHaveURL(/^http:\/\/localhost:3000\/[0-9a-f-]{36}\/dashboard$/);
+  // Still on this app's own address, at the new workspace's dashboard.
+  await expect(page).toHaveURL((url) => url.origin === new URL(baseURL ?? "").origin && /^\/[0-9a-f-]{36}\/dashboard$/.test(url.pathname));
 });
 
 test("a form submitted after the session ended leads to sign-in, not an error", async ({
