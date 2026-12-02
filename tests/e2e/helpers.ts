@@ -55,19 +55,24 @@ interface MailSummary {
   To: { Address: string }[];
 }
 
+/** Every email Mailpit holds for exactly this address. */
+export async function emailsTo(address: string): Promise<MailSummary[]> {
+  const search = await fetch(
+    `${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${address}"`)}`,
+  ).then((r) => r.json() as Promise<{ messages: MailSummary[] }>);
+  // Search is a substring match, so check the address exactly.
+  return search.messages.filter((m) =>
+    m.To.some((to) => to.Address.toLowerCase() === address.toLowerCase()),
+  );
+}
+
 /** Waits for the newest email to `address` and returns its confirm link. */
 export async function emailLink(address: string): Promise<string> {
   let link: string | undefined;
   await expect
     .poll(
       async () => {
-        const search = await fetch(
-          `${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${address}"`)}`,
-        ).then((r) => r.json() as Promise<{ messages: MailSummary[] }>);
-        // Search is a substring match, so check the address exactly.
-        const message = search.messages.find((m) =>
-          m.To.some((to) => to.Address.toLowerCase() === address.toLowerCase()),
-        );
+        const [message] = await emailsTo(address);
         if (!message) return undefined;
         const full = await fetch(`${MAILPIT}/api/v1/message/${message.ID}`).then(
           (r) => r.json() as Promise<{ HTML: string }>,

@@ -1,5 +1,14 @@
 import { expect, test } from "@playwright/test";
-import { alerts, emailLink, ready, signIn, signOut, signUp, uniqueEmail } from "./helpers";
+import {
+  alerts,
+  emailLink,
+  emailsTo,
+  ready,
+  signIn,
+  signOut,
+  signUp,
+  uniqueEmail,
+} from "./helpers";
 
 test("sign up creates a first workspace, and sign out and back in returns to it", async ({
   page,
@@ -36,15 +45,31 @@ test("a magic link signs in from the email", async ({ page }) => {
   await expect(page.getByTestId("account-email")).toHaveText(email);
 });
 
-test("a magic link for an unknown address looks the same and sends nothing", async ({
+test("the magic-link form answers the same for known and unknown addresses", async ({
   page,
 }) => {
-  const email = uniqueEmail("nobody");
-  await page.goto("/login");
-  await ready(page);
-  await page.getByLabel("Or get a sign-in link by email").fill(email);
-  await page.getByRole("button", { name: "Email me a sign-in link" }).click();
-  await expect(page.getByRole("status")).toContainText(`sent a sign-in link to ${email}`);
+  const known = uniqueEmail("known");
+  await signUp(page, known);
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await signOut(page);
+  const unknown = uniqueEmail("nobody");
+
+  for (const email of [known, unknown]) {
+    await page.goto("/login");
+    await ready(page);
+    // Twice in quick succession: a per-address limit applies only to real
+    // accounts, so it must not change the reply either.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await page.getByLabel("Or get a sign-in link by email").fill(email);
+      await page.getByRole("button", { name: "Email me a sign-in link" }).click();
+      await expect(page.getByRole("main").getByRole("status")).toHaveText(
+        `Check your inbox. We sent a sign-in link to ${email}.`,
+      );
+    }
+  }
+
+  // The action waits for Supabase, so any email would already be in Mailpit.
+  expect(await emailsTo(unknown)).toEqual([]);
 });
 
 test("wrong password and an invalid link show clear errors", async ({ page }) => {
@@ -54,6 +79,7 @@ test("wrong password and an invalid link show clear errors", async ({ page }) =>
   await page.getByLabel("Password").fill("not the password");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(alerts(page)).toHaveText("That email and password do not match.");
+  await expect(page.getByLabel("Email", { exact: true })).not.toHaveValue("");
 
   await page.goto("/auth/confirm?token_hash=pkce_bogus&type=email");
   await expect(page).toHaveURL(/\/login\?error=linkInvalid/);
@@ -75,4 +101,30 @@ test("an outside next parameter is ignored", async ({ page }) => {
   const email = uniqueEmail("redirect");
   await signUp(page, email, "https://evil.test/steal");
   await expect(page).toHaveURL(/^http:\/\/localhost:3000\/[0-9a-f-]{36}\/dashboard$/);
+});
+
+test("a form submitted after the session ended leads to sign-in, not an error", async ({
+  page,
+  context,
+}) => {
+  await signUp(page, uniqueEmail("expired"));
+  await expect(page).toHaveURL(/\/dashboard$/);
+  const settings = page.url().replace(/dashboard$/, "settings");
+
+  await page.goto(settings);
+  await ready(page);
+  await context.clearCookies();
+  await page.getByLabel("Workspace name").fill("After expiry");
+  await page.getByRole("button", { name: "Save" }).click();
+
+  await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByRole("heading", { name: "Sign in to your account" })).toBeVisible();
+});
+
+test("a missing page says so plainly", async ({ page }) => {
+  await signUp(page, uniqueEmail("lost"));
+  await expect(page).toHaveURL(/\/dashboard$/);
+  const response = await page.goto(page.url().replace(/dashboard$/, "nope"));
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
 });

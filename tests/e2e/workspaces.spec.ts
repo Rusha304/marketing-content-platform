@@ -59,6 +59,8 @@ test("an owner invites an editor, who joins with that role and cannot manage mem
   await row.getByRole("combobox").selectOption("reviewer");
   await row.getByRole("button", { name: "Save" }).click();
   await expect(row.getByRole("status")).toHaveText("Saved");
+  // The select keeps the saved value, so saving again does not undo it.
+  await expect(row.getByRole("combobox")).toHaveValue("reviewer");
 
   await invitee.goto(`/${ws}/dashboard`);
   await expect(invitee.getByText("Your role: Reviewer")).toBeVisible();
@@ -108,8 +110,17 @@ test("an owner renames the workspace, creates another and switches between them"
   await ready(page);
   await page.getByLabel("Workspace name").fill("Seoul Studio");
   await page.getByLabel("Time zone").selectOption("Asia/Seoul");
+  await page.getByLabel("Default language for posts").selectOption("ko");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("status")).toHaveText("Saved");
+  await expect(page.getByLabel("Time zone")).toHaveValue("Asia/Seoul");
+  await expect(page.getByLabel("Default language for posts")).toHaveValue("ko");
+
+  // A second save of another field keeps the first change.
+  await page.getByLabel("Workspace name").fill("Seoul Studio");
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.reload();
+  await expect(page.getByLabel("Time zone")).toHaveValue("Asia/Seoul");
   await expect(page.getByRole("button", { name: "Switch workspace" })).toContainText(
     "Seoul Studio",
   );
@@ -146,6 +157,52 @@ test("someone else's workspace is a 404", async ({ page, browser }) => {
   await expect(outsider).toHaveURL(/\/dashboard$/);
   const response = await outsider.goto(`/${theirs}/settings/members`);
   expect(response?.status()).toBe(404);
-  await expect(outsider.getByText("not a member")).toBeVisible();
+  await expect(outsider.getByRole("heading", { name: "Page not found" })).toBeVisible();
   await context.close();
+});
+
+test("someone with no workspace can still sign out", async ({ page, browser }) => {
+  // An owner removes the only other member, who then has no workspace.
+  const owner = uniqueEmail("owner");
+  const member = uniqueEmail("member");
+  await signUp(page, owner);
+  await expect(page).toHaveURL(/\/dashboard$/);
+  const ws = workspaceId(page);
+  await page.goto(`/${ws}/settings/members`);
+  await ready(page);
+  await page.getByLabel("Their email").fill(member);
+  await page.getByRole("button", { name: "Send invite" }).click();
+  const link = await page.getByTestId("invite-link").inputValue();
+
+  const context = await browser.newContext();
+  const other = await context.newPage();
+  await signUp(other, member, new URL(link).pathname);
+  await other.getByRole("button", { name: "Join workspace" }).click();
+  await expect(other).toHaveURL(`http://localhost:3000/${ws}/dashboard`);
+
+  await page.reload();
+  await ready(page);
+  page.once("dialog", (dialog) => dialog.accept());
+  await page
+    .getByTestId("member-row")
+    .filter({ hasText: member })
+    .getByRole("button", { name: "Remove" })
+    .click();
+  await expect(page.getByTestId("member-row").filter({ hasText: member })).toHaveCount(0);
+
+  await other.goto("/");
+  await expect(other).toHaveURL(/\/workspaces\/new$/);
+  await expect(other.getByRole("button", { name: "한국어" })).toBeVisible();
+  await other.getByRole("button", { name: "Sign out" }).click();
+  await expect(other).toHaveURL(/\/login/);
+  await context.close();
+});
+
+test("an invalid invite link offers a way back", async ({ page }) => {
+  await signUp(page, uniqueEmail("stray"));
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.goto(`/invite/${"a".repeat(64)}`);
+  await expect(alerts(page)).toContainText("invalid, has expired or has already been used");
+  await page.getByRole("link", { name: "Go to my workspace" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
 });
