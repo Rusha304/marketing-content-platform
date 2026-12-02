@@ -107,8 +107,11 @@ test("a post goes through review: refused with open items, sent back, approved w
   await page.getByTestId("copy-editor").getByLabel("Headline").fill("Spring sale, now on");
   await page.getByTestId("copy-editor").getByRole("button", { name: "Save copy" }).click();
   await expect(page.getByText("Copy saved. It's being checked again.")).toBeVisible();
+  // The new copy is checked from scratch: Submit waits for that, on the refreshed page.
+  await expect(panel(page).getByRole("button", { name: "Submit for review" })).toBeDisabled();
   await expect(panel(page).getByRole("button", { name: "Submit for review" })).toBeEnabled({ timeout: 30_000 });
   await panel(page).getByRole("button", { name: "Submit for review" }).click();
+  await expect(panel(page)).toHaveAttribute("data-status", "in_review");
   await reviewer.reload();
   await ready(reviewer);
   await panel(reviewer).getByRole("button", { name: "Approve" }).click();
