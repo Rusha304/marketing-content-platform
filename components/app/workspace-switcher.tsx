@@ -30,10 +30,11 @@ export function WorkspaceSwitcher({
     <DropdownMenu>
       <DropdownMenuTrigger
         className={buttonVariants({ variant: "ghost", className: "max-w-64 justify-between gap-2" })}
-        aria-label={t("nav.switchWorkspace")}
       >
-        <span className="truncate font-semibold">{current.name}</span>
-        <ChevronsUpDownIcon className="text-muted-foreground" />
+        {/* The visible name stays part of the button's name, with what the button does after it. */}
+        <span className="truncate font-semibold">{current.name}</span>{" "}
+        <span className="sr-only">{t("nav.switchWorkspace")}</span>
+        <ChevronsUpDownIcon aria-hidden className="text-muted-foreground" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-64">
         <DropdownMenuGroup>
