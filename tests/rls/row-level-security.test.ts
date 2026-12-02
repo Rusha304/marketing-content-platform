@@ -30,7 +30,7 @@ describe("every table in the public schema", () => {
 
 // Grants normally stop browser roles first. Granting everything here leaves
 // row-level security as the only thing between the role and the row.
-describe.each(BROWSER_ROLES)("workspaces with full grants, as %s", (role) => {
+describe.each(BROWSER_ROLES)("workspaces with full grants, as a non-member %s", (role) => {
   const asRole = (body: Parameters<typeof inRolledBackTransaction>[0]) =>
     inRolledBackTransaction(async (db) => {
       await db.query("insert into public.workspaces (name) values ('Private')");
@@ -57,6 +57,41 @@ describe.each(BROWSER_ROLES)("workspaces with full grants, as %s", (role) => {
       const updated = await db.query("update public.workspaces set name = 'X'");
       const deleted = await db.query("delete from public.workspaces");
       expect([updated.rowCount, deleted.rowCount]).toEqual([0, 0]);
+    }));
+});
+
+describe("functions", () => {
+  it("that run with owner rights all pin their search path", () =>
+    inRolledBackTransaction(async (db) => {
+      const { rows } = await db.query(
+        `select p.oid::regprocedure::text as fn from pg_proc p
+         where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)
+           and p.prosecdef
+           and not exists (
+             select 1 from unnest(coalesce(p.proconfig, '{}')) c
+             where c like 'search_path=%'
+           )`,
+      );
+      expect(rows).toEqual([]);
+    }));
+
+  it("are not callable by signed-out visitors, except the health check", () =>
+    inRolledBackTransaction(async (db) => {
+      const { rows } = await db.query(
+        `select p.oid::regprocedure::text as fn from pg_proc p
+         where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)
+           and has_function_privilege('anon', p.oid, 'execute')
+         order by 1`,
+      );
+      expect(rows).toEqual([{ fn: "schema_ready()" }]);
+    }));
+
+  it("in the private schema are not exposed through the Data API", () =>
+    inRolledBackTransaction(async (db) => {
+      const { rows } = await db.query(
+        "select has_schema_privilege('anon', 'private', 'usage') as anon",
+      );
+      expect(rows).toEqual([{ anon: false }]);
     }));
 });
 

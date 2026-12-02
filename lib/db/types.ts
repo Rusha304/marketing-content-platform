@@ -5,7 +5,67 @@ export type Database = {
   
   "public": {
           Tables: {
-            "workspaces": {
+            "audit_log": {
+                  Row: {
+                    "action": string,"actor_id": string | null,"created_at": string,"data": NonNullable<Json>,"entity": string,"entity_id": string | null,"id": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "action": string,"actor_id"?: string | null,"created_at"?: string,"data"?: NonNullable<Json>,"entity": string,"entity_id"?: string | null,"id"?: string,"workspace_id": string
+                  }
+                  Update: {
+                    "action"?: string,"actor_id"?: string | null,"created_at"?: string,"data"?: NonNullable<Json>,"entity"?: string,"entity_id"?: string | null,"id"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "audit_log_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"workspace_invitations": {
+                  Row: {
+                    "accepted_at": string | null,"accepted_by": string | null,"created_at": string,"email": string,"expires_at": string,"id": string,"invited_by": string | null,"role": Database["public"]['Enums']["workspace_role"],"token_hash": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "accepted_at"?: string | null,"accepted_by"?: string | null,"created_at"?: string,"email": string,"expires_at"?: string,"id"?: string,"invited_by"?: string | null,"role": Database["public"]['Enums']["workspace_role"],"token_hash": string,"workspace_id": string
+                  }
+                  Update: {
+                    "accepted_at"?: string | null,"accepted_by"?: string | null,"created_at"?: string,"email"?: string,"expires_at"?: string,"id"?: string,"invited_by"?: string | null,"role"?: Database["public"]['Enums']["workspace_role"],"token_hash"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "workspace_invitations_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"workspace_members": {
+                  Row: {
+                    "created_at": string,"id": string,"role": Database["public"]['Enums']["workspace_role"],"user_id": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"role": Database["public"]['Enums']["workspace_role"],"user_id": string,"workspace_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"role"?: Database["public"]['Enums']["workspace_role"],"user_id"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "workspace_members_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"workspaces": {
                   Row: {
                     "created_at": string,"default_language": string,"id": string,"name": string,"timezone": string
                   }
@@ -25,12 +85,45 @@ export type Database = {
             [_ in never]: never
           }
           Functions: {
-            "schema_ready":
+            "accept_invitation":
+{ Args: { "invite_token": string }; Returns: string
+                           },
+"change_member_role":
+{ Args: { "member": string,"new_role": Database["public"]['Enums']["workspace_role"] }; Returns: undefined
+                           },
+"create_workspace":
+{ Args: { "workspace_name": string }; Returns: string
+                           },
+"ensure_workspace":
+{ Args: { "default_name": string }; Returns: string
+                           },
+"get_invitation":
+{ Args: { "invite_token": string }; Returns: {
+              "accepted": boolean,"email": string,"expired": boolean,"role": Database["public"]['Enums']["workspace_role"],"workspace_name": string
+            }[]
+                           },
+"invite_member":
+{ Args: { "invitee_email": string,"invitee_role": Database["public"]['Enums']["workspace_role"],"ws": string }; Returns: {
+              "expires_at": string,"invitation_id": string,"token": string
+            }[]
+                           },
+"list_workspace_members":
+{ Args: { "ws": string }; Returns: {
+              "created_at": string,"email": string,"id": string,"role": Database["public"]['Enums']["workspace_role"],"user_id": string
+            }[]
+                           },
+"remove_member":
+{ Args: { "member": string }; Returns: undefined
+                           },
+"revoke_invitation":
+{ Args: { "invitation": string }; Returns: undefined
+                           },
+"schema_ready":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            }
           }
           Enums: {
-            [_ in never]: never
+            "workspace_role": "owner"|"editor"|"reviewer"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -146,7 +239,7 @@ export type CompositeTypes<
 export const Constants = {
   "public": {
           Enums: {
-            
+            "workspace_role": ["owner", "editor", "reviewer"]
           }
         }
 } as const
