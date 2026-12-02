@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import {
   chmodSync,
   mkdtempSync,
@@ -27,19 +27,21 @@ function stubPnpm(body: string) {
   chmodSync(join(dir, "pnpm"), 0o755);
 }
 
+const SECRETS = ["local-secret", "hosted-secret", "sb_secret_fake"];
+
 function run(...args: string[]) {
-  try {
-    execFileSync(process.execPath, [script, ...args], {
-      cwd: dir,
-      encoding: "utf8",
-      stdio: "pipe",
-      env: { ...process.env, PATH: `${dir}${delimiter}${process.env.PATH}` },
-    });
-    return { code: 0, stderr: "" };
-  } catch (error) {
-    const failure = error as { status: number; stderr: string };
-    return { code: failure.status, stderr: failure.stderr };
-  }
+  const result = spawnSync(process.execPath, [script, ...args], {
+    cwd: dir,
+    encoding: "utf8",
+    env: { ...process.env, PATH: `${dir}${delimiter}${process.env.PATH}` },
+  });
+  const output = result.stdout + result.stderr;
+  for (const secret of SECRETS) expect(output).not.toContain(secret);
+  return { code: result.status, stderr: result.stderr };
+}
+
+function stubStatus(status: Record<string, string>) {
+  stubPnpm(`echo '${JSON.stringify(status)}'`);
 }
 
 beforeEach(() => {
@@ -48,13 +50,11 @@ beforeEach(() => {
     join(dir, ".env.example"),
     "# header\nNEXT_PUBLIC_SUPABASE_URL=\nNEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=\nSUPABASE_SECRET_KEY=\nAI_MOCK=1\n",
   );
-  stubPnpm(
-    `echo '${JSON.stringify({
-      API_URL: local.NEXT_PUBLIC_SUPABASE_URL,
-      PUBLISHABLE_KEY: local.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-      SECRET_KEY: local.SUPABASE_SECRET_KEY,
-    })}'`,
-  );
+  stubStatus({
+    API_URL: local.NEXT_PUBLIC_SUPABASE_URL,
+    PUBLISHABLE_KEY: local.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+    SECRET_KEY: local.SUPABASE_SECRET_KEY,
+  });
 });
 
 describe("pnpm env:local", () => {
@@ -86,6 +86,15 @@ describe("pnpm env:local", () => {
       "duplicated",
       "NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321\nNEXT_PUBLIC_SUPABASE_URL=https://hosted.test",
     ],
+    [
+      "shadowed by a later local line",
+      "NEXT_PUBLIC_SUPABASE_URL=https://hosted.test\nSUPABASE_SECRET_KEY=hosted-secret\nNEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321\nSUPABASE_SECRET_KEY=local-secret",
+    ],
+    [
+      "shadowed by a later empty line",
+      "SUPABASE_SECRET_KEY=hosted-secret\nSUPABASE_SECRET_KEY=",
+    ],
+    ["colon form", "SUPABASE_SECRET_KEY: hosted-secret"],
     ["key only", "SUPABASE_SECRET_KEY=hosted-secret"],
   ])("refuses to replace a hosted value (%s)", (_label, content) => {
     writeFileSync(envFile(), `${content}\n`);
@@ -97,10 +106,36 @@ describe("pnpm env:local", () => {
 
     expect(run("--force").code).toBe(0);
     expect(written()).toEqual(local);
+    expect(readFileSync(envFile(), "utf8")).not.toContain("hosted");
+  });
+
+  it("keeps a comment on a line that already holds the local value", () => {
+    const line = "SUPABASE_SECRET_KEY=local-secret # from the local stack";
+    writeFileSync(envFile(), `${line}\n`);
+    expect(run().code).toBe(0);
+    expect(readFileSync(envFile(), "utf8")).toContain(line);
+  });
+
+  it("writes nothing when the status lacks a key, even with --force", () => {
+    writeFileSync(envFile(), "SUPABASE_SECRET_KEY=hosted-secret\n");
+    stubStatus({ API_URL: local.NEXT_PUBLIC_SUPABASE_URL });
+    const { code, stderr } = run("--force");
+    expect(code).toBe(1);
+    expect(stderr).toContain("SUPABASE_SECRET_KEY");
+    expect(readFileSync(envFile(), "utf8")).toBe(
+      "SUPABASE_SECRET_KEY=hosted-secret\n",
+    );
+  });
+
+  it("rejects output that is not JSON without repeating it", () => {
+    stubPnpm("echo sb_secret_fake");
+    const { code, stderr } = run();
+    expect(code).toBe(1);
+    expect(stderr).toContain("did not print JSON");
   });
 
   it("passes on the reason when Supabase is not running", () => {
-    stubPnpm("echo 'no such container' >&2; exit 1");
+    stubPnpm("echo sb_secret_fake; echo 'no such container' >&2; exit 1");
     const { code, stderr } = run();
     expect(code).toBe(1);
     expect(stderr).toContain("no such container");

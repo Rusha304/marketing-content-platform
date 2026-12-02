@@ -13,19 +13,23 @@ function fail(message) {
 }
 
 function readStatus() {
+  let stdout;
   try {
-    return JSON.parse(
-      execFileSync("pnpm", ["-s", "supabase", "status", "-o", "json"], {
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "pipe"],
-      }),
-    );
+    stdout = execFileSync("pnpm", ["-s", "supabase", "status", "-o", "json"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
   } catch (error) {
     // Never print stdout: it holds the keys.
-    const reason = error.stderr?.trim() || error.message;
+    const reason = error.stderr?.trim() || "supabase status failed.";
     return fail(
       `${reason}\nCould not read the local Supabase status. Is Docker running, and has \`pnpm db:start\` finished?`,
     );
+  }
+  try {
+    return JSON.parse(stdout);
+  } catch {
+    return fail("supabase status did not print JSON.");
   }
 }
 
@@ -44,10 +48,21 @@ if (missing.length > 0) {
 const exists = existsSync(FILE);
 let text = readFileSync(exists ? FILE : ".env.example", "utf8");
 
-const current = parseEnv(text);
-const conflicts = Object.keys(values).filter(
-  (name) => current[name] && current[name] !== values[name],
-);
+// Every line that sets `name`, in any spelling the env loaders accept,
+// including duplicates that an earlier or later line shadows.
+const linesFor = (name) =>
+  new RegExp(`^[ \\t]*(?:export[ \\t]+)?${name}(?:[ \\t]*=|:[ \\t]).*$`, "gm");
+const valueIn = (name, line) =>
+  parseEnv(line.replace(/^([^=:]*):/, "$1="))[name] ?? "";
+
+const conflicts = Object.entries(values)
+  .filter(([name, value]) =>
+    Array.from(text.matchAll(linesFor(name)), ([line]) =>
+      valueIn(name, line),
+    ).some((found) => found !== "" && found !== value),
+  )
+  .map(([name]) => name);
+
 if (conflicts.length > 0 && !process.argv.includes("--force")) {
   fail(
     `${FILE} already has different values for: ${conflicts.join(", ")}\nRe-run with --force to replace them with the local ones.`,
@@ -55,11 +70,12 @@ if (conflicts.length > 0 && !process.argv.includes("--force")) {
 }
 
 for (const [name, value] of Object.entries(values)) {
-  // Same spellings the env loaders accept, and every duplicate of the line.
-  const line = new RegExp(`^[ \\t]*(?:export[ \\t]+)?${name}[ \\t]*=.*$`, "gm");
-  const before = text;
-  text = text.replace(line, () => `${name}=${value}`);
-  if (text === before && parseEnv(text)[name] !== value) {
+  if (linesFor(name).test(text)) {
+    // A line that already holds the local value keeps any trailing comment.
+    text = text.replace(linesFor(name), (line) =>
+      valueIn(name, line) === value ? line : `${name}=${value}`,
+    );
+  } else {
     text = `${text.trimEnd()}\n${name}=${value}\n`;
   }
 }
