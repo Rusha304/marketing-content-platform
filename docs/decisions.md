@@ -188,7 +188,7 @@ remembered in a cookie and checked against membership before use.
 | Browser tests assume `localhost:3000` and local Mailpit. They need a base URL and a mail source that work against a deployed build | M8 |
 | With email confirmation on, a confirmation link opened in a different browser loses the invite it was heading to, and the person gets a workspace of their own first. They can still open the invite link afterwards | M6 or M8 |
 | The settings form offers only English and Korean as the default post language. Offer more when generation supports them | M4 |
-| Supabase CLI 3.5.0 was held back by pnpm's 24-hour waiting period for new releases. Update at the start of M2 | M2 |
+| Supabase CLI 3.5.0 was held back by pnpm's 24-hour waiting period for new releases; still pending at the end of M2 | M3 |
 
 ## M2. Library and ingestion
 
@@ -196,3 +196,81 @@ remembered in a cookie and checked against membership before use.
 the toast shadcn/ui recommends. It is wrapped in `components/ui/toaster.tsx`
 instead of shadcn's version, which needs `next-themes` for no benefit here.
 Interface guidelines live in `docs/design.md`.
+
+**Jobs and sources are created only through checked functions.** Browser roles
+cannot insert jobs at all. `create_file_source`, `finish_upload`,
+`create_url_source` and `retry_source` check the caller's role, choose the
+storage path and queue the job themselves. Every job handler reads its source
+inside the job's own workspace, never from the payload alone.
+
+**Uploads are re-checked from the stored bytes.** The browser's hash, type and
+size only guide the first steps (spotting a duplicate before uploading). The
+job downloads the file and checks its real type, size, SHA-256 and, for videos,
+the length from the movie header, wherever in the file it sits. A storage rule
+lets people upload only to the exact path prepared for a source that is still
+uploading.
+
+**Every job step is safe to run twice.** Chunks are replaced, not added; fact
+extraction clears its own batch before inserting. A job whose runner died is
+claimed again after 10 minutes. A job waiting for an AI model gets its attempt
+back.
+
+**The tick answers at once.** `/api/jobs/tick` checks its bearer secret (both
+sides hashed, so lengths never differ), replies 202 and does the work in
+`after()`, so the database's 5-second HTTP timeout never cuts it short. The
+schedule reads its URL and secret from Vault and does nothing without them.
+`pnpm env:local` generates a local-only `CRON_SECRET`.
+
+**Page numbers.** PDF pages and PPTX slides keep their numbers; speaker notes
+belong to their slide. DOCX files and web pages have no fixed pages, so their
+facts say "In the text" instead of a page.
+
+**AI calls.** Each task reads a provider chain from its environment variable
+(`provider:model`, split on the first colon because model ids contain colons).
+Providers without a key, or that cannot take the input (Groq takes no PDFs or
+video), are skipped. An answer that fails the schema gets one retry with the
+validation error; rate limits, server errors, timeouts and failed connections
+move to the next provider. When none can answer, the job waits 15 minutes
+without using up an attempt, and the source shows "Waiting for AI". Answers
+are cached by a hash of task, model and input for 30 days. In mock mode
+(`AI_MOCK=1`) rule-based stand-ins answer instead.
+
+**Embeddings.** `gemini-embedding-2` at 768 dimensions, which it normalises
+itself; the column is `vector(768)` with an HNSW cosine index. Changing either
+means re-embedding everything.
+
+**Large media and AI.** Gemini accepts inline files up to about 20 MB. Larger
+scanned PDFs fail with a clear message; larger videos keep their keyframes and
+skip the transcript. The Files API could lift this later.
+
+**URL fetching.** `lib/security/ssrf.ts` resolves DNS inside the connection, so
+the address checked is the address used, refuses any name with a non-public
+record, re-checks every redirect (at most three), and limits time (10 s), size
+(5 MB, counted after decompression) and type. `URL_FETCH_ALLOW_LOCAL` lets
+tests reach exact local `ip:port` pairs and is ignored unless the app itself
+runs on localhost.
+
+**Parsers.** `unpdf` for PDF text, `officeparser` for PPTX and DOCX (marked as
+an external server package, since bundling breaks its exports; its install
+script, from `tesseract.js`, is denied), Readability with linkedom for web
+pages, `file-type` for real file types, and `undici` for the pinned fetches.
+`officeparser` asks for Node 26.12.1 or later; it works on 26.4 with a warning.
+
+**Video frames come from the browser.** Up to five WebP frames are captured
+with a `<video>` element before upload. A video the browser cannot decode
+uploads without frames; the server still checks its length.
+
+**The `ai` package's agent skill is left unapproved.** pnpm 12 asks before
+linking skills that packages ship; nothing in the app needs it.
+
+### Checked against official documentation on 2 December 2026
+
+| Topic | Finding | Effect |
+| --- | --- | --- |
+| Gemini free limits | Not published; shown per project in AI Studio | The spec's "about 20 a day" cannot be confirmed; quota display (M4) reads our own call log |
+| Gemini free tier data | Prompts may be used to improve Google's products | The upload screen says so |
+| Strongest free Gemini model | Hydrogen; Pro-class models are paid | Hydrogen needs `thinkingLevel: low` to fit a job step |
+| Groq free limits | 8K tokens a minute, 200K a day | About 25-30 large calls a day |
+| OpenRouter free limits | 50 requests a day across all free models | Last resort only |
+| Gemini file URLs | Fetched only up to 15 MB, and never local ones | Files are sent as bytes |
+| Supabase signed uploads | Need an insert policy when the URL is created; checked against the declared type only | The job checks the real bytes |

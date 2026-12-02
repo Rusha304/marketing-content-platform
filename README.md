@@ -47,10 +47,40 @@ Changes to `supabase/config.jsonc` or `supabase/templates/` take effect after
 else in `.env.local` alone and refuses to replace values that differ from the
 local ones, such as a hosted project's keys, unless you pass `--force`.
 
+## Library
+
+Upload PDF, PPTX, DOCX, PNG, JPG, WebP, MP4 or MOV files, or add a web page, as
+facts, a style reference, or images and video only. Each item is processed in
+the background: text is read page by page, embedded, and facts are pulled out
+for review. Facts can be confirmed, rejected or corrected, and show the page
+they came from.
+
+Background work runs through a job queue. Locally the database calls
+`/api/jobs/tick` every minute, and new work also starts it straight away. For
+that, `.env.local` needs `CRON_SECRET` and `JOBS_TICK_URL`, which
+`pnpm env:local` fills in for local use.
+
+If `pnpm dev` starts reloading pages endlessly after `next.config.ts` changes,
+stop it and start it again.
+
 ## Mock mode
 
 `AI_MOCK=1` and `CHANNELS_MOCK=1` are on by default in `.env.example`. With
-both set, no AI provider or social network is called.
+both set, no AI provider or social network is called; rule-based stand-ins
+read prices, discounts, dates and contacts from the text instead.
+
+To use real models, set `AI_MOCK=0`, add at least `GOOGLE_GENERATIVE_AI_API_KEY`
+and set the chains, for example:
+
+```
+AI_CHAIN_EXTRACT=google:gemini-3.5-flash-lite,google:gemini-3.6-flash
+AI_CHAIN_VISION=google:gemini-3.5-flash-lite,google:gemini-3.6-flash
+AI_CHAIN_DOCUMENT=google:gemini-3.6-flash,google:gemini-3.5-flash-lite
+EMBEDDING_MODEL=gemini-embedding-2
+EMBEDDING_DIM=768
+```
+
+Model ids change often; check the provider's model list before relying on these.
 
 ## Checks
 
