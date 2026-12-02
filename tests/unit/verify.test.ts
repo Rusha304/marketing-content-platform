@@ -1080,3 +1080,32 @@ describe("unmatchedClaims: what the copy shows, however it is encoded", () => {
     expect(extractClaims(text)).toEqual([]);
   });
 });
+
+describe("unmatchedClaims: ordinary copy", () => {
+  const roses = fact("price", "$65", { subject: "Dozen roses", valueNumber: 65, currency: "USD" });
+  const course = fact("price", "₩450,000 for 8 weeks", { subject: "Winter course", valueNumber: 450000, currency: "KRW" });
+  const latte = fact("price", "6,500원", { subject: "Chestnut latte", valueNumber: 6500, currency: "KRW" });
+  const workshop = fact("hours", "Tuesday to Saturday, 9 am to 6 pm", { subject: "Workshop" });
+
+  it.each([
+    ["A dozen roses for $65.", [roses]],
+    ["Open Tuesday to Saturday, 9 am to 6 pm.", [workshop]],
+    ["Drop your bike off any Saturday.", [workshop]],
+    ["8주 과정, 45만 원.", [course]],
+    ["가을 신메뉴 밤 라떼, 한 잔에 6,500원.", [latte]],
+    ["We can't wait to see you! Two friends, one table, endless bread.", []],
+    ["두 분이 함께 오셔도 좋아요. 한 번 맛보면 잊지 못할 거예요.", []],
+    ["이번 주말, 가족과 함께 특별한 하루를 보내세요.", []],
+  ] as [string, FactValue[]][])("leaves %j alone", (text, facts) => {
+    expect(unbacked(text, { facts })).toEqual([]);
+  });
+
+  it("still flags a count that an offer depends on", () => {
+    expect(unbacked("Only two left! Three more spots this week.")).toEqual(["two", "Three"]);
+    expect(unbacked("Buy two, get one free.")).toEqual(["two"]);
+    expect(unbacked("Join a thousand happy members.")).toEqual(["a thousand"]);
+    expect(unbacked("선착순 열 명! 세 명까지 무료.")).toEqual(["열 명", "세 명"]);
+    // The subject backs a count, never a price.
+    expect(unbacked("A dozen roses for $12.", { facts: [roses] })).toEqual(["$12"]);
+  });
+});

@@ -508,6 +508,26 @@ the workspace that the post does not cite backs nothing, and a placeholder for
 an unknown field is flagged too. Unmatched ones become `unverified_claim`
 flags; a person can mark one checked.
 
+**What the checker counts as a claim, and what it does not read.** Some
+lines had to be drawn between catching disguised claims and flagging ordinary
+copy:
+- A number word under a hundred is a claim only where an offer depends on it:
+  before a unit or "left" ("two days left", "three more spots") or after
+  "only", "buy", "last" and the like. "Two friends, one table" is not.
+  Korean counts of people and servings ("두 분이 함께", "한 잔에") are claims
+  only as a limit ("세 명까지", "선착순 열 명").
+- A count in a cited fact's subject backs the same count in the copy ("Dozen
+  roses" backs "a dozen"), but never a price or a percentage.
+- A weekday is backed by a dated fact that falls on it or by a fact that names
+  it, ranges included ("Tuesday to Saturday" backs "any Saturday"). Months
+  standing alone ("ends in March") are read as dates.
+- Not read yet: a capitalised two-letter domain ending ("Evil.Ru"), weekday
+  abbreviations outside a range, ordinal words, Sino-Korean numbers before
+  counters ("삼 개월"), and domains in other scripts inside email addresses.
+  "3만 오천원" is read as two claims, not one amount.
+- "in one day" is flagged even when a fact says "same-day"; a person marks it
+  checked.
+
 **Then a light model looks for unsupported statements.** Numbers are not the
 only claims: "award-winning" or "guaranteed results" can be just as wrong.
 Once a campaign is ready, `verify_claims` asks the verify chain, per language,

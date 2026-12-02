@@ -206,6 +206,11 @@ const EN_NUMBER = String.raw`(?:(?:${EN_UNDER_1000}|a)\s+(?:million|billion)(?:,
 const EN_ORDINAL_DAY = String.raw`(?:(?:twenty|thirty)[\s-]?)?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)|tenth|eleventh|twelfth|(?:thir|four|fif|six|seven|eigh|nine)teenth|twentieth|thirtieth`;
 /** What "one" must come before to be a number: "one day only", not "buy one, get one free". */
 const ONE_UNIT = /^[\s-]+(?:days?|nights?|weeks?|months?|years?|hours?|minutes?|items?|pieces?)(?![a-z])/i;
+// Under a hundred, a number word with no percent or currency is a claim only where it counts something an
+// offer depends on ("two days left", "three more spots", "buy two", "only five"), not in "two friends, one table".
+const COUNT_AFTER =
+  /^[\s-]+(?:more[\s-]+)?(?:days?|nights?|weeks?|months?|years?|hours?|minutes?|items?|pieces?|spots?|seats?|places?|tickets?|sessions?|classes|class|lessons?|visits?|times|left|remaining|free|winners?)(?![a-z])/i;
+const COUNT_BEFORE = /(?:^|[^A-Za-z])(?:only|just|last|top|over|under|up\s+to|more\s+than|at\s+least|buy|get|within|first)[\s-]+$/i;
 
 // Sino-Korean numerals, read only before money, a percent or a counter ("삼만원", "만 원", "이십 퍼센트", "백 명").
 // A space may follow 만 or 억, as in "삼만 오천 원".
@@ -223,6 +228,10 @@ const KO_NATIVE_TENS: Record<string, number> = { 열: 10, 스물: 20, 스무: 20
 const KO_NATIVE_COUNTERS = "달|개월|가지|개|명|번(?!째)|시간|주(?![세시셔신])|해|장|권|병|잔|분|배|사람|살";
 // 한 번 (once), 한 해 (the year), 한 주 (the week), 한 분 한 분 and 한 배 are set phrases more than counts.
 const KO_SET_PHRASES = new Set(["번", "해", "주", "분", "사람", "배"]);
+// People and servings ("두 분이 함께", "한 잔에 6,500원") are counted as a limit only: "세 명까지", "열 분 한정".
+const KO_PEOPLE_COUNTERS = new Set(["명", "분", "사람", "잔", "살"]);
+const KO_LIMIT_AFTER = /^\s?(?:까지|이상|이하|이내|한정|선착순|무료|당|씩|만|에게|부터)/;
+const KO_LIMIT_BEFORE = /(?:선착순|최대|최소|단|딱|총|매일|하루)\s?$/;
 const KO_DAYS: Record<string, number> = { 이틀: 2, 사흘: 3, 나흘: 4, 닷새: 5, 엿새: 6 };
 // Months as Sino-Korean words. Not 일월 or 이월, which are also "sun and moon" and "carried over" (이월상품).
 const KO_MONTH_WORDS: Record<string, number> = { 삼: 3, 사: 4, 오: 5, 유: 6, 칠: 7, 팔: 8, 구: 9, 시: 10, 십일: 11, 십이: 12 };
@@ -1032,9 +1041,12 @@ const PASSES: Pass[] = [
       if (unit) return unit;
       // "Zero waste" is no claim; zero counts beside a unit.
       if (/^zero$/i.test(m[1]!)) return null;
+      const after = m.input.slice(m.index + m[0].length);
       // "One" alone is a pronoun ("buy one, get one free"); it counts before a unit.
-      if (/^one$/i.test(m[1]!) && !ONE_UNIT.test(m.input.slice(m.index + m[0].length))) return null;
-      return { kind: "number", value };
+      if (/^one$/i.test(m[1]!)) return ONE_UNIT.test(after) ? { kind: "number", value } : null;
+      const before = m.input.slice(Math.max(0, m.index - 16), m.index);
+      // A hundred or more is a claim on its own: "a thousand members", "two million fans".
+      return value >= 100 || COUNT_AFTER.test(after) || COUNT_BEFORE.test(before) ? { kind: "number", value } : null;
     },
   },
   // 만 원, 삼만원, 오천 원, 이십 퍼센트, 오십 프로.
@@ -1069,6 +1081,11 @@ const PASSES: Pass[] = [
     claim: (m) => {
       const [, numeral = "", counter = ""] = m;
       if (numeral === "한" && KO_SET_PHRASES.has(counter)) return null;
+      if (KO_PEOPLE_COUNTERS.has(counter)) {
+        const after = m.input.slice(m.index + m[0].length);
+        const before = m.input.slice(Math.max(0, m.index - 8), m.index);
+        if (!KO_LIMIT_AFTER.test(after) && !KO_LIMIT_BEFORE.test(before)) return null;
+      }
       const tens = Object.keys(KO_NATIVE_TENS).find((word) => numeral.startsWith(word));
       return { kind: "number", value: (tens ? KO_NATIVE_TENS[tens]! : 0) + (KO_NATIVE[numeral.slice(tens?.length ?? 0)] ?? 0) };
     },
@@ -1345,6 +1362,10 @@ function buildIndex(known: Known): Index {
       if (isAmount) index.amounts.push({ value, currencies: currency });
       if (isPercent) index.percents.push(value);
     }
+    // A count in what the fact is about backs the same count in the copy: "Dozen roses" backs "a dozen".
+    const subject = normalise(fact.subject).text;
+    for (const [raw] of subject.matchAll(new RegExp(NUM, "g"))) index.numbers.push(number(raw));
+    index.numbers.push(...numberWords(subject));
     const day = isoDate(fact.valueDate);
     if (day) {
       index.dates.push(day);
