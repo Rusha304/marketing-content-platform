@@ -51,7 +51,11 @@ export async function updateSession(request: NextRequest) {
   const signedIn = Boolean(data?.claims?.sub);
   const { pathname, search } = request.nextUrl;
 
-  if (!signedIn && !isPublic(pathname)) {
+  // Only page loads are redirected. A form posted after the session ended
+  // reaches its action, whose own sign-in check sends a proper redirect;
+  // redirecting the POST here would break the action and lose the input.
+  const isRead = request.method === "GET" || request.method === "HEAD";
+  if (!signedIn && isRead && !isPublic(pathname)) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = "";

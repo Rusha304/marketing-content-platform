@@ -111,6 +111,7 @@ export function MagicLinkForm({ action, next }: { action: Action; next: string }
           type="email"
           autoComplete="email"
           placeholder={common("email")}
+          defaultValue={state.email}
           required
         />
         <Button type="submit" variant="outline" disabled={pending}>

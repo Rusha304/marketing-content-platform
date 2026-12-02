@@ -15,6 +15,11 @@ export interface AuthFormState {
   email?: string;
 }
 
+function submittedEmail(formData: FormData) {
+  const value = formData.get("email");
+  return typeof value === "string" ? value : "";
+}
+
 function readNext(formData: FormData) {
   return safeNextPath(formData.get("next"));
 }
@@ -26,11 +31,11 @@ export async function signIn(
   const parsed = z
     .object({ email: emailSchema, password: z.string().min(1) })
     .safeParse({ email: formData.get("email"), password: formData.get("password") });
-  if (!parsed.success) return { error: "invalidCredentials" };
+  if (!parsed.success) return { error: "invalidCredentials", email: submittedEmail(formData) };
 
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword(parsed.data);
-  if (error) return { error: authFailure(error) };
+  if (error) return { error: authFailure(error), email: parsed.data.email };
 
   redirect(await afterSignIn(readNext(formData)));
 }
@@ -45,7 +50,10 @@ export async function signUp(
   });
   if (!parsed.success) {
     const field = parsed.error.issues[0]?.path[0];
-    return { error: field === "password" ? "weakPassword" : "invalidEmail" };
+    return {
+      error: field === "password" ? "weakPassword" : "invalidEmail",
+      email: submittedEmail(formData),
+    };
   }
 
   const next = readNext(formData);
@@ -54,7 +62,7 @@ export async function signUp(
     ...parsed.data,
     options: { emailRedirectTo: `${env().APP_URL}/auth/confirm` },
   });
-  if (error) return { error: authFailure(error) };
+  if (error) return { error: authFailure(error), email: parsed.data.email };
 
   // With email confirmation on, there is no session until the link is opened.
   if (!data.session) {
@@ -69,7 +77,7 @@ export async function sendMagicLink(
   formData: FormData,
 ): Promise<AuthFormState> {
   const parsed = emailSchema.safeParse(formData.get("email"));
-  if (!parsed.success) return { error: "invalidEmail" };
+  if (!parsed.success) return { error: "invalidEmail", email: submittedEmail(formData) };
 
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithOtp({
@@ -80,14 +88,11 @@ export async function sendMagicLink(
     },
   });
 
-  // An unknown address gets the same answer as a known one, so the form
-  // cannot be used to find out who has an account.
+  // Every outcome gets the same reply, so this form cannot tell anyone which
+  // addresses have an account. Errors only reach existing accounts (unknown
+  // ones stop at otp_disabled), so even a rate limit would give that away.
   if (error && error.code !== "otp_disabled") {
-    const failure = authFailure(error);
-    if (failure === "unexpected") {
-      console.error("Magic link failed:", error.code, error.message);
-    }
-    return { error: failure };
+    console.error("Magic link failed:", error.code, error.message);
   }
 
   await rememberNext(readNext(formData));

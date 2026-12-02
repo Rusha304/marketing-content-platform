@@ -63,7 +63,11 @@ export function safeNextPath(value: unknown, fallback = "/"): string {
   try {
     const url = new URL(value, "http://same.origin");
     if (url.origin !== "http://same.origin") return fallback;
-    return `${url.pathname}${url.search}${url.hash}`;
+    const path = `${url.pathname}${url.search}${url.hash}`;
+    // Dot segments can collapse "/.//host" into "//host", which a browser
+    // reads as another site, so check the normalised result as well.
+    if (path.startsWith("//") || path.includes("\\")) return fallback;
+    return path;
   } catch {
     return fallback;
   }
