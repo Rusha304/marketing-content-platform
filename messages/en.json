@@ -1,0 +1,134 @@
+{
+  "common": {
+    "appName": "Marketing Content Platform",
+    "email": "Email",
+    "password": "Password",
+    "save": "Save",
+    "saved": "Saved",
+    "cancel": "Cancel",
+    "copy": "Copy",
+    "copied": "Copied",
+    "loading": "Loading…",
+    "unexpectedError": "Something went wrong. Please try again.",
+    "language": "Language",
+    "languages": {
+      "en": "English",
+      "ko": "한국어"
+    }
+  },
+  "roles": {
+    "owner": "Owner",
+    "editor": "Editor",
+    "reviewer": "Reviewer"
+  },
+  "auth": {
+    "signIn": "Sign in",
+    "signUp": "Create account",
+    "signOut": "Sign out",
+    "signInTitle": "Sign in to your account",
+    "signUpTitle": "Create your account",
+    "noAccount": "No account yet?",
+    "haveAccount": "Already have an account?",
+    "orMagicLink": "Or get a sign-in link by email",
+    "sendMagicLink": "Email me a sign-in link",
+    "magicLinkSent": "Check your inbox. We sent a sign-in link to {email}.",
+    "confirmSent": "Check your inbox. Confirm your email address to finish creating your account.",
+    "passwordHint": "At least {min} characters.",
+    "errors": {
+      "invalidCredentials": "That email and password do not match.",
+      "emailNotConfirmed": "Confirm your email address first. Check your inbox for the link.",
+      "userExists": "An account with this email already exists. Sign in instead.",
+      "weakPassword": "Choose a password of at least {min} characters.",
+      "invalidEmail": "Enter a valid email address.",
+      "rateLimited": "Too many attempts. Wait a few minutes and try again.",
+      "linkInvalid": "This sign-in link is invalid or has expired. Request a new one."
+    }
+  },
+  "nav": {
+    "dashboard": "Dashboard",
+    "settings": "Settings",
+    "workspaces": "Workspaces",
+    "newWorkspace": "New workspace",
+    "switchWorkspace": "Switch workspace",
+    "account": "Account"
+  },
+  "dashboard": {
+    "title": "Dashboard",
+    "welcome": "Welcome to {workspace}",
+    "yourRole": "Your role: {role}",
+    "emptyTitle": "Nothing here yet",
+    "emptyBody": "Campaigns, posts and your publishing calendar will appear here."
+  },
+  "workspace": {
+    "defaultName": "My workspace",
+    "newTitle": "Create a workspace",
+    "newDescription": "Each workspace has its own brand, library, members and campaigns.",
+    "create": "Create workspace",
+    "notFound": "This workspace does not exist, or you are not a member of it."
+  },
+  "settings": {
+    "title": "Settings",
+    "general": "General",
+    "members": "Members",
+    "generalDescription": "Basic details for this workspace.",
+    "name": "Workspace name",
+    "timezone": "Time zone",
+    "defaultLanguage": "Default language for posts",
+    "ownerOnly": "Only owners can change these settings.",
+    "errors": {
+      "nameRequired": "Enter a name of up to 120 characters.",
+      "timezoneInvalid": "Choose a valid time zone."
+    }
+  },
+  "members": {
+    "title": "Members",
+    "description": "People who can work in this workspace.",
+    "you": "You",
+    "role": "Role",
+    "joined": "Joined",
+    "remove": "Remove",
+    "removeConfirm": "Remove {email} from this workspace?",
+    "changeRole": "Change role for {email}",
+    "roleHelp": {
+      "owner": "Manages members, brand and connected accounts, and can approve posts.",
+      "editor": "Creates and edits content.",
+      "reviewer": "Comments on and approves posts."
+    },
+    "inviteTitle": "Invite someone",
+    "inviteDescription": "They get a link that works for 7 days, for that email address only.",
+    "inviteEmail": "Their email",
+    "inviteRole": "Their role",
+    "sendInvite": "Send invite",
+    "inviteCreated": "Invite created for {email}.",
+    "inviteEmailed": "We emailed the invite link to {email}.",
+    "inviteShareLink": "Email is not set up, so send them this link yourself:",
+    "pendingTitle": "Pending invites",
+    "pendingEmpty": "No pending invites.",
+    "expires": "Expires {date}",
+    "revoke": "Revoke",
+    "ownerOnly": "Only owners can invite people or change roles.",
+    "errors": {
+      "lastOwner": "A workspace needs at least one owner. Make someone else an owner first.",
+      "alreadyMember": "That person is already a member.",
+      "notAllowed": "Only owners can do that.",
+      "invalidEmail": "Enter a valid email address."
+    }
+  },
+  "invite": {
+    "title": "Join {workspace}",
+    "body": "You have been invited to join as {role}.",
+    "accept": "Join workspace",
+    "wrongAccount": "This invite is for {email}. You are signed in as {current}. Sign out and sign in with the invited address.",
+    "invalid": "This invite link is invalid, has expired or has already been used. Ask the workspace owner for a new one.",
+    "signInFirst": "Sign in or create an account with {email} to accept this invite."
+  },
+  "email": {
+    "inviteSubject": "You are invited to {workspace}",
+    "inviteBody": "{inviter} invited you to join {workspace} as {role}. Open this link within 7 days to accept: {link}"
+  },
+  "errorPage": {
+    "title": "Something went wrong",
+    "body": "The page could not be loaded. Please try again.",
+    "retry": "Try again"
+  }
+}
