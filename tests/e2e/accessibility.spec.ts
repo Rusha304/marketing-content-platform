@@ -71,6 +71,8 @@ async function calendar(page: Page, path: string, name: string) {
 
 test("every main page has no serious or critical accessibility violations, in English and Korean", async ({ page }) => {
   test.setTimeout(300_000);
+  // Toasts and dialogs settle at once, so a scan never catches them half faded in.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   const findings: Finding[] = [];
 
   // Signed out.
@@ -155,6 +157,8 @@ test("every main page has no serious or critical accessibility violations, in En
   await page.getByTestId("publish-panel").getByRole("button", { name: "Schedule" }).click();
   await expect(page.getByTestId("schedules").locator("li").first()).toHaveAttribute("data-status", "scheduled");
   await ready(page);
+  // The success toast is on screen, so its colours are checked too.
+  await expect(page.locator('[data-sonner-toast][data-type="success"]')).toBeVisible();
   findings.push(...(await scan(page, "review (scheduled)")));
 
   // The month around today, and the week that holds the scheduled post.

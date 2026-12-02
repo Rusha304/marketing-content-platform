@@ -151,3 +151,12 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Sonner's light rich colours sit just under 4.5:1 on their tinted backgrounds. Darker text keeps
+   every toast type readable. The extra html selector outranks the rules Sonner injects at runtime. */
+html [data-sonner-toaster][data-sonner-theme="light"] {
+  --success-text: hsl(140 100% 22%);
+  --info-text: hsl(210 92% 38%);
+  --warning-text: hsl(28 92% 30%);
+  --error-text: hsl(360 100% 40%);
+}
