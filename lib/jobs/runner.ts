@@ -2,7 +2,7 @@ import "server-only";
 import { limits } from "@/lib/config";
 import { createServiceClient, type ServiceClient } from "@/lib/db/service";
 import type { Database } from "@/lib/db/types";
-import { PermanentJobError, WaitForModelError } from "@/lib/jobs/errors";
+import { PermanentJobError, RetryLaterError, WaitForModelError } from "@/lib/jobs/errors";
 import { handlers } from "@/lib/jobs/handlers";
 import { sweepAbandonedUploads, sweepOrphanedFiles } from "@/lib/jobs/sweep";
 
@@ -36,6 +36,21 @@ export async function settle(db: ServiceClient, job: Job, error: unknown, summar
   // than record this run's failure.
   const requeued = await db.rpc("requeue_if_rerun", { job: job.id });
   if (requeued.data) {
+    summary.retried++;
+    return;
+  }
+
+  if (error instanceof RetryLaterError) {
+    await db
+      .from("jobs")
+      .update({
+        status: "queued",
+        locked_at: null,
+        attempts: Math.max(0, job.attempts - 1),
+        run_at: new Date(now + error.retryAfterSeconds * 1000).toISOString(),
+        last_error: message(error),
+      })
+      .eq("id", job.id);
     summary.retried++;
     return;
   }
@@ -183,6 +198,8 @@ export async function runDueJobs(
         if (error instanceof PermanentJobError) {
           // Refusing bad input (wrong type, duplicate, blocked address) is normal.
           console.warn(`Job ${job.type} ${job.id} stopped: ${message(error)}`);
+        } else if (error instanceof RetryLaterError) {
+          console.warn(`Job ${job.type} ${job.id} runs again in ${error.retryAfterSeconds}s: ${message(error)}`);
         } else if (error instanceof WaitForModelError) {
           console.warn(`Job ${job.type} ${job.id} waiting: ${message(error)}`);
         } else {

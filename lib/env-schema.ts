@@ -63,6 +63,9 @@ export const envSchema = z.object({
   LINKEDIN_CLIENT_SECRET: optionalString,
   META_APP_ID: optionalString,
   META_APP_SECRET: optionalString,
+  // Instagram Login has its own app id and secret, shown under Instagram > API setup.
+  INSTAGRAM_APP_ID: optionalString,
+  INSTAGRAM_APP_SECRET: optionalString,
   RESEND_API_KEY: optionalString,
   EMAIL_FROM: z.preprocess(
     blankToUndefined,

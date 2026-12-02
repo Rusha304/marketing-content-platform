@@ -85,6 +85,8 @@ for (const [name, value] of Object.entries(values)) {
 // project gets its own values from its owner.
 const localDefaults = {
   CRON_SECRET: () => randomBytes(32).toString("base64"),
+  // Encrypts connected-account tokens; a hosted project's owner sets its own.
+  TOKEN_ENCRYPTION_KEY: () => randomBytes(32).toString("base64"),
   // Where the local database's scheduler reaches the dev server.
   JOBS_TICK_URL: () => "http://host.docker.internal:3000/api/jobs/tick",
   // The test page server's address, reachable only while the app runs locally.

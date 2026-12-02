@@ -40,3 +40,19 @@ export class WaitForModelError extends Error {
     this.name = "WaitForModelError";
   }
 }
+
+/**
+ * The job is not finished but should run again later: a publish waiting for
+ * a platform to process media, or one backing off after a temporary error.
+ * Its own retry count lives with what it works on, so the attempt is given
+ * back here.
+ */
+export class RetryLaterError extends Error {
+  constructor(
+    message: string,
+    readonly retryAfterSeconds: number,
+  ) {
+    super(message);
+    this.name = "RetryLaterError";
+  }
+}
