@@ -34,6 +34,7 @@ export const envSchema = z.object({
     httpUrl.default("http://localhost:3000"),
   ),
   CRON_SECRET: z.preprocess(blankToUndefined, z.string().min(32).optional()),
+  JOBS_TICK_URL: z.preprocess(blankToUndefined, httpUrl.optional()),
   TOKEN_ENCRYPTION_KEY: z.preprocess(
     blankToUndefined,
     base64Bytes(32).optional(),

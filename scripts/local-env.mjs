@@ -2,6 +2,7 @@
 // Other lines are left alone. Values that differ from the local ones, such as
 // a hosted project's keys, are only replaced with --force.
 import { execFileSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 
@@ -78,6 +79,21 @@ for (const [name, value] of Object.entries(values)) {
   } else {
     text = `${text.trimEnd()}\n${name}=${value}\n`;
   }
+}
+
+// Local-only defaults, written only when the variable is empty. A hosted
+// project gets its own values from its owner.
+const localDefaults = {
+  CRON_SECRET: () => randomBytes(32).toString("base64"),
+  // Where the local database's scheduler reaches the dev server.
+  JOBS_TICK_URL: () => "http://host.docker.internal:3000/api/jobs/tick",
+};
+for (const [name, make] of Object.entries(localDefaults)) {
+  if (parseEnv(text)[name]) continue;
+  const value = make();
+  text = linesFor(name).test(text)
+    ? text.replace(linesFor(name), `${name}=${value}`)
+    : `${text.trimEnd()}\n${name}=${value}\n`;
 }
 
 if (exists) chmodSync(FILE, 0o600);

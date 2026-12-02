@@ -21,6 +21,11 @@ const local = {
 let dir: string;
 const envFile = () => join(dir, ".env.local");
 const written = () => parseEnv(readFileSync(envFile(), "utf8"));
+/** The written file without the local-only defaults the script adds. */
+const supabaseValues = () =>
+  Object.fromEntries(
+    Object.entries(written()).filter(([name]) => !["CRON_SECRET", "JOBS_TICK_URL"].includes(name)),
+  );
 
 function stubPnpm(body: string) {
   writeFileSync(join(dir, "pnpm"), `#!/bin/sh\n${body}\n`);
@@ -60,14 +65,18 @@ beforeEach(() => {
 describe("pnpm env:local", () => {
   it("creates a private file from the example", () => {
     expect(run().code).toBe(0);
-    expect(written()).toEqual({ ...local, AI_MOCK: "1" });
+    const { CRON_SECRET, JOBS_TICK_URL, ...rest } = written();
+    expect(rest).toEqual({ ...local, AI_MOCK: "1" });
+    expect(Buffer.from(CRON_SECRET ?? "", "base64")).toHaveLength(32);
+    expect(JOBS_TICK_URL).toBe("http://host.docker.internal:3000/api/jobs/tick");
     expect(statSync(envFile()).mode & 0o777).toBe(0o600);
   });
 
   it("keeps other values and tightens an existing file", () => {
-    writeFileSync(envFile(), "GROQ_API_KEY=mine\n", { mode: 0o644 });
+    writeFileSync(envFile(), "GROQ_API_KEY=mine\nCRON_SECRET=keep-me\n", { mode: 0o644 });
     expect(run().code).toBe(0);
-    expect(written()).toEqual({ ...local, GROQ_API_KEY: "mine" });
+    expect(supabaseValues()).toEqual({ ...local, GROQ_API_KEY: "mine" });
+    expect(written().CRON_SECRET).toBe("keep-me");
     expect(statSync(envFile()).mode & 0o777).toBe(0o600);
   });
 
@@ -105,7 +114,7 @@ describe("pnpm env:local", () => {
     expect(readFileSync(envFile(), "utf8")).toBe(`${content}\n`);
 
     expect(run("--force").code).toBe(0);
-    expect(written()).toEqual(local);
+    expect(supabaseValues()).toEqual(local);
     expect(readFileSync(envFile(), "utf8")).not.toContain("hosted");
   });
 
