@@ -1,0 +1,82 @@
+import { randomUUID } from "node:crypto";
+import { expect, type Page } from "@playwright/test";
+
+const MAILPIT = "http://127.0.0.1:54324";
+
+export function uniqueEmail(label: string) {
+  return `${label}-${randomUUID().slice(0, 8)}@example.test`;
+}
+
+export const PASSWORD = "correct horse battery";
+
+/**
+ * Waits until the page's scripts have loaded, so a form is hydrated before a
+ * test types into it. Without this, dev mode can reset typed values.
+ */
+export async function ready(page: Page) {
+  await page.waitForLoadState("networkidle");
+}
+
+/** Messages inside the page, not Next's route announcer. */
+export function alerts(page: Page) {
+  return page.getByRole("main").getByRole("alert");
+}
+
+export async function signUp(page: Page, email: string, next?: string) {
+  await page.goto(next ? `/signup?next=${encodeURIComponent(next)}` : "/signup");
+  await ready(page);
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Create account" }).click();
+}
+
+export async function signIn(page: Page, email: string) {
+  await page.goto("/login");
+  await ready(page);
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+}
+
+export async function signOut(page: Page) {
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/login/);
+}
+
+/** The id from a /<workspace>/... URL. */
+export function workspaceId(page: Page) {
+  const match = /\/([0-9a-f-]{36})\//.exec(new URL(page.url()).pathname);
+  if (!match?.[1]) throw new Error(`No workspace in ${page.url()}`);
+  return match[1];
+}
+
+interface MailSummary {
+  ID: string;
+  To: { Address: string }[];
+}
+
+/** Waits for the newest email to `address` and returns its confirm link. */
+export async function emailLink(address: string): Promise<string> {
+  let link: string | undefined;
+  await expect
+    .poll(
+      async () => {
+        const search = await fetch(
+          `${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${address}"`)}`,
+        ).then((r) => r.json() as Promise<{ messages: MailSummary[] }>);
+        // Search is a substring match, so check the address exactly.
+        const message = search.messages.find((m) =>
+          m.To.some((to) => to.Address.toLowerCase() === address.toLowerCase()),
+        );
+        if (!message) return undefined;
+        const full = await fetch(`${MAILPIT}/api/v1/message/${message.ID}`).then(
+          (r) => r.json() as Promise<{ HTML: string }>,
+        );
+        link = /href="([^"]*\/auth\/confirm[^"]*)"/.exec(full.HTML)?.[1]?.replaceAll("&amp;", "&");
+        return link;
+      },
+      { timeout: 15_000 },
+    )
+    .toBeTruthy();
+  return link as string;
+}

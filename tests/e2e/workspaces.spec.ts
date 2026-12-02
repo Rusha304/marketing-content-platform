@@ -1,0 +1,151 @@
+import { expect, test } from "@playwright/test";
+import { alerts, ready, signUp, uniqueEmail, workspaceId } from "./helpers";
+
+test("an owner invites an editor, who joins with that role and cannot manage members", async ({
+  page,
+  browser,
+}) => {
+  const owner = uniqueEmail("owner");
+  const editor = uniqueEmail("editor");
+  await signUp(page, owner);
+  await expect(page).toHaveURL(/\/dashboard$/);
+  const ws = workspaceId(page);
+
+  await page.goto(`/${ws}/settings/members`);
+  await ready(page);
+  await page.getByLabel("Their email").fill(editor);
+  await page.getByLabel("Their role").selectOption("editor");
+  await page.getByRole("button", { name: "Send invite" }).click();
+  await expect(page.getByText(`Invite created for ${editor}.`)).toBeVisible();
+  const link = await page.getByTestId("invite-link").inputValue();
+  expect(link).toMatch(/^http:\/\/localhost:3000\/invite\/[0-9a-f]{64}$/);
+  await expect(page.getByRole("listitem").filter({ hasText: editor })).toBeVisible();
+
+  // The invitee has no account yet.
+  const context = await browser.newContext();
+  const invitee = await context.newPage();
+  await invitee.goto(link);
+  await expect(invitee).toHaveURL(/\/login\?next=%2Finvite%2F/);
+  await invitee.getByRole("link", { name: "Create account" }).click();
+  await expect(invitee).toHaveURL(/\/signup\?next=%2Finvite%2F/);
+  await ready(invitee);
+  await invitee.getByLabel("Email", { exact: true }).fill(editor);
+  await invitee.getByLabel("Password").fill("correct horse battery");
+  await invitee.getByRole("button", { name: "Create account" }).click();
+
+  await expect(invitee.getByRole("heading", { name: "Join My workspace" })).toBeVisible();
+  await invitee.getByRole("button", { name: "Join workspace" }).click();
+  await expect(invitee).toHaveURL(`http://localhost:3000/${ws}/dashboard`);
+  await expect(invitee.getByText("Your role: Editor")).toBeVisible();
+
+  // Joining through the invite did not create a spare workspace.
+  await ready(invitee);
+  await invitee.getByRole("button", { name: "Switch workspace" }).click();
+  await expect(invitee.getByRole("menuitem")).toHaveCount(2); // the workspace + "New workspace"
+  await invitee.keyboard.press("Escape");
+
+  await invitee.goto(`/${ws}/settings/members`);
+  await expect(invitee.getByText("Only owners can invite people or change roles.")).toBeVisible();
+  await expect(invitee.getByLabel("Their email")).toHaveCount(0);
+  await expect(invitee.getByRole("button", { name: "Remove" })).toHaveCount(0);
+
+  await invitee.goto(`/${ws}/settings`);
+  await expect(invitee.getByLabel("Workspace name")).toBeDisabled();
+
+  // The owner changes the editor's role.
+  await page.reload();
+  await ready(page);
+  const row = page.getByTestId("member-row").filter({ hasText: editor });
+  await row.getByRole("combobox").selectOption("reviewer");
+  await row.getByRole("button", { name: "Save" }).click();
+  await expect(row.getByRole("status")).toHaveText("Saved");
+
+  await invitee.goto(`/${ws}/dashboard`);
+  await expect(invitee.getByText("Your role: Reviewer")).toBeVisible();
+  await context.close();
+});
+
+test("the last owner cannot demote themselves", async ({ page }) => {
+  await signUp(page, uniqueEmail("solo"));
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.goto(`/${workspaceId(page)}/settings/members`);
+  await ready(page);
+
+  const row = page.getByTestId("member-row").first();
+  await row.getByRole("combobox").selectOption("editor");
+  await row.getByRole("button", { name: "Save" }).click();
+  await expect(row.getByRole("alert")).toContainText("needs at least one owner");
+});
+
+test("an invite for someone else cannot be accepted", async ({ page, browser }) => {
+  await signUp(page, uniqueEmail("owner"));
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.goto(`/${workspaceId(page)}/settings/members`);
+  await ready(page);
+  const invited = uniqueEmail("invited");
+  await page.getByLabel("Their email").fill(invited);
+  await page.getByRole("button", { name: "Send invite" }).click();
+  const link = await page.getByTestId("invite-link").inputValue();
+
+  const context = await browser.newContext();
+  const other = await context.newPage();
+  await signUp(other, uniqueEmail("other"));
+  await expect(other).toHaveURL(/\/dashboard$/);
+  await other.goto(link);
+  await expect(alerts(other)).toContainText(`This invite is for ${invited}`);
+  await expect(other.getByRole("button", { name: "Join workspace" })).toHaveCount(0);
+  await context.close();
+});
+
+test("an owner renames the workspace, creates another and switches between them", async ({
+  page,
+}) => {
+  await signUp(page, uniqueEmail("switch"));
+  await expect(page).toHaveURL(/\/dashboard$/);
+  const first = workspaceId(page);
+
+  await page.goto(`/${first}/settings`);
+  await ready(page);
+  await page.getByLabel("Workspace name").fill("Seoul Studio");
+  await page.getByLabel("Time zone").selectOption("Asia/Seoul");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toHaveText("Saved");
+  await expect(page.getByRole("button", { name: "Switch workspace" })).toContainText(
+    "Seoul Studio",
+  );
+
+  await ready(page);
+  await page.getByRole("button", { name: "Switch workspace" }).click();
+  await page.getByRole("menuitem", { name: "New workspace" }).click();
+  await expect(page).toHaveURL(/\/workspaces\/new$/);
+  await ready(page);
+  await page.getByLabel("Workspace name").fill("Busan Shop");
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await expect(page.getByRole("heading", { name: "Welcome to Busan Shop" })).toBeVisible();
+  const second = workspaceId(page);
+  expect(second).not.toBe(first);
+
+  await ready(page);
+  await page.getByRole("button", { name: "Switch workspace" }).click();
+  await page.getByRole("menuitem", { name: /Seoul Studio/ }).click();
+  await expect(page).toHaveURL(`http://localhost:3000/${first}/dashboard`);
+
+  // Home remembers the last workspace.
+  await page.goto("/");
+  await expect(page).toHaveURL(`http://localhost:3000/${first}/dashboard`);
+});
+
+test("someone else's workspace is a 404", async ({ page, browser }) => {
+  await signUp(page, uniqueEmail("a"));
+  await expect(page).toHaveURL(/\/dashboard$/);
+  const theirs = workspaceId(page);
+
+  const context = await browser.newContext();
+  const outsider = await context.newPage();
+  await signUp(outsider, uniqueEmail("b"));
+  await expect(outsider).toHaveURL(/\/dashboard$/);
+  const response = await outsider.goto(`/${theirs}/settings/members`);
+  expect(response?.status()).toBe(404);
+  await expect(outsider.getByText("not a member")).toBeVisible();
+  await context.close();
+});
