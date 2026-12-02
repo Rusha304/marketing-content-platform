@@ -1,0 +1,59 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { mockAccount, saveConnected } from "@/lib/accounts/save";
+import { requireUser } from "@/lib/auth/session";
+import { connectBluesky } from "@/lib/channels/adapters/bluesky";
+import { ConnectError } from "@/lib/channels/connect";
+import { databaseFailure } from "@/lib/db/errors";
+import { createClient } from "@/lib/db/server";
+import { env } from "@/lib/env";
+import { hasEncryptionKey } from "@/lib/security/crypto";
+import { workspaceIdSchema } from "@/lib/validation";
+
+export interface AccountActionResult {
+  ok?: boolean;
+  error?: "invalid" | "invalidCredentials" | "notAllowed" | "notConfigured" | "network" | "unexpected";
+}
+
+const blueskyInput = z.object({
+  workspace: workspaceIdSchema,
+  identifier: z.string().trim().min(3).max(253),
+  appPassword: z.string().trim().min(4).max(100),
+});
+
+/** Connects a Bluesky account with its handle and an app password (never the account's own password). */
+export async function connectBlueskyAccount(input: unknown): Promise<AccountActionResult> {
+  const parsed = blueskyInput.safeParse(input);
+  if (!parsed.success) return { error: "invalid" };
+  const { workspace, identifier, appPassword } = parsed.data;
+  await requireUser(`/${workspace}/settings/accounts`);
+  if (!hasEncryptionKey()) return { error: "notConfigured" };
+  const supabase = await createClient();
+  try {
+    const account = env().CHANNELS_MOCK
+      ? mockAccount("bluesky", identifier.replace(/^@/, ""))
+      : await connectBluesky({ identifier: identifier.replace(/^@/, ""), appPassword, fetch });
+    await saveConnected(supabase, workspace, "bluesky", [account]);
+  } catch (error) {
+    if (error instanceof ConnectError) return { error: error.code === "invalid_credentials" ? "invalidCredentials" : error.code === "network" ? "network" : "unexpected" };
+    const failure = databaseFailure(error as { code?: string; message?: string });
+    return { error: failure === "notAllowed" ? "notAllowed" : "unexpected" };
+  }
+  revalidatePath(`/${workspace}/settings/accounts`);
+  return { ok: true };
+}
+
+/** Disconnects an account: its tokens are deleted and what was queued for it is cancelled. */
+export async function disconnectAccount(input: unknown): Promise<AccountActionResult> {
+  const parsed = z.object({ workspace: workspaceIdSchema, account: z.uuid() }).safeParse(input);
+  if (!parsed.success) return { error: "invalid" };
+  await requireUser(`/${parsed.data.workspace}/settings/accounts`);
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("disconnect_social_account", { account: parsed.data.account });
+  if (error) return { error: databaseFailure(error) === "notAllowed" ? "notAllowed" : "unexpected" };
+  revalidatePath(`/${parsed.data.workspace}/settings/accounts`);
+  revalidatePath(`/${parsed.data.workspace}/calendar`);
+  return { ok: true };
+}

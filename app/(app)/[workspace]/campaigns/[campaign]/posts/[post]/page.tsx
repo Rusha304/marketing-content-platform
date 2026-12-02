@@ -4,15 +4,25 @@ import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import { FlagItem, ResolvedFlag } from "@/components/campaigns/post-card";
 import { AutoRefresh } from "@/components/library/auto-refresh";
 import { Comments } from "@/components/review/comments";
+import { ExportPack } from "@/components/review/export-pack";
+import { PublishPanel } from "@/components/review/publish-panel";
 import { PostPreview } from "@/components/review/post-preview";
 import { ReviewPanel } from "@/components/review/review-panel";
 import { requireUser } from "@/lib/auth/session";
+import { composeText } from "@/lib/channels/limits";
 import { CHANNEL_IMAGES } from "@/lib/channels/specs";
 import { frameKinds } from "@/lib/design/compose";
 import { env } from "@/lib/env";
+import { postPublishing } from "@/lib/publishing/queries";
 import { postReview } from "@/lib/review/queries";
 import { getWorkspace } from "@/lib/workspaces/queries";
 import { cn } from "cn";
+
+/** Something is publishing, or due within two minutes: the page follows along until it is done. */
+function publishingSoon(schedules: { status: string; scheduledAt: string }[]) {
+  const soon = Date.now() + 120_000;
+  return schedules.some((item) => item.status === "publishing" || (item.status === "scheduled" && new Date(item.scheduledAt).getTime() < soon));
+}
 
 export default async function PostReviewPage({ params }: PageProps<"/[workspace]/campaigns/[campaign]/posts/[post]">) {
   const { workspace: workspaceId, campaign: campaignId, post: postId } = await params;
@@ -21,6 +31,7 @@ export default async function PostReviewPage({ params }: PageProps<"/[workspace]
   const review = await postReview(workspace.id, campaignId, postId);
   const [t, campaigns, locale, format] = await Promise.all([getTranslations("review"), getTranslations("campaigns"), getLocale(), getFormatter()]);
   const { post, campaign, design } = review;
+  const publishing = await postPublishing(workspace.id, post.id, post.channel, post.approved_version_id);
 
   const names = new Intl.DisplayNames([locale], { type: "language" });
   const languageName = (tag: string) => {
@@ -41,6 +52,10 @@ export default async function PostReviewPage({ params }: PageProps<"/[workspace]
     brand: { colors: design.look.colors, fonts: design.look.fonts, hasLogo: Boolean(design.look.logoUrl) },
     placeholder: (field) => field,
   }).length;
+  const publishRatio = CHANNEL_IMAGES[post.channel].ratios[0] ?? "1:1";
+  const imagesReady = publishing.images.filter((image) => image.ratio === publishRatio).length >= slides;
+  const publishedOrPending = ["approved", "scheduled", "publishing", "published", "failed"].includes(post.status);
+  const dueSoon = publishingSoon(publishing.schedules);
   const languages = [...new Set(review.siblings.map((sibling) => sibling.language))];
   const sameLanguage = review.siblings.filter((sibling) => sibling.language === post.language);
   const href = (id: string) => `/${workspace.id}/campaigns/${campaign.id}/posts/${id}`;
@@ -58,7 +73,7 @@ export default async function PostReviewPage({ params }: PageProps<"/[workspace]
         {t("back")}
       </Link>
       {/* While the copy is checked or rewritten, the page follows along. */}
-      <AutoRefresh active={post.checked_at === null || post.busy} />
+      <AutoRefresh active={post.checked_at === null || post.busy || dueSoon} />
       <header className="flex flex-col gap-3">
         <h1 className="text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]">
           {campaigns(`channels.${post.channel}`)} · {languageName(post.language)}
@@ -122,6 +137,26 @@ export default async function PostReviewPage({ params }: PageProps<"/[workspace]
             approvedVersion={approved ? { id: approved.id, version: approved.version, rendered: approved.rendered } : null}
             imagesNeeded={slides * CHANNEL_IMAGES[post.channel].ratios.length}
             publicKey={env().NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
+          />
+
+          <PublishPanel
+            workspace={workspace.id}
+            campaign={campaign.id}
+            post={post.id}
+            channel={post.channel}
+            approved={publishedOrPending && post.approved_version_id !== null}
+            imagesReady={imagesReady}
+            accounts={publishing.accounts}
+            schedules={publishing.schedules}
+            canPublish={workspace.role !== "reviewer"}
+            isOwner={workspace.role === "owner"}
+            timeZone={workspace.timezone}
+          />
+
+          <ExportPack
+            text={composeText({ caption: post.caption, hashtags: post.hashtags, link: post.link })}
+            images={publishedOrPending ? publishing.images : []}
+            stem={`${post.channel}-${post.language}`}
           />
 
           <section aria-labelledby="flags-title" className="flex flex-col gap-2">

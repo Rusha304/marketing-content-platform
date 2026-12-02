@@ -43,6 +43,7 @@ export default async function NotificationsPage({ params, searchParams }: PagePr
   };
 
   const sentence = (item: NotificationItem) => {
+    if (item.kind === "account_needs_reconnect") return t("accountNeedsReconnect");
     if (!item.post) return t("unavailable");
     return t(`sentences.${item.kind}`, {
       actor: item.actorEmail ?? t("someone"),
@@ -161,7 +162,14 @@ function NotificationList({
         const rowClass = "flex gap-3 px-3 py-3 text-sm";
         return (
           <li key={item.id} data-testid="notification" data-kind={item.kind} data-read={item.read}>
-            {item.post && item.campaign ? (
+            {item.kind === "account_needs_reconnect" ? (
+              <Link
+                href={`/${workspace}/settings/accounts`}
+                className={`${rowClass} outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset`}
+              >
+                {body}
+              </Link>
+            ) : item.post && item.campaign ? (
               <Link
                 href={`/${workspace}/campaigns/${item.campaign.id}/posts/${item.post.id}`}
                 className={`${rowClass} outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset`}

@@ -54,7 +54,8 @@
     "account": "Account",
     "library": "Library",
     "brand": "Brand",
-    "campaigns": "Campaigns"
+    "campaigns": "Campaigns",
+    "calendar": "Calendar"
   },
   "dashboard": {
     "title": "Dashboard",
@@ -82,7 +83,8 @@
     "errors": {
       "nameRequired": "Enter a name of up to 120 characters.",
       "timezoneInvalid": "Choose a valid time zone."
-    }
+    },
+    "accounts": "Accounts"
   },
   "members": {
     "title": "Members",
@@ -876,7 +878,11 @@
       "review_requested": "{known, select, yes {{actor}} other {A former member}} asked for a review of the {channel} post in {language}",
       "changes_requested": "{known, select, yes {{actor}} other {A former member}} asked for changes to the {channel} post in {language}",
       "approved": "{known, select, yes {{actor}} other {A former member}} approved the {channel} post in {language}",
-      "comment": "{known, select, yes {{actor}} other {A former member}} commented on the {channel} post in {language}"
+      "comment": "{known, select, yes {{actor}} other {A former member}} commented on the {channel} post in {language}",
+      "published": "Your {channel} post in {language} was published",
+      "publish_failed": "Your {channel} post in {language} could not be published",
+      "needs_attention": "Your {channel} post in {language} may have been published; check the account before trying again",
+      "account_needs_reconnect": "A connected account needs to be connected again"
     },
     "unavailable": "This notification is about a post that is no longer available.",
     "emptyTitle": "No notifications yet",
@@ -887,6 +893,167 @@
     "pagination": "Notification pages",
     "errors": {
       "network": "Could not reach the server. Check your connection and try again."
+    },
+    "accountNeedsReconnect": "A connected account needs to be connected again"
+  },
+  "accounts": {
+    "title": "Connected accounts",
+    "description": "Posts are published to these accounts. Their tokens are stored encrypted and never shown.",
+    "mockMode": "Mock mode is on: connecting creates a test account, and nothing is posted anywhere.",
+    "ownersOnly": "Only owners connect and disconnect accounts.",
+    "none": "No account connected.",
+    "connect": "Connect {provider}",
+    "reconnect": "Connect {provider} again",
+    "connected": "{provider} connected",
+    "disconnect": "Disconnect",
+    "disconnectConfirm": "Disconnect {name}? Anything scheduled for it is cancelled.",
+    "disconnected": "Account disconnected",
+    "expires": "Token valid until {date}",
+    "notConfigured": "Set {id} and {secret} on the server to connect this channel.",
+    "status": {
+      "active": "Connected",
+      "needs_reconnect": "Needs connecting again",
+      "disconnected": "Disconnected"
+    },
+    "bluesky": {
+      "handle": "Handle",
+      "appPassword": "App password",
+      "help": "Create an app password in Bluesky under Settings → Privacy and security → App passwords. Never use the account's own password."
+    },
+    "errors": {
+      "notAllowed": "Only owners connect accounts.",
+      "notConfigured": "Connecting accounts isn't set up on this server yet: TOKEN_ENCRYPTION_KEY, or this channel's app id and secret, is missing.",
+      "denied": "The connection was cancelled.",
+      "noPages": "No Facebook Page was shared. Choose at least one Page when connecting.",
+      "notProfessional": "Only Instagram professional accounts can publish through the API.",
+      "failed": "The account couldn't be connected. Try again.",
+      "invalidCredentials": "The handle or app password is wrong.",
+      "network": "Bluesky couldn't be reached. Try again.",
+      "invalid": "Check the fields and try again."
     }
+  },
+  "publishing": {
+    "title": "Publishing",
+    "needsApproval": "Approve this post to schedule it.",
+    "noAccount": "No {channel} account is connected.",
+    "connectOne": "Connect one in Settings.",
+    "askOwner": "Ask an owner to connect one.",
+    "account": "Account",
+    "time": "Date and time ({zone})",
+    "aiLabel": "Label it as made with AI",
+    "aiLabelHelp": "Instagram shows an “AI info” label on the post.",
+    "schedule": "Schedule",
+    "publishNow": "Publish now",
+    "imagesMissing": "Export this version's images first.",
+    "issues": "The channel would refuse this post:",
+    "viewPost": "View post",
+    "cancel": "Cancel",
+    "retry": "Try again",
+    "checkedRetry": "I checked the account and it isn't there: try again",
+    "needsAttentionHelp": "The last attempt may have posted. Check {account} before trying again, so it isn't posted twice.",
+    "status": {
+      "scheduled": "Scheduled",
+      "publishing": "Publishing",
+      "published": "Published",
+      "failed": "Failed",
+      "cancelled": "Cancelled",
+      "needs_attention": "Needs attention"
+    },
+    "done": {
+      "scheduled": "Scheduled",
+      "publishing": "Publishing now",
+      "cancelled": "Cancelled",
+      "retried": "Trying again"
+    },
+    "errors": {
+      "notAllowed": "Your role doesn't allow that.",
+      "notApproved": "Only an approved post can be scheduled.",
+      "wrongChannel": "That account is for another channel.",
+      "accountInactive": "That account needs connecting again.",
+      "alreadyScheduled": "This version is already scheduled to that account. Move it on the calendar instead.",
+      "alreadyPublished": "This version has already been published to that account.",
+      "invalidTime": "Choose a time within the next year.",
+      "imagesMissing": "Export this version's images first.",
+      "notScheduled": "It is no longer waiting to be published.",
+      "notCancellable": "It can't be cancelled now.",
+      "notRetryable": "It can't be tried again now.",
+      "invalid": "Check the fields and try again."
+    },
+    "exportPack": {
+      "title": "Export pack",
+      "help": "Copy the text and download the images to post by hand, on any channel.",
+      "copy": "Copy text",
+      "copied": "Text copied",
+      "download": "Download images",
+      "noImages": "Images are made when the post is approved."
+    }
+  },
+  "calendar": {
+    "title": "Calendar",
+    "description": "Scheduled posts by day. Times are in {timezone}.",
+    "views": {
+      "label": "View",
+      "month": "Month",
+      "week": "Week"
+    },
+    "navigation": "Calendar dates",
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month",
+    "previousWeek": "Previous week",
+    "nextWeek": "Next week",
+    "today": "Today",
+    "hour": "Time",
+    "filters": {
+      "label": "Filter the calendar",
+      "campaign": "Campaign",
+      "channel": "Channel",
+      "status": "Publish status",
+      "allCampaigns": "All campaigns",
+      "allChannels": "All channels",
+      "allStatuses": "All but cancelled",
+      "apply": "Apply filters",
+      "clear": "Clear filters"
+    },
+    "scheduleStatus": {
+      "scheduled": "Scheduled",
+      "publishing": "Publishing",
+      "published": "Published",
+      "failed": "Failed",
+      "needs_attention": "Needs attention",
+      "cancelled": "Cancelled"
+    },
+    "entry": {
+      "approval": "Post: {status}",
+      "publish": "Publishing: {status}",
+      "noAccount": "Removed account",
+      "viewPost": "View post",
+      "newTab": "(opens in a new tab)",
+      "reschedule": "Reschedule",
+      "rescheduleLabel": "Reschedule the {time} post to {account}",
+      "moving": "Moving…"
+    },
+    "move": {
+      "title": "Reschedule post",
+      "body": "{account} on {channel}. Pick a new date and time in {timezone}.",
+      "date": "Date",
+      "time": "Time",
+      "save": "Move post",
+      "cancel": "Cancel",
+      "done": "Moved to {when}",
+      "dragHint": "Owners and editors can drag a scheduled post to another day or hour, or use its Reschedule button.",
+      "errors": {
+        "notScheduled": "Only posts that are still waiting can be moved.",
+        "invalidTime": "Pick a time within the next year.",
+        "inThePast": "Pick a time in the future.",
+        "notAllowed": "Only owners and editors can move posts.",
+        "invalid": "Enter a date and a time."
+      }
+    },
+    "empty": {
+      "title": "Nothing scheduled here",
+      "body": "Approved posts appear on the calendar once they are scheduled from their campaign.",
+      "action": "Go to campaigns"
+    },
+    "truncated": "Showing the first {count, number} posts. Narrow the filters to see the rest."
   }
 }

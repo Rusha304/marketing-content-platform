@@ -17,6 +17,9 @@ export default async function SettingsLayout({
         <Link className="rounded-t-md px-3 py-2 hover:bg-muted" href={`/${workspace}/settings/members`}>
           {t("members")}
         </Link>
+        <Link className="rounded-t-md px-3 py-2 hover:bg-muted" href={`/${workspace}/settings/accounts`}>
+          {t("accounts")}
+        </Link>
       </nav>
       {children}
     </>
