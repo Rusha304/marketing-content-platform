@@ -6,7 +6,7 @@ import { cn } from "cn";
 
 export type SourceStatus = "uploading" | "pending" | "processing" | "ready" | "failed" | "needs_model";
 
-const STYLE: Record<SourceStatus, { icon: typeof ClockIcon; className: string; spin?: boolean }> = {
+export const STATUS_STYLE: Record<SourceStatus, { icon: typeof ClockIcon; className: string; spin?: boolean }> = {
   uploading: { icon: UploadIcon, className: "border-border text-muted-foreground" },
   pending: { icon: ClockIcon, className: "border-border text-muted-foreground" },
   processing: {
@@ -31,7 +31,7 @@ const STYLE: Record<SourceStatus, { icon: typeof ClockIcon; className: string; s
 /** Icon plus text, never colour alone. Only the colour fades when it changes. */
 export function StatusBadge({ status }: { status: SourceStatus }) {
   const t = useTranslations("library");
-  const { icon: Icon, className, spin } = STYLE[status];
+  const { icon: Icon, className, spin } = STATUS_STYLE[status];
   return (
     <span
       className={cn(

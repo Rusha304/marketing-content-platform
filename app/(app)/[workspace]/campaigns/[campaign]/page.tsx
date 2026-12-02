@@ -1,0 +1,184 @@
+import { ArrowLeftIcon } from "lucide-react";
+import Link from "next/link";
+import { getLocale, getTranslations } from "next-intl/server";
+import { RetryCampaign, StopUsingFact } from "@/components/campaigns/campaign-actions";
+import { CampaignStatus } from "@/components/campaigns/campaign-status";
+import { PostCard } from "@/components/campaigns/post-card";
+import { AutoRefresh } from "@/components/library/auto-refresh";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { generationQuota, getCampaign } from "@/lib/campaigns/queries";
+import { getWorkspace } from "@/lib/workspaces/queries";
+
+interface BriefContent {
+  audience?: string;
+  objective?: string;
+  mainMessage?: string;
+  callToAction?: string;
+  sourcesUsed?: string[];
+}
+
+export default async function CampaignPage({ params }: PageProps<"/[workspace]/campaigns/[campaign]">) {
+  const { workspace: workspaceId, campaign: campaignId } = await params;
+  const workspace = await getWorkspace(workspaceId);
+  const [{ campaign, brief, posts, flags, sources, confirmedFacts }, quota, t, locale] = await Promise.all([
+    getCampaign(workspace.id, campaignId),
+    generationQuota(workspace.id),
+    getTranslations("campaigns"),
+    getLocale(),
+  ]);
+  const canEdit = workspace.role !== "reviewer";
+  const names = new Intl.DisplayNames([locale], { type: "language" });
+  const languageName = (tag: string) => {
+    try {
+      return names.of(tag) ?? tag;
+    } catch {
+      return tag;
+    }
+  };
+  const content = (brief?.content ?? {}) as BriefContent;
+  const sourceTitle = new Map(sources.map((source) => [source.id, source.title || source.url || source.id]));
+  const working =
+    campaign.status === "generating" || posts.some((post) => (post.busy && !post.waiting_for_model) || !post.checked_at);
+  // Waiting for AI quota can take minutes; look less often then.
+  const waiting = campaign.status === "needs_model" || posts.some((post) => post.waiting_for_model);
+  const defaultCurrency = campaign.languages[0]?.split("-")[0] === "ko" ? "KRW" : "USD";
+
+  return (
+    <>
+      <Link
+        href={`/${workspace.id}/campaigns`}
+        className="inline-flex items-center gap-1 self-start text-sm text-muted-foreground hover:text-foreground"
+      >
+        <ArrowLeftIcon aria-hidden className="size-4" />
+        {t("page.back")}
+      </Link>
+      <AutoRefresh active={working} />
+      <AutoRefresh active={!working && waiting} everyMs={30_000} />
+
+      <header className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-start gap-3">
+          <h1 className="min-w-0 flex-1 text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]">{campaign.name}</h1>
+          <CampaignStatus status={campaign.status} />
+        </div>
+        <p className="text-sm text-muted-foreground">
+          {campaign.languages.map(languageName).join(", ")} · {campaign.channels.map((channel) => t(`channels.${channel}`)).join(", ")}
+        </p>
+        <p className="text-sm text-muted-foreground tabular-nums" data-testid="quota">
+          {t("quota", { left: quota.left, limit: quota.limit })}
+        </p>
+      </header>
+
+      {campaign.status === "generating" && (
+        <p className="text-sm text-muted-foreground" role="status">
+          {t("page.generating")}
+        </p>
+      )}
+      {campaign.status === "needs_model" && (
+        <Alert>
+          <AlertDescription className="flex flex-wrap items-center gap-3">
+            {t("page.waiting")}
+            {canEdit && <RetryCampaign workspace={workspace.id} campaign={campaign.id} restart={false} />}
+          </AlertDescription>
+        </Alert>
+      )}
+      {campaign.status === "failed" && (
+        <Alert variant="destructive">
+          <AlertDescription className="flex flex-wrap items-center gap-3">
+            {t("page.failed")}
+            {canEdit && <RetryCampaign workspace={workspace.id} campaign={campaign.id} restart={posts.length > 0} />}
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {brief && (
+        <section aria-labelledby="brief-title" className="flex flex-col gap-3 rounded-lg border p-4">
+          <h2 id="brief-title" className="text-lg font-semibold">
+            {t("page.brief")}
+          </h2>
+          <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[10rem_1fr]">
+            {(["audience", "objective", "mainMessage", "callToAction"] as const).map((key) =>
+              content[key] ? (
+                <div key={key} className="contents">
+                  <dt className="text-muted-foreground">{t(`page.briefFields.${key}`)}</dt>
+                  <dd>{content[key]}</dd>
+                </div>
+              ) : null,
+            )}
+            {content.sourcesUsed && content.sourcesUsed.length > 0 && (
+              <div className="contents">
+                <dt className="text-muted-foreground">{t("page.briefFields.sourcesUsed")}</dt>
+                <dd className="flex flex-wrap gap-x-3">
+                  {content.sourcesUsed.map((id) => (
+                    <Link key={id} href={`/${workspace.id}/library/${id}`} className="underline-offset-4 hover:underline">
+                      {sourceTitle.get(id) ?? id}
+                    </Link>
+                  ))}
+                </dd>
+              </div>
+            )}
+          </dl>
+        </section>
+      )}
+
+      {confirmedFacts.length > 0 && (
+        <section aria-labelledby="confirmed-title" className="flex flex-col gap-2">
+          <div className="flex flex-col gap-0.5">
+            <h2 id="confirmed-title" className="text-sm font-medium">
+              {t("page.confirmedFacts")}
+            </h2>
+            <p className="text-xs text-muted-foreground">{t("page.confirmedHelp")}</p>
+          </div>
+          <ul className="flex flex-col divide-y rounded-md border text-sm" data-testid="confirmed-facts">
+            {confirmedFacts.map((fact) => (
+              <li key={fact.id} className="flex items-center gap-3 px-3 py-2" data-status={fact.status}>
+                <span className="min-w-0 flex-1">
+                  <span className="text-muted-foreground">{t(`flags.fields.${fact.attribute === "other" ? "terms" : fact.attribute}`)}: </span>
+                  {fact.value_text}
+                </span>
+                {fact.status === "rejected" ? (
+                  <span className="text-xs text-muted-foreground">{t("page.stopped")}</span>
+                ) : (
+                  canEdit && <StopUsingFact workspace={workspace.id} campaign={campaign.id} fact={fact.id} />
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {campaign.languages.map((language) => {
+        const languagePosts = posts.filter((post) => post.language === language);
+        if (languagePosts.length === 0) return null;
+        const open = flags.filter(
+          (flag) => flag.status === "open" && languagePosts.some((post) => post.id === flag.post_variant_id),
+        ).length;
+        return (
+          <section key={language} aria-labelledby={`posts-${language}`} className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-baseline gap-3">
+              <h2 id={`posts-${language}`} className="text-lg font-semibold">
+                {languageName(language)}
+              </h2>
+              <span className="text-sm text-muted-foreground" data-testid={`to-check-${language}`}>
+                {t("page.toCheck", { count: open })}
+              </span>
+            </div>
+            <div className="grid gap-4 lg:grid-cols-2">
+              {languagePosts.map((post) => (
+                <PostCard
+                  key={post.id}
+                  workspace={workspace.id}
+                  campaign={campaign.id}
+                  post={post}
+                  flags={flags.filter((flag) => flag.post_variant_id === post.id)}
+                  canEdit={canEdit}
+                  timeZone={workspace.timezone}
+                  defaultCurrency={defaultCurrency}
+                />
+              ))}
+            </div>
+          </section>
+        );
+      })}
+    </>
+  );
+}

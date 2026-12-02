@@ -1,0 +1,233 @@
+"use client";
+
+import { useLocale, useTranslations } from "next-intl";
+import { startTransition, useActionState, useId, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
+import { Textarea } from "@/components/ui/textarea";
+import { createCampaign, type CampaignFormState } from "@/lib/campaigns/actions";
+import { canonicalLanguage, CHANNELS, DESIRED_ACTIONS, MAX_LANGUAGES, MAX_SOURCES, OBJECTIVES } from "@/lib/campaigns/model";
+import { reach } from "@/lib/reach";
+
+export interface SourceOption {
+  id: string;
+  title: string;
+  url: string | null;
+  factCount: number;
+}
+
+const BUILT_IN = ["en", "ko"];
+
+export function CampaignForm({ workspace, sources, defaultLanguage }: { workspace: string; sources: SourceOption[]; defaultLanguage: string }) {
+  const t = useTranslations("campaigns");
+  const common = useTranslations("common");
+  const network = useTranslations("library.fileErrors");
+  const locale = useLocale();
+  const id = useId();
+  const [chosen, setChosen] = useState<string[]>(BUILT_IN.includes(defaultLanguage) ? [defaultLanguage] : ["en"]);
+  const [others, setOthers] = useState("");
+  const [first, setFirst] = useState(chosen[0]!);
+  const names = useMemo(() => new Intl.DisplayNames([locale], { type: "language" }), [locale]);
+  const nameOf = (tag: string) => {
+    try {
+      return names.of(tag) ?? tag;
+    } catch {
+      return tag;
+    }
+  };
+
+  // Every language the campaign will be written in, for the "write first in" choice.
+  const all = [
+    ...chosen,
+    ...others
+      .split(/[,\s]+/)
+      .map(canonicalLanguage)
+      .filter((tag): tag is string => tag !== null),
+  ].filter((tag, i, list) => list.indexOf(tag) === i);
+  const firstChoice = all.includes(first) ? first : all[0];
+
+  const [state, action, pending] = useActionState(async (previous: CampaignFormState, formData: FormData) => {
+    const result = await reach(() => createCampaign(previous, formData));
+    if (!result) {
+      toast.error(network("network"));
+      return previous;
+    }
+    return result;
+  }, {});
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        startTransition(() => action(data));
+      }}
+      className="flex max-w-2xl flex-col gap-6"
+    >
+      <input type="hidden" name="workspace" value={workspace} />
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={`${id}-name`}>{t("form.name")}</Label>
+        <Input id={`${id}-name`} name="name" required maxLength={120} />
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={`${id}-audience`}>{t("form.audience")}</Label>
+        <Input id={`${id}-audience`} name="audience" required maxLength={500} aria-describedby={`${id}-audience-help`} />
+        <p id={`${id}-audience-help`} className="text-xs text-muted-foreground">
+          {t("form.audienceHelp")}
+        </p>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="flex flex-col gap-2">
+          <Label htmlFor={`${id}-objective`}>{t("form.objective")}</Label>
+          <NativeSelect id={`${id}-objective`} name="objective" defaultValue="promotion">
+            {OBJECTIVES.map((objective) => (
+              <option key={objective} value={objective}>
+                {t(`form.objectives.${objective}`)}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor={`${id}-action`}>{t("form.action")}</Label>
+          <NativeSelect id={`${id}-action`} name="desiredAction" defaultValue="learn_more">
+            {DESIRED_ACTIONS.map((action) => (
+              <option key={action} value={action}>
+                {t(`form.actions.${action}`)}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={`${id}-details`}>{t("form.objectiveDetails")}</Label>
+        <Textarea id={`${id}-details`} name="objectiveDetails" maxLength={500} rows={2} />
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={`${id}-link`}>{t("form.link")}</Label>
+        <Input
+          id={`${id}-link`}
+          name="targetUrl"
+          type="url"
+          inputMode="url"
+          placeholder="https://"
+          maxLength={2048}
+          aria-describedby={`${id}-link-help`}
+        />
+        <p id={`${id}-link-help`} className="text-xs text-muted-foreground">
+          {t("form.linkHelp")}
+        </p>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={`${id}-message`}>{t("form.keyMessage")}</Label>
+        <Textarea id={`${id}-message`} name="keyMessage" maxLength={500} rows={2} />
+      </div>
+
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1 text-sm font-medium">{t("form.channels")}</legend>
+        <div className="flex flex-wrap gap-x-5 gap-y-2">
+          {CHANNELS.map((channel) => (
+            <label key={channel} className="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="channels" value={channel} defaultChecked className="accent-primary" />
+              {t(`channels.${channel}`)}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      <fieldset className="flex flex-col gap-2" aria-describedby={`${id}-languages-help`}>
+        <legend className="mb-1 text-sm font-medium">{t("form.languages")}</legend>
+        <div className="flex flex-wrap gap-x-5 gap-y-2">
+          {BUILT_IN.map((tag) => (
+            <label key={tag} className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                name="languages"
+                value={tag}
+                checked={chosen.includes(tag)}
+                onChange={(event) =>
+                  setChosen((current) => (event.target.checked ? [...current, tag] : current.filter((other) => other !== tag)))
+                }
+                className="accent-primary"
+              />
+              {nameOf(tag)}
+            </label>
+          ))}
+        </div>
+        <p id={`${id}-languages-help`} className="text-xs text-muted-foreground">
+          {t("form.languagesHelp")}
+        </p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="flex flex-col gap-2">
+            <Label htmlFor={`${id}-others`}>{t("form.otherLanguages")}</Label>
+            <Input id={`${id}-others`} name="otherLanguages" value={others} onChange={(event) => setOthers(event.target.value)} placeholder="ja, pt-BR" />
+          </div>
+          {all.length > 1 && (
+            <div className="flex flex-col gap-2">
+              <Label htmlFor={`${id}-first`}>{t("form.firstLanguage")}</Label>
+              <NativeSelect id={`${id}-first`} name="firstLanguage" value={firstChoice} onChange={(event) => setFirst(event.target.value)}>
+                {all.slice(0, MAX_LANGUAGES).map((tag) => (
+                  <option key={tag} value={tag}>
+                    {nameOf(tag)}
+                  </option>
+                ))}
+              </NativeSelect>
+            </div>
+          )}
+        </div>
+      </fieldset>
+
+      <fieldset className="flex flex-col gap-2" aria-describedby={`${id}-sources-help`}>
+        <legend className="mb-1 text-sm font-medium">{t("form.sources")}</legend>
+        <p id={`${id}-sources-help`} className="text-xs text-muted-foreground">
+          {t("form.sourcesHelp")}
+          {sources.length > MAX_SOURCES && ` ${t("form.sourcesLimit")}`}
+        </p>
+        {sources.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{t("form.noSources")}</p>
+        ) : (
+          <ul className="flex max-h-72 flex-col divide-y overflow-y-auto rounded-md border">
+            {sources.map((source) => (
+              <li key={source.id}>
+                <label className="flex items-center gap-3 px-3 py-2 text-sm">
+                  <input
+                    type="checkbox"
+                    name="sources"
+                    value={source.id}
+                    defaultChecked={sources.length <= MAX_SOURCES}
+                    className="accent-primary"
+                  />
+                  <span className="min-w-0 flex-1 truncate" title={source.title || source.url || ""}>
+                    {source.title || source.url}
+                  </span>
+                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                    {t("form.factCount", { count: source.factCount })}
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        )}
+      </fieldset>
+
+      {state.error && (
+        <Alert variant="destructive">
+          <AlertDescription>
+            {state.error === "unexpected" ? common("unexpectedError") : t(`form.errors.${state.error}`)}
+          </AlertDescription>
+        </Alert>
+      )}
+      <Button type="submit" className="self-start" disabled={pending || all.length === 0}>
+        {pending ? common("loading") : t("form.submit")}
+      </Button>
+    </form>
+  );
+}

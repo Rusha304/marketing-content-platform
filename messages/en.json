@@ -53,7 +53,8 @@
     "switchWorkspace": "Switch workspace",
     "account": "Account",
     "library": "Library",
-    "brand": "Brand"
+    "brand": "Brand",
+    "campaigns": "Campaigns"
   },
   "dashboard": {
     "title": "Dashboard",
@@ -425,5 +426,183 @@
       "video": "No videos match."
     },
     "emptyAction": "Upload in Sources"
+  },
+  "campaigns": {
+    "title": "Campaigns",
+    "description": "Describe a campaign and get posts for each channel and language, written only from your facts.",
+    "new": "New campaign",
+    "readOnly": "Only owners and editors can create campaigns.",
+    "emptyTitle": "No campaigns yet",
+    "emptyBody": "Create one from the facts in your library.",
+    "columns": {
+      "name": "Name",
+      "status": "Status",
+      "languages": "Languages",
+      "channels": "Channels",
+      "created": "Created"
+    },
+    "status": {
+      "draft": "Draft",
+      "generating": "Writing",
+      "needs_model": "Waiting for AI",
+      "ready": "Ready",
+      "failed": "Failed",
+      "archived": "Archived"
+    },
+    "channels": {
+      "bluesky": "Bluesky",
+      "linkedin": "LinkedIn",
+      "instagram": "Instagram",
+      "facebook": "Facebook"
+    },
+    "quota": "{left, number} of {limit, number} generations left today. This is an estimate; your AI provider sets the real limit.",
+    "form": {
+      "title": "New campaign",
+      "name": "Campaign name",
+      "audience": "Audience",
+      "audienceHelp": "Who is it for? For example: small studio owners in Seoul.",
+      "objective": "Objective",
+      "objectives": {
+        "promotion": "Promote an offer",
+        "launch": "Launch a product or service",
+        "event": "Announce an event",
+        "awareness": "Build awareness"
+      },
+      "objectiveDetails": "More about the objective (optional)",
+      "languages": "Languages",
+      "languagesHelp": "English is always available and Korean is fully supported. Add other languages as tags such as ja or pt-BR, up to five in all.",
+      "otherLanguages": "Other languages (optional)",
+      "firstLanguage": "Write first in",
+      "channels": "Channels",
+      "action": "What should readers do?",
+      "actions": {
+        "buy": "Buy",
+        "book": "Book",
+        "quote": "Request a quote",
+        "visit": "Visit",
+        "contact": "Get in touch",
+        "learn_more": "Learn more",
+        "sign_up": "Sign up"
+      },
+      "link": "Link (optional)",
+      "linkHelp": "Where readers go. It becomes the posts' link.",
+      "keyMessage": "Key message (optional)",
+      "sources": "Use facts from",
+      "sourcesHelp": "Only facts from these sources are used. Details you confirm later count for this campaign only.",
+      "noSources": "No fact sources are ready yet. Add material to the library first; you can still create the campaign and confirm details yourself.",
+      "factCount": "{count, plural, one {# fact} other {# facts}}",
+      "submit": "Write the posts",
+      "errors": {
+        "invalid": "Check the fields and try again.",
+        "languages": "Use language tags such as en, ko or pt-BR, five at most.",
+        "notAllowed": "Only owners and editors can create campaigns.",
+        "rateLimited": "Too many campaigns in the last hour. Try again later.",
+        "sources": "Choose ready fact sources from this workspace.",
+        "tooManySources": "Choose at most 50 sources."
+      },
+      "sourcesLimit": "You have more than 50 ready sources; choose up to 50."
+    },
+    "page": {
+      "back": "All campaigns",
+      "generating": "Writing the posts. This page updates by itself.",
+      "waiting": "Waiting for AI quota. Writing resumes on its own when it is available again.",
+      "failed": "Writing the posts failed.",
+      "retry": "Try again",
+      "brief": "Brief",
+      "briefFields": {
+        "audience": "Audience",
+        "objective": "Objective",
+        "mainMessage": "Main message",
+        "callToAction": "Call to action",
+        "sourcesUsed": "Sources used"
+      },
+      "posts": "Posts",
+      "languageTabs": "Languages",
+      "toCheck": "{count, plural, =0 {Nothing to check} one {# item to check} other {# items to check}}",
+      "confirmedFacts": "Details confirmed for this campaign",
+      "confirmedHelp": "Used in this campaign only.",
+      "stopUsing": "Stop using",
+      "stopped": "No longer used",
+      "retryConfirm": "Write every post again from the start? Rewrites and details supplied in the posts are replaced."
+    },
+    "post": {
+      "caption": "Caption",
+      "cta": "Call to action",
+      "link": "Link",
+      "hashtags": "Hashtags",
+      "slides": "Slides",
+      "slide": "Slide {number}",
+      "format": {
+        "single": "Single image",
+        "carousel": "Carousel"
+      },
+      "length": "{length, number} of {max, number} characters",
+      "rewrite": "Rewrite",
+      "rewriteLabel": "How should it change? (optional)",
+      "rewritePlaceholder": "Shorter, more formal",
+      "rewriting": "Being rewritten…",
+      "rewriteQueued": "Rewriting the post",
+      "checking": "Being checked…",
+      "linkNotClickable": "Instagram does not make links in captions clickable.",
+      "errors": {
+        "invalid": "Check the instruction and try again.",
+        "notAllowed": "Only owners and editors can change posts.",
+        "rateLimited": "Too many rewrites in the last hour. Try again later.",
+        "locked": "This post is in review and cannot be changed.",
+        "busy": "This post is being rewritten. Try again when it is done.",
+        "noPlaceholder": "No post has a place for this value. Save it as a confirmed fact, or rewrite the posts."
+      },
+      "waiting": "Waiting for AI to rewrite this post. It carries on by itself.",
+      "failed": "The rewrite failed. Try again.",
+      "lengthBytes": "{length, number} of {max, number} bytes"
+    },
+    "flags": {
+      "title": "To check",
+      "fields": {
+        "price": "price",
+        "discount": "discount",
+        "promo_start_date": "start date",
+        "promo_end_date": "end date",
+        "feature": "feature",
+        "terms": "terms",
+        "contact": "contact details",
+        "location": "location",
+        "hours": "opening hours",
+        "link": "link"
+      },
+      "missing": "Missing: {field}",
+      "missingHelp": "Your sources do not give this. Supply it and it fills the placeholder in every post of this campaign that has one.",
+      "unverified": "Not backed by a cited fact: “{claim}”",
+      "unverifiedHelp": "Check it against your sources, then rewrite the post or mark it checked.",
+      "statement": "The cited fact may not support this: “{claim}”",
+      "overLimit": {
+        "text": "Too long: {length, number} of {max, number} characters.",
+        "hashtags": "Too many hashtags: {length, number} of {max, number}.",
+        "slides": "Wrong number of slides: {length, number}, at most {max, number}."
+      },
+      "overLimitHelp": "Rewrite the post shorter.",
+      "markChecked": "Mark as checked",
+      "supply": "Supply",
+      "save": "Also save it as a confirmed fact for this campaign",
+      "values": {
+        "date": "Date",
+        "amount": "Amount",
+        "currency": "Currency",
+        "percent": "Percent",
+        "link": "Link",
+        "text": "Value"
+      },
+      "resolved": "Supplied: {value}",
+      "checked": "Checked by a person",
+      "chip": "To confirm: {field}",
+      "errors": {
+        "invalid": "Check the value and try again."
+      },
+      "updatedCount": "{count, plural, =0 {Saved as a confirmed fact} one {Updated # post} other {Updated # posts}}",
+      "fitsNow": "Now within the limit",
+      "goneFromPost": "No longer in the post",
+      "askEditor": "An owner or editor can supply it.",
+      "askEditorCheck": "An owner or editor can check it."
+    }
   }
 }
