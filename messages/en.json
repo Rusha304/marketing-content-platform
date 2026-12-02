@@ -1055,5 +1055,17 @@
       "action": "Go to campaigns"
     },
     "truncated": "Showing the first {count, number} posts. Narrow the filters to see the rest."
+  },
+  "privacy": {
+    "title": "Privacy",
+    "intro": "This app helps a business turn its own material into social media posts. It keeps what you upload, what you write and the posts made from them in your workspace, visible only to its members.",
+    "accountsTitle": "Connected social accounts",
+    "accounts": "When an owner connects an account (Bluesky, LinkedIn, Instagram or a Facebook Page), the app keeps the account's id, name and the access token the platform gives it, encrypted, only to publish the posts your team approves. It does not read your feed, messages or followers.",
+    "removeTitle": "Removing a connection",
+    "remove": "Disconnect an account in Settings > Accounts, or remove the app in the platform's own settings: either way its tokens are deleted and anything scheduled for it is cancelled. Deleting your user account removes your membership; deleting a workspace removes everything in it.",
+    "aiTitle": "AI services",
+    "ai": "Text and images you upload are sent to the AI services the workspace is set up with to read them and to write drafts. Free tiers of those services may use submitted content to improve their products.",
+    "deleted": "The connection data Meta asked about has been deleted. Confirmation code: {code}.",
+    "back": "Back to sign in"
   }
 }

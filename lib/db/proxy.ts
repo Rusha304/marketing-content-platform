@@ -6,7 +6,7 @@ import { env } from "@/lib/env-proxy";
 export const LAST_WORKSPACE_COOKIE = "last_workspace";
 
 // /api/jobs checks its own bearer secret.
-const PUBLIC_PATHS = ["/login", "/signup", "/auth", "/api/health", "/api/jobs"];
+const PUBLIC_PATHS = ["/login", "/signup", "/auth", "/privacy", "/api/health", "/api/jobs", "/api/meta"];
 const WORKSPACE_PATH = /^\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/|$)/i;
 
 function isPublic(pathname: string) {

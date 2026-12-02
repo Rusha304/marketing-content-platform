@@ -808,6 +808,9 @@ isOneToOne: false
 "revoke_invitation":
 { Args: { "invitation": string }; Returns: undefined
                            },
+"revoke_meta_accounts":
+{ Args: { "meta_user": string }; Returns: number
+                           },
 "rewrite_post":
 { Args: { "instruction": string,"post": string }; Returns: undefined
                            },
