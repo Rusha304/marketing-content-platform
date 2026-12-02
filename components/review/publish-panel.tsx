@@ -9,10 +9,31 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import type { Channel } from "@/lib/campaigns/model";
-import { cancelSchedule, retrySchedule, schedulePost, type PublishActionResult } from "@/lib/publishing/actions";
+import { cancelSchedule, retrySchedule, schedulePost, type PublishActionResult, type PublishIssue } from "@/lib/publishing/actions";
 import type { ScheduleItem } from "@/lib/publishing/queries";
-import { utcToZoned } from "@/lib/publishing/zone";
+import { utcToZoned, zonedToUtc } from "@/lib/publishing/zone";
 import { reach } from "@/lib/reach";
+
+/** Failure codes with their own sentence; any other shows a general one and the platform's words. */
+const FAILURES = [
+  "needs_attention",
+  "not_approved",
+  "snapshot",
+  "images_missing",
+  "account_inactive",
+  "reconnect",
+  "invalid_post",
+  "stopped",
+  "unexpected",
+  "quota",
+  "rate_limited",
+  "network",
+  "server_error",
+  "processing",
+  "expired",
+  "image_too_large",
+  "text_too_long",
+] as const;
 
 /** Scheduling a post's approved version, publishing it now, and what became of each. */
 export function PublishPanel({
@@ -50,9 +71,18 @@ export function PublishPanel({
   const [account, setAccount] = useState(active[0]?.id ?? "");
   const [at, setAt] = useState(() => utcToZoned(new Date(Date.now() + 3_600_000), timeZone));
   const [aiLabel, setAiLabel] = useState(false);
-  const [issues, setIssues] = useState<string[]>([]);
-  const [confirming, setConfirming] = useState<string | null>(null);
+  const [issues, setIssues] = useState<PublishIssue[]>([]);
+  // A post that may already be live is tried again only once the person says they checked.
+  const [checked, setChecked] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+
+  const problem = (issue: PublishIssue) =>
+    t.has(`problems.${issue.code}`) ? t(`problems.${issue.code}`, issue.params) : t("problems.other");
+  /** Why a publish stopped, in the reader's language; the platform's own words, if any, as a detail. */
+  const failure = (item: ScheduleItem) => {
+    const code = FAILURES.find((known) => known === item.errorCode);
+    return { text: t(`failure.${code ?? "other"}`), detail: code ? null : item.lastError };
+  };
 
   const report = (result: PublishActionResult | null, done: string) => {
     if (result?.ok) {
@@ -62,11 +92,18 @@ export function PublishPanel({
     else if (result?.error && result.error !== "unexpected") toast.error(t(`errors.${result.error}`));
     else toast.error(common("unexpectedError"));
   };
-  const submit = (now: boolean) =>
+  const submit = (now: boolean) => {
+    // Only "Publish now" means now; the server checks this too.
+    const when = now ? null : zonedToUtc(at, timeZone);
+    if (when && when.getTime() <= Date.now()) {
+      toast.error(t("errors.inThePast"));
+      return;
+    }
     startTransition(async () => {
       const result = await reach(() => schedulePost({ workspace, campaign, post, account, at: now ? null : at, aiLabel }));
       report(result, now ? t("done.publishing") : t("done.scheduled"));
     });
+  };
 
   return (
     <section aria-labelledby={`${id}-title`} className="flex flex-col gap-3" data-testid="publish-panel">
@@ -130,8 +167,8 @@ export function PublishPanel({
               <div role="alert" className="text-sm text-destructive">
                 <p>{t("issues")}</p>
                 <ul className="list-disc pl-5">
-                  {issues.map((issue) => (
-                    <li key={issue}>{issue}</li>
+                  {issues.map((issue, index) => (
+                    <li key={`${issue.code}-${index}`}>{problem(issue)}</li>
                   ))}
                 </ul>
               </div>
@@ -164,33 +201,41 @@ export function PublishPanel({
                   {t("viewPost")}
                 </a>
               )}
-              {item.lastError && ["failed", "needs_attention", "scheduled"].includes(item.status) && (
-                <p className="text-xs text-muted-foreground">{item.lastError}</p>
+              {item.errorCode && ["failed", "needs_attention", "scheduled"].includes(item.status) && (
+                <p className="text-xs text-muted-foreground">
+                  {failure(item).text}
+                  {failure(item).detail && <span className="block">{t("details", { detail: failure(item).detail ?? "" })}</span>}
+                </p>
               )}
               {item.status === "needs_attention" && <p className="text-xs">{t("needsAttentionHelp", { account: item.accountName })}</p>}
+              {canPublish && item.status === "needs_attention" && item.current && (
+                <label className="flex items-start gap-2 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={checked === item.id}
+                    onChange={(event) => setChecked(event.target.checked ? item.id : null)}
+                    className="mt-0.5 accent-primary"
+                  />
+                  <span>{t("checked", { account: item.accountName || channels(channel) })}</span>
+                </label>
+              )}
               {canPublish && (
                 <span className="flex flex-wrap gap-2">
                   {["failed", "needs_attention"].includes(item.status) && item.current && (
-                    confirming === item.id || item.status === "failed" ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="xs"
-                        disabled={pending}
-                        onClick={() =>
-                          startTransition(async () => {
-                            report(await reach(() => retrySchedule({ workspace, campaign, scheduled: item.id })), t("done.retried"));
-                            setConfirming(null);
-                          })
-                        }
-                      >
-                        {item.status === "needs_attention" ? t("checkedRetry") : t("retry")}
-                      </Button>
-                    ) : (
-                      <Button type="button" variant="outline" size="xs" onClick={() => setConfirming(item.id)}>
-                        {t("retry")}
-                      </Button>
-                    )
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      disabled={pending || (item.status === "needs_attention" && checked !== item.id)}
+                      onClick={() =>
+                        startTransition(async () => {
+                          report(await reach(() => retrySchedule({ workspace, campaign, scheduled: item.id })), t("done.retried"));
+                          setChecked(null);
+                        })
+                      }
+                    >
+                      {t("retry")}
+                    </Button>
                   )}
                   {["scheduled", "failed", "needs_attention"].includes(item.status) && (
                     <Button

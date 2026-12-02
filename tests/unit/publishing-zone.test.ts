@@ -12,9 +12,13 @@ describe("times in a workspace's zone", () => {
   });
 
   it("handles the days clocks change", () => {
-    // 2:30 does not exist on 14 March 2027 in New York; it lands just after the jump.
-    const skipped = zonedToUtc("2027-03-14T02:30", "America/New_York")!;
-    expect(["2027-03-14T06:30:00.000Z", "2027-03-14T07:30:00.000Z"]).toContain(skipped.toISOString());
+    // 2:30 does not exist on 14 March 2027 in New York; it moves forward an hour, never back.
+    expect(zonedToUtc("2027-03-14T02:30", "America/New_York")?.toISOString()).toBe("2027-03-14T07:30:00.000Z");
+    // In Santiago the skipped hour is just after midnight: the post stays on the chosen day (01:30).
+    expect(zonedToUtc("2026-09-06T00:30", "America/Santiago")?.toISOString()).toBe("2026-09-06T04:30:00.000Z");
+    // A time that happens twice is the first one, as in the calendar.
+    expect(zonedToUtc("2026-10-25T02:30", "Europe/Berlin")?.toISOString()).toBe("2026-10-25T00:30:00.000Z");
+    expect(zonedToUtc("2027-11-07T01:30", "America/New_York")?.toISOString()).toBe("2027-11-07T05:30:00.000Z");
     expect(zonedToUtc("2027-03-14T03:30", "America/New_York")?.toISOString()).toBe("2027-03-14T07:30:00.000Z");
     expect(zonedToUtc("2027-11-07T00:30", "America/New_York")?.toISOString()).toBe("2027-11-07T04:30:00.000Z");
     expect(zonedToUtc("2027-11-07T03:30", "America/New_York")?.toISOString()).toBe("2027-11-07T08:30:00.000Z");
@@ -22,6 +26,7 @@ describe("times in a workspace's zone", () => {
 
   it("refuses what is not a date-time", () => {
     expect(zonedToUtc("tomorrow", "UTC")).toBeNull();
-    expect(zonedToUtc("2027-02-31T10:00", "UTC")?.toISOString()).toBe("2027-03-03T10:00:00.000Z");
+    expect(zonedToUtc("2027-02-31T10:00", "UTC")).toBeNull();
+    expect(zonedToUtc("2027-02-10T24:00", "UTC")).toBeNull();
   });
 });

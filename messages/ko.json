@@ -927,10 +927,11 @@
       "denied": "연결을 취소했습니다.",
       "noPages": "공유된 Facebook 페이지가 없습니다. 연결할 때 페이지를 하나 이상 선택하세요.",
       "notProfessional": "API로 게시하려면 Instagram 프로페셔널 계정이어야 합니다.",
-      "failed": "계정을 연결하지 못했습니다. 다시 시도하세요.",
       "invalidCredentials": "핸들이나 앱 비밀번호가 틀렸습니다.",
       "network": "Bluesky에 연결하지 못했습니다. 다시 시도하세요.",
-      "invalid": "입력한 내용을 확인한 뒤 다시 시도하세요."
+      "invalid": "입력한 내용을 확인한 뒤 다시 시도하세요.",
+      "expired": "연결하는 데 너무 오래 걸려 중단했습니다. 다시 시도하세요.",
+      "failed": "계정을 연결하지 못했습니다. 다시 시도하세요."
     }
   },
   "publishing": {
@@ -950,7 +951,6 @@
     "viewPost": "게시물 보기",
     "cancel": "취소",
     "retry": "다시 시도",
-    "checkedRetry": "계정을 확인했는데 없습니다: 다시 시도",
     "needsAttentionHelp": "지난 시도가 게시되었을 수 있습니다. 두 번 게시되지 않도록 다시 시도하기 전에 {account}을(를) 확인하세요.",
     "status": {
       "scheduled": "예약됨",
@@ -978,7 +978,8 @@
       "notScheduled": "더 이상 게시를 기다리고 있지 않습니다.",
       "notCancellable": "지금은 취소할 수 없습니다.",
       "notRetryable": "지금은 다시 시도할 수 없습니다.",
-      "invalid": "입력한 내용을 확인한 뒤 다시 시도하세요."
+      "invalid": "입력한 내용을 확인한 뒤 다시 시도하세요.",
+      "inThePast": "이미 지난 시간입니다. 더 늦은 시간을 고르거나 ‘지금 게시’를 누르세요."
     },
     "exportPack": {
       "title": "내보내기 묶음",
@@ -987,6 +988,41 @@
       "copied": "문구를 복사했습니다",
       "download": "이미지 내려받기",
       "noImages": "이미지는 게시물을 승인하면 만들어집니다."
+    },
+    "checked": "{account}을(를) 확인했는데 게시물이 없습니다",
+    "details": "자세히: {detail}",
+    "problems": {
+      "text_too_long": "문구가 {length}자입니다. 이 채널은 {max}자까지 받습니다.",
+      "text_too_many_bytes": "문구가 {length}바이트입니다. 이 채널은 {max}바이트까지 받습니다.",
+      "too_many_images": "이미지가 {count}장입니다. 이 채널은 최대 {max}장까지 받습니다.",
+      "no_images": "게시할 이미지가 없습니다.",
+      "too_many_hashtags": "해시태그가 {count}개입니다. 이 채널은 {max}개까지 받습니다.",
+      "too_many_mentions": "이 채널의 캡션에는 @멘션을 {max}개까지 넣을 수 있습니다.",
+      "image_not_public": "이미지 {image}에 공개 https 주소가 필요합니다. Instagram이 그 주소에서 이미지를 가져갑니다. 호스팅된 앱에서 게시하세요.",
+      "image_shape": "이미지 {image}의 비율을 이 채널에서 받지 않습니다.",
+      "image_too_many_pixels": "이 채널에 비해 픽셀 수가 너무 많은 이미지가 있습니다.",
+      "link_not_allowed": "이 채널은 여기에 링크를 받지 않습니다.",
+      "other": "이 게시물에 채널이 거부할 내용이 있습니다."
+    },
+    "failure": {
+      "needs_attention": "지난 시도가 게시되었을 수 있습니다.",
+      "not_approved": "이 버전은 더 이상 승인된 버전이 아닙니다.",
+      "snapshot": "승인된 버전을 읽을 수 없습니다.",
+      "images_missing": "이 버전의 이미지를 내보내지 않았습니다. 내보낸 뒤 다시 시도하세요.",
+      "account_inactive": "계정이 연결되어 있지 않습니다. 다시 연결한 뒤 다시 시도하세요.",
+      "reconnect": "채널이 이 계정의 로그인을 더 이상 받지 않습니다. 다시 연결한 뒤 다시 시도하세요.",
+      "invalid_post": "채널에서 이 게시물을 거부할 것입니다. 수정한 뒤 다시 시도하세요.",
+      "stopped": "게시가 예기치 않게 멈췄고 다시 시도하지 않았습니다.",
+      "unexpected": "게시하는 중에 문제가 생겼습니다.",
+      "quota": "계정이 채널의 하루 게시 한도에 도달했습니다. 나중에 다시 시도합니다.",
+      "rate_limited": "채널이 요청을 제한하고 있습니다. 다시 시도합니다.",
+      "network": "채널에 연결할 수 없습니다.",
+      "server_error": "채널 쪽에 문제가 생겼습니다.",
+      "processing": "채널이 이미지를 준비하는 데 오래 걸리고 있습니다.",
+      "expired": "게시하기 전에 채널이 준비한 게시물을 지웠습니다.",
+      "image_too_large": "채널에 비해 너무 큰 이미지가 있습니다.",
+      "text_too_long": "채널에 비해 문구가 너무 깁니다.",
+      "other": "채널이 게시물을 거부했습니다."
     }
   },
   "calendar": {

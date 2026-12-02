@@ -4,20 +4,28 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth/session";
 import { composeText } from "@/lib/channels/limits";
+import type { ValidationIssue } from "@/lib/channels/adapter";
 import { adapterFor } from "@/lib/channels/registry";
 import { CHANNEL_IMAGES } from "@/lib/channels/specs";
 import { databaseFailure } from "@/lib/db/errors";
 import { createClient } from "@/lib/db/server";
 import { frameKinds } from "@/lib/design/compose";
 import { kickJobRunner } from "@/lib/jobs/kick";
+import { renderUrl } from "@/lib/publishing/render-url";
 import { zonedToUtc } from "@/lib/publishing/zone";
 import { readSnapshot, snapshotDesign, snapshotInputs } from "@/lib/review/snapshot";
 import { workspaceIdSchema } from "@/lib/validation";
 
+/** A problem the channel would refuse, as a message key and its values. */
+export interface PublishIssue {
+  code: ValidationIssue["code"];
+  params: Record<string, string | number>;
+}
+
 export interface PublishActionResult {
   ok?: boolean;
   /** Problems the channel would refuse, found before scheduling. */
-  issues?: string[];
+  issues?: PublishIssue[];
   error?:
     | "notAllowed"
     | "notApproved"
@@ -26,6 +34,7 @@ export interface PublishActionResult {
     | "alreadyScheduled"
     | "alreadyPublished"
     | "invalidTime"
+    | "inThePast"
     | "imagesMissing"
     | "notScheduled"
     | "notCancellable"
@@ -80,11 +89,18 @@ export async function schedulePost(input: unknown): Promise<PublishActionResult>
   if (!row.data?.approved_version_id) return { error: "notApproved" };
   const when = at ? zonedToUtc(at, workspaceRow.data?.timezone ?? "UTC") : new Date();
   if (!when) return { error: "invalidTime" };
+  // Only "Publish now" means now: a scheduled time already gone is far more likely a slip.
+  if (at && when.getTime() <= Date.now()) return { error: "inThePast" };
 
   // What the channel would refuse is found now, not at the scheduled time.
   const [version, rendered] = await Promise.all([
     supabase.from("post_versions").select("snapshot").eq("id", row.data.approved_version_id).single(),
-    supabase.from("rendered_assets").select("slide_index").eq("post_version_id", row.data.approved_version_id).eq("ratio", CHANNEL_IMAGES[row.data.channel].ratios[0] ?? "1:1"),
+    supabase
+      .from("rendered_assets")
+      .select("slide_index, storage_path, width, height")
+      .eq("post_version_id", row.data.approved_version_id)
+      .eq("ratio", CHANNEL_IMAGES[row.data.channel].ratios[0] ?? "1:1")
+      .order("slide_index"),
   ]);
   const snapshot = version.data ? readSnapshot(version.data.snapshot) : null;
   if (!snapshot) return { error: "unexpected" };
@@ -98,16 +114,17 @@ export async function schedulePost(input: unknown): Promise<PublishActionResult>
     hashtags: snapshot.post.hashtags,
     link: snapshot.post.link,
     aiGenerated: aiLabel,
-    images: Array.from({ length: slides }, () => ({
-      url: "",
+    // The images as the job will send them: their public addresses and real sizes.
+    images: (rendered.data ?? []).slice(0, slides).map((image) => ({
+      url: renderUrl(image.storage_path),
       bytes: async () => new Uint8Array(),
       mime: "image/jpeg" as const,
-      width: 0,
-      height: 0,
+      width: image.width,
+      height: image.height,
       alt: "",
     })),
   });
-  if (issues.length > 0) return { issues: issues.map((issue) => issue.message) };
+  if (issues.length > 0) return { issues: issues.map((issue) => ({ code: issue.code, params: issue.params ?? {} })) };
 
   const { error } = await supabase.rpc("schedule_post", { post, account, publish_at: when.toISOString(), ai_label: aiLabel });
   if (error) return failure(error);

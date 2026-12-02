@@ -11,6 +11,8 @@ export interface ScheduleItem {
   status: "scheduled" | "publishing" | "published" | "failed" | "cancelled" | "needs_attention";
   permalink: string | null;
   lastError: string | null;
+  /** Why it stopped, as a code the interface words in the reader's language. */
+  errorCode: string | null;
   current: boolean;
 }
 
@@ -27,7 +29,7 @@ export async function postPublishing(workspace: string, post: string, channel: C
       .order("created_at"),
     supabase
       .from("scheduled_posts")
-      .select("id, social_account_id, scheduled_at, status, permalink, last_error, post_version_id")
+      .select("id, social_account_id, scheduled_at, status, permalink, last_error, error_code, post_version_id")
       .eq("post_variant_id", post)
       .order("scheduled_at", { ascending: false }),
     approvedVersion
@@ -51,6 +53,7 @@ export async function postPublishing(workspace: string, post: string, channel: C
       status: row.status,
       permalink: row.permalink,
       lastError: row.last_error,
+      errorCode: row.error_code,
       current: row.post_version_id === approvedVersion,
     })),
     images: (images.data ?? []).map((image) => ({ slide: image.slide_index, ratio: image.ratio, url: `${base}${image.storage_path}` })),

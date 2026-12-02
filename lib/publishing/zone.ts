@@ -4,34 +4,19 @@
  * database stores the instant in UTC.
  */
 
-function offsetMinutes(instant: Date, timeZone: string): number {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      hourCycle: "h23",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-    })
-      .formatToParts(instant)
-      .map((part) => [part.type, part.value]),
-  );
-  const asUtc = Date.UTC(+parts.year!, +parts.month! - 1, +parts.day!, +parts.hour!, +parts.minute!, +parts.second!);
-  return (asUtc - Math.floor(instant.getTime() / 1000) * 1000) / 60_000;
-}
+import { zonedToUtc as calendarZonedToUtc, parseLocalDate, parseLocalTime } from "@/lib/calendar/time";
 
-/** The instant a "YYYY-MM-DDTHH:mm" wall-clock time names in a zone (a time skipped by a clock change moves forward). */
+/**
+ * The instant a "YYYY-MM-DDTHH:mm" wall-clock time names in a zone. The same
+ * reading as the calendar's: a time skipped by a clock change moves forward,
+ * and a repeated one is read with the earlier offset.
+ */
 export function zonedToUtc(wall: string, timeZone: string): Date | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(wall);
-  if (!match) return null;
-  const [, y, mo, d, h, mi] = match.map(Number) as [number, number, number, number, number, number];
-  const guess = Date.UTC(y, mo - 1, d, h, mi);
-  // Two passes settle the offset, even across a clock change.
-  let instant = new Date(guess - offsetMinutes(new Date(guess), timeZone) * 60_000);
-  instant = new Date(guess - offsetMinutes(instant, timeZone) * 60_000);
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/.exec(wall);
+  const date = parseLocalDate(match?.[1]);
+  const time = parseLocalTime(match?.[2]);
+  if (!date || !time) return null;
+  const instant = calendarZonedToUtc({ ...date, ...time }, timeZone);
   return Number.isNaN(instant.getTime()) ? null : instant;
 }
 

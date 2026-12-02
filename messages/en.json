@@ -927,10 +927,11 @@
       "denied": "The connection was cancelled.",
       "noPages": "No Facebook Page was shared. Choose at least one Page when connecting.",
       "notProfessional": "Only Instagram professional accounts can publish through the API.",
-      "failed": "The account couldn't be connected. Try again.",
       "invalidCredentials": "The handle or app password is wrong.",
       "network": "Bluesky couldn't be reached. Try again.",
-      "invalid": "Check the fields and try again."
+      "invalid": "Check the fields and try again.",
+      "expired": "Connecting took too long, so it was stopped. Try again.",
+      "failed": "The account couldn't be connected. Try again."
     }
   },
   "publishing": {
@@ -950,7 +951,6 @@
     "viewPost": "View post",
     "cancel": "Cancel",
     "retry": "Try again",
-    "checkedRetry": "I checked the account and it isn't there: try again",
     "needsAttentionHelp": "The last attempt may have posted. Check {account} before trying again, so it isn't posted twice.",
     "status": {
       "scheduled": "Scheduled",
@@ -978,7 +978,8 @@
       "notScheduled": "It is no longer waiting to be published.",
       "notCancellable": "It can't be cancelled now.",
       "notRetryable": "It can't be tried again now.",
-      "invalid": "Check the fields and try again."
+      "invalid": "Check the fields and try again.",
+      "inThePast": "That time has already passed. Choose a later time, or use Publish now."
     },
     "exportPack": {
       "title": "Export pack",
@@ -987,6 +988,41 @@
       "copied": "Text copied",
       "download": "Download images",
       "noImages": "Images are made when the post is approved."
+    },
+    "checked": "I checked {account} and the post isn't there",
+    "details": "Details: {detail}",
+    "problems": {
+      "text_too_long": "The text is {length} characters; this channel allows {max}.",
+      "text_too_many_bytes": "The text takes {length} bytes; this channel allows {max}.",
+      "too_many_images": "This post has {count} images; this channel takes at most {max}.",
+      "no_images": "There is no image to post.",
+      "too_many_hashtags": "This post has {count} hashtags; this channel takes up to {max}.",
+      "too_many_mentions": "A caption here takes up to {max} @mentions.",
+      "image_not_public": "Image {image} needs a public https address, which Instagram fetches it from. Publish from the hosted app.",
+      "image_shape": "Image {image} has a shape this channel does not accept.",
+      "image_too_many_pixels": "An image has too many pixels for this channel.",
+      "link_not_allowed": "This channel does not take a link here.",
+      "other": "Something in this post would be refused."
+    },
+    "failure": {
+      "needs_attention": "The last attempt may have posted.",
+      "not_approved": "This version is no longer the approved one.",
+      "snapshot": "The approved version could not be read.",
+      "images_missing": "This version's images have not been exported. Export them, then try again.",
+      "account_inactive": "The account is not connected. Connect it again, then try again.",
+      "reconnect": "The channel no longer accepts the account's sign-in. Connect it again, then try again.",
+      "invalid_post": "The channel would refuse this post. Edit it, then try again.",
+      "stopped": "Publishing stopped unexpectedly and was not tried again.",
+      "unexpected": "Something went wrong while publishing.",
+      "quota": "The account reached the channel's daily limit. It will be tried again later.",
+      "rate_limited": "The channel is limiting requests. It will be tried again.",
+      "network": "The channel could not be reached.",
+      "server_error": "The channel had a problem on its side.",
+      "processing": "The channel is taking a long time to prepare the images.",
+      "expired": "The channel discarded the prepared post before it was published.",
+      "image_too_large": "An image is too large for the channel.",
+      "text_too_long": "The text is too long for the channel.",
+      "other": "The channel refused the post."
     }
   },
   "calendar": {
