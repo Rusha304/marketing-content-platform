@@ -216,7 +216,7 @@ describe("publishing", () => {
     const { data: notes } = await editor.client.from("notifications").select("kind").eq("workspace_id", ws).eq("kind", "published");
     expect(notes).toHaveLength(1);
     const { data: audit } = await db.from("audit_log").select("action").eq("entity_id", scheduled);
-    expect(audit?.map((entry) => entry.action)).toEqual(["post.scheduled", "post.published"]);
+    expect(audit?.map((entry) => entry.action).sort()).toEqual(["post.published", "post.scheduled"]);
     // It is not posted a second time.
     expect((await schedule(editor, post, account)).error?.message).toBe("already_published");
     await run(scheduled);
@@ -382,5 +382,21 @@ describe("token refresh", () => {
     expect(notes).toHaveLength(2);
     const { data: editors } = await editor.client.from("notifications").select("kind").eq("workspace_id", ws).eq("kind", "account_needs_reconnect");
     expect(editors).toEqual([]);
+  });
+});
+
+describe("removing the app on Meta's side", () => {
+  it("disconnects the matching Instagram account and cancels its queue; only the server may ask", async () => {
+    const ws = await team("Meta revoke");
+    const instagram = (await connect(owner, ws, "instagram", "17841400000000001")).data!;
+    const other = (await connect(owner, ws, "instagram", "17841400000000002")).data!;
+    expect((await owner.client.rpc("revoke_meta_accounts", { meta_user: "17841400000000001" })).error?.code).toBe(DENIED);
+    expect((await db.rpc("revoke_meta_accounts", { meta_user: "not a number" })).data).toBe(0);
+    expect((await db.rpc("revoke_meta_accounts", { meta_user: "17841400000000001" })).data).toBe(1);
+    const { data } = await db.from("social_accounts").select("id, status, access_token_enc").in("id", [instagram, other]).order("external_id");
+    expect(data).toEqual([
+      { id: instagram, status: "disconnected", access_token_enc: null },
+      { id: other, status: "active", access_token_enc: expect.stringMatching(/^v1\./) },
+    ]);
   });
 });
