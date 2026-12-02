@@ -554,7 +554,8 @@
       },
       "waiting": "Waiting for AI to rewrite this post. It carries on by itself.",
       "failed": "The rewrite failed. Try again.",
-      "lengthBytes": "{length, number} of {max, number} bytes"
+      "lengthBytes": "{length, number} of {max, number} bytes",
+      "review": "Review"
     },
     "flags": {
       "title": "To check",
@@ -721,5 +722,171 @@
     },
     "photoNumber": "Photo {number}",
     "retry": "Try again"
+  },
+  "review": {
+    "back": "Back to the campaign",
+    "preview": "Preview",
+    "languages": "Languages",
+    "channels": "Channels",
+    "status": {
+      "draft": "Draft",
+      "in_review": "In review",
+      "changes_requested": "Changes requested",
+      "approved": "Approved",
+      "scheduled": "Scheduled",
+      "publishing": "Publishing",
+      "published": "Published",
+      "failed": "Failed"
+    },
+    "statusHelp": {
+      "draft": "Not submitted for review yet.",
+      "in_review": "Waiting for review. Submitted by {person}.",
+      "changes_requested": "A reviewer asked for changes. Edit, then submit again.",
+      "approved": "Approved as version {version}. Publishing uses this version.",
+      "scheduled": "Scheduled to publish.",
+      "publishing": "Publishing now.",
+      "published": "Published.",
+      "failed": "Publishing failed."
+    },
+    "submit": "Submit for review",
+    "approve": "Approve",
+    "requestChanges": "Request changes",
+    "changesNote": "What should change? (optional)",
+    "takeBack": "Take back",
+    "reopen": "Edit approved post",
+    "reopenConfirm": "Editing returns this post to draft. It will need approving again, and anything scheduled from this version is cancelled.",
+    "reopenYes": "Edit anyway",
+    "cancel": "Cancel",
+    "blocked": {
+      "openFlags": "{count, plural, one {# item needs} other {# items need}} checking before approval.",
+      "notChecked": "The copy is still being checked.",
+      "busy": "The post is being rewritten.",
+      "ownPost": "You submitted this post, so someone else approves it.",
+      "reviewersApprove": "An owner or a reviewer approves posts."
+    },
+    "errors": {
+      "notAllowed": "Your role doesn't allow that.",
+      "invalidTransition": "This post has moved on since the page loaded. Reload to see where it is.",
+      "openFlags": "Resolve the items to check before approving.",
+      "notChecked": "Wait until the copy has been checked.",
+      "busy": "The post is being rewritten. Try again in a moment.",
+      "ownPost": "You submitted this post, so someone else approves it.",
+      "locked": "This post can't be edited now.",
+      "invalid": "Check the fields and try again."
+    },
+    "done": {
+      "in_review": "Submitted for review",
+      "approved": "Approved",
+      "changes_requested": "Sent back for changes",
+      "draft": "Taken back",
+      "reopened": "Open for changes again"
+    },
+    "copy": {
+      "title": "Copy",
+      "edit": "Edit copy",
+      "save": "Save copy",
+      "saved": "Copy saved. It's being checked again.",
+      "cancel": "Cancel",
+      "headline": "Headline",
+      "caption": "Caption",
+      "cta": "Call to action",
+      "link": "Link",
+      "hashtags": "Hashtags",
+      "hashtagsHelp": "Separate them with spaces; no # needed.",
+      "slide": "Slide {number}",
+      "slideHeadline": "Slide headline",
+      "slideBody": "Slide text",
+      "editGraphic": "Edit graphic",
+      "lockedHelp": "Approved posts are locked. Use “Edit approved post” to change them."
+    },
+    "flags": {
+      "title": "To check",
+      "none": "Nothing to check."
+    },
+    "comments": {
+      "title": "Comments",
+      "empty": "No comments yet.",
+      "label": "Add a comment",
+      "post": "Comment",
+      "resolve": "Resolve",
+      "reopen": "Reopen",
+      "resolved": "Resolved",
+      "byline": "{person} · {date}",
+      "someone": "A former member",
+      "posted": "Comment added"
+    },
+    "versions": {
+      "title": "Versions",
+      "empty": "No approved versions yet.",
+      "item": "Version {version}",
+      "approvedBy": "Approved by {person} · {date}",
+      "fingerprint": "Fingerprint {hash}",
+      "images": "{done, plural, =0 {No images exported} one {# image exported} other {# images exported}}"
+    },
+    "export": {
+      "running": "Exporting images… {done} of {total}",
+      "done": "Images exported",
+      "failed": "The images couldn't be exported. Try again.",
+      "missing": "This version's images haven't been exported yet.",
+      "run": "Export images"
+    }
+  },
+  "reviewEmail": {
+    "review_requested": {
+      "subject": "Review requested: {campaign} · {channel}",
+      "body": "{actor} asked you to review the {channel} post ({language}) in {campaign}.\n\nOpen it: {link}\n\n{workspace}"
+    },
+    "changes_requested": {
+      "subject": "Changes requested: {campaign} · {channel}",
+      "body": "{actor} asked for changes to the {channel} post ({language}) in {campaign}.\n\nOpen it: {link}\n\n{workspace}"
+    },
+    "approved": {
+      "subject": "Approved: {campaign} · {channel}",
+      "body": "{actor} approved the {channel} post ({language}) in {campaign}.\n\nOpen it: {link}\n\n{workspace}"
+    }
+  },
+  "frames": {
+    "previewLabel": "Preview of the {channel} post",
+    "loading": "Loading the {channel} preview…",
+    "now": "now",
+    "seeMore": "…see more",
+    "seeLess": "see less",
+    "slides": "Slides",
+    "previousSlide": "Previous slide",
+    "nextSlide": "Next slide",
+    "goToSlide": "Go to slide {number, number}",
+    "slideStatus": "Slide {current, number} of {total, number}",
+    "actions": {
+      "like": "Like",
+      "comment": "Comment",
+      "repost": "Repost",
+      "send": "Send",
+      "share": "Share"
+    }
+  },
+  "notifications": {
+    "title": "Notifications",
+    "description": "Review requests, requested changes, approvals and comments on posts.",
+    "bellLabel": "{count, plural, =0 {No unread notifications} other {Notifications: # unread}}",
+    "unreadSummary": "{count, plural, =0 {Nothing unread} other {# unread}}",
+    "markAllRead": "Mark all as read",
+    "unread": "Unread",
+    "someone": "Someone",
+    "sentences": {
+      "review_requested": "{known, select, yes {{actor}} other {A former member}} asked for a review of the {channel} post in {language}",
+      "changes_requested": "{known, select, yes {{actor}} other {A former member}} asked for changes to the {channel} post in {language}",
+      "approved": "{known, select, yes {{actor}} other {A former member}} approved the {channel} post in {language}",
+      "comment": "{known, select, yes {{actor}} other {A former member}} commented on the {channel} post in {language}"
+    },
+    "unavailable": "This notification is about a post that is no longer available.",
+    "emptyTitle": "No notifications yet",
+    "emptyBody": "When someone asks you to review a post, asks for changes, approves it or comments, you'll see it here.",
+    "emptyAction": "Go to campaigns",
+    "loadError": "Notifications could not be loaded.",
+    "retry": "Try again",
+    "pagination": "Notification pages",
+    "errors": {
+      "network": "Could not reach the server. Check your connection and try again."
+    }
   }
 }

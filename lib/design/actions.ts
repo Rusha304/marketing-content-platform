@@ -43,7 +43,7 @@ export async function saveDesign(input: unknown): Promise<SaveDesignResult> {
   }
   // Typed text is checked like the rest of the copy.
   kickJobRunner();
-  revalidatePath(`/${workspace}/campaigns/${campaign}`);
+  revalidatePath(`/${workspace}/campaigns/${campaign}`, "layout");
   return { ok: true, revision: data };
 }
 

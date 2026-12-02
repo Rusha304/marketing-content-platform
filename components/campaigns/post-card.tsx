@@ -1,6 +1,7 @@
 "use client";
 
 import { HourglassIcon, Loader2Icon } from "lucide-react";
+import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { startTransition, useActionState, useId, useRef } from "react";
 import { toast } from "sonner";
@@ -69,6 +70,7 @@ export function PostCard({
   graphic?: React.ReactNode;
 }) {
   const t = useTranslations("campaigns");
+  const statuses = useTranslations("review.status");
   const format = useFormatter();
   const id = useId();
   const card = useRef<HTMLElement>(null);
@@ -98,6 +100,12 @@ export function PostCard({
           {t(`channels.${post.channel}`)}
         </h3>
         <Badge variant="outline">{t(`post.format.${post.format}`)}</Badge>
+        <Badge variant={post.status === "approved" ? "secondary" : "outline"} data-testid="post-status">
+          {statuses(post.status)}
+        </Badge>
+        <Link href={`/${workspace}/campaigns/${campaign}/posts/${post.id}`} className="text-xs font-medium underline-offset-4 hover:underline">
+          {t("post.review")}
+        </Link>
         {post.busy ? (
           <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" role="status">
             {post.waiting_for_model ? (
@@ -238,7 +246,7 @@ function isField(value: string): value is ChecklistField {
 }
 
 /** What happened to a closed flag, in words. */
-function ResolvedFlag({ flag }: { flag: FlagRow }) {
+export function ResolvedFlag({ flag }: { flag: FlagRow }) {
   const t = useTranslations("campaigns.flags");
   if (flag.kind === "missing_fact") {
     const name = isField(flag.field) ? t(`fields.${flag.field}`) : flag.field;
@@ -248,7 +256,7 @@ function ResolvedFlag({ flag }: { flag: FlagRow }) {
   return <>{`“${flag.field}” · ${t("checked")}`}</>;
 }
 
-function FlagItem({
+export function FlagItem({
   workspace,
   campaign,
   flag,
@@ -261,7 +269,8 @@ function FlagItem({
   flag: FlagRow;
   canEdit: boolean;
   defaultCurrency: string;
-  onDone: () => void;
+  /** After a flag is dealt with: where focus should go. */
+  onDone?: () => void;
 }) {
   const t = useTranslations("campaigns.flags");
   const id = useId();

@@ -112,7 +112,7 @@ export async function retryCampaign(_previous: CampaignFormState, formData: Form
   const { error } = await supabase.rpc("retry_campaign", { campaign: parsed.data.campaign });
   if (error) return failure(error);
   kickJobRunner();
-  revalidatePath(`/${parsed.data.workspace}/campaigns/${parsed.data.campaign}`);
+  revalidatePath(`/${parsed.data.workspace}/campaigns/${parsed.data.campaign}`, "layout");
   return { ok: true };
 }
 
@@ -155,7 +155,7 @@ export async function rewritePost(_previous: PostActionState, formData: FormData
   const { error } = await supabase.rpc("rewrite_post", { post: parsed.data.post, instruction: parsed.data.instruction });
   if (error) return postFailure(error);
   kickJobRunner();
-  revalidatePath(`/${parsed.data.workspace}/campaigns/${parsed.data.campaign}`);
+  revalidatePath(`/${parsed.data.workspace}/campaigns/${parsed.data.campaign}`, "layout");
   return { ok: true };
 }
 
@@ -242,7 +242,7 @@ export async function resolveMissingFact(_previous: PostActionState, formData: F
   });
   if (error) return postFailure(error);
   kickJobRunner();
-  revalidatePath(`/${workspace}/campaigns/${campaign}`);
+  revalidatePath(`/${workspace}/campaigns/${campaign}`, "layout");
   return { ok: true, changed: changed ?? 0 };
 }
 
@@ -256,7 +256,7 @@ export async function resolveFlag(_previous: PostActionState, formData: FormData
   const supabase = await createClient();
   const { error } = await supabase.rpc("resolve_flag", { flag: parsed.data.flag });
   if (error) return postFailure(error);
-  revalidatePath(`/${parsed.data.workspace}/campaigns/${parsed.data.campaign}`);
+  revalidatePath(`/${parsed.data.workspace}/campaigns/${parsed.data.campaign}`, "layout");
   return { ok: true };
 }
 
@@ -273,6 +273,6 @@ export async function rejectConfirmedFact(_previous: PostActionState, formData: 
   const { error } = await supabase.rpc("stop_using_fact", { fact: parsed.data.fact });
   if (error) return postFailure(error);
   kickJobRunner();
-  revalidatePath(`/${parsed.data.workspace}/campaigns/${parsed.data.campaign}`);
+  revalidatePath(`/${parsed.data.workspace}/campaigns/${parsed.data.campaign}`, "layout");
   return { ok: true };
 }
