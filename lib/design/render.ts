@@ -111,7 +111,10 @@ interface ImageAttrs extends Box {
   image: CanvasImageSource;
   crop?: { x: number; y: number; width: number; height: number };
 }
-interface TextAttrs extends Box {
+interface TextAttrs {
+  x: number;
+  y: number;
+  width: number;
   text: string;
   fontFamily: string;
   fontStyle: string;
@@ -186,8 +189,8 @@ function textSpec(layer: TextLayer, fit: FitResult, area: Box): NodeSpec {
     attrs: {
       x: area.x,
       y: area.y + offset,
+      // No height: Konva would drop a last line that rounding puts a hair outside it.
       width: area.width,
-      height: fit.height,
       text: fit.lines.join("\n"),
       fontFamily: fontStack(layer.style.font),
       fontStyle: String(fontWeight(layer.style.font, layer.style.weight)),

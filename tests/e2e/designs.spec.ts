@@ -222,3 +222,38 @@ test("text typed into a graphic is checked like the post's copy, and reviewers o
   expect(ws).toBeTruthy();
   await reviewer.context().close();
 });
+
+test("layers resize from the keyboard, and typing on the canvas edits text without moving it", async ({ page }) => {
+  test.setTimeout(120_000);
+  await campaign(page);
+  await openGraphic(page, "facebook");
+  await page.getByTestId("layer-list").getByRole("button", { name: "Headline", exact: true }).click();
+  const width = page.getByTestId("properties").getByRole("spinbutton", { name: "Width" });
+  const left = page.getByTestId("properties").getByRole("spinbutton", { name: "Left" });
+  const before = Number(await width.inputValue());
+  await page.keyboard.press("Alt+ArrowRight");
+  await expect.poll(async () => Number(await width.inputValue())).toBeGreaterThan(before);
+  await page.keyboard.press("Alt+ArrowLeft");
+  await expect.poll(async () => Number(await width.inputValue())).toBe(before);
+
+  // Typing exact numbers places the layer too.
+  await width.fill("50");
+  await width.press("Enter");
+  await expect.poll(async () => Number(await width.inputValue())).toBe(50);
+
+  // Double-click the headline on the canvas and type: arrow keys move the caret, not the layer.
+  const x = Number(await left.inputValue());
+  const y = Number(await page.getByTestId("properties").getByRole("spinbutton", { name: "Top" }).inputValue());
+  const box = (await page.getByTestId("design-canvas").boundingBox())!;
+  await page.mouse.dblclick(box.x + box.width * (x / 100 + 0.02), box.y + box.height * (y / 100 + 0.02));
+  const inline = page.getByTestId("inline-text");
+  await expect(inline).toBeFocused();
+  // The text starts selected: right arrow goes to its end, left arrow back one.
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.type("!");
+  await page.keyboard.press("Enter");
+  await expect(inline).toHaveCount(0);
+  await expect(left).toHaveValue(String(x));
+  await expect(page.getByTestId("properties").getByRole("textbox", { name: "Text" })).toHaveValue(/!.$/);
+});

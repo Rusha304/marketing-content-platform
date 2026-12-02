@@ -668,7 +668,7 @@
     "forward": "Bring {name} forward",
     "backward": "Send {name} backward",
     "select": "Select {name}",
-    "selected": "{name} selected. Arrow keys move it; hold Shift to move it further.",
+    "selected": "{name} selected. Arrow keys move it, Alt with arrows resizes it; hold Shift to go further.",
     "nothingSelected": "Select a layer on the graphic or in the list.",
     "text": "Text",
     "textHelp": "Changes here apply to every size. Text typed here is checked like the post's copy.",
@@ -709,8 +709,17 @@
     "editGraphic": "Edit graphic",
     "viewGraphic": "View graphic",
     "graphicLabel": "Graphic for the {channel} post: {headline}",
-    "canvasHelp": "Click a layer to select it, drag to move it, use the handles to resize it, and double-click text to edit it.",
+    "canvasHelp": "Click a layer to select it, drag to move it, use the handles to resize it, and double-click text to edit it. With a layer selected, arrow keys move it and Alt with arrows resizes it.",
     "editText": "Edit text",
-    "slideCount": "{count} slides"
+    "slideCount": "{count} slides",
+    "place": {
+      "legend": "Position and size (% of the graphic)",
+      "x": "Left",
+      "y": "Top",
+      "width": "Width",
+      "height": "Height"
+    },
+    "photoNumber": "Photo {number}",
+    "retry": "Try again"
   }
 }

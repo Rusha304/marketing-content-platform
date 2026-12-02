@@ -93,21 +93,23 @@ export function PhotoPicker({
           </Button>
         </form>
         <div className="min-h-40 overflow-y-auto" aria-busy={pending}>
-          {failed ? (
-            <p className="text-sm text-destructive" role="alert">
-              {common("unexpectedError")}
-            </p>
-          ) : result && result.photos.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{t("noPhotos")}</p>
-          ) : (
+          {!result && pending && (
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="status" aria-label={common("loading")}>
+              {Array.from({ length: 6 }, (_, index) => (
+                <div key={index} className="aspect-square animate-pulse rounded-md bg-muted motion-reduce:animate-none" />
+              ))}
+            </div>
+          )}
+          {result && result.photos.length === 0 && !failed && <p className="text-sm text-muted-foreground">{t("noPhotos")}</p>}
+          {result && result.photos.length > 0 && (
             <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3" data-testid="photo-choices">
-              {result?.photos.map((photo) => (
+              {result.photos.map((photo, index) => (
                 <li key={photo.id}>
                   <button
                     type="button"
                     onClick={() => onChoose(photo)}
                     className="group flex w-full flex-col gap-1 rounded-md p-1 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-                    aria-label={`${t("choosePhoto")}: ${photo.description ?? ""}`}
+                    aria-label={`${t("choosePhoto")}: ${photo.description || t("photoNumber", { number: index + 1 })}`}
                   >
                     {/* Signed, short-lived storage links; next/image would need the host configured. */}
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -117,6 +119,14 @@ export function PhotoPicker({
                 </li>
               ))}
             </ul>
+          )}
+          {failed && (
+            <div className="flex items-center gap-2 pt-2" role="alert">
+              <p className="text-sm text-destructive">{common("unexpectedError")}</p>
+              <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => load(query, result ? result.page + 1 : 1)}>
+                {t("retry")}
+              </Button>
+            </div>
           )}
         </div>
         <div className="flex justify-between gap-2">

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_COLORS, DEFAULT_FONTS } from "@/lib/brand/defaults";
-import { captionLead, composeScene, frameContent, frameKinds, resolveColor, shorten } from "@/lib/design/compose";
+import { captionLead, composeScene, frameContent, frameKinds, frameText, resolveColor, shorten } from "@/lib/design/compose";
 import { DesignDoc, defaultDesign, MAX_DESIGN_BYTES, type FrameEdits } from "@/lib/design/document";
 import {
   designSize,
@@ -291,3 +291,29 @@ describe("editing a design", () => {
     expect(designSize(defaultDesign("split"))).toBeLessThan(MAX_DESIGN_BYTES);
   });
 });
+
+describe("the text a person edits", () => {
+  it("keeps placeholders as written, so editing never turns one into its label", () => {
+    const doc = defaultDesign("announcement");
+    const raw = frameText(doc, inputs({ headline: "Ends {{confirm:promo_end_date}}" }), 0);
+    expect(raw.headline).toBe("Ends {{confirm:promo_end_date}}");
+    expect(raw.subhead).toBe("Every bike is 20% off until {{confirm:promo_end_date}}.");
+    // What is drawn shows the label instead.
+    expect(frameContent(doc, inputs({ headline: "Ends {{confirm:promo_end_date}}" }), 0).headline).toBe("Ends [promo_end_date]");
+  });
+
+  it("prefers typed text, raw too", () => {
+    const doc = setText(defaultDesign("announcement"), 0, "headline", "Now {{confirm:terms}}");
+    expect(frameText(doc, inputs(), 0).headline).toBe("Now {{confirm:terms}}");
+    expect(frameContent(doc, inputs(), 0).headline).toBe("Now [terms]");
+  });
+
+  it("never cuts a long caption's lead inside a placeholder", () => {
+    // The 140-character limit falls inside the placeholder.
+    const caption = `${"Every bike in the shop is reduced for the season ".repeat(2)}and more bikes arrive soon until {{confirm:promo_end_date}} only.`;
+    const lead = frameText(defaultDesign("announcement"), inputs({ caption }), 0).subhead ?? "";
+    expect(lead.endsWith("…")).toBe(true);
+    expect(lead.includes("{{") && !lead.includes("}}")).toBe(false);
+  });
+});
+

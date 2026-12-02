@@ -80,18 +80,19 @@ export function EditCanvas({
     setTick((value) => value + 1);
   };
 
-  // Each pickable layer is a group at its box, holding a clear hit area and what it draws.
-  const drawn = new Set<string>();
-  const children = specs.map((spec) => {
-    const layer = layers.get(spec.id);
-    if (!layer || !pickable(layer)) return <SpecNode key={spec.id} spec={spec} />;
-    drawn.add(spec.id);
-    return layerGroup(layer, [spec]);
-  });
-  // Layers with nothing drawn yet (a photo still loading) can still be picked.
-  for (const layer of prepared.scene.layers) {
-    if (!drawn.has(layer.id) && pickable(layer)) children.push(layerGroup(layer, []));
-  }
+  // Drawn in scene order: the canvas first, then each layer, with each pickable
+  // one as a group at its box holding a clear hit area and whatever it draws
+  // (a photo still loading draws nothing but can still be picked).
+  const byId = new Map(specs.map((spec) => [spec.id, spec]));
+  const canvas = byId.get(CANVAS_ID);
+  const children = [
+    ...(canvas ? [<SpecNode key={CANVAS_ID} spec={canvas} />] : []),
+    ...prepared.scene.layers.map((layer) => {
+      const spec = byId.get(layer.id);
+      if (!pickable(layer)) return spec ? <SpecNode key={spec.id} spec={spec} /> : null;
+      return layerGroup(layer, spec ? [spec] : []);
+    }),
+  ];
 
   function layerGroup(layer: SceneLayer, specsInLayer: NodeSpec[]) {
     const origin = { x: layer.x * prepared.width, y: layer.y * prepared.height };

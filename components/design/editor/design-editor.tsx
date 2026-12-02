@@ -19,9 +19,9 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { TEMPLATE_KEYS, type TemplateKey } from "@/lib/campaigns/model";
 import { CHANNEL_IMAGES } from "@/lib/channels/specs";
-import { saveDesign, type PhotoChoice } from "@/lib/design/actions";
+import { photoLinks, saveDesign, type PhotoChoice } from "@/lib/design/actions";
 import { download, prepareInBrowser, renderBlob, zipFiles } from "@/lib/design/browser/export";
-import { composeScene, frameContent, frameKinds } from "@/lib/design/compose";
+import { composeScene, frameContent, frameKinds, frameText } from "@/lib/design/compose";
 import { COLOR_REFS, frameKey, textKey, TEXT_SLOTS, type ColorRef, type DesignDoc, type TextSlot } from "@/lib/design/document";
 import {
   moveLayer,
@@ -85,12 +85,15 @@ function layerNameKey(layer: Layer) {
 }
 
 function fileStem(campaign: string, post: DesignPost) {
-  const words = campaign
+  // Accents go (é → e) but Hangul is put back together, and the cut never splits a character.
+  const plain = campaign
     .normalize("NFKD")
+    .replace(/\p{M}+/gu, "")
+    .normalize("NFC")
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, "-")
-    .replace(/^-|-$/g, "")
-    .slice(0, 40);
+    .replace(/^-|-$/g, "");
+  const words = Array.from(plain).slice(0, 40).join("").replace(/-$/, "");
   return [words || "campaign", post.channel, post.copy.language].join("-");
 }
 
@@ -123,7 +126,11 @@ export function DesignEditor({
 
   const [history, setHistory] = useState<History>({ past: [], present: design.doc, future: [] });
   const doc = history.present;
-  const [revision, setRevision] = useState(design.revision);
+  // Read when a save starts, so a save asked for from a stale render still sends the latest revision.
+  const revisionRef = useRef(design.revision);
+  const savingRef = useRef(false);
+  // Consecutive keystrokes in one text field make one undo step.
+  const typingIn = useRef<string | null>(null);
   const [saved, setSaved] = useState(JSON.stringify(design.doc));
   const dirty = JSON.stringify(doc) !== saved;
   const [saving, startSaving] = useTransition();
@@ -144,18 +151,24 @@ export function DesignEditor({
   const key = frameKey(current, ratio);
   const allLayers = useMemo(() => composeScene(unhidden(doc, key), inputs, current, ratio).layers.filter(pickable), [doc, key, inputs, current, ratio]);
   const content = useMemo(() => frameContent(doc, inputs, current), [doc, inputs, current]);
+  const written = useMemo(() => frameText(doc, inputs, current), [doc, inputs, current]);
   const { images, loading } = useSceneImages(photoUrls, look.logoUrl);
   const { prepared } = usePreparedScene(scene, images, !loading);
   const editable = canEdit && notice === null;
 
-  const commit = useCallback((change: (doc: DesignDoc) => DesignDoc) => {
+  /** Records a change; one with the same `run` as the change before it replaces that one in the history. */
+  const commit = useCallback((change: (doc: DesignDoc) => DesignDoc, run: string | null = null) => {
+    const merge = run !== null && typingIn.current === run;
+    typingIn.current = run;
     setHistory((state) => {
       const next = change(state.present);
       if (JSON.stringify(next) === JSON.stringify(state.present)) return state;
+      if (merge && state.past.length > 0) return { ...state, present: next, future: [] };
       return { past: [...state.past, state.present].slice(-HISTORY_LIMIT), present: next, future: [] };
     });
   }, []);
   const undo = useCallback(() => {
+    typingIn.current = null;
     setHistory((state) =>
       state.past.length === 0
         ? state
@@ -163,6 +176,7 @@ export function DesignEditor({
     );
   }, []);
   const redo = useCallback(() => {
+    typingIn.current = null;
     setHistory((state) =>
       state.future.length === 0
         ? state
@@ -171,16 +185,19 @@ export function DesignEditor({
   }, []);
 
   const save = useCallback(() => {
-    if (!editable || !dirty) return;
+    if (!editable || !dirty || savingRef.current) return;
     const snapshot = doc;
+    savingRef.current = true;
+    typingIn.current = null;
     startSaving(async () => {
-      const result = await reach(() => saveDesign({ workspace, campaign, post: post.id, revision, doc: snapshot }));
+      const result = await reach(() => saveDesign({ workspace, campaign, post: post.id, revision: revisionRef.current, doc: snapshot }));
+      savingRef.current = false;
       if (!result) {
         toast.error(common("unexpectedError"));
         return;
       }
       if (result.ok && result.revision !== undefined) {
-        setRevision(result.revision);
+        revisionRef.current = result.revision;
         setSaved(JSON.stringify(snapshot));
         toast.success(t("saved"));
       } else if (result.error && result.error !== "unexpected") {
@@ -189,51 +206,86 @@ export function DesignEditor({
         toast.error(common("unexpectedError"));
       }
     });
-  }, [editable, dirty, doc, workspace, campaign, post.id, revision, common, t]);
+  }, [editable, dirty, doc, workspace, campaign, post.id, common, t]);
 
   // Undo, redo and save from the keyboard, except while typing in a field.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target?.closest("input, textarea, select, [contenteditable]")) return;
       const mod = event.metaKey || event.ctrlKey;
       if (!mod) return;
       const letter = event.key.toLowerCase();
+      if (letter === "s") {
+        event.preventDefault();
+        save();
+        return;
+      }
+      // Inside a field, undo and redo belong to the field.
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable]")) return;
       if (letter === "z" && !event.shiftKey) {
         event.preventDefault();
         undo();
       } else if ((letter === "z" && event.shiftKey) || letter === "y") {
         event.preventDefault();
         redo();
-      } else if (letter === "s") {
-        event.preventDefault();
-        save();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [undo, redo, save]);
 
+  // Leaving with unsaved changes asks first: closing or reloading the tab, and links inside the app,
+  // which change the page without unloading it.
   useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    const onClick = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = (event.target as HTMLElement | null)?.closest("a[href]");
+      if (!(link instanceof HTMLAnchorElement) || link.target === "_blank" || link.hasAttribute("download")) return;
+      if (new URL(link.href, location.href).origin !== location.origin) return;
+      if (!window.confirm(t("leaveWarning"))) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+    document.addEventListener("click", onClick, true);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      document.removeEventListener("click", onClick, true);
+    };
+  }, [dirty, t]);
+
+  // A photo the graphic shows but has no link for yet (the post's own, after "Use the post's photo"): fetch one.
+  const asked = useRef(new Set<string>());
+  const shownPhoto = content.photo;
+  useEffect(() => {
+    if (!shownPhoto || shownPhoto in photoUrls || asked.current.has(shownPhoto)) return;
+    asked.current.add(shownPhoto);
+    reach(() => photoLinks({ workspace, ids: [shownPhoto] })).then((links) => {
+      if (links && Object.keys(links).length > 0) setPhotoUrls((urls) => ({ ...urls, ...links }));
+    });
+  }, [shownPhoto, photoUrls, workspace]);
 
   const selectedLayer = allLayers.find((layer) => layer.id === selected) ?? null;
   const layerName = (layer: Layer) => t(`layerNames.${layerNameKey(layer)}`);
 
-  const nudge = (dx: number, dy: number) => {
+  /** Moves or resizes the selected layer by fractions of the canvas. */
+  const adjust = (change: Partial<Geometry>) => {
     if (!selectedLayer || !editable) return;
     commit((value) =>
       moveLayer(value, current, ratio, selectedLayer.id, {
-        x: selectedLayer.x + dx,
-        y: selectedLayer.y + dy,
-        width: selectedLayer.width,
-        height: selectedLayer.height,
+        x: selectedLayer.x + (change.x ?? 0),
+        y: selectedLayer.y + (change.y ?? 0),
+        width: Math.max(0.02, selectedLayer.width + (change.width ?? 0)),
+        height: Math.max(0.02, selectedLayer.height + (change.height ?? 0)),
       }),
     );
+  };
+  const placeExactly = (geometry: Geometry) => {
+    if (!selectedLayer || !editable) return;
+    commit((value) => moveLayer(value, current, ratio, selectedLayer.id, geometry));
   };
 
   const exportFrames = async (frames: { slide: number; ratio: Ratio }[]) => {
@@ -305,7 +357,7 @@ export function DesignEditor({
           </div>
         )}
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button type="button" variant="outline" disabled={exporting} />}>
+          <DropdownMenuTrigger render={<Button type="button" variant="outline" disabled={exporting || loading} />}>
             <DownloadIcon aria-hidden />
             {exporting ? t("preparing") : t("download")}
           </DropdownMenuTrigger>
@@ -338,13 +390,12 @@ export function DesignEditor({
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <section aria-label={t("title")} className="flex min-w-0 flex-col gap-3">
-          <div role="tablist" aria-label={t("sizes")} className="flex flex-wrap gap-1">
+          <div role="group" aria-label={t("sizes")} className="flex flex-wrap gap-1">
             {RATIO_KEYS.map((size) => (
               <Button
                 key={size}
                 type="button"
-                role="tab"
-                aria-selected={size === ratio}
+                aria-pressed={size === ratio}
                 variant={size === ratio ? "secondary" : "ghost"}
                 size="sm"
                 onClick={() => {
@@ -362,6 +413,8 @@ export function DesignEditor({
             tabIndex={0}
             aria-describedby={`${id}-help`}
             onKeyDown={(event) => {
+              // Keys typed in the text box over the canvas are for the text.
+              if (event.target !== event.currentTarget) return;
               const step = event.shiftKey ? NUDGE * 10 : NUDGE;
               const moves: Record<string, [number, number]> = {
                 ArrowLeft: [-step, 0],
@@ -372,7 +425,9 @@ export function DesignEditor({
               const move = moves[event.key];
               if (move && selectedLayer) {
                 event.preventDefault();
-                nudge(...move);
+                // Alt with an arrow resizes: right and down grow, left and up shrink.
+                if (event.altKey) adjust({ width: move[0], height: move[1] });
+                else adjust({ x: move[0], y: move[1] });
               } else if (event.key === "Escape") setSelected(null);
             }}
             className={cn(
@@ -404,9 +459,9 @@ export function DesignEditor({
                     key={`${editing.id}-${current}-${ratio}`}
                     box={editing.box}
                     label={t("editText")}
-                    initial={content[editing.slot] ?? ""}
+                    initial={written[editing.slot] ?? ""}
                     onDone={(text) => {
-                      if (text !== null && text !== (content[editing.slot] ?? "")) {
+                      if (text !== null && text !== (written[editing.slot] ?? "")) {
                         commit((value) => setText(value, current, editing.slot, text));
                       }
                       setEditing(null);
@@ -548,16 +603,19 @@ export function DesignEditor({
                 <h2 className="text-sm font-medium">{layerName(selectedLayer)}</h2>
                 {selectedSlot && (
                   <TextField
-                    key={`${selectedLayer.id}-${current}-${doc.text[typedKey(selectedSlot)] ?? ""}`}
                     id={`${id}-text`}
                     label={t("text")}
                     help={t("textHelp")}
-                    value={content[selectedSlot] ?? ""}
+                    value={written[selectedSlot] ?? ""}
                     typed={typedKey(selectedSlot) in doc.text}
                     disabled={!editable}
                     status={typedKey(selectedSlot) in doc.text ? t("typed") : t("followsPost")}
                     followLabel={t("followPost")}
-                    onCommit={(text) => commit((value) => setText(value, current, selectedSlot, text))}
+                    onChange={(text) => commit((value) => setText(value, current, selectedSlot, text), `text-${current}-${selectedSlot}`)}
+                    onFollow={() => commit((value) => setText(value, current, selectedSlot, null))}
+                    onBlur={() => {
+                      typingIn.current = null;
+                    }}
                   />
                 )}
                 {(selectedLayer.type === "text" || selectedLayer.type === "shape") && editable && (
@@ -581,6 +639,15 @@ export function DesignEditor({
                       })}
                     </div>
                   </fieldset>
+                )}
+                {editable && (
+                  <PlaceFields
+                    key={`${selectedLayer.id}-${key}-${selectedLayer.x}-${selectedLayer.y}-${selectedLayer.width}-${selectedLayer.height}`}
+                    id={`${id}-place`}
+                    layer={selectedLayer}
+                    labels={{ legend: t("place.legend"), x: t("place.x"), y: t("place.y"), width: t("place.width"), height: t("place.height") }}
+                    onPlace={placeExactly}
+                  />
                 )}
                 {selectedLayer.slot === "photo" && editable && (
                   <div className="flex flex-col gap-2">
@@ -619,7 +686,7 @@ export function DesignEditor({
   );
 }
 
-/** Text for one slot, committed when the field loses focus so one undo takes back one edit. */
+/** Text for one slot, as written (placeholders included); each run of typing is one undo step. */
 function TextField({
   id,
   label,
@@ -629,7 +696,9 @@ function TextField({
   disabled,
   status,
   followLabel,
-  onCommit,
+  onChange,
+  onFollow,
+  onBlur,
 }: {
   id: string;
   label: string;
@@ -639,33 +708,85 @@ function TextField({
   disabled: boolean;
   status: string;
   followLabel: string;
-  onCommit: (text: string | null) => void;
+  onChange: (text: string) => void;
+  onFollow: () => void;
+  onBlur: () => void;
 }) {
-  const [draft, setDraft] = useState(value);
   return (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={id}>{label}</Label>
       <Textarea
         id={id}
-        value={draft}
+        value={value}
         rows={3}
         maxLength={500}
         disabled={disabled}
         aria-describedby={`${id}-help`}
-        onChange={(event) => setDraft(event.target.value)}
-        onBlur={() => {
-          if (draft !== value) onCommit(draft);
-        }}
+        onChange={(event) => onChange(event.target.value)}
+        onBlur={onBlur}
       />
       <p id={`${id}-help`} className="text-xs text-muted-foreground">
         {status} {help}
       </p>
       {typed && !disabled && (
-        <Button type="button" variant="ghost" size="sm" className="self-start" onClick={() => onCommit(null)}>
+        <Button type="button" variant="ghost" size="sm" className="self-start" onClick={onFollow}>
           {followLabel}
         </Button>
       )}
     </div>
+  );
+}
+
+/** Where the selected layer sits and how big it is, in percent of the canvas: a keyboard way to place and resize. */
+function PlaceFields({
+  id,
+  layer,
+  labels,
+  onPlace,
+}: {
+  id: string;
+  layer: Geometry;
+  labels: { legend: string; x: string; y: string; width: string; height: string };
+  onPlace: (geometry: Geometry) => void;
+}) {
+  const percent = (value: number) => String(Math.round(value * 1000) / 10);
+  const [values, setValues] = useState({ x: percent(layer.x), y: percent(layer.y), width: percent(layer.width), height: percent(layer.height) });
+  const apply = () => {
+    const read = (text: string, fallback: number) => {
+      const number = Number.parseFloat(text);
+      return Number.isFinite(number) ? number / 100 : fallback;
+    };
+    onPlace({
+      x: read(values.x, layer.x),
+      y: read(values.y, layer.y),
+      width: Math.max(0.02, read(values.width, layer.width)),
+      height: Math.max(0.02, read(values.height, layer.height)),
+    });
+  };
+  return (
+    <fieldset className="grid grid-cols-2 gap-2">
+      <legend className="col-span-2 mb-1 text-sm">{labels.legend}</legend>
+      {(["x", "y", "width", "height"] as const).map((name) => (
+        <div key={name} className="flex flex-col gap-1">
+          <Label htmlFor={`${id}-${name}`} className="text-xs">
+            {labels[name]}
+          </Label>
+          <input
+            id={`${id}-${name}`}
+            type="number"
+            inputMode="decimal"
+            step="0.5"
+            value={values[name]}
+            onChange={(event) => setValues((current) => ({ ...current, [name]: event.target.value }))}
+            onBlur={apply}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") apply();
+            }}
+            className="h-8 w-full rounded-md border bg-transparent px-2 text-sm tabular-nums outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          />
+        </div>
+      ))}
+    </fieldset>
   );
 }
 
@@ -703,6 +824,8 @@ function InlineText({
       onChange={(event) => setTextValue(event.target.value)}
       onBlur={() => finish(text)}
       onKeyDown={(event) => {
+        // The canvas around it moves layers with these keys; here they are for the text.
+        event.stopPropagation();
         if (event.key === "Escape") {
           event.preventDefault();
           finish(null);

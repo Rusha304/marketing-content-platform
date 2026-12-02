@@ -58,15 +58,28 @@ export function shorten(text: string, max: number): string {
   return `${cut.replace(/[\s,;:.!?\-–—]+$/u, "")}…`;
 }
 
-/** The words and photo for one frame. Typed text wins over the post's own. */
-export function frameContent(doc: DesignDoc, inputs: DesignInputs, slide: number): TemplateContent {
+/** The caption's lead with its placeholders intact: a cut never lands inside a token. */
+function leadKeepingTokens(caption: string): string {
+  const lead = captionLead(caption);
+  const open = lead.lastIndexOf("{{");
+  if (open < 0 || lead.indexOf("}}", open) >= 0) return lead;
+  return `${lead.slice(0, open).replace(/[\s,;:.!?\-–—]+$/u, "")}…`;
+}
+
+/**
+ * Each text slot of one frame as written, placeholders kept: typed text wins
+ * over the post's own. Null means the slot shows nothing. This is what the
+ * editor offers for editing, so a detail still to supply stays a placeholder
+ * (and stays flagged) rather than becoming its label in plain text.
+ */
+export function frameText(doc: DesignDoc, inputs: DesignInputs, slide: number): Record<TextSlot, string | null> {
   const kinds = frameKinds(doc, inputs);
   const index = frameIndex(kinds, slide);
   const kind = kinds[index] ?? "single";
   const { post } = inputs;
   const fromPost: Record<TextSlot, string | null> =
     kind === "single"
-      ? { headline: post.headline, subhead: captionLead(fillPlaceholders(post.caption, inputs.placeholder)), body: "", cta: post.cta, badge: inputs.badge }
+      ? { headline: post.headline, subhead: leadKeepingTokens(post.caption), body: "", cta: post.cta, badge: inputs.badge }
       : {
           headline: post.slides[index]?.headline ?? "",
           subhead: "",
@@ -74,17 +87,21 @@ export function frameContent(doc: DesignDoc, inputs: DesignInputs, slide: number
           cta: kind === "closing" ? post.cta : "",
           badge: kind === "cover" ? inputs.badge : null,
         };
-  const slot = (name: TextSlot): string | null => {
-    const value = doc.text[textKey(index, name)] ?? fromPost[name];
-    return value === null ? null : fillPlaceholders(value, inputs.placeholder);
-  };
+  const slot = (name: TextSlot): string | null => doc.text[textKey(index, name)] ?? fromPost[name];
+  return { headline: slot("headline"), subhead: slot("subhead"), body: slot("body"), cta: slot("cta"), badge: slot("badge") };
+}
+
+/** The words and photo for one frame, with each placeholder shown by name. */
+export function frameContent(doc: DesignDoc, inputs: DesignInputs, slide: number): TemplateContent {
+  const text = frameText(doc, inputs, slide);
+  const shown = (value: string | null) => (value === null ? null : fillPlaceholders(value, inputs.placeholder));
   return {
-    headline: slot("headline") ?? "",
-    subhead: slot("subhead") ?? "",
-    body: slot("body") ?? "",
-    cta: slot("cta") ?? "",
-    badge: slot("badge"),
-    photo: doc.photo === undefined ? post.assetId : doc.photo,
+    headline: shown(text.headline) ?? "",
+    subhead: shown(text.subhead) ?? "",
+    body: shown(text.body) ?? "",
+    cta: shown(text.cta) ?? "",
+    badge: shown(text.badge),
+    photo: doc.photo === undefined ? inputs.post.assetId : doc.photo,
   };
 }
 

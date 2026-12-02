@@ -617,8 +617,13 @@ the migration.
 **Text typed into a graphic is copy.** The claim checker reads it with the
 post's caption and headline, so an unbacked "$45" or a placeholder typed into
 a graphic is flagged like any other, and saving such text checks the post
-again. The badge takes the post's own words for a cited discount or price
-fact, and the subheading the caption's first sentence: both already checked.
+again (claim flags only the old text raised go; statements a model flagged
+and claims a person checked stay). The editor edits text as written, with
+`{{confirm:...}}` placeholders intact, so a detail still to supply stays
+flagged, and supplying it fills the graphic's text as well as the post's. The
+badge uses the words of a claim backed by a discount or price fact only when
+those exact words are in the post's copy, which the check has read, and never
+a fact someone rejected; the subheading is the caption's first sentence.
 
 **Text is fitted once, at the export size.** The fitter breaks lines itself
 (at spaces; Korean only between words, like `word-break: keep-all`; long words
@@ -642,9 +647,13 @@ limit. "Download all sizes" zips every slide in all four sizes with `fflate`
 using the same export function.
 
 **The editor saves on request and refuses stale saves.** Changes collect
-locally with undo and redo (each drag, resize, colour pick or text edit is one
-step) until Save. `save_design` checks role, post status and size in SQL and
-refuses a save made from an older revision rather than overwriting someone
-else's work. The canvas is not reachable by keyboard, so every action it
-offers is also in the layer list and properties panel, and arrow keys move the
-selected layer.
+locally with undo and redo (each drag, resize, colour pick or run of typing in
+one field is one step) until Save; leaving with unsaved changes, by a link in
+the app or by closing the tab, asks first. `save_design` checks role, post
+status and size in SQL and refuses a save made from an older revision rather
+than overwriting someone else's work; supplying a detail counts as a revision
+too. A chosen photo that is later deleted is dropped when the design is next
+opened (it follows the post's photo again) and never blocks a save. The
+canvas is not reachable by keyboard, so everything it offers is also in the
+layer list and properties panel: arrow keys move the selected layer, Alt with
+arrows resizes it, and its position and size can be typed in percent.
