@@ -49,7 +49,10 @@ export function GeneralForm({
             name="timezone"
             defaultValue={workspace.timezone}
           >
-            {timeZones.map((zone) => (
+            {(timeZones.includes(workspace.timezone)
+              ? timeZones
+              : [workspace.timezone, ...timeZones]
+            ).map((zone) => (
               <option key={zone} value={zone}>
                 {zone}
               </option>
@@ -64,6 +67,11 @@ export function GeneralForm({
             name="default_language"
             defaultValue={workspace.defaultLanguage}
           >
+            {!(LOCALES as readonly string[]).includes(workspace.defaultLanguage) && (
+              <option value={workspace.defaultLanguage} lang={workspace.defaultLanguage}>
+                {workspace.defaultLanguage}
+              </option>
+            )}
             {LOCALES.map((locale) => (
               <option key={locale} value={locale} lang={locale}>
                 {t(`common.languages.${locale}`)}

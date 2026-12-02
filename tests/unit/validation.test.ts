@@ -78,6 +78,14 @@ describe("databaseFailure", () => {
     [{ message: "invalid_invitation", code: "P0002" }, "invalidInvitation"],
     [{ message: "not_allowed", code: "42501" }, "notAllowed"],
     [{ message: "permission denied for function x", code: "42501" }, "notAllowed"],
+    [
+      { message: 'violates check constraint "workspaces_name_not_blank"', code: "23514" },
+      "invalid",
+    ],
+    [
+      { message: 'violates check constraint "workspaces_timezone_check"', code: "23514" },
+      "unexpected",
+    ],
     [{ message: "boom", code: "XX000" }, "unexpected"],
   ])("maps %o", (error, expected) => {
     expect(databaseFailure(error)).toBe(expected);

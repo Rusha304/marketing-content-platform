@@ -249,6 +249,7 @@ describe("the owner of workspace A", () => {
     ["an unknown time zone", { timezone: "Not/AZone" }],
     ["something that is not a language tag", { default_language: "not a language" }],
     ["a blank name", { name: " \t " }],
+    ["a time zone browsers cannot use", { timezone: "posix/Asia/Seoul" }],
   ])("cannot save %s, even through the API", async (_label, change) => {
     const { error } = await alice.client.from("workspaces").update(change).eq("id", a);
     expect(error?.code).toBe("23514");
