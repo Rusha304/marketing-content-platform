@@ -10,12 +10,16 @@ export async function inRolledBackTransaction(
   body: (db: Client) => Promise<void>,
 ) {
   const db = new Client({ connectionString: LOCAL_URL });
+  // A dropped connection already rejects the pending query with its cause.
+  db.on("error", () => {});
   await db.connect();
   try {
     await db.query("begin");
     await body(db);
   } finally {
-    await db.query("rollback");
-    await db.end();
+    // Closing the connection aborts the transaction anyway, so a failed
+    // cleanup must not replace the error that the test body raised.
+    await db.query("rollback").catch(() => {});
+    await db.end().catch(() => {});
   }
 }
