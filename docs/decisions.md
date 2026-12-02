@@ -138,7 +138,15 @@ publishable key, and app code cannot change that.
 
 **Signed-out form posts reach their action.** The proxy only redirects page
 loads. A form submitted after the session ended runs its action, whose own
-sign-in check redirects properly, instead of failing with an error page.
+sign-in check redirects to sign-in and back to the page it came from (the
+invite, the members page, the settings page), instead of failing with an error
+page.
+
+**The settings form keeps values it does not list.** A time zone or post
+language set some other way, such as `US/Pacific` or `pt-BR` through the API,
+is shown as an extra option and left alone when unchanged, so saving the form
+never silently replaces it. The database only accepts time zones that browsers
+and Node can use, which excludes `posix/...` and `Factory`.
 
 **Workspace settings are checked in the database too.** Owners can update
 name, time zone and language through the Data API, so constraints reject a

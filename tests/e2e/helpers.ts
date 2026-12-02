@@ -1,5 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
+import { createClient } from "@supabase/supabase-js";
+import type { Database } from "@/lib/db/types";
 
 const MAILPIT = "http://127.0.0.1:54324";
 
@@ -84,4 +87,15 @@ export async function emailLink(address: string): Promise<string> {
     )
     .toBeTruthy();
   return link as string;
+}
+
+/** Direct database access for setting up states the interface cannot reach. */
+export function serviceClient() {
+  if (existsSync(".env.local")) process.loadEnvFile(".env.local");
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SECRET_KEY;
+  if (!url || !key) throw new Error("Run pnpm env:local first.");
+  return createClient<Database>(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
 }

@@ -61,7 +61,15 @@ test("the magic-link form answers the same for known and unknown addresses", asy
     // accounts, so it must not change the reply either.
     for (let attempt = 0; attempt < 2; attempt++) {
       await page.getByLabel("Or get a sign-in link by email").fill(email);
+      // Check this attempt's own reply: the message from the first attempt
+      // stays on screen, so the page alone cannot show a changed answer.
+      const reply = page.waitForResponse(
+        (r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/login",
+      );
       await page.getByRole("button", { name: "Email me a sign-in link" }).click();
+      const body = await (await reply).text();
+      expect(body).toContain('"sent":"magicLink"');
+      expect(body).not.toMatch(/"error":"\w+"/);
       await expect(page.getByRole("main").getByRole("status")).toHaveText(
         `Check your inbox. We sent a sign-in link to ${email}.`,
       );

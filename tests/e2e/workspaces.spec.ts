@@ -1,5 +1,13 @@
 import { expect, test } from "@playwright/test";
-import { alerts, ready, signUp, uniqueEmail, workspaceId } from "./helpers";
+import {
+  alerts,
+  PASSWORD,
+  ready,
+  serviceClient,
+  signUp,
+  uniqueEmail,
+  workspaceId,
+} from "./helpers";
 
 test("an owner invites an editor, who joins with that role and cannot manage members", async ({
   page,
@@ -205,4 +213,113 @@ test("an invalid invite link offers a way back", async ({ page }) => {
   await expect(alerts(page)).toContainText("invalid, has expired or has already been used");
   await page.getByRole("link", { name: "Go to my workspace" }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
+});
+
+async function inviteLink(page: import("@playwright/test").Page, email: string) {
+  await page.goto(`/${workspaceId(page)}/settings/members`);
+  await ready(page);
+  await page.getByLabel("Their email").fill(email);
+  await page.getByRole("button", { name: "Send invite" }).click();
+  return page.getByTestId("invite-link").inputValue();
+}
+
+test("joining after the session ended comes back to the invite", async ({ page, browser }) => {
+  await signUp(page, uniqueEmail("owner"));
+  await expect(page).toHaveURL(/\/dashboard$/);
+  const ws = workspaceId(page);
+  const invited = uniqueEmail("late");
+  const link = await inviteLink(page, invited);
+
+  const context = await browser.newContext();
+  const invitee = await context.newPage();
+  await signUp(invitee, invited, new URL(link).pathname);
+  await expect(invitee.getByRole("button", { name: "Join workspace" })).toBeVisible();
+  await ready(invitee);
+
+  await context.clearCookies();
+  await invitee.getByRole("button", { name: "Join workspace" }).click();
+  await expect(invitee).toHaveURL(/\/login\?next=%2Finvite%2F[0-9a-f]{64}$/);
+
+  // Sign in on the page we were sent to, which carries the invite.
+  await ready(invitee);
+  await invitee.getByLabel("Email", { exact: true }).fill(invited);
+  await invitee.getByLabel("Password").fill(PASSWORD);
+  await invitee.getByRole("button", { name: "Sign in", exact: true }).click();
+  await invitee.getByRole("button", { name: "Join workspace" }).click();
+  await expect(invitee).toHaveURL(`http://localhost:3000/${ws}/dashboard`);
+
+  // No workspace of their own was created along the way.
+  await ready(invitee);
+  await invitee.getByRole("button", { name: "Switch workspace" }).click();
+  await expect(invitee.getByRole("menuitem")).toHaveCount(2);
+  await context.close();
+});
+
+test("signing out from someone else's invite comes back to it", async ({ page, browser }) => {
+  await signUp(page, uniqueEmail("owner"));
+  await expect(page).toHaveURL(/\/dashboard$/);
+  const invited = uniqueEmail("meant");
+  const link = await inviteLink(page, invited);
+
+  const context = await browser.newContext();
+  const other = await context.newPage();
+  await signUp(other, uniqueEmail("other"));
+  await expect(other).toHaveURL(/\/dashboard$/);
+  await other.goto(link);
+  await ready(other);
+  await expect(other.getByRole("button", { name: "Sign out" })).toHaveCount(1);
+  await other.getByRole("button", { name: "Sign out" }).click();
+  await expect(other).toHaveURL(/\/login\?next=%2Finvite%2F[0-9a-f]{64}$/);
+
+  await other.getByRole("link", { name: "Create account" }).click();
+  await expect(other).toHaveURL(/\/signup\?next=%2Finvite%2F/);
+  await ready(other);
+  await other.getByLabel("Email", { exact: true }).fill(invited);
+  await other.getByLabel("Password").fill(PASSWORD);
+  await other.getByRole("button", { name: "Create account" }).click();
+  await expect(other.getByRole("button", { name: "Join workspace" })).toBeVisible();
+  await context.close();
+});
+
+test("settings keep a time zone and language stored outside the form", async ({ page }) => {
+  await signUp(page, uniqueEmail("kept"));
+  await expect(page).toHaveURL(/\/dashboard$/);
+  const ws = workspaceId(page);
+  const { error } = await serviceClient()
+    .from("workspaces")
+    .update({ timezone: "US/Pacific", default_language: "pt-BR" })
+    .eq("id", ws);
+  expect(error).toBeNull();
+
+  await page.goto(`/${ws}/settings`);
+  await ready(page);
+  await expect(page.getByLabel("Time zone")).toHaveValue("US/Pacific");
+  await expect(page.getByLabel("Default language for posts")).toHaveValue("pt-BR");
+
+  await page.getByLabel("Workspace name").fill("Renamed only");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toHaveText("Saved");
+
+  const { data } = await serviceClient()
+    .from("workspaces")
+    .select("name, timezone, default_language")
+    .eq("id", ws)
+    .single();
+  expect(data).toEqual({
+    name: "Renamed only",
+    timezone: "US/Pacific",
+    default_language: "pt-BR",
+  });
+});
+
+test("a name of only unusual spaces gets the name message, not a generic error", async ({
+  page,
+}) => {
+  await signUp(page, uniqueEmail("blank"));
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.goto(`/${workspaceId(page)}/settings`);
+  await ready(page);
+  await page.getByLabel("Workspace name").fill("\u0085");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(alerts(page)).toHaveText("Enter a name of up to 120 characters.");
 });
