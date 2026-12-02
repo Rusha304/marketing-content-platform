@@ -135,7 +135,15 @@ sign-in check redirects properly, instead of failing with an error page.
 
 **Workspace settings are checked in the database too.** Owners can update
 name, time zone and language through the Data API, so constraints reject a
-blank name, an unknown time zone or an unsupported language.
+blank name, an unknown time zone or a default language that is not a language
+tag. Any tag is allowed because the spec passes other languages through to
+generation; the settings form offers English and Korean for now.
+
+**Extra packages for the interface language.** `next-intl` needs
+`negotiator` and `@formatjs/intl-localematcher` as direct dependencies under
+pnpm. It also pulls in `@parcel/watcher` and `@swc/core`, whose install scripts
+are set to `false` in `pnpm-workspace.yaml`: their prebuilt binaries arrive
+anyway, and the message extractor that uses them is not enabled.
 
 **Sign-out ends only this session** (`scope: "local"`), not every device.
 
@@ -162,3 +170,7 @@ remembered in a cookie and checked against membership before use.
 | Hosted Supabase's built-in email only reaches team members, about 2 per hour. Magic links and confirmation emails need custom SMTP (for example Resend SMTP) | M8 |
 | The email templates and redirect URLs in `supabase/config.jsonc` apply locally only. Set the same on the hosted project | M8 |
 | Hosted auth rate limits are per IP, so server-side calls share the server's IP | M8 |
+| Browser tests assume `localhost:3000` and local Mailpit. They need a base URL and a mail source that work against a deployed build | M8 |
+| With email confirmation on, a confirmation link opened in a different browser loses the invite it was heading to, and the person gets a workspace of their own first. They can still open the invite link afterwards | M6 or M8 |
+| The settings form offers only English and Korean as the default post language. Offer more when generation supports them | M4 |
+| Supabase CLI 3.5.0 was held back by pnpm's 24-hour waiting period for new releases. Update at the start of M2 | M2 |

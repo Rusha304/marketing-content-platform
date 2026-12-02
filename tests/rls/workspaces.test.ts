@@ -247,11 +247,19 @@ describe("the owner of workspace A", () => {
 
   it.each([
     ["an unknown time zone", { timezone: "Not/AZone" }],
-    ["an unsupported language", { default_language: "xx" }],
+    ["something that is not a language tag", { default_language: "not a language" }],
     ["a blank name", { name: " \t " }],
   ])("cannot save %s, even through the API", async (_label, change) => {
     const { error } = await alice.client.from("workspaces").update(change).eq("id", a);
     expect(error?.code).toBe("23514");
+  });
+
+  it("accepts any language tag for posts, not only the interface languages", async () => {
+    const { error } = await alice.client
+      .from("workspaces")
+      .update({ default_language: "pt-BR" })
+      .eq("id", a);
+    expect(error).toBeNull();
   });
 
   it("can save valid settings through the API", async () => {
