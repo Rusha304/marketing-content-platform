@@ -534,6 +534,9 @@ describe("a logo uploaded while the same file is being checked", () => {
     });
     expect(logo.error).toBeNull();
 
+    // Claimed jobs run in no fixed order, so the first copy is checked here,
+    // before the queue runs.
+    await ingestExtract({ db, job: fakeJob("ingest_extract", { source_id: first }) });
     expect(await settle(first)).toEqual(READY);
     expect(await settle(second)).toEqual(failed("duplicate"));
     const kit = await db.from("brand_kits").select("logo_source_id").eq("workspace_id", ws).single();
