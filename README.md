@@ -72,6 +72,18 @@ If `pnpm dev` starts reloading pages endlessly (usually after `next.config.ts`
 changes or a production build), its build cache is stale: stop it, delete
 `.next/dev`, and start it again.
 
+## Brand
+
+The Brand page holds the workspace's logo, five colours, heading and body
+fonts, and voice notes, with a preview of a sample post in four sizes. Every
+member sees the kit; only owners can change it. A logo is uploaded through the
+library and appears once it has been checked. Library > Assets lists images
+and videos with their descriptions, which owners and editors can edit and
+anyone can search.
+
+The fonts are installed as packages (see `docs/decisions.md`), so builds need
+no network for fonts.
+
 ## Mock mode
 
 `AI_MOCK=1` and `CHANNELS_MOCK=1` are on by default in `.env.example`. With

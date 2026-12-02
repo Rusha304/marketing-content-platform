@@ -79,6 +79,15 @@ Fifty rows a page, with "Showing 1–50 of N" and Previous/Next links. On phones
 "how it is used" moves under the name and "added" is hidden, so the table never
 scrolls sideways.
 
+**Brand kit.** Form on the left, a sticky preview on the right (below the
+form on phones). Each colour has a picker and a code field; the preview uses a
+typed code once it is valid. Read-only members see the same page with the
+fields disabled.
+
+**Asset grid.** Cards with the image (lazy-loaded), its description or "No
+description yet", where it came from, and labelled actions. Search is a plain
+GET form, so results have a URL.
+
 **Fact review.** A table: subject, value, where it came from ("p. 3" or "the
 page"), status, actions. Edit opens inputs in the row; Enter saves, Escape
 cancels. Confirm and Reject are labelled buttons and apply at once.

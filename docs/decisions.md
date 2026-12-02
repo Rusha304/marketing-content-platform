@@ -290,7 +290,8 @@ file written there again counts as orphaned too. Keyframe slots are
 `frame-0` to `frame-4`, and each keyframe is checked to be a WebP within the
 image size limit before it is kept. Anything in the `sources` and `assets`
 buckets without a row is treated as orphaned, so later features that store
-files there (brand kit logos in M3) must give each file an `assets` row.
+files there must give each file a row (brand kit logos are library uploads, so
+theirs have one).
 
 **The quota is enforced in the database.** `create_file_source` checks the
 declared size while holding the workspace's row lock, so two uploads cannot
@@ -332,3 +333,91 @@ about 27 seconds for one document, so it is the fallback, not the first choice.
 | OpenRouter free limits | 50 requests a day across all free models | Last resort only |
 | Gemini file URLs | Fetched only up to 15 MB, and never local ones | Files are sent as bytes |
 | Supabase signed uploads | Need an insert policy when the URL is created; checked against the declared type only | The job checks the real bytes |
+
+## M3. Brand kit and assets
+
+**One kit per workspace, changed only by owners.** The spec reserves the brand
+kit for owners. Every member can read it; owners write it through
+`save_brand_kit` and `set_brand_logo`, which run as the caller so row-level
+security decides. The database checks the colours (exactly primary,
+secondary, accent, background and text, each a lower-case `#rrggbb`) and the
+fonts (keys from a fixed list), so a direct API call cannot store anything the
+form could not. A workspace with no saved kit uses the defaults in
+`lib/brand/defaults.ts`; `getBrandKit` returns them, so later features never
+handle a missing kit. Each change is written to the audit log, naming the
+parts that changed.
+
+**The logo is a library upload.** The spec names a `logo_path`; the kit holds
+`logo_source_id` instead, pointing at an uploaded image in the same workspace
+(a composite foreign key plus a check that it is a PNG, JPEG or WebP file).
+Uploading a logo goes through the library, so its bytes are checked like any
+other upload. The job runner records an image as soon as its bytes pass,
+before any AI model describes it, so the logo shows then and never waits on AI
+quota. Choosing an existing image from the asset library works the same way.
+The check when the logo is set sees only the type the browser declared, so
+when the job runner finds the bytes are something else, the kit drops the
+logo. A logo uploaded while the same file was still being checked would fail
+as a duplicate; the job runner points the kit at the first copy instead. The
+check runs as the caller, so someone outside the workspace gets the same
+answer for any file id and learns nothing about the workspace's files. SVG is
+not accepted: it can carry scripts and would need sanitising. The `logo`
+asset kind stays unused for now. Only an owner can delete the file the logo
+uses, since that changes the kit; deleting it clears the logo. A failed logo
+shows its reason and Retry.
+
+**Fonts are installed, not fetched.** `next/font/google` serves Korean fonts
+well, but downloads them during every build, and a build fails outright when
+Google Fonts cannot be reached. Five Korean-capable fonts under the SIL Open
+Font License come from Fontsource instead: Noto Sans KR (the default), IBM
+Plex Sans KR, Nanum Myeongjo, Gowun Dodum, and Black Han Sans for headings
+only. Their stylesheets split each font into unicode-range slices, so a
+browser downloads only what a page draws, and their family names stay plain,
+which the canvas editor (M5) needs. They add about 100 MB to `node_modules`,
+which CI caches. Pretendard's package alone is about 98 MB, so it is not
+offered; the spec allows Noto Sans KR instead. The font keys are listed in
+SQL and in `lib/design/fonts.ts`; a test keeps them equal.
+
+**Scenes follow the spec, drawn with HTML for now.** `lib/design/scene.ts` has
+the spec's format: a ratio, a background and layers (text, shape, image,
+logo) with fractional positions and the spec's slot names. Font sizes are a
+fraction of the canvas width. The Brand page draws a sample post with
+`SceneView`, plain HTML scaled with container query units; M5 replaces the
+renderer with Konva and keeps the data.
+
+**Contrast.** Contrast is computed as WCAG defines it. The Brand page warns
+when text on the background falls below 4.5:1; designs add a shade behind text
+in M5. The sample's button text takes whichever of white and the brand's text
+colour reads better on the accent.
+
+**The asset library.** It lists the workspace's images and videos (uploads,
+video keyframes, web page images), 24 a page, newest first. Search runs in
+`search_assets` and `count_assets`, which take the query as a parameter and
+run as the caller; it matches plain text (`strpos` on lower-cased
+description, source name and address), so `%`, `_` and filter syntax are just
+characters. Previews are the stored images themselves, loaded lazily; image
+resizing on the server is not used.
+
+**Descriptions people write are kept.** Owners and editors can edit an asset's
+description, which designs use to pick images. An edit marks the asset, and a
+trigger then stops the job runner from replacing that description when the
+file is read again. Clearing a description hands it back to the model. Long
+descriptions are shortened on the card with "Show all".
+
+**Forms that keep their input.** A React form action resets the form after it
+runs, which puts controlled `<select>` elements back on their first option and
+empties text after a failed save. The Brand form and the description editor
+call their actions from `onSubmit` instead. A server action that never gets an
+answer (a dropped connection) throws, and a thrown action replaces the page
+with its error boundary; the new forms call actions through `lib/reach.ts`,
+which turns that into a message and keeps the page. Forms from M1 and M2 call
+their actions directly and still lose the page this way; that is left for the
+hardening milestone (M8).
+
+**Line breaks count once.** Browsers send form text with CRLF line breaks,
+while a textarea's length limit counts each as one character. Voice notes and
+descriptions are normalised to LF before their length is checked.
+
+**Contrast in the preview.** The Brand page lists the contrast of every text
+colour the sample draws (text on background, secondary on background, button
+text on accent), rounded down so 4.47 never reads as 4.5.
+
