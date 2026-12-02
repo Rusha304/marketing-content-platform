@@ -60,6 +60,10 @@ export const envSchema = z.object({
   META_APP_ID: optionalString,
   META_APP_SECRET: optionalString,
   RESEND_API_KEY: optionalString,
+  EMAIL_FROM: z.preprocess(
+    blankToUndefined,
+    z.string().min(3).default("Marketing Content Platform <onboarding@resend.dev>"),
+  ),
 });
 
 export type Env = z.infer<typeof envSchema>;

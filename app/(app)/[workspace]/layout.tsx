@@ -1,0 +1,50 @@
+import Link from "next/link";
+import { getTranslations } from "next-intl/server";
+import { LanguageSwitcher } from "@/components/app/language-switcher";
+import { WorkspaceSwitcher } from "@/components/app/workspace-switcher";
+import { Button } from "@/components/ui/button";
+import { signOut } from "@/lib/auth/actions";
+import { getWorkspace, listMyWorkspaces } from "@/lib/workspaces/queries";
+
+export default async function WorkspaceLayout({
+  children,
+  params,
+}: LayoutProps<"/[workspace]">) {
+  const { workspace: id } = await params;
+  const [workspace, workspaces, t] = await Promise.all([
+    getWorkspace(id),
+    listMyWorkspaces(),
+    getTranslations(),
+  ]);
+  const current = { id: workspace.id, name: workspace.name, role: workspace.role };
+
+  return (
+    <div className="flex flex-1 flex-col">
+      <header className="border-b">
+        <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2">
+          <WorkspaceSwitcher current={current} workspaces={workspaces} />
+          <nav aria-label={t("common.appName")} className="flex items-center gap-1 text-sm">
+            <Link className="rounded-md px-2 py-1 hover:bg-muted" href={`/${id}/dashboard`}>
+              {t("nav.dashboard")}
+            </Link>
+            <Link className="rounded-md px-2 py-1 hover:bg-muted" href={`/${id}/settings`}>
+              {t("nav.settings")}
+            </Link>
+          </nav>
+          <div className="ml-auto flex items-center gap-2">
+            <LanguageSwitcher />
+            <span className="hidden text-sm text-muted-foreground sm:inline" data-testid="account-email">
+              {workspace.userEmail}
+            </span>
+            <form action={signOut}>
+              <Button type="submit" variant="outline" size="sm">
+                {t("auth.signOut")}
+              </Button>
+            </form>
+          </div>
+        </div>
+      </header>
+      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-8">{children}</main>
+    </div>
+  );
+}

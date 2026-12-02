@@ -1,0 +1,212 @@
+"use client";
+
+import { useFormatter, useTranslations } from "next-intl";
+import { useActionState, useId, useState } from "react";
+import { FormMessage } from "@/components/app/form-message";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
+import {
+  changeRole,
+  inviteMember,
+  removeMember,
+  revokeInvitation,
+} from "@/lib/workspaces/actions";
+import { ROLES, type Role } from "@/lib/validation";
+
+export interface MemberRow {
+  id: string;
+  email: string;
+  role: Role;
+  isYou: boolean;
+}
+
+export interface PendingInvite {
+  id: string;
+  email: string;
+  role: Role;
+  expiresAt: string;
+}
+
+function RoleOptions() {
+  const t = useTranslations("roles");
+  return ROLES.map((role) => (
+    <option key={role} value={role}>
+      {t(role)}
+    </option>
+  ));
+}
+
+function MemberItem({
+  workspace,
+  member,
+  canManage,
+}: {
+  workspace: string;
+  member: MemberRow;
+  canManage: boolean;
+}) {
+  const t = useTranslations();
+  const [roleState, roleAction, rolePending] = useActionState(changeRole, {});
+  const [removeState, removeAction, removePending] = useActionState(removeMember, {});
+  const id = useId();
+
+  return (
+    <li className="flex flex-col gap-2 py-3" data-testid="member-row" data-email={member.email}>
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="min-w-0 flex-1 truncate">
+          {member.email}{" "}
+          {member.isYou && <Badge variant="secondary">{t("members.you")}</Badge>}
+        </span>
+        {canManage ? (
+          <>
+            <form action={roleAction} className="flex items-center gap-2">
+              <input type="hidden" name="workspace" value={workspace} />
+              <input type="hidden" name="member" value={member.id} />
+              <Label htmlFor={`${id}-role`} className="sr-only">
+                {t("members.changeRole", { email: member.email })}
+              </Label>
+              <NativeSelect id={`${id}-role`} name="role" defaultValue={member.role} className="w-32">
+                <RoleOptions />
+              </NativeSelect>
+              <Button type="submit" variant="outline" size="sm" disabled={rolePending}>
+                {t("common.save")}
+              </Button>
+            </form>
+            <form
+              action={removeAction}
+              onSubmit={(event) => {
+                if (!window.confirm(t("members.removeConfirm", { email: member.email }))) {
+                  event.preventDefault();
+                }
+              }}
+            >
+              <input type="hidden" name="workspace" value={workspace} />
+              <input type="hidden" name="member" value={member.id} />
+              <Button type="submit" variant="destructive" size="sm" disabled={removePending}>
+                {t("members.remove")}
+              </Button>
+            </form>
+          </>
+        ) : (
+          <Badge variant="outline">{t(`roles.${member.role}`)}</Badge>
+        )}
+      </div>
+      <FormMessage state={roleState} success={t("common.saved")} />
+      <FormMessage state={removeState} />
+    </li>
+  );
+}
+
+export function MemberList({
+  workspace,
+  members,
+  canManage,
+}: {
+  workspace: string;
+  members: MemberRow[];
+  canManage: boolean;
+}) {
+  return (
+    <ul className="divide-y rounded-lg border px-4">
+      {members.map((member) => (
+        <MemberItem key={member.id} workspace={workspace} member={member} canManage={canManage} />
+      ))}
+    </ul>
+  );
+}
+
+export function InviteForm({ workspace }: { workspace: string }) {
+  const t = useTranslations();
+  const [state, action, pending] = useActionState(inviteMember, {});
+  const [copied, setCopied] = useState(false);
+  const id = useId();
+
+  return (
+    <div className="flex flex-col gap-4">
+      <form action={action} className="flex flex-wrap items-end gap-3">
+        <input type="hidden" name="workspace" value={workspace} />
+        <div className="flex min-w-56 flex-1 flex-col gap-2">
+          <Label htmlFor={`${id}-email`}>{t("members.inviteEmail")}</Label>
+          <Input id={`${id}-email`} name="email" type="email" autoComplete="off" required />
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor={`${id}-role`}>{t("members.inviteRole")}</Label>
+          <NativeSelect id={`${id}-role`} name="role" defaultValue="editor" className="w-36">
+            <RoleOptions />
+          </NativeSelect>
+        </div>
+        <Button type="submit" disabled={pending}>
+          {pending ? t("common.loading") : t("members.sendInvite")}
+        </Button>
+      </form>
+      <FormMessage state={state} invalid={t("members.errors.invalidEmail")} />
+      {state.ok && state.link && (
+        <div role="status" className="flex flex-col gap-2 rounded-lg border bg-muted/40 p-3 text-sm">
+          <p>
+            {state.emailed
+              ? t("members.inviteEmailed", { email: state.email ?? "" })
+              : t("members.inviteCreated", { email: state.email ?? "" })}{" "}
+            {!state.emailed && t("members.inviteShareLink")}
+          </p>
+          <div className="flex gap-2">
+            <Input readOnly value={state.link} aria-label={t("members.inviteShareLink")} data-testid="invite-link" />
+            <Button
+              type="button"
+              variant="outline"
+              onClick={async () => {
+                await navigator.clipboard.writeText(state.link ?? "");
+                setCopied(true);
+              }}
+            >
+              {copied ? t("common.copied") : t("common.copy")}
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PendingItem({ workspace, invite }: { workspace: string; invite: PendingInvite }) {
+  const t = useTranslations();
+  const format = useFormatter();
+  const [state, action, pending] = useActionState(revokeInvitation, {});
+  return (
+    <li className="flex flex-col gap-2 py-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="min-w-0 flex-1 truncate">{invite.email}</span>
+        <Badge variant="outline">{t(`roles.${invite.role}`)}</Badge>
+        <span className="text-sm text-muted-foreground">
+          {t("members.expires", {
+            date: format.dateTime(new Date(invite.expiresAt), { dateStyle: "medium" }),
+          })}
+        </span>
+        <form action={action}>
+          <input type="hidden" name="workspace" value={workspace} />
+          <input type="hidden" name="invitation" value={invite.id} />
+          <Button type="submit" variant="outline" size="sm" disabled={pending}>
+            {t("members.revoke")}
+          </Button>
+        </form>
+      </div>
+      <FormMessage state={state} />
+    </li>
+  );
+}
+
+export function PendingInvites({ workspace, invites }: { workspace: string; invites: PendingInvite[] }) {
+  const t = useTranslations("members");
+  if (invites.length === 0) {
+    return <p className="text-sm text-muted-foreground">{t("pendingEmpty")}</p>;
+  }
+  return (
+    <ul className="divide-y rounded-lg border px-4">
+      {invites.map((invite) => (
+        <PendingItem key={invite.id} workspace={workspace} invite={invite} />
+      ))}
+    </ul>
+  );
+}
