@@ -121,7 +121,14 @@ export async function runDueJobs(
           .eq("id", job.id);
         summary.done++;
       } catch (error) {
-        console.error(`Job ${job.type} ${job.id} failed:`, message(error));
+        if (error instanceof PermanentJobError) {
+          // Refusing bad input (wrong type, duplicate, blocked address) is normal.
+          console.warn(`Job ${job.type} ${job.id} stopped: ${message(error)}`);
+        } else if (error instanceof WaitForModelError) {
+          console.warn(`Job ${job.type} ${job.id} waiting: ${message(error)}`);
+        } else {
+          console.error(`Job ${job.type} ${job.id} failed:`, message(error));
+        }
         await settle(db, job, error, summary);
       }
     }

@@ -9,7 +9,7 @@ export function AutoRefresh({ active, everyMs = 3000 }: { active: boolean; every
   useEffect(() => {
     if (!active) return;
     const timer = setInterval(() => {
-      if (document.visibilityState === "visible") router.refresh();
+      if (document.visibilityState === "visible" && navigator.onLine) router.refresh();
     }, everyMs);
     return () => clearInterval(timer);
   }, [active, everyMs, router]);

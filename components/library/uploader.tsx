@@ -133,10 +133,20 @@ export function Uploader({ workspace, publicKey }: { workspace: string; publicKe
     if (running.current) return;
     running.current = true;
     try {
-      for (const item of next) await process(item, asRole);
+      for (const item of next) {
+        try {
+          await process(item, asRole);
+        } catch {
+          // A server call that never arrives (offline, page closing) must not
+          // leave the row spinning.
+          update(item.key, { state: "failed", error: "network" });
+        }
+      }
     } finally {
       running.current = false;
-      router.refresh();
+      // Offline, a refresh would make Next fall back to a full page load and
+      // throw away the list with its Retry buttons.
+      if (navigator.onLine) router.refresh();
     }
   }
 

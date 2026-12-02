@@ -141,3 +141,24 @@ test("the library works in Korean", async ({ page }) => {
   await expect(page.getByRole("button", { name: "파일 선택" })).toBeVisible();
   await expect(alerts(page)).toHaveCount(0);
 });
+
+test("an upload whose server call fails shows Failed with Retry", async ({ page }) => {
+  await openLibrary(page);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  // The upload's server action never arrives, as when the connection drops.
+  await page.route(/\/library$/, (route) =>
+    route.request().method() === "POST" ? route.abort("internetdisconnected") : route.continue(),
+  );
+  await page.getByTestId("file-input").setInputFiles("tests/fixtures/photo.png");
+  const item = page.getByTestId("upload-list").getByRole("listitem");
+  await expect(item).toHaveAttribute("data-state", "failed");
+  await expect(item).toContainText("The upload was interrupted. Try again.");
+  await expect(item.getByRole("button", { name: "Retry" })).toBeVisible();
+
+  // Once the connection is back, Retry finishes the upload.
+  await page.unroute(/\/library$/);
+  await item.getByRole("button", { name: "Retry" }).click();
+  await expect(item).toHaveAttribute("data-state", "done");
+  expect(errors).toEqual([]);
+});
