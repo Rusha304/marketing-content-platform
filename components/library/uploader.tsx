@@ -22,6 +22,8 @@ type FileError = "type" | "size" | "quota" | "videoLength" | "network" | "notAll
 type Item = {
   key: string;
   file: File;
+  /** How the file is used, fixed when it was added. */
+  role: Role;
   state: "waiting" | "hashing" | "uploading" | "done" | "duplicate" | "failed";
   progress: number;
   error?: FileError;
@@ -79,12 +81,13 @@ export function Uploader({ workspace, publicKey }: { workspace: string; publicKe
   const [dragging, setDragging] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const running = useRef(false);
+  const queue = useRef<Item[]>([]);
   const id = useId();
 
   const update = (key: string, change: Partial<Item>) =>
     setItems((list) => list.map((item) => (item.key === key ? { ...item, ...change } : item)));
 
-  async function process(item: Item, asRole: Role) {
+  async function process(item: Item) {
     const mime = mimeOf(item.file);
     if (!isAcceptedMime(mime)) return update(item.key, { state: "failed", error: "type" });
     const kind = ACCEPTED_TYPES[mime];
@@ -102,7 +105,7 @@ export function Uploader({ workspace, publicKey }: { workspace: string; publicKe
     const hash = await sha256(item.file);
     const prepared = await prepareUpload({
       workspace,
-      role: asRole,
+      role: item.role,
       name: item.file.name,
       mime,
       size: item.file.size,
@@ -129,13 +132,14 @@ export function Uploader({ workspace, publicKey }: { workspace: string; publicKe
     update(item.key, finished.ok ? { state: "done", progress: 1 } : { state: "failed", error: "unexpected" });
   }
 
-  async function run(next: Item[], asRole: Role) {
+  /** Uploads queued files one at a time; files added meanwhile join the queue. */
+  async function drain() {
     if (running.current) return;
     running.current = true;
     try {
-      for (const item of next) {
+      for (let item = queue.current.shift(); item; item = queue.current.shift()) {
         try {
-          await process(item, asRole);
+          await process(item);
         } catch {
           // A server call that never arrives (offline, page closing) must not
           // leave the row spinning.
@@ -150,15 +154,21 @@ export function Uploader({ workspace, publicKey }: { workspace: string; publicKe
     }
   }
 
+  function enqueue(next: Item[]) {
+    queue.current.push(...next);
+    void drain();
+  }
+
   function add(files: FileList | File[]) {
     const next = [...files].map((file) => ({
       key: `${file.name}-${file.size}-${file.lastModified}-${Math.random().toString(36).slice(2)}`,
       file,
+      role,
       state: "waiting" as const,
       progress: 0,
     }));
     setItems((list) => [...next, ...list]);
-    void run(next, role);
+    enqueue(next);
   }
 
   const done = items.filter((item) => item.state === "done" || item.state === "duplicate").length;
@@ -264,7 +274,7 @@ export function Uploader({ workspace, publicKey }: { workspace: string; publicKe
                 workspace={workspace}
                 onRetry={() => {
                   update(item.key, { state: "waiting", error: undefined, progress: 0 });
-                  void run([{ ...item, state: "waiting" }], role);
+                  enqueue([{ ...item, state: "waiting", error: undefined, progress: 0 }]);
                 }}
                 onDismiss={() => setItems((list) => list.filter((other) => other.key !== item.key))}
               />

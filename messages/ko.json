@@ -215,7 +215,37 @@
     "noAssets": "이 자료에서 가져온 이미지나 영상이 없습니다.",
     "backToLibrary": "자료실로 돌아가기",
     "updating": "업데이트 중…",
-    "readOnly": "소유자와 편집자만 자료실을 변경할 수 있습니다."
+    "readOnly": "소유자와 편집자만 자료실을 변경할 수 있습니다.",
+    "sourceErrors": {
+      "duplicate": "이미 라이브러리에 있는 파일입니다.",
+      "unsupportedType": "지원하지 않는 파일 형식입니다.",
+      "tooLarge": "이 형식에 허용된 크기를 넘었습니다.",
+      "videoTooLong": "영상은 최대 {seconds}초까지 올릴 수 있습니다.",
+      "videoUnreadable": "이 영상을 읽을 수 없습니다.",
+      "uploadMissing": "업로드된 파일을 찾을 수 없습니다. 다시 올려 주세요.",
+      "scanTooLarge": "스캔한 문서로 보이며 너무 커서 읽을 수 없습니다. 더 작은 파일이나 텍스트를 선택할 수 있는 파일을 올려 주세요.",
+      "urlRefused": "이 주소를 추가할 수 없습니다. {reason}",
+      "quota": "워크스페이스 저장 공간이 부족합니다.",
+      "failed": "처리하지 못했습니다. 나중에 다시 시도해 주세요."
+    },
+    "urlReasons": {
+      "blocked": "공개된 웹 주소가 아닙니다.",
+      "too_many_redirects": "리디렉션이 너무 많습니다.",
+      "bad_redirect": "리디렉션 대상이 없습니다.",
+      "http_status": "페이지를 불러올 수 없습니다.",
+      "content_type": "웹 페이지가 아닙니다.",
+      "too_large": "페이지가 너무 큽니다."
+    },
+    "assetKinds": {
+      "image": "이미지",
+      "video": "영상",
+      "logo": "로고"
+    },
+    "assetAlt": "{name}의 이미지",
+    "showing": "전체 {total, number}개 중 {from, number}–{to, number}",
+    "pagination": "라이브러리 페이지",
+    "previousPage": "이전",
+    "nextPage": "다음"
   },
   "facts": {
     "title": "사실 정보",

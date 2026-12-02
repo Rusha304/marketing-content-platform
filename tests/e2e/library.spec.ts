@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { alerts, ready, signUp, uniqueEmail, workspaceId } from "./helpers";
+import { alerts, ready, serviceClient, signUp, uniqueEmail, workspaceId } from "./helpers";
 
 async function openLibrary(page: Page) {
   await signUp(page, uniqueEmail("library"));
@@ -72,6 +72,66 @@ test("a video keeps frames captured in the browser", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Facts" })).toHaveCount(0);
 });
 
+test("files added while others upload wait their turn, each keeping its use", async ({ page }) => {
+  await openLibrary(page);
+  // Hold the first file's upload until the second one has been added.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let first = true;
+  await page.route(/\/storage\/v1\/object\/upload\/sign\//, async (route) => {
+    if (first) {
+      first = false;
+      await held;
+    }
+    await route.continue();
+  });
+
+  await page.getByTestId("file-input").setInputFiles("tests/fixtures/brochure.pdf");
+  const items = page.getByTestId("upload-list").getByRole("listitem");
+  await expect(items.filter({ hasText: "brochure.pdf" })).toHaveAttribute("data-state", "uploading");
+  await page.getByRole("radio", { name: /Images and video only/ }).check();
+  await page.getByTestId("file-input").setInputFiles("tests/fixtures/photo.png");
+  await expect(items.filter({ hasText: "photo.png" })).toHaveAttribute("data-state", "waiting");
+
+  release();
+  await expect(items.filter({ hasText: "brochure.pdf" })).toHaveAttribute("data-state", "done");
+  await expect(items.filter({ hasText: "photo.png" })).toHaveAttribute("data-state", "done");
+  await waitForStatus(page, "brochure.pdf", "ready");
+  await waitForStatus(page, "photo.png", "ready");
+  await expect(row(page, "brochure.pdf")).toContainText("Facts");
+  await expect(row(page, "photo.png")).toContainText("Images and video only");
+});
+
+test("a long library is shown a page at a time, newest first", async ({ page }) => {
+  await openLibrary(page);
+  const ws = workspaceId(page);
+  const seeded = Array.from({ length: 55 }, (_, i) => ({
+    workspace_id: ws,
+    kind: "url" as const,
+    role: "fact_source" as const,
+    url: `https://example.test/page-${i}`,
+    title: `Seeded page ${String(i).padStart(2, "0")}`,
+    status: "ready" as const,
+    created_at: new Date(Date.UTC(2026, 0, 1) + i * 60_000).toISOString(),
+  }));
+  expect((await serviceClient().from("sources").insert(seeded)).error).toBeNull();
+
+  await page.reload();
+  await ready(page);
+  await expect(page.getByTestId("source-row")).toHaveCount(50);
+  await expect(page.getByTestId("library-showing")).toHaveText("Showing 1–50 of 55");
+  await expect(row(page, "Seeded page 54")).toBeVisible();
+  await page.getByRole("link", { name: "Next" }).click();
+  await expect(page).toHaveURL(/\?page=2$/);
+  await expect(page.getByTestId("source-row")).toHaveCount(5);
+  await expect(page.getByTestId("library-showing")).toHaveText("Showing 51–55 of 55");
+  await expect(row(page, "Seeded page 00")).toBeVisible();
+
+  // A page past the end shows the last one.
+  await page.goto(`/${ws}/library?page=99`);
+  await expect(page.getByTestId("library-showing")).toHaveText("Showing 51–55 of 55");
+});
+
 test("unsupported files are refused before uploading", async ({ page }) => {
   await openLibrary(page);
   await page.getByTestId("file-input").setInputFiles({
@@ -101,7 +161,12 @@ test.describe("web pages", () => {
     await page.getByLabel("Page address").fill("http://169.254.169.254/latest/meta-data/");
     await page.getByRole("button", { name: "Add page" }).click();
     await waitForStatus(page, "169.254.169.254", "failed");
-    await expect(row(page, "169.254.169.254")).toContainText("is not a public address");
+    await expect(row(page, "169.254.169.254")).toContainText(
+      "This address could not be added: it is not a public web address.",
+    );
+    // The reason is stored as a code, so it reads in the reader's language.
+    await page.getByRole("button", { name: "한국어" }).click();
+    await expect(row(page, "169.254.169.254")).toContainText("이 주소를 추가할 수 없습니다. 공개된 웹 주소가 아닙니다.");
   });
 });
 
@@ -161,4 +226,10 @@ test("an upload whose server call fails shows Failed with Retry", async ({ page 
   await item.getByRole("button", { name: "Retry" }).click();
   await expect(item).toHaveAttribute("data-state", "done");
   expect(errors).toEqual([]);
+});
+
+test("the job runner refuses a call without the right secret", async ({ request }) => {
+  expect((await request.post("/api/jobs/tick")).status()).toBe(401);
+  const wrong = await request.post("/api/jobs/tick", { headers: { authorization: "Bearer not-the-secret" } });
+  expect(wrong.status()).toBe(401);
 });

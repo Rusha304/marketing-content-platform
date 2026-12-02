@@ -215,7 +215,37 @@
     "noAssets": "No images or video from this source.",
     "backToLibrary": "Back to the library",
     "updating": "Updating…",
-    "readOnly": "Only owners and editors can change the library."
+    "readOnly": "Only owners and editors can change the library.",
+    "sourceErrors": {
+      "duplicate": "This file is already in your library.",
+      "unsupportedType": "This file type is not supported.",
+      "tooLarge": "This file is larger than allowed for its type.",
+      "videoTooLong": "Videos can be at most {seconds} seconds.",
+      "videoUnreadable": "This video could not be read.",
+      "uploadMissing": "The upload did not arrive. Try uploading again.",
+      "scanTooLarge": "This looks like a scan, and it is too large to read. Upload a smaller file or one with selectable text.",
+      "urlRefused": "This address could not be added: {reason}",
+      "quota": "Your workspace is out of storage space.",
+      "failed": "Processing failed. Try again later."
+    },
+    "urlReasons": {
+      "blocked": "it is not a public web address.",
+      "too_many_redirects": "it redirects too many times.",
+      "bad_redirect": "it redirects to nowhere.",
+      "http_status": "the page could not be loaded.",
+      "content_type": "it is not a web page.",
+      "too_large": "the page is too large."
+    },
+    "assetKinds": {
+      "image": "Image",
+      "video": "Video",
+      "logo": "Logo"
+    },
+    "assetAlt": "Image from {name}",
+    "showing": "Showing {from, number}–{to, number} of {total, number}",
+    "pagination": "Library pages",
+    "previousPage": "Previous",
+    "nextPage": "Next"
   },
   "facts": {
     "title": "Facts",

@@ -75,6 +75,9 @@ live-region summary for the batch.
 
 **Library list.** A table: name, kind, how it is used, status, facts, added.
 Rows update in place while processing and never reorder under the pointer.
+Fifty rows a page, with "Showing 1–50 of N" and Previous/Next links. On phones
+"how it is used" moves under the name and "added" is hidden, so the table never
+scrolls sideways.
 
 **Fact review.** A table: subject, value, where it came from ("p. 3" or "the
 page"), status, actions. Edit opens inputs in the row; Enter saves, Escape

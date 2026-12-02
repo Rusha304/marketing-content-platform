@@ -1,27 +1,65 @@
 import "server-only";
 import { notFound } from "next/navigation";
 import { z } from "zod";
+import { limits } from "@/lib/config";
 import { createClient } from "@/lib/db/server";
 import type { Database } from "@/lib/db/types";
 
 export type SourceRow = Pick<
   Database["public"]["Tables"]["sources"]["Row"],
-  "id" | "kind" | "role" | "title" | "mime" | "url" | "status" | "error" | "created_at" | "page_count" | "summary"
+  | "id"
+  | "kind"
+  | "role"
+  | "title"
+  | "mime"
+  | "url"
+  | "status"
+  | "error_code"
+  | "error_params"
+  | "created_at"
+  | "page_count"
+  | "summary"
 > & { factCount: number };
 
 export const IN_PROGRESS = new Set(["uploading", "pending", "processing"]);
 
-export async function listSources(workspace: string): Promise<SourceRow[]> {
+export interface SourcePage {
+  sources: SourceRow[];
+  total: number;
+  /** The page shown, from 1; a page past the end shows the last one. */
+  page: number;
+  pageCount: number;
+}
+
+/** One page of the library, newest first. */
+export async function listSources(workspace: string, requestedPage = 1): Promise<SourcePage> {
   const supabase = await createClient();
+  const counted = await supabase
+    .from("sources")
+    .select("id", { count: "exact", head: true })
+    .eq("workspace_id", workspace)
+    .neq("status", "uploading");
+  if (counted.error) throw new Error(`Could not count the library: ${counted.error.message}`);
+  const total = counted.count ?? 0;
+  const size = limits.library.pageSize;
+  const pageCount = Math.max(1, Math.ceil(total / size));
+  const page = Math.min(Math.max(1, Math.floor(requestedPage) || 1), pageCount);
+
   const { data, error } = await supabase
     .from("sources")
-    .select("id, kind, role, title, mime, url, status, error, created_at, page_count, summary, facts(count)")
+    .select("id, kind, role, title, mime, url, status, error_code, error_params, created_at, page_count, summary, facts(count)")
     .eq("workspace_id", workspace)
     .neq("status", "uploading")
     .order("created_at", { ascending: false })
-    .limit(200);
+    .order("id")
+    .range((page - 1) * size, page * size - 1);
   if (error) throw new Error(`Could not load the library: ${error.message}`);
-  return data.map(({ facts, ...row }) => ({ ...row, factCount: facts[0]?.count ?? 0 }));
+  return {
+    sources: data.map(({ facts, ...row }) => ({ ...row, factCount: facts[0]?.count ?? 0 })),
+    total,
+    page,
+    pageCount,
+  };
 }
 
 export async function getSource(workspace: string, id: string) {
@@ -30,7 +68,7 @@ export async function getSource(workspace: string, id: string) {
   const [source, facts, assets] = await Promise.all([
     supabase
       .from("sources")
-      .select("id, kind, role, title, mime, url, status, error, created_at, page_count, summary")
+      .select("id, kind, role, title, mime, url, status, error_code, error_params, created_at, page_count, summary")
       .eq("workspace_id", workspace)
       .eq("id", id)
       .maybeSingle(),

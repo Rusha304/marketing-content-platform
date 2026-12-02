@@ -24,6 +24,10 @@ export const limits = {
     targetTokens: 800,
     overlapTokens: 100,
   },
+  library: {
+    /** Sources listed per page. */
+    pageSize: 50,
+  },
   jobs: {
     /** A tick stops claiming new jobs after this long. */
     tickBudgetMs: 200_000,

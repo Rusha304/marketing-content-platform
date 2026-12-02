@@ -3,6 +3,7 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { AutoRefresh } from "@/components/library/auto-refresh";
 import { FactTable } from "@/components/library/fact-table";
+import { SourceError } from "@/components/library/source-error";
 import { DeleteButton, RetryButton } from "@/components/library/source-actions";
 import { StatusBadge } from "@/components/library/status-badge";
 import { IN_PROGRESS, getSource } from "@/lib/library/queries";
@@ -41,7 +42,9 @@ export default async function SourcePage({ params }: PageProps<"/[workspace]/lib
             {source.url}
           </a>
         )}
-        {source.status === "failed" && source.error && <p className="text-sm text-destructive">{source.error}</p>}
+        {source.status === "failed" && (
+          <SourceError code={source.error_code} params={source.error_params} className="text-sm text-destructive" />
+        )}
         {source.status === "needs_model" && <p className="text-sm text-muted-foreground">{t("library.statusHelp.needs_model")}</p>}
         {canEdit && (
           <div className="flex gap-2">
@@ -89,16 +92,16 @@ export default async function SourcePage({ params }: PageProps<"/[workspace]/lib
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={asset.previewUrl}
-                    alt={asset.description ?? ""}
+                    alt={asset.description ?? t("library.assetAlt", { name })}
                     className="aspect-video w-full rounded-md bg-muted object-cover"
                     loading="lazy"
                   />
                 ) : (
                   <div className="flex aspect-video items-center justify-center rounded-md bg-muted text-muted-foreground">
-                    {asset.kind}
+                    {t(`library.assetKinds.${asset.kind}`)}
                   </div>
                 )}
-                <span className="line-clamp-2 text-muted-foreground">{asset.description}</span>
+                {asset.description && <span className="line-clamp-2 text-muted-foreground">{asset.description}</span>}
               </li>
             ))}
           </ul>

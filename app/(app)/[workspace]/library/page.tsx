@@ -1,19 +1,25 @@
 import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { AutoRefresh } from "@/components/library/auto-refresh";
+import { SourceError } from "@/components/library/source-error";
 import { StatusBadge } from "@/components/library/status-badge";
 import { Uploader } from "@/components/library/uploader";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { limits } from "@/lib/config";
 import { env } from "@/lib/env";
 import { IN_PROGRESS, listSources } from "@/lib/library/queries";
 import { getWorkspace } from "@/lib/workspaces/queries";
 
-export default async function LibraryPage({ params }: PageProps<"/[workspace]/library">) {
+export default async function LibraryPage({ params, searchParams }: PageProps<"/[workspace]/library">) {
   const workspace = await getWorkspace((await params).workspace);
-  const [sources, t, format] = await Promise.all([
-    listSources(workspace.id),
+  const requested = Number((await searchParams).page ?? 1);
+  const [{ sources, total, page, pageCount }, t, format] = await Promise.all([
+    listSources(workspace.id, Number.isFinite(requested) ? requested : 1),
     getTranslations("library"),
     getFormatter(),
   ]);
+  const pageSize = limits.library.pageSize;
+  const pageHref = (target: number) => (target === 1 ? `/${workspace.id}/library` : `/${workspace.id}/library?page=${target}`);
   const canEdit = workspace.role !== "reviewer";
 
   return (
@@ -42,10 +48,10 @@ export default async function LibraryPage({ params }: PageProps<"/[workspace]/li
             <thead className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
               <tr>
                 <th scope="col" className="px-3 py-2 font-medium">{t("columns.name")}</th>
-                <th scope="col" className="px-3 py-2 font-medium">{t("columns.usedAs")}</th>
+                <th scope="col" className="hidden px-3 py-2 font-medium sm:table-cell">{t("columns.usedAs")}</th>
                 <th scope="col" className="px-3 py-2 font-medium">{t("columns.status")}</th>
                 <th scope="col" className="px-3 py-2 text-right font-medium">{t("columns.facts")}</th>
-                <th scope="col" className="px-3 py-2 font-medium">{t("columns.added")}</th>
+                <th scope="col" className="hidden px-3 py-2 font-medium md:table-cell">{t("columns.added")}</th>
               </tr>
             </thead>
             <tbody className="divide-y">
@@ -64,17 +70,22 @@ export default async function LibraryPage({ params }: PageProps<"/[workspace]/li
                       <span className="text-xs text-muted-foreground">
                         {t(`kinds.${source.kind}`)}
                         {source.page_count ? ` · ${t("pages", { count: source.page_count })}` : ""}
+                        <span className="sm:hidden"> · {t(`roles.${source.role}`)}</span>
                       </span>
                     </td>
-                    <td className="px-3 py-2 whitespace-nowrap">{t(`roles.${source.role}`)}</td>
+                    <td className="hidden px-3 py-2 whitespace-nowrap sm:table-cell">{t(`roles.${source.role}`)}</td>
                     <td className="px-3 py-2">
                       <StatusBadge status={source.status} />
-                      {source.status === "failed" && source.error && (
-                        <p className="mt-1 max-w-64 text-xs text-destructive">{source.error}</p>
+                      {source.status === "failed" && (
+                        <SourceError
+                          code={source.error_code}
+                          params={source.error_params}
+                          className="mt-1 max-w-64 text-xs text-destructive"
+                        />
                       )}
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums">{source.factCount}</td>
-                    <td className="px-3 py-2 whitespace-nowrap text-muted-foreground tabular-nums">
+                    <td className="hidden px-3 py-2 whitespace-nowrap text-muted-foreground tabular-nums md:table-cell">
                       {format.dateTime(new Date(source.created_at), { dateStyle: "medium", timeZone: workspace.timezone })}
                     </td>
                   </tr>
@@ -83,6 +94,40 @@ export default async function LibraryPage({ params }: PageProps<"/[workspace]/li
             </tbody>
           </table>
         </div>
+      )}
+
+      {total > 0 && (
+        <nav aria-label={t("pagination")} className="flex flex-wrap items-center justify-between gap-3 text-sm">
+          <p className="text-muted-foreground tabular-nums" data-testid="library-showing">
+            {t("showing", {
+              from: (page - 1) * pageSize + 1,
+              to: Math.min(page * pageSize, total),
+              total,
+            })}
+          </p>
+          {pageCount > 1 && (
+            <div className="flex gap-2">
+              {page > 1 ? (
+                <Link href={pageHref(page - 1)} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                  {t("previousPage")}
+                </Link>
+              ) : (
+                <Button variant="outline" size="sm" disabled>
+                  {t("previousPage")}
+                </Button>
+              )}
+              {page < pageCount ? (
+                <Link href={pageHref(page + 1)} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                  {t("nextPage")}
+                </Link>
+              ) : (
+                <Button variant="outline" size="sm" disabled>
+                  {t("nextPage")}
+                </Button>
+              )}
+            </div>
+          )}
+        </nav>
       )}
     </>
   );
