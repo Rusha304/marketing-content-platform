@@ -65,11 +65,12 @@ export function languageModel(link: ChainLink): LanguageModel {
 }
 
 /**
- * Per-model settings. Gemini's Hydrogen thinks hard by default, which would
- * not fit a job step, and rejects sampling settings.
+ * Per-model settings. Newer Gemini models think at length by default, which
+ * does not fit a job step: 3.6 Flash took 27 s on a five-line extraction.
+ * Flash-Lite already defaults to minimal thinking.
  */
 export function providerOptions(link: ChainLink) {
-  if (link.provider === "google" && link.model.includes("hydrogen")) {
+  if (link.provider === "google" && /gemini-[34]/.test(link.model) && !link.model.includes("lite")) {
     return { google: { thinkingConfig: { thinkingLevel: "low" } } };
   }
   return undefined;

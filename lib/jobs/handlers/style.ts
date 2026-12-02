@@ -19,7 +19,8 @@ export async function ingestStyle({ db, job }: JobContext) {
     .eq("workspace_id", source.workspace_id)
     .eq("role", "style_reference")
     .in("status", ["processing", "ready"]);
-  const ids = (references ?? []).map((row) => row.id);
+  // The source being processed always counts, whatever status it shows.
+  const ids = [...new Set([source.id, ...(references ?? []).map((row) => row.id)])];
 
   const { data: chunks, error } = await db
     .from("source_chunks")

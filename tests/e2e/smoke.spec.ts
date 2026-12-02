@@ -9,5 +9,6 @@ test("signed-out visitors are sent to sign in", async ({ page }) => {
 test("the health endpoint confirms the migrations are applied", async ({ request }) => {
   const response = await request.get("/api/health");
   expect(response.status()).toBe(200);
-  expect(await response.json()).toEqual({ database: "ready" });
+  // The tests run with offline AI, which the endpoint reports.
+  expect(await response.json()).toEqual({ database: "ready", aiMock: true });
 });

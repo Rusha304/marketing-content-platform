@@ -45,9 +45,6 @@ export async function prepareUpload(input: z.input<typeof prepareSchema>): Promi
     .maybeSingle();
   if (duplicate.data) return { ok: false, duplicateOf: duplicate.data.id };
 
-  const used = await supabase.rpc("workspace_storage_bytes", { ws: workspace });
-  if ((used.data ?? 0) + size > limits.workspaceStorageBytes) return { ok: false, error: "quota" };
-
   const created = await supabase.rpc("create_file_source", {
     ws: workspace,
     source_role: role,
@@ -56,6 +53,8 @@ export async function prepareUpload(input: z.input<typeof prepareSchema>): Promi
     file_size: size,
   });
   if (created.error) {
+    // The database checks the quota while holding the workspace's lock.
+    if (created.error.message.includes("quota_exceeded")) return { ok: false, error: "quota" };
     return { ok: false, error: databaseFailure(created.error) === "notAllowed" ? "notAllowed" : "unexpected" };
   }
   const row = created.data[0];
@@ -139,17 +138,11 @@ export async function deleteSource(_previous: FormResult, formData: FormData): P
   await requireUser(`/${workspace}/library`);
   const supabase = await createClient();
 
-  const row = await supabase.from("sources").select("storage_path").eq("id", source).maybeSingle();
-  const assets = await supabase.from("assets").select("bucket, storage_path").eq("source_id", source);
+  // Only the rows are deleted here, which frees the quota at once. People
+  // cannot delete stored files; the job runner removes files nothing points to.
   const removed = await supabase.from("sources").delete().eq("id", source).select("id");
   if (removed.error) return { error: "unexpected" };
   if (removed.data.length === 0) return { error: "notAllowed" };
-
-  // The rows are gone; now the files. Failures here leave only orphaned files.
-  const sourceFiles = [row.data?.storage_path].filter((path): path is string => Boolean(path));
-  const assetFiles = (assets.data ?? []).filter((a) => a.bucket === "assets").map((a) => a.storage_path);
-  if (sourceFiles.length) await supabase.storage.from("sources").remove(sourceFiles);
-  if (assetFiles.length) await supabase.storage.from("assets").remove(assetFiles);
 
   revalidatePath(`/${workspace}/library`, "layout");
   return { ok: true };

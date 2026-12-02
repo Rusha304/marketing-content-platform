@@ -28,3 +28,26 @@ export async function sweepAbandonedUploads(db: ServiceClient, now = Date.now())
   }
   return data.length;
 }
+
+/**
+ * How old a file must be before it can be treated as orphaned: older than any
+ * upload token (two hours), so an upload still in flight is never removed.
+ */
+export const ORPHANED_AFTER = "3 hours";
+
+/**
+ * Removes stored files no row points to any more: files of deleted sources,
+ * of abandoned uploads, or written again by a stale upload token after a
+ * rejected file was removed.
+ */
+export async function sweepOrphanedFiles(db: ServiceClient, olderThan = ORPHANED_AFTER): Promise<number> {
+  const { data, error } = await db.rpc("orphaned_files", { older_than: olderThan, max_rows: 200 });
+  if (error) throw new Error(`Could not look for orphaned files: ${error.message}`);
+  const byBucket = new Map<string, string[]>();
+  for (const file of data) byBucket.set(file.bucket, [...(byBucket.get(file.bucket) ?? []), file.name]);
+  for (const [bucket, names] of byBucket) {
+    const removed = await db.storage.from(bucket).remove(names);
+    if (removed.error) throw new Error(`Could not remove orphaned files: ${removed.error.message}`);
+  }
+  return data.length;
+}

@@ -1,7 +1,11 @@
 import { readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { runDueJobs } from "@/lib/jobs/runner";
+import { limits } from "@/lib/config";
+import { ingestExtract } from "@/lib/jobs/handlers/extract";
+import { ingestFacts } from "@/lib/jobs/handlers/facts";
+import { runDueJobs, type Job } from "@/lib/jobs/runner";
+import { sweepOrphanedFiles } from "@/lib/jobs/sweep";
 import { createUser, createWorkspace, deleteCreatedUsers, serviceClient, type TestUser } from "./clients";
 
 type Role = "fact_source" | "style_reference" | "asset_only";
@@ -9,6 +13,8 @@ type Role = "fact_source" | "style_reference" | "asset_only";
 let owner: TestUser;
 let ws: string;
 let pageServer: Server;
+let brochure: string;
+let video: string;
 const db = serviceClient();
 
 const MIME: Record<string, string> = {
@@ -39,7 +45,11 @@ beforeAll(async () => {
       res.writeHead(404).end();
     }
   });
-  await new Promise<void>((resolve) => pageServer.listen(3999, "127.0.0.1", resolve));
+  // A busy port (Playwright's page server, say) fails here at once.
+  await new Promise<void>((resolve, reject) => {
+    pageServer.once("error", reject);
+    pageServer.listen(3999, "127.0.0.1", resolve);
+  });
 });
 
 afterAll(async () => {
@@ -48,10 +58,19 @@ afterAll(async () => {
   await deleteCreatedUsers();
 });
 
-async function upload(name: string, role: Role, bytes: Uint8Array = readFileSync(`tests/fixtures/${name}`), frames = 0) {
+/** Each upload's path and token, to try reusing a token later. */
+const tokens = new Map<string, { path: string; token: string }>();
+
+async function upload(
+  name: string,
+  role: Role,
+  bytes: Uint8Array = readFileSync(`tests/fixtures/${name}`),
+  frames = 0,
+  workspace = ws,
+) {
   const ext = name.split(".").at(-1)!;
   const { data, error } = await owner.client.rpc("create_file_source", {
-    ws,
+    ws: workspace,
     source_role: role,
     file_name: name,
     file_mime: MIME[ext]!,
@@ -65,8 +84,9 @@ async function upload(name: string, role: Role, bytes: Uint8Array = readFileSync
     .from("sources")
     .uploadToSignedUrl(storage_path, signed.data.token, new Blob([new Uint8Array(bytes)], { type: MIME[ext] }));
   if (put.error) throw put.error;
+  tokens.set(source_id, { path: storage_path, token: signed.data.token });
   for (let i = 0; i < frames; i++) {
-    const frame = `${ws}/${source_id}/frame-${i}.webp`;
+    const frame = `${workspace}/${source_id}/frame-${i}.webp`;
     const s = await owner.client.storage.from("assets").createSignedUploadUrl(frame);
     if (s.error) throw s.error;
     await owner.client.storage
@@ -82,12 +102,26 @@ async function upload(name: string, role: Role, bytes: Uint8Array = readFileSync
 async function settle(sourceId: string) {
   for (let i = 0; i < 60; i++) {
     await runDueJobs(10_000, db);
-    const { data } = await db.from("sources").select("status, error").eq("id", sourceId).single();
+    const { data } = await db.from("sources").select("status, error_code, error_params").eq("id", sourceId).single();
     if (data && ["ready", "failed", "needs_model"].includes(data.status)) return data;
     await new Promise((r) => setTimeout(r, 250));
   }
   throw new Error(`Source ${sourceId} did not settle`);
 }
+
+const READY = { status: "ready", error_code: null, error_params: {} };
+const failed = (code: string, params = {}) => ({ status: "failed", error_code: code, error_params: params });
+
+/** The file a source's upload put in storage, or null once it is gone. */
+const stored = async (sourceId: string) => {
+  const { path } = tokens.get(sourceId)!;
+  const download = await db.storage.from("sources").download(path);
+  return download.data ? new Uint8Array(await download.data.arrayBuffer()) : null;
+};
+
+/** A unique copy of a fixture, so it is not refused as a duplicate. */
+const unique = (name: string) =>
+  new Uint8Array([...readFileSync(`tests/fixtures/${name}`), ...new TextEncoder().encode(crypto.randomUUID())]);
 
 const factsOf = async (sourceId: string) =>
   (await db.from("facts").select("attribute, value_text, value_number, currency, value_date, page").eq("source_id", sourceId)).data ?? [];
@@ -95,7 +129,8 @@ const factsOf = async (sourceId: string) =>
 describe("ingesting files in mock mode", () => {
   it("reads a PDF into page-numbered chunks and facts", async () => {
     const id = await upload("brochure.pdf", "fact_source");
-    expect(await settle(id)).toEqual({ status: "ready", error: null });
+    brochure = id;
+    expect(await settle(id)).toEqual(READY);
 
     const { data: source } = await db.from("sources").select("page_count, sha256, size_bytes").eq("id", id).single();
     expect(source?.page_count).toBe(3);
@@ -151,6 +186,7 @@ describe("ingesting files in mock mode", () => {
 
   it("keeps a video's frames and transcript", async () => {
     const id = await upload("clip.mp4", "fact_source", undefined, 2);
+    video = id;
     expect((await settle(id)).status).toBe("ready");
     const { data: assets } = await db.from("assets").select("kind, bucket").eq("source_id", id).order("kind");
     expect(assets?.filter((a) => a.kind === "image")).toHaveLength(2);
@@ -174,7 +210,7 @@ describe("ingesting files in mock mode", () => {
   it("refuses the same file twice, whatever it is used for", async () => {
     // notes.docx is already in the library as a fact source.
     const id = await upload("notes.docx", "style_reference");
-    expect(await settle(id)).toEqual({ status: "failed", error: "This file is already in your library." });
+    expect(await settle(id)).toEqual(failed("duplicate"));
   });
 
   it("builds the workspace's style profile from a style reference", async () => {
@@ -184,7 +220,7 @@ describe("ingesting files in mock mode", () => {
       source_url: "http://127.0.0.1:3999/spring?as=style",
     });
     if (error) throw error;
-    expect(await settle(id)).toEqual({ status: "ready", error: null });
+    expect(await settle(id)).toEqual(READY);
     const { data } = await db.from("style_profiles").select("source_ids, tone").eq("workspace_id", ws).single();
     expect(data?.source_ids).toEqual([id]);
     expect(data?.tone).toEqual(expect.objectContaining({ formality: expect.any(String) }));
@@ -197,7 +233,45 @@ describe("refusing bad files", () => {
   it("refuses a file that is not what it claims to be", async () => {
     const fake = new TextEncoder().encode("<html><script>alert(1)</script></html>");
     const id = await upload("fake.pdf", "fact_source", fake);
-    expect(await settle(id)).toEqual({ status: "failed", error: "This file type is not supported." });
+    expect(await settle(id)).toEqual(failed("unsupportedType"));
+    // The refused file is removed and stops counting against the quota.
+    expect(await stored(id)).toBeNull();
+    const { data } = await db.from("sources").select("size_bytes").eq("id", id).single();
+    expect(data?.size_bytes).toBe(0);
+
+    // An upload token outlives the upload, and Storage accepts it again once
+    // the path is empty. Nothing uses those bytes, and the job runner removes
+    // them.
+    const { path, token } = tokens.get(id)!;
+    const again = await owner.client.storage
+      .from("sources")
+      .uploadToSignedUrl(path, token, new Blob([fake], { type: "application/pdf" }));
+    expect(again.error).toBeNull();
+    const orphans = await db.rpc("orphaned_files", { older_than: "0 seconds", max_rows: 200 });
+    expect(orphans.data).toContainEqual({ bucket: "sources", name: path });
+    await sweepOrphanedFiles(db, "0 seconds");
+    expect(await stored(id)).toBeNull();
+  });
+
+  it("refuses a file over its type's size cap", async () => {
+    // A PNG signature padded past the 10 MB image cap, inside the bucket's 50 MB.
+    const big = new Uint8Array(limits.upload.imageBytes + 1);
+    big.set(readFileSync("tests/fixtures/photo.png").subarray(0, 64));
+    const id = await upload("big.png", "asset_only", big);
+    expect(await settle(id)).toEqual(failed("tooLarge"));
+    expect(await stored(id)).toBeNull();
+  });
+
+  it("keeps a checked file: its old upload token cannot replace it", async () => {
+    const original = unique("photo.png");
+    const id = await upload("checked.png", "asset_only", original);
+    expect(await settle(id)).toEqual(READY);
+    const { path, token } = tokens.get(id)!;
+    const replaced = await owner.client.storage
+      .from("sources")
+      .uploadToSignedUrl(path, token, new Blob([unique("photo.png")], { type: "image/png" }));
+    expect(replaced.error).not.toBeNull();
+    expect(await stored(id)).toEqual(original);
   });
 
   it("refuses a video longer than 90 seconds", async () => {
@@ -217,7 +291,7 @@ describe("refusing bad files", () => {
       ...box("mdat", new Uint8Array(64)),
     ]);
     const id = await upload("long.mp4", "asset_only", file);
-    expect(await settle(id)).toEqual({ status: "failed", error: "Videos can be at most 90 seconds." });
+    expect(await settle(id)).toEqual(failed("videoTooLong", { seconds: 90 }));
   });
 });
 
@@ -229,7 +303,7 @@ describe("ingesting a web page", () => {
       source_url: "http://127.0.0.1:3999/spring",
     });
     if (error) throw error;
-    expect(await settle(id)).toEqual({ status: "ready", error: null });
+    expect(await settle(id)).toEqual(READY);
     const { data: source } = await db.from("sources").select("title").eq("id", id).single();
     expect(source?.title).toBe("Spring sale");
     expect(await factsOf(id)).toEqual(
@@ -252,10 +326,10 @@ describe("ingesting a web page", () => {
       source_role: "fact_source",
       source_url: url,
     });
-    expect(await settle(id ?? "")).toEqual({
-      status: "failed",
-      error: `This address could not be added: ${reason}.`,
-    });
+    expect(await settle(id ?? "")).toEqual(failed("urlRefused", { reason: "blocked" }));
+    // The log keeps the exact reason, which shows which check refused it.
+    const { data: job } = await db.from("jobs").select("last_error").eq("dedupe_key", `ingest_extract:${id}`).single();
+    expect(job?.last_error).toBe(`URL refused: ${reason}`);
   });
 });
 
@@ -293,5 +367,115 @@ describe("abandoned uploads", () => {
     expect(gone.error).not.toBeNull();
     const kept = await db.storage.from("sources").download(recent.storage_path);
     expect(kept.error).toBeNull();
+  });
+});
+
+describe("the storage quota", () => {
+  let quota: string;
+
+  beforeAll(async () => {
+    quota = await createWorkspace(owner, "Quota");
+    // Fill the workspace to within 1,000 bytes of its limit.
+    const filler = await db.from("sources").insert({
+      workspace_id: quota,
+      kind: "file",
+      role: "asset_only",
+      title: "filler.pdf",
+      storage_path: `${quota}/filler/filler.pdf`,
+      size_bytes: limits.workspaceStorageBytes - 1000,
+      status: "ready",
+    });
+    if (filler.error) throw filler.error;
+  });
+
+  it("refuses to start an upload that would not fit", async () => {
+    const refused = await owner.client.rpc("create_file_source", {
+      ws: quota,
+      source_role: "asset_only",
+      file_name: "too-big.pdf",
+      file_mime: "application/pdf",
+      file_size: 2000,
+    });
+    expect(refused.error?.message).toContain("quota_exceeded");
+  });
+
+  it("refuses a file whose real size does not fit, whatever size was declared", async () => {
+    const bytes = unique("photo.png");
+    expect(bytes.byteLength).toBeGreaterThan(1000);
+    const { data, error } = await owner.client.rpc("create_file_source", {
+      ws: quota,
+      source_role: "asset_only",
+      file_name: "small-lie.png",
+      file_mime: "image/png",
+      file_size: 10,
+    });
+    if (error) throw error;
+    const { source_id, storage_path } = data[0]!;
+    const signed = await owner.client.storage.from("sources").createSignedUploadUrl(storage_path);
+    await owner.client.storage
+      .from("sources")
+      .uploadToSignedUrl(storage_path, signed.data!.token, new Blob([bytes], { type: "image/png" }));
+    tokens.set(source_id, { path: storage_path, token: signed.data!.token });
+    await owner.client.rpc("finish_upload", { source: source_id });
+
+    expect(await settle(source_id)).toEqual(failed("quota"));
+    expect(await stored(source_id)).toBeNull();
+    const used = await owner.client.rpc("workspace_storage_bytes", { ws: quota });
+    expect(used.data).toBe(limits.workspaceStorageBytes - 1000);
+  });
+});
+
+describe("running a step twice", () => {
+  it("changes nothing, and keeps facts someone reviewed", async () => {
+    const reviewed = await db.from("facts").select("id, attribute").eq("source_id", brochure).order("attribute");
+    const price = reviewed.data!.find((fact) => fact.attribute === "price")!;
+    const discount = reviewed.data!.find((fact) => fact.attribute === "discount")!;
+    await db.from("facts").update({ status: "confirmed" }).eq("id", price.id);
+    await db.from("facts").update({ status: "rejected" }).eq("id", discount.id);
+    const before = await db.from("source_chunks").select("ordinal, content").eq("source_id", brochure).order("ordinal");
+
+    // Called directly, not through claim_jobs, so no other test's jobs run.
+    const job = (type: Job["type"], payload: Record<string, unknown>) =>
+      ({ id: crypto.randomUUID(), workspace_id: ws, type, payload, attempts: 1, max_attempts: 5 }) as Job;
+    for (let run = 0; run < 2; run++) {
+      await ingestExtract({ db, job: job("ingest_extract", { source_id: brochure }) });
+      await ingestFacts({ db, job: job("ingest_facts", { source_id: brochure, after: -1 }) });
+    }
+    expect(await settle(brochure)).toEqual(READY);
+
+    const after = await db.from("source_chunks").select("ordinal, content").eq("source_id", brochure).order("ordinal");
+    expect(after.data).toEqual(before.data);
+    const facts = await db.from("facts").select("id, attribute, status").eq("source_id", brochure);
+    expect(facts.data).toContainEqual({ id: price.id, attribute: "price", status: "confirmed" });
+    expect(facts.data).toContainEqual({ id: discount.id, attribute: "discount", status: "rejected" });
+    // No fresh copies of the reviewed facts, and no doubled extracted ones.
+    const byAttribute = (name: string) => facts.data!.filter((fact) => fact.attribute === name);
+    expect(byAttribute("discount")).toHaveLength(1);
+    expect(byAttribute("promo_end_date")).toHaveLength(1);
+  });
+});
+
+describe("orphaned files", () => {
+  it("are removed once their source is deleted, keyframes included", async () => {
+    const folder = `${ws}/${video}`;
+    expect((await db.storage.from("assets").list(folder)).data).toHaveLength(2);
+    const { path } = tokens.get(video)!;
+    const removed = await owner.client.from("sources").delete().eq("id", video).select("id");
+    expect(removed.data).toHaveLength(1);
+
+    await sweepOrphanedFiles(db, "0 seconds");
+    expect((await db.storage.from("assets").list(folder)).data).toEqual([]);
+    expect((await db.storage.from("sources").download(path)).error).not.toBeNull();
+    // Files that rows still point to stay.
+    expect(await stored(brochure)).not.toBeNull();
+  });
+
+  it("are left alone while younger than any upload token", async () => {
+    const id = await upload("young.png", "asset_only", unique("photo.png"));
+    const { path } = tokens.get(id)!;
+    await owner.client.from("sources").delete().eq("id", id);
+    await sweepOrphanedFiles(db);
+    expect((await db.storage.from("sources").download(path)).error).toBeNull();
+    await sweepOrphanedFiles(db, "0 seconds");
   });
 });

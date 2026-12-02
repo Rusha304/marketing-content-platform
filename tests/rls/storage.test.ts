@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { limits } from "@/lib/config";
 import {
   addMember,
   createUser,
@@ -6,6 +7,7 @@ import {
   deleteCreatedUsers,
   type TestUser,
 } from "./clients";
+import { inRolledBackTransaction } from "./database";
 
 let alice: TestUser; // owner of A
 let bob: TestUser; // owner of B
@@ -94,6 +96,9 @@ describe("uploading", () => {
     expect((await upload(editor, "assets", wrong, WEBP)).error).not.toBeNull();
     const odd = `${a}/${video.source_id}/anything.webp`;
     expect((await upload(editor, "assets", odd, WEBP)).error).not.toBeNull();
+    // Five keyframes at most: frame-0 to frame-4.
+    const sixth = `${a}/${video.source_id}/frame-5.webp`;
+    expect((await upload(editor, "assets", sixth, WEBP)).error).not.toBeNull();
   });
 });
 
@@ -124,17 +129,22 @@ describe("reading and deleting", () => {
     expect(listed.data ?? []).toEqual([]);
   });
 
-  it("does not let another workspace or a reviewer delete it", async () => {
-    await bob.client.storage.from("sources").remove([path]);
-    await reviewer.client.storage.from("sources").remove([path]);
+  it("does not let anyone delete it, editors and owners included", async () => {
+    // Files are removed only by the job runner, so an old upload token can
+    // never put new bytes where checked ones were.
+    for (const user of [bob, reviewer, editor, alice]) {
+      await user.client.storage.from("sources").remove([path]);
+    }
     const still = await editor.client.storage.from("sources").download(path);
     expect(still.error).toBeNull();
   });
+});
 
-  it("lets an editor delete it", async () => {
-    const removed = await editor.client.storage.from("sources").remove([path]);
-    expect(removed.error).toBeNull();
-    const gone = await editor.client.storage.from("sources").download(path);
-    expect(gone.error).not.toBeNull();
+describe("the storage quota", () => {
+  it("is the same in the database as in the app's settings", async () => {
+    await inRolledBackTransaction(async (pg) => {
+      const { rows } = await pg.query<{ bytes: string }>("select private.storage_limit() as bytes");
+      expect(Number(rows[0]?.bytes)).toBe(limits.workspaceStorageBytes);
+    });
   });
 });

@@ -67,7 +67,17 @@ export async function ingestFacts({ db, job }: JobContext) {
       },
     ];
   });
-  if (rows.length > 0) {
+  // A later pass over the same text must not add a second copy of a fact
+  // someone already confirmed, rejected or corrected.
+  const reviewed = await db
+    .from("facts")
+    .select("subject, attribute, value_text")
+    .eq("source_id", source.id)
+    .neq("status", "extracted");
+  const seen = new Set((reviewed.data ?? []).map((f) => `${f.subject}\u0000${f.attribute}\u0000${f.value_text}`));
+  const fresh = rows.filter((row) => !seen.has(`${row.subject}\u0000${row.attribute}\u0000${row.value_text}`));
+
+  if (fresh.length > 0) {
     // Remove what an interrupted run of this same batch may have left.
     await db
       .from("facts")
@@ -75,7 +85,7 @@ export async function ingestFacts({ db, job }: JobContext) {
       .eq("source_id", source.id)
       .eq("status", "extracted")
       .in("chunk_id", chunks.map((chunk) => chunk.id));
-    const inserted = await db.from("facts").insert(rows);
+    const inserted = await db.from("facts").insert(fresh);
     if (inserted.error) throw new Error(`Could not save facts: ${inserted.error.message}`);
   }
 

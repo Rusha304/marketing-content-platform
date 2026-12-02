@@ -2,6 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { APICallError, generateText, NoObjectGeneratedError, Output, RetryError, type LanguageModel, type ModelMessage } from "ai";
 import type { z } from "zod";
+import { forModel } from "@/lib/ai/wire";
 import { languageModel, parseChain, providerOptions, usableLinks, type ChainLink, type Media } from "@/lib/ai/models";
 import type { ServiceClient } from "@/lib/db/service";
 import { env } from "@/lib/env";
@@ -46,21 +47,36 @@ export interface RouterDeps {
 
 type Outcome = "ok" | "cached" | "rate_limited" | "error" | "invalid_output";
 
-function cacheKey(task: string, link: ChainLink, input: unknown) {
+/**
+ * A missing field in the input (a hash not computed yet, say) would make
+ * different inputs share a key, so such requests are never cached.
+ */
+function hasMissingField(input: unknown): boolean {
+  if (input === null || input === undefined) return true;
+  if (typeof input !== "object" || Array.isArray(input)) return false;
+  return Object.values(input).some((value) => value === null || value === undefined);
+}
+
+function cacheKey(task: string, link: ChainLink, instructions: string, input: unknown) {
+  // The instructions are part of the key, so a changed prompt is not answered
+  // from the old prompt's cache.
   return createHash("sha256")
-    .update(JSON.stringify({ task, provider: link.provider, model: link.model, input }))
+    .update(JSON.stringify({ task, provider: link.provider, model: link.model, instructions, input }))
     .digest("hex");
 }
 
-/** Would another provider, or the same one later, plausibly succeed? */
-function isTransient(error: unknown): boolean {
+type Failure = "rate_limited" | "transient" | "permanent";
+
+/** Rate limits mean "wait"; timeouts, server errors and lost connections mean "try another provider". */
+function classify(error: unknown): Failure {
   const cause = RetryError.isInstance(error) ? error.lastError : error;
-  if (cause instanceof DOMException && (cause.name === "TimeoutError" || cause.name === "AbortError")) return true;
+  if (cause instanceof DOMException && (cause.name === "TimeoutError" || cause.name === "AbortError")) return "transient";
   if (APICallError.isInstance(cause)) {
     const status = cause.statusCode;
-    return status === undefined || status === 408 || status === 409 || status === 429 || status >= 500;
+    if (status === 429) return "rate_limited";
+    if (status === undefined || status === 408 || status === 409 || status >= 500) return "transient";
   }
-  return false;
+  return "permanent";
 }
 
 /**
@@ -108,24 +124,27 @@ export async function runTask<S extends z.ZodType>(request: TaskRequest<S>, deps
   }
 
   let lastError: unknown;
-  let anyTransient = false;
+  const failures: Failure[] = [];
+  const cacheable = !hasMissingField(request.cacheInput);
 
   for (const link of chain) {
-    const key = cacheKey(request.task, link, request.cacheInput);
-    const since = new Date(Date.now() - CACHE_DAYS * 86_400_000).toISOString();
-    const cached = await db
-      .from("ai_calls")
-      .select("output")
-      .eq("cache_key", key)
-      .eq("status", "ok")
-      .gte("created_at", since)
-      .not("output", "is", null)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (cached.data?.output != null) {
-      const parsed = request.schema.safeParse(cached.data.output);
-      if (parsed.success) return parsed.data;
+    const key = cacheable ? cacheKey(request.task, link, request.instructions, request.cacheInput) : undefined;
+    if (key) {
+      const since = new Date(Date.now() - CACHE_DAYS * 86_400_000).toISOString();
+      const cached = await db
+        .from("ai_calls")
+        .select("output")
+        .eq("cache_key", key)
+        .eq("status", "ok")
+        .gte("created_at", since)
+        .not("output", "is", null)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (cached.data?.output != null) {
+        const parsed = request.schema.safeParse(cached.data.output);
+        if (parsed.success) return parsed.data;
+      }
     }
 
     const model = (deps.model ?? languageModel)(link);
@@ -138,7 +157,8 @@ export async function runTask<S extends z.ZodType>(request: TaskRequest<S>, deps
           model,
           instructions: request.instructions,
           messages,
-          output: Output.object({ schema: request.schema }),
+          // Bounds are checked after the answer arrives; see forModel.
+          output: Output.object({ schema: forModel(request.schema) }),
           maxRetries: 0,
           timeout: CALL_TIMEOUT_MS,
           providerOptions: providerOptions(link),
@@ -168,19 +188,22 @@ export async function runTask<S extends z.ZodType>(request: TaskRequest<S>, deps
           ];
           continue;
         }
-        const transient = isTransient(error);
-        anyTransient ||= transient;
-        await log(link, transient ? "rate_limited" : NoObjectGeneratedError.isInstance(error) ? "invalid_output" : "error", {
-          latencyMs,
-          error: error instanceof Error ? error.message : String(error),
-        });
+        const failure = classify(error);
+        failures.push(failure);
+        await log(
+          link,
+          failure === "rate_limited" ? "rate_limited" : NoObjectGeneratedError.isInstance(error) ? "invalid_output" : "error",
+          { latencyMs, error: error instanceof Error ? error.message : String(error) },
+        );
         break; // next provider
       }
     }
   }
 
-  if (anyTransient) {
-    throw new WaitForModelError("Every AI provider is busy or out of quota right now", 15 * 60);
+  // Only when every provider said "too many requests" is it worth waiting
+  // without spending an attempt. Anything else counts as a failed attempt.
+  if (failures.length > 0 && failures.every((failure) => failure === "rate_limited")) {
+    throw new WaitForModelError("Every AI provider is out of quota right now", 15 * 60);
   }
   throw lastError instanceof Error ? lastError : new Error("The AI task failed");
 }

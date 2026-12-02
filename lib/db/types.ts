@@ -151,14 +151,14 @@ isOneToOne: false
                   ]
                 },"sources": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"error": string | null,"id": string,"kind": Database["public"]['Enums']["source_kind"],"mime": string | null,"page_count": number | null,"role": Database["public"]['Enums']["source_role"],"sha256": string | null,"size_bytes": number | null,"status": Database["public"]['Enums']["source_status"],"storage_path": string | null,"summary": string | null,"title": string,"updated_at": string,"url": string | null,"workspace_id": string
+                    "created_at": string,"created_by": string | null,"error": string | null,"error_code": string | null,"error_params": NonNullable<Json>,"id": string,"kind": Database["public"]['Enums']["source_kind"],"mime": string | null,"page_count": number | null,"role": Database["public"]['Enums']["source_role"],"sha256": string | null,"size_bytes": number | null,"status": Database["public"]['Enums']["source_status"],"storage_path": string | null,"summary": string | null,"title": string,"updated_at": string,"url": string | null,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"error"?: string | null,"id"?: string,"kind": Database["public"]['Enums']["source_kind"],"mime"?: string | null,"page_count"?: number | null,"role": Database["public"]['Enums']["source_role"],"sha256"?: string | null,"size_bytes"?: number | null,"status"?: Database["public"]['Enums']["source_status"],"storage_path"?: string | null,"summary"?: string | null,"title"?: string,"updated_at"?: string,"url"?: string | null,"workspace_id": string
+                    "created_at"?: string,"created_by"?: string | null,"error"?: string | null,"error_code"?: string | null,"error_params"?: NonNullable<Json>,"id"?: string,"kind": Database["public"]['Enums']["source_kind"],"mime"?: string | null,"page_count"?: number | null,"role": Database["public"]['Enums']["source_role"],"sha256"?: string | null,"size_bytes"?: number | null,"status"?: Database["public"]['Enums']["source_status"],"storage_path"?: string | null,"summary"?: string | null,"title"?: string,"updated_at"?: string,"url"?: string | null,"workspace_id": string
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"error"?: string | null,"id"?: string,"kind"?: Database["public"]['Enums']["source_kind"],"mime"?: string | null,"page_count"?: number | null,"role"?: Database["public"]['Enums']["source_role"],"sha256"?: string | null,"size_bytes"?: number | null,"status"?: Database["public"]['Enums']["source_status"],"storage_path"?: string | null,"summary"?: string | null,"title"?: string,"updated_at"?: string,"url"?: string | null,"workspace_id"?: string
+                    "created_at"?: string,"created_by"?: string | null,"error"?: string | null,"error_code"?: string | null,"error_params"?: NonNullable<Json>,"id"?: string,"kind"?: Database["public"]['Enums']["source_kind"],"mime"?: string | null,"page_count"?: number | null,"role"?: Database["public"]['Enums']["source_role"],"sha256"?: string | null,"size_bytes"?: number | null,"status"?: Database["public"]['Enums']["source_status"],"storage_path"?: string | null,"summary"?: string | null,"title"?: string,"updated_at"?: string,"url"?: string | null,"workspace_id"?: string
                   }
                   Relationships: [
                     {
@@ -313,8 +313,16 @@ isOneToOne: false
               "created_at": string,"email": string,"id": string,"role": Database["public"]['Enums']["workspace_role"],"user_id": string
             }[]
                            },
+"orphaned_files":
+{ Args: { "max_rows": number,"older_than": string }; Returns: {
+              "bucket": string,"name": string
+            }[]
+                           },
 "remove_member":
 { Args: { "member": string }; Returns: undefined
+                           },
+"reserve_storage":
+{ Args: { "extra_bytes": number,"file_bytes": number,"source": string }; Returns: boolean
                            },
 "retry_source":
 { Args: { "source": string }; Returns: undefined

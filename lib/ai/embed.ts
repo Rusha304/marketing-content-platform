@@ -59,9 +59,8 @@ export async function embedTexts(texts: string[], workspaceId: string, deps: Emb
     return embeddings;
   } catch (error) {
     const cause = RetryError.isInstance(error) ? error.lastError : error;
-    const transient =
-      (cause instanceof DOMException && cause.name === "TimeoutError") ||
-      (APICallError.isInstance(cause) && (cause.statusCode === undefined || cause.statusCode === 429 || cause.statusCode >= 500));
+    // Only a rate limit waits without spending an attempt.
+    const transient = APICallError.isInstance(cause) && cause.statusCode === 429;
     await deps.db.from("ai_calls").insert({
       workspace_id: workspaceId,
       task: "embed",

@@ -4,7 +4,7 @@ import { createServiceClient, type ServiceClient } from "@/lib/db/service";
 import type { Database } from "@/lib/db/types";
 import { PermanentJobError, WaitForModelError } from "@/lib/jobs/errors";
 import { handlers } from "@/lib/jobs/handlers";
-import { sweepAbandonedUploads } from "@/lib/jobs/sweep";
+import { sweepAbandonedUploads, sweepOrphanedFiles } from "@/lib/jobs/sweep";
 
 export type Job = Database["public"]["Tables"]["jobs"]["Row"];
 
@@ -28,7 +28,8 @@ export function backoffSeconds(attempt: number): number {
 const message = (error: unknown) =>
   (error instanceof Error ? error.message : String(error)).slice(0, 1000);
 
-async function settle(db: ServiceClient, job: Job, error: unknown, summary: RunSummary) {
+/** Records how a job ended. Exported for tests. */
+export async function settle(db: ServiceClient, job: Job, error: unknown, summary: RunSummary) {
   const now = Date.now();
 
   if (error instanceof WaitForModelError) {
@@ -43,7 +44,7 @@ async function settle(db: ServiceClient, job: Job, error: unknown, summary: RunS
         last_error: message(error),
       })
       .eq("id", job.id);
-    await markSource(db, job, "needs_model", error.message);
+    await markSource(db, job, "needs_model", error.message, "waitingForModel");
     summary.waiting++;
     return;
   }
@@ -59,9 +60,11 @@ async function settle(db: ServiceClient, job: Job, error: unknown, summary: RunS
         finished_at: new Date(now).toISOString(),
       })
       .eq("id", job.id);
-    const shown =
-      error instanceof PermanentJobError ? error.userMessage : "Processing failed. Try again later.";
-    await markSource(db, job, "failed", shown);
+    if (error instanceof PermanentJobError) {
+      await markSource(db, job, "failed", error.userMessage, error.code, error.params);
+    } else {
+      await markSource(db, job, "failed", "Processing failed. Try again later.", "failed");
+    }
     summary.failed++;
     return;
   }
@@ -83,10 +86,16 @@ async function markSource(
   job: Job,
   status: "failed" | "needs_model",
   error: string,
+  code: string,
+  params: Record<string, string | number> = {},
 ) {
   const sourceId = (job.payload as { source_id?: unknown }).source_id;
   if (typeof sourceId !== "string") return;
-  await db.from("sources").update({ status, error }).eq("id", sourceId).eq("workspace_id", job.workspace_id);
+  await db
+    .from("sources")
+    .update({ status, error, error_code: code, error_params: params })
+    .eq("id", sourceId)
+    .eq("workspace_id", job.workspace_id);
 }
 
 /**
@@ -103,8 +112,9 @@ export async function runDueJobs(
 
   try {
     await sweepAbandonedUploads(db);
+    await sweepOrphanedFiles(db);
   } catch (error) {
-    console.error("Sweeping abandoned uploads failed:", message(error));
+    console.error("Housekeeping failed:", message(error));
   }
 
   while (Date.now() < deadline) {

@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import type { FullConfig } from "@playwright/test";
 
 /**
  * Serves test web pages at 127.0.0.1:3999, the one address the app's URL
@@ -10,7 +11,25 @@ const PAGES: Record<string, string> = {
     "<html><head><title>Autumn offer</title></head><body><article><h1>Autumn offer</h1><p>Classes from $25 until 2027-10-31.</p></article></body></html>",
 };
 
-export default async function startPageServer() {
+/**
+ * The tests expect offline AI. A dev server that was already running (and is
+ * reused) may have been started with real models, which would spend quota and
+ * make results depend on a provider.
+ */
+async function refuseRealModels(baseURL: string) {
+  const health = await fetch(`${baseURL}/api/health`)
+    .then((response) => response.json() as Promise<{ aiMock?: boolean }>)
+    .catch(() => null);
+  if (health && health.aiMock !== true) {
+    throw new Error(
+      `The server at ${baseURL} is not in mock mode. Restart it with AI_MOCK=1 (or stop it and let the tests start one).`,
+    );
+  }
+}
+
+export default async function startPageServer(config: FullConfig) {
+  await refuseRealModels(config.webServer?.url ?? "http://localhost:3000");
+
   const server = createServer((req, res) => {
     const page = PAGES[new URL(req.url ?? "/", "http://x").pathname];
     if (!page) return res.writeHead(404).end();

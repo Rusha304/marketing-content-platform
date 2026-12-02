@@ -13,7 +13,7 @@ import { imageDimensions } from "@/lib/ingest/image";
 import { mediaDurationSeconds } from "@/lib/ingest/media";
 import { readOffice } from "@/lib/ingest/office";
 import { readPdf } from "@/lib/ingest/pdf";
-import { PermanentJobError } from "@/lib/jobs/errors";
+import { PermanentJobError, type FailureCode } from "@/lib/jobs/errors";
 import type { JobContext } from "@/lib/jobs/runner";
 import { localExceptions, safeFetch, SsrfError } from "@/lib/security/ssrf";
 import { afterChunks, loadSource, setSource, SourcePayload, type Source } from "@/lib/jobs/handlers/shared";
@@ -26,7 +26,7 @@ function fileName(source: Source) {
   return source.title || source.storage_path?.split("/").at(-1) || "file";
 }
 
-async function readWithModel(db: ServiceClient, source: Source, bytes: Uint8Array, mediaType: string) {
+async function readWithModel(db: ServiceClient, source: Source, bytes: Uint8Array, mediaType: string, sha256: string) {
   return runTask(
     {
       task: "read_document",
@@ -35,7 +35,8 @@ async function readWithModel(db: ServiceClient, source: Source, bytes: Uint8Arra
       instructions: READ_DOCUMENT_INSTRUCTIONS,
       messages: [{ role: "user", content: [{ type: "file", data: bytes, mediaType, filename: fileName(source) }] }],
       media: "document",
-      cacheInput: { sha256: source.sha256, mediaType },
+      // The hash of the bytes being read, never the row's (it is not set yet).
+      cacheInput: { sha256, mediaType },
       mock: () => mockReadDocument(fileName(source)),
     },
     { db },
@@ -66,7 +67,7 @@ async function saveChunks(db: ServiceClient, source: Source, pages: Page[]) {
 async function addAsset(
   db: ServiceClient,
   source: Source,
-  asset: { bucket: "sources" | "assets"; path: string; kind: "image" | "video"; mime: string; bytes: number; width?: number; height?: number; description?: string },
+  asset: { bucket: "sources" | "assets"; path: string; kind: "image" | "video"; mime: string; bytes: number; width?: number; height?: number; description?: string | null },
 ) {
   const { error } = await db.from("assets").upsert(
     {
@@ -86,20 +87,63 @@ async function addAsset(
   if (error) throw new Error(`Could not save the asset: ${error.message}`);
 }
 
+const FRAME = /^frame-[0-4]\.webp$/;
+
+/**
+ * Refuses a source's file for good: removes it and any keyframes, and zeroes
+ * its size so it stops counting against the quota.
+ */
+async function reject(
+  db: ServiceClient,
+  source: Source,
+  code: FailureCode,
+  message: string,
+  params: Record<string, string | number> = {},
+): Promise<never> {
+  if (source.storage_path) await db.storage.from("sources").remove([source.storage_path]);
+  const folder = `${source.workspace_id}/${source.id}`;
+  const frames = await db.storage.from("assets").list(folder);
+  const paths = (frames.data ?? []).map((frame) => `${folder}/${frame.name}`);
+  if (paths.length) await db.storage.from("assets").remove(paths);
+  await setSource(db, source, { size_bytes: 0 });
+  throw new PermanentJobError(`${code}: ${message}`, code, message, params);
+}
+
+/** Keyframes the browser uploaded, each checked to really be a small WebP. */
+async function validFrames(db: ServiceClient, source: Source) {
+  const folder = `${source.workspace_id}/${source.id}`;
+  const listed = await db.storage.from("assets").list(folder);
+  const frames: { path: string; bytes: number }[] = [];
+  for (const entry of listed.data ?? []) {
+    if (!FRAME.test(entry.name)) continue;
+    const path = `${folder}/${entry.name}`;
+    const download = await db.storage.from("assets").download(path);
+    const bytes = download.data ? new Uint8Array(await download.data.arrayBuffer()) : null;
+    const detected = bytes ? await detectFileType(bytes) : null;
+    if (bytes && detected?.mime === "image/webp" && bytes.byteLength <= limits.upload.imageBytes) {
+      frames.push({ path, bytes: bytes.byteLength });
+    } else {
+      // Not a real keyframe; left for nobody to use, so removed now.
+      await db.storage.from("assets").remove([path]);
+    }
+  }
+  return frames;
+}
+
 async function extractFile(db: ServiceClient, source: Source): Promise<{ pages: Page[]; title?: string; pageCount?: number; summary?: string }> {
   const path = source.storage_path;
-  if (!path) throw new PermanentJobError("The source has no file");
+  if (!path) throw new PermanentJobError("The source has no file", "uploadMissing", "The upload did not arrive. Try uploading again.");
   const download = await db.storage.from("sources").download(path);
   if (download.error || !download.data) {
-    throw new PermanentJobError(`File missing: ${download.error?.message}`, "The upload did not arrive. Try uploading again.");
+    throw new PermanentJobError(`File missing: ${download.error?.message}`, "uploadMissing", "The upload did not arrive. Try uploading again.");
   }
   const bytes = new Uint8Array(await download.data.arrayBuffer());
 
   // Never trust what the browser said: check the stored bytes.
   const detected = await detectFileType(bytes);
-  if (!detected) throw new PermanentJobError("Unsupported file", "This file type is not supported.");
+  if (!detected) return reject(db, source, "unsupportedType", "This file type is not supported.");
   if (bytes.byteLength > maxUploadBytes(detected.kind)) {
-    throw new PermanentJobError("File too large", "This file is larger than allowed for its type.");
+    return reject(db, source, "tooLarge", "This file is larger than allowed for its type.");
   }
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   const duplicate = await db
@@ -110,10 +154,28 @@ async function extractFile(db: ServiceClient, source: Source): Promise<{ pages: 
     .neq("id", source.id)
     .neq("status", "failed")
     .maybeSingle();
-  if (duplicate.data) {
-    await db.storage.from("sources").remove([path]);
-    throw new PermanentJobError("Duplicate file", "This file is already in your library.");
+  if (duplicate.data) return reject(db, source, "duplicate", "This file is already in your library.");
+
+  let seconds: number | null = null;
+  if (detected.kind === "video") {
+    seconds = mediaDurationSeconds(bytes);
+    if (seconds === null) return reject(db, source, "videoUnreadable", "This video could not be read.");
+    if (seconds > limits.upload.videoSeconds) {
+      return reject(db, source, "videoTooLong", `Videos can be at most ${limits.upload.videoSeconds} seconds.`, {
+        seconds: limits.upload.videoSeconds,
+      });
+    }
   }
+  const frames = detected.kind === "video" ? await validFrames(db, source) : [];
+
+  // The measured size, not the declared one, is what counts against the quota.
+  const reserved = await db.rpc("reserve_storage", {
+    source: source.id,
+    file_bytes: bytes.byteLength,
+    extra_bytes: frames.reduce((total, frame) => total + frame.bytes, 0),
+  });
+  if (reserved.error) throw new Error(`Could not check the storage quota: ${reserved.error.message}`);
+  if (!reserved.data) return reject(db, source, "quota", "Your workspace is out of storage space.");
   await setSource(db, source, { sha256, size_bytes: bytes.byteLength, mime: detected.mime });
 
   const name = fileName(source);
@@ -122,9 +184,9 @@ async function extractFile(db: ServiceClient, source: Source): Promise<{ pages: 
       const pdf = await readPdf(bytes);
       if (!pdf.looksScanned) return { pages: pdf.pages, pageCount: pdf.pageCount };
       if (bytes.byteLength > INLINE_MODEL_BYTES) {
-        throw new PermanentJobError("Scanned PDF too large to read", "This looks like a scan, and it is too large to read. Upload a smaller file or one with selectable text.");
+        return reject(db, source, "scanTooLarge", "This looks like a scan, and it is too large to read. Upload a smaller file or one with selectable text.");
       }
-      const reading = await readWithModel(db, source, bytes, detected.mime);
+      const reading = await readWithModel(db, source, bytes, detected.mime, sha256);
       return { pages: reading.pages, title: reading.title, pageCount: pdf.pageCount, summary: reading.summary };
     }
     case "application/vnd.openxmlformats-officedocument.presentationml.presentation":
@@ -163,30 +225,15 @@ async function extractFile(db: ServiceClient, source: Source): Promise<{ pages: 
     }
     case "video/mp4":
     case "video/quicktime": {
-      const seconds = mediaDurationSeconds(bytes);
-      if (seconds === null) throw new PermanentJobError("Unreadable video", "This video could not be read.");
-      if (seconds > limits.upload.videoSeconds) {
-        throw new PermanentJobError("Video too long", `Videos can be at most ${limits.upload.videoSeconds} seconds.`);
-      }
       await addAsset(db, source, { bucket: "sources", path, kind: "video", mime: detected.mime, bytes: bytes.byteLength });
-      // Keyframes the browser captured before uploading become image assets.
-      const folder = `${source.workspace_id}/${source.id}`;
-      const frames = await db.storage.from("assets").list(folder);
-      for (const frame of frames.data ?? []) {
-        if (!/^frame-\d\.webp$/.test(frame.name)) continue;
-        await addAsset(db, source, {
-          bucket: "assets",
-          path: `${folder}/${frame.name}`,
-          kind: "image",
-          mime: "image/webp",
-          bytes: Number(frame.metadata?.size ?? 0),
-          description: `Frame from ${name}`,
-        });
+      for (const frame of frames) {
+        await addAsset(db, source, { bucket: "assets", path: frame.path, kind: "image", mime: "image/webp", bytes: frame.bytes });
       }
       if (bytes.byteLength > INLINE_MODEL_BYTES) {
-        return { pages: [], summary: "The video is too large to transcribe; its frames are in the library." };
+        // Too large to send to a model; its frames are still in the library.
+        return { pages: [] };
       }
-      const reading = await readWithModel(db, source, bytes, "video/mp4");
+      const reading = await readWithModel(db, source, bytes, "video/mp4", sha256);
       return { pages: reading.pages.map((p) => ({ page: null, text: p.text })), summary: reading.summary };
     }
   }
@@ -200,7 +247,9 @@ async function extractUrl(db: ServiceClient, source: Source) {
     page = await safeFetch(source.url ?? "", { allowLocal });
   } catch (error) {
     if (error instanceof SsrfError) {
-      throw new PermanentJobError(`URL refused: ${error.message}`, `This address could not be added: ${error.message}.`);
+      throw new PermanentJobError(`URL refused: ${error.message}`, "urlRefused", `This address could not be added: ${error.message}.`, {
+        reason: error.code,
+      });
     }
     throw error;
   }
@@ -214,7 +263,10 @@ async function extractUrl(db: ServiceClient, source: Source) {
     try {
       const image = await safeFetch(read.imageUrl, { allowLocal, allowedTypes: PREVIEW_TYPES, maxBytes: limits.upload.imageBytes });
       const detected = await detectFileType(new Uint8Array(image.body));
-      if (detected?.kind === "image") {
+      const fits =
+        detected?.kind === "image" &&
+        (await db.rpc("reserve_storage", { source: source.id, file_bytes: 0, extra_bytes: image.body.byteLength })).data;
+      if (detected && fits) {
         const extension = detected.mime.split("/")[1];
         const path = `${source.workspace_id}/${source.id}/preview.${extension}`;
         const upload = await db.storage.from("assets").upload(path, image.body, { contentType: detected.mime, upsert: true });
@@ -226,7 +278,7 @@ async function extractUrl(db: ServiceClient, source: Source) {
             mime: detected.mime,
             bytes: image.body.byteLength,
             ...imageDimensions(new Uint8Array(image.body)),
-            description: `Preview image of ${read.title || source.url}`,
+            description: null,
           });
         }
       }
@@ -241,7 +293,7 @@ export async function ingestExtract({ db, job }: JobContext) {
   const { source_id } = SourcePayload.parse(job.payload);
   const source = await loadSource(db, job.workspace_id, source_id);
   if (!source) return; // deleted meanwhile
-  await setSource(db, source, { status: "processing", error: null });
+  await setSource(db, source, { status: "processing", error: null, error_code: null, error_params: {} });
 
   const result = source.kind === "url" ? await extractUrl(db, source) : await extractFile(db, source);
   const count = await saveChunks(db, source, result.pages);

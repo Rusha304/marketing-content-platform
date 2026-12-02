@@ -13,9 +13,10 @@ const eslintConfig = defineConfig([
       "no-restricted-imports": [
         "error",
         {
-          paths: [
+          // Matches the module however it is spelled: alias or relative path.
+          patterns: [
             {
-              name: "@/lib/db/service",
+              group: ["**/db/service", "**/db/service.*", "./service", "./service.*"],
               message: "Only the job runner (lib/jobs, app/api/jobs) may use the service-role client.",
               // Code the runner calls may name the client's type; it is handed the client.
               allowTypeImports: true,

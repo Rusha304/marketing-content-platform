@@ -7,7 +7,10 @@ export type Source = Database["public"]["Tables"]["sources"]["Row"];
 export const SourcePayload = z.object({ source_id: z.uuid() });
 export const CursorPayload = SourcePayload.extend({ after: z.number().int().min(-1) });
 
-/** The job's source, always looked up inside the job's own workspace. */
+/**
+ * The job's source, always looked up inside the job's own workspace. A source
+ * that was waiting for an AI model shows as processing again once its job runs.
+ */
 export async function loadSource(db: ServiceClient, workspaceId: string, sourceId: string): Promise<Source | null> {
   const { data, error } = await db
     .from("sources")
@@ -16,6 +19,10 @@ export async function loadSource(db: ServiceClient, workspaceId: string, sourceI
     .eq("workspace_id", workspaceId)
     .maybeSingle();
   if (error) throw new Error(`Could not load the source: ${error.message}`);
+  if (data?.status === "needs_model") {
+    await db.from("sources").update({ status: "processing", error: null, error_code: null }).eq("id", data.id);
+    return { ...data, status: "processing", error: null, error_code: null };
+  }
   return data;
 }
 

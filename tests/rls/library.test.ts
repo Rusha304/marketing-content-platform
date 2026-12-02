@@ -62,7 +62,10 @@ beforeAll(async () => {
     .single();
   if (asset.error) throw asset.error;
   await db.from("style_profiles").insert({ workspace_id: a, tone: { voice: "calm" } });
-  await db.from("jobs").insert({ workspace_id: a, type: "ingest_embed", payload: { source_id: source.data.id } });
+  // Already done, so no job runner on this database picks it up mid-test.
+  await db
+    .from("jobs")
+    .insert({ workspace_id: a, type: "ingest_embed", payload: { source_id: source.data.id }, status: "done" });
   await db.from("ai_calls").insert({
     workspace_id: a,
     task: "extract_facts",
