@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth/session";
+import { multilineText } from "@/lib/brand/schema";
 import { ACCEPTED_TYPES, isAcceptedMime, limits, maxUploadBytes } from "@/lib/config";
 import { databaseFailure } from "@/lib/db/errors";
 import { createClient } from "@/lib/db/server";
@@ -91,7 +92,7 @@ export async function finishUpload(workspace: string, sourceId: string): Promise
 
 export interface FormResult {
   ok?: boolean;
-  error?: "invalid" | "notAllowed" | "unexpected";
+  error?: "invalid" | "notAllowed" | "brandLogo" | "unexpected";
 }
 
 export async function addUrl(_previous: FormResult, formData: FormData): Promise<FormResult> {
@@ -142,7 +143,11 @@ export async function deleteSource(_previous: FormResult, formData: FormData): P
   // cannot delete stored files; the job runner removes files nothing points to.
   const removed = await supabase.from("sources").delete().eq("id", source).select("id");
   if (removed.error) return { error: "unexpected" };
-  if (removed.data.length === 0) return { error: "notAllowed" };
+  if (removed.data.length === 0) {
+    // Only an owner may delete the brand logo; say so rather than "not allowed".
+    const logo = await supabase.from("brand_kits").select("id").eq("logo_source_id", source).maybeSingle();
+    return { error: logo.data ? "brandLogo" : "notAllowed" };
+  }
 
   revalidatePath(`/${workspace}/library`, "layout");
   return { ok: true };
@@ -188,6 +193,34 @@ export async function setFactStatus(_previous: FormResult, formData: FormData): 
     .from("facts")
     .update({ status: parsed.data.status })
     .eq("id", parsed.data.fact)
+    .select("id");
+  if (error) return { error: "unexpected" };
+  if (data.length === 0) return { error: "notAllowed" };
+  revalidatePath(`/${parsed.data.workspace}/library`, "layout");
+  return { ok: true };
+}
+
+const assetDescription = z.object({
+  workspace: workspaceIdSchema,
+  asset: z.uuid(),
+  description: multilineText(1000),
+});
+
+/** Owners and editors can describe an asset; designs pick images by these descriptions. */
+export async function updateAssetDescription(_previous: FormResult, formData: FormData): Promise<FormResult> {
+  const parsed = assetDescription.safeParse({
+    workspace: formData.get("workspace"),
+    asset: formData.get("asset"),
+    description: formData.get("description") ?? "",
+  });
+  if (!parsed.success) return { error: "invalid" };
+  await requireUser(`/${parsed.data.workspace}/library/assets`);
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("assets")
+    .update({ description: parsed.data.description || null })
+    .eq("id", parsed.data.asset)
+    .eq("workspace_id", parsed.data.workspace)
     .select("id");
   if (error) return { error: "unexpected" };
   if (data.length === 0) return { error: "notAllowed" };

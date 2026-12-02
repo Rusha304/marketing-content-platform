@@ -27,6 +27,8 @@ export const limits = {
   library: {
     /** Sources listed per page. */
     pageSize: 50,
+    /** Assets shown per page; previews are full images, so fewer. */
+    assetPageSize: 24,
   },
   jobs: {
     /** A tick stops claiming new jobs after this long. */

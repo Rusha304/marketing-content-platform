@@ -80,7 +80,8 @@ async function addAsset(
       size_bytes: asset.bytes,
       width: asset.width ?? null,
       height: asset.height ?? null,
-      description: asset.description ?? null,
+      // Left out when not known yet, so an existing description stays.
+      ...(asset.description !== undefined ? { description: asset.description } : {}),
     },
     { onConflict: "bucket,storage_path" },
   );
@@ -154,7 +155,17 @@ async function extractFile(db: ServiceClient, source: Source): Promise<{ pages: 
     .neq("id", source.id)
     .neq("status", "failed")
     .maybeSingle();
-  if (duplicate.data) return reject(db, source, "duplicate", "This file is already in your library.");
+  if (duplicate.data) {
+    // Uploaded as the logo while the same file was still being checked: the
+    // logo becomes that first copy.
+    const repointed = await db
+      .from("brand_kits")
+      .update({ logo_source_id: duplicate.data.id })
+      .eq("workspace_id", source.workspace_id)
+      .eq("logo_source_id", source.id);
+    if (repointed.error) throw new Error(`Could not move the logo: ${repointed.error.message}`);
+    return reject(db, source, "duplicate", "This file is already in your library.");
+  }
 
   let seconds: number | null = null;
   if (detected.kind === "video") {
@@ -198,6 +209,10 @@ async function extractFile(db: ServiceClient, source: Source): Promise<{ pages: 
     case "image/jpeg":
     case "image/webp": {
       const size = imageDimensions(bytes);
+      // The bytes are checked, so the image is usable now (as a logo, say),
+      // whether or not an AI model can describe it yet.
+      const image = { bucket: "sources" as const, path, kind: "image" as const, mime: detected.mime, bytes: bytes.byteLength, ...size };
+      await addAsset(db, source, image);
       const description = await runTask(
         {
           task: "describe_image",
@@ -211,15 +226,7 @@ async function extractFile(db: ServiceClient, source: Source): Promise<{ pages: 
         },
         { db },
       );
-      await addAsset(db, source, {
-        bucket: "sources",
-        path,
-        kind: "image",
-        mime: detected.mime,
-        bytes: bytes.byteLength,
-        ...size,
-        description: description.description,
-      });
+      await addAsset(db, source, { ...image, description: description.description });
       const text = [description.description, description.visibleText].filter(Boolean).join("\n");
       return { pages: [{ page: null, text }], summary: description.description };
     }

@@ -507,6 +507,40 @@ describe("running a step twice", () => {
   });
 });
 
+describe("describing an asset by hand", () => {
+  it("survives the file being read again", async () => {
+    const id = await upload("described.png", "asset_only", unique("photo.png"));
+    expect(await settle(id)).toEqual(READY);
+    const asset = await db.from("assets").select("id").eq("source_id", id).single();
+    await owner.client.from("assets").update({ description: "Red sale banner for the autumn campaign" }).eq("id", asset.data!.id);
+
+    await ingestExtract({ db, job: fakeJob("ingest_extract", { source_id: id }) });
+    await settle(id);
+    const after = await db.from("assets").select("description, description_edited").eq("id", asset.data!.id).single();
+    expect(after.data).toEqual({ description: "Red sale banner for the autumn campaign", description_edited: true });
+  });
+});
+
+describe("a logo uploaded while the same file is being checked", () => {
+  it("becomes that first copy instead of failing as a duplicate", async () => {
+    const bytes = unique("photo.png");
+    const first = await upload("first.png", "asset_only", bytes);
+    const second = await upload("second.png", "asset_only", bytes);
+    const logo = await owner.client.rpc("set_brand_logo", {
+      ws,
+      logo: second,
+      default_colors: { primary: "#1e3a5f", secondary: "#5b6b7f", accent: "#c2410c", background: "#ffffff", text: "#111827" },
+      default_fonts: { heading: "noto-sans-kr", body: "noto-sans-kr" },
+    });
+    expect(logo.error).toBeNull();
+
+    expect(await settle(first)).toEqual(READY);
+    expect(await settle(second)).toEqual(failed("duplicate"));
+    const kit = await db.from("brand_kits").select("logo_source_id").eq("workspace_id", ws).single();
+    expect(kit.data?.logo_source_id).toBe(first);
+  });
+});
+
 describe("orphaned files", () => {
   it("are removed once their source is deleted, keyframes included", async () => {
     const folder = `${ws}/${video}`;

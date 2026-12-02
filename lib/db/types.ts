@@ -27,14 +27,14 @@ isOneToOne: false
                   ]
                 },"assets": {
                   Row: {
-                    "bucket": string,"created_at": string,"description": string | null,"focal_point": Json | null,"height": number | null,"id": string,"kind": Database["public"]['Enums']["asset_kind"],"mime": string | null,"size_bytes": number | null,"source_id": string | null,"storage_path": string,"width": number | null,"workspace_id": string
+                    "bucket": string,"created_at": string,"description": string | null,"description_edited": boolean,"focal_point": Json | null,"height": number | null,"id": string,"kind": Database["public"]['Enums']["asset_kind"],"mime": string | null,"size_bytes": number | null,"source_id": string | null,"storage_path": string,"width": number | null,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "bucket"?: string,"created_at"?: string,"description"?: string | null,"focal_point"?: Json | null,"height"?: number | null,"id"?: string,"kind": Database["public"]['Enums']["asset_kind"],"mime"?: string | null,"size_bytes"?: number | null,"source_id"?: string | null,"storage_path": string,"width"?: number | null,"workspace_id": string
+                    "bucket"?: string,"created_at"?: string,"description"?: string | null,"description_edited"?: boolean,"focal_point"?: Json | null,"height"?: number | null,"id"?: string,"kind": Database["public"]['Enums']["asset_kind"],"mime"?: string | null,"size_bytes"?: number | null,"source_id"?: string | null,"storage_path": string,"width"?: number | null,"workspace_id": string
                   }
                   Update: {
-                    "bucket"?: string,"created_at"?: string,"description"?: string | null,"focal_point"?: Json | null,"height"?: number | null,"id"?: string,"kind"?: Database["public"]['Enums']["asset_kind"],"mime"?: string | null,"size_bytes"?: number | null,"source_id"?: string | null,"storage_path"?: string,"width"?: number | null,"workspace_id"?: string
+                    "bucket"?: string,"created_at"?: string,"description"?: string | null,"description_edited"?: boolean,"focal_point"?: Json | null,"height"?: number | null,"id"?: string,"kind"?: Database["public"]['Enums']["asset_kind"],"mime"?: string | null,"size_bytes"?: number | null,"source_id"?: string | null,"storage_path"?: string,"width"?: number | null,"workspace_id"?: string
                   }
                   Relationships: [
                     {
@@ -67,6 +67,32 @@ isOneToOne: false
       foreignKeyName: "audit_log_workspace_id_fkey"
       columns: ["workspace_id"]
 isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"brand_kits": {
+                  Row: {
+                    "colors": NonNullable<Json>,"created_at": string,"fonts": NonNullable<Json>,"id": string,"logo_source_id": string | null,"updated_at": string,"updated_by": string | null,"voice_notes": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "colors": NonNullable<Json>,"created_at"?: string,"fonts": NonNullable<Json>,"id"?: string,"logo_source_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"voice_notes"?: string,"workspace_id": string
+                  }
+                  Update: {
+                    "colors"?: NonNullable<Json>,"created_at"?: string,"fonts"?: NonNullable<Json>,"id"?: string,"logo_source_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"voice_notes"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "brand_kits_logo_fkey"
+      columns: ["workspace_id","logo_source_id"]
+isOneToOne: false
+      referencedRelation: "sources"
+      referencedColumns: ["workspace_id","id"]
+    },{
+      foreignKeyName: "brand_kits_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: true
       referencedRelation: "workspaces"
       referencedColumns: ["id"]
     }
@@ -278,6 +304,9 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"count_assets":
+{ Args: { "only_kind"?: Database["public"]['Enums']["asset_kind"],"query"?: string,"ws": string }; Returns: number
+                           },
 "create_file_source":
 { Args: { "file_mime": string,"file_name": string,"file_size": number,"source_role": Database["public"]['Enums']["source_role"],"ws": string }; Returns: {
               "source_id": string,"storage_path": string
@@ -330,8 +359,19 @@ isOneToOne: false
 "revoke_invitation":
 { Args: { "invitation": string }; Returns: undefined
                            },
+"save_brand_kit":
+{ Args: { "kit_colors": Json,"kit_fonts": Json,"kit_voice_notes": string,"ws": string }; Returns: undefined
+                           },
 "schema_ready":
 { Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"search_assets":
+{ Args: { "only_kind"?: Database["public"]['Enums']["asset_kind"],"page_offset"?: number,"page_size"?: number,"query"?: string,"ws": string }; Returns: {
+              "bucket": string,"created_at": string,"description": string,"description_edited": boolean,"height": number,"id": string,"kind": Database["public"]['Enums']["asset_kind"],"mime": string,"source_id": string,"source_status": Database["public"]['Enums']["source_status"],"source_title": string,"source_url": string,"storage_path": string,"width": number
+            }[]
+                           },
+"set_brand_logo":
+{ Args: { "default_colors": Json,"default_fonts": Json,"logo": string,"ws": string }; Returns: undefined
                            },
 "workspace_storage_bytes":
 { Args: { "ws": string }; Returns: number
