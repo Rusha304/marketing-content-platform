@@ -21,6 +21,15 @@ export async function checkDatabase(
   if (!error) return data ? "ready" : "migrations_missing";
   if (error.code === FUNCTION_NOT_FOUND) return "migrations_missing";
 
-  console.error("Database health check failed:", error.code, error.message);
+  // A failed connection reports only "fetch failed"; the cause is in details.
+  const cause =
+    error.details?.split("\n").find((line) => line.startsWith("Caused by:")) ??
+    error.details;
+  console.error(
+    "Database health check failed:",
+    error.code,
+    error.message,
+    cause,
+  );
   return "unreachable";
 }

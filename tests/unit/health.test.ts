@@ -46,11 +46,18 @@ describe("checkDatabase", () => {
     );
   });
 
-  it("is unreachable when the connection fails", async () => {
+  it("is unreachable, and logs the cause, when the connection fails", async () => {
     vi.stubGlobal("fetch", async () => {
-      throw new TypeError("fetch failed");
+      throw new TypeError("fetch failed", {
+        cause: Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:54321"), {
+          code: "ECONNREFUSED",
+        }),
+      });
     });
     expect(await checkDatabase()).toBe("unreachable");
+    expect(String(vi.mocked(console.error).mock.calls)).toContain(
+      "ECONNREFUSED",
+    );
   });
 
   it("gives up when the database does not answer in time", async () => {
