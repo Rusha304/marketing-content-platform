@@ -52,7 +52,8 @@
     "newWorkspace": "New workspace",
     "switchWorkspace": "Switch workspace",
     "account": "Account",
-    "library": "Library"
+    "library": "Library",
+    "brand": "Brand"
   },
   "dashboard": {
     "title": "Dashboard",
@@ -245,7 +246,13 @@
     "showing": "Showing {from, number}–{to, number} of {total, number}",
     "pagination": "Library pages",
     "previousPage": "Previous",
-    "nextPage": "Next"
+    "nextPage": "Next",
+    "logoOwnerOnly": "This file is the brand logo. Only an owner can delete it.",
+    "tabs": {
+      "label": "Library sections",
+      "sources": "Sources",
+      "assets": "Assets"
+    }
   },
   "facts": {
     "title": "Facts",
@@ -292,5 +299,131 @@
     "rejectFact": "Reject {subject}: {value}",
     "editFact": "Edit {subject}: {value}",
     "invalid": "Enter what the fact is about and its value."
+  },
+  "brand": {
+    "title": "Brand",
+    "description": "Your logo, colours, fonts and voice. Designs and posts use them.",
+    "ownerOnly": "Only owners can change the brand kit.",
+    "notSaved": "This is the default kit. It applies until an owner saves one.",
+    "saved": "Brand kit saved",
+    "logo": {
+      "title": "Logo",
+      "help": "PNG, JPG or WebP up to {mb} MB. A transparent PNG works best.",
+      "upload": "Upload logo",
+      "replace": "Replace logo",
+      "remove": "Remove logo",
+      "none": "No logo yet.",
+      "processing": "Checking the logo…",
+      "waiting": "Waiting for AI to look at the logo. It will be tried again automatically.",
+      "failed": "This file could not be used as the logo.",
+      "set": "Logo updated",
+      "removed": "Logo removed",
+      "alt": "Brand logo",
+      "fromLibrary": "You can also pick an uploaded image in Assets.",
+      "notImage": "Choose a PNG, JPG or WebP image.",
+      "tooLarge": "Images can be at most {mb} MB."
+    },
+    "colors": {
+      "title": "Colours",
+      "roles": {
+        "primary": "Primary",
+        "secondary": "Secondary",
+        "accent": "Accent",
+        "background": "Background",
+        "text": "Text"
+      },
+      "help": {
+        "primary": "The main brand colour.",
+        "secondary": "Supporting text and details.",
+        "accent": "Buttons and highlights.",
+        "background": "Behind everything.",
+        "text": "Headlines and body text."
+      },
+      "picker": "{role} colour",
+      "invalid": "Use a colour code like #1e3a5f."
+    },
+    "fonts": {
+      "title": "Fonts",
+      "heading": "Headings",
+      "body": "Body text",
+      "categories": {
+        "sans": "Sans serif",
+        "serif": "Serif",
+        "rounded": "Rounded",
+        "display": "Display, headings only"
+      },
+      "sample": "가나다라 Aa Bb 123"
+    },
+    "voice": {
+      "title": "Voice notes",
+      "label": "How should posts sound?",
+      "help": "Tone, and words to use or avoid. Drafts follow these for tone only; they never add facts.",
+      "placeholder": "Friendly and direct. Speak to the reader as “you”. No slang.",
+      "count": "{count, number} of {max, number} characters"
+    },
+    "errors": {
+      "invalid": "Check the colours, fonts and voice notes, then save again.",
+      "notAllowed": "Only owners can change the brand kit.",
+      "logoNotImage": "The logo must be an uploaded PNG, JPG or WebP image."
+    },
+    "preview": {
+      "title": "Preview",
+      "help": "A sample post in your kit. Unsaved changes show here first.",
+      "label": "Sample post in your brand: {headline}",
+      "ratios": "Size",
+      "ratioNames": {
+        "square": "Square",
+        "portrait": "Portrait",
+        "landscape": "Landscape",
+        "story": "Story"
+      }
+    },
+    "sample": {
+      "headline": "Autumn sale starts today",
+      "subhead": "Up to 20% off the whole range, this week only.",
+      "cta": "Shop now"
+    },
+    "contrast": {
+      "title": "Readability",
+      "text": "Text on background",
+      "secondary": "Secondary on background",
+      "button": "Button text on accent",
+      "line": "{pair}: {ratio}:1",
+      "low": "below 4.5:1, hard to read"
+    }
+  },
+  "assets": {
+    "title": "Assets",
+    "description": "Images and video from your library, for use in designs. Designs pick images by their description, so describe what matters.",
+    "searchLabel": "Search assets",
+    "searchPlaceholder": "Logo, product photo, autumn…",
+    "search": "Search",
+    "clear": "Clear",
+    "kindLabel": "Type",
+    "kinds": {
+      "all": "All",
+      "image": "Images",
+      "video": "Videos"
+    },
+    "emptyTitle": "No assets yet",
+    "emptyBody": "Images and videos you upload to the library appear here, with keyframes from videos and preview images from web pages.",
+    "noResults": "Nothing matches “{query}”.",
+    "noDescription": "No description yet",
+    "editDescription": "Edit description",
+    "descriptionLabel": "Description",
+    "descriptionSaved": "Description saved",
+    "edited": "Described by hand",
+    "from": "From {name}",
+    "video": "Video",
+    "useAsLogo": "Use as logo",
+    "isLogo": "Brand logo",
+    "grid": "Assets",
+    "showAll": "Show all",
+    "showLess": "Show less",
+    "noKindResults": {
+      "image": "No images match.",
+      "video": "No videos match."
+    },
+    "emptyAction": "Upload in Sources"
   }
 }

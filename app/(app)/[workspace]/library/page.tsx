@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
+import { Pager } from "@/components/app/pager";
 import { AutoRefresh } from "@/components/library/auto-refresh";
+import { LibraryTabs } from "@/components/library/library-tabs";
 import { SourceError } from "@/components/library/source-error";
 import { StatusBadge } from "@/components/library/status-badge";
 import { Uploader } from "@/components/library/uploader";
-import { Button, buttonVariants } from "@/components/ui/button";
 import { limits } from "@/lib/config";
 import { env } from "@/lib/env";
 import { IN_PROGRESS, listSources } from "@/lib/library/queries";
@@ -28,6 +29,7 @@ export default async function LibraryPage({ params, searchParams }: PageProps<"/
         <h1 className="text-2xl font-semibold tracking-tight">{t("title")}</h1>
         <p className="text-muted-foreground">{t("description")}</p>
       </div>
+      <LibraryTabs workspace={workspace.id} current="sources" />
 
       {canEdit ? (
         <Uploader workspace={workspace.id} publicKey={env().NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY} />
@@ -96,39 +98,15 @@ export default async function LibraryPage({ params, searchParams }: PageProps<"/
         </div>
       )}
 
-      {total > 0 && (
-        <nav aria-label={t("pagination")} className="flex flex-wrap items-center justify-between gap-3 text-sm">
-          <p className="text-muted-foreground tabular-nums" data-testid="library-showing">
-            {t("showing", {
-              from: (page - 1) * pageSize + 1,
-              to: Math.min(page * pageSize, total),
-              total,
-            })}
-          </p>
-          {pageCount > 1 && (
-            <div className="flex gap-2">
-              {page > 1 ? (
-                <Link href={pageHref(page - 1)} className={buttonVariants({ variant: "outline", size: "sm" })}>
-                  {t("previousPage")}
-                </Link>
-              ) : (
-                <Button variant="outline" size="sm" disabled>
-                  {t("previousPage")}
-                </Button>
-              )}
-              {page < pageCount ? (
-                <Link href={pageHref(page + 1)} className={buttonVariants({ variant: "outline", size: "sm" })}>
-                  {t("nextPage")}
-                </Link>
-              ) : (
-                <Button variant="outline" size="sm" disabled>
-                  {t("nextPage")}
-                </Button>
-              )}
-            </div>
-          )}
-        </nav>
-      )}
+      <Pager
+        label={t("pagination")}
+        page={page}
+        pageCount={pageCount}
+        pageSize={pageSize}
+        total={total}
+        href={pageHref}
+        testId="library-showing"
+      />
     </>
   );
 }

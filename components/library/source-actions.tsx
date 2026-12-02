@@ -33,7 +33,13 @@ export function DeleteButton({ workspace, source, name }: { workspace: string; s
       toast.success(t("library.deleted"));
       router.push(`/${workspace}/library`);
     } else if (state.error) {
-      toast.error(state.error === "notAllowed" ? t("library.readOnly") : t("common.unexpectedError"));
+      toast.error(
+        state.error === "brandLogo"
+          ? t("library.logoOwnerOnly")
+          : state.error === "notAllowed"
+            ? t("library.readOnly")
+            : t("common.unexpectedError"),
+      );
     }
   }, [state, t, router, workspace]);
   return (

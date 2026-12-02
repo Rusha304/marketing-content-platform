@@ -30,6 +30,9 @@ export default async function WorkspaceLayout({
             <Link className="rounded-md px-2 py-1 hover:bg-muted" href={`/${id}/library`}>
               {t("nav.library")}
             </Link>
+            <Link className="rounded-md px-2 py-1 hover:bg-muted" href={`/${id}/brand`}>
+              {t("nav.brand")}
+            </Link>
             <Link className="rounded-md px-2 py-1 hover:bg-muted" href={`/${id}/settings`}>
               {t("nav.settings")}
             </Link>
