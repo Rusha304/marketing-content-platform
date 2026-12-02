@@ -282,6 +282,9 @@ Everything below stays on free plans. Do it in this order.
    select vault.create_secret('https://<your-app>/api/jobs/tick', 'jobs_tick_url');
    select vault.create_secret('<CRON_SECRET>', 'cron_secret');
    ```
+   The same `cron_secret` also lets only this app's server queue Meta's
+   deauthorize and data deletion requests, so it must match `CRON_SECRET`
+   in Vercel.
 6. **Auth.** In Authentication > URL Configuration set the Site URL to
    `APP_URL` and add `<APP_URL>/auth/confirm` to the redirect URLs, so
    sign-in and invitation links come back to the app.
