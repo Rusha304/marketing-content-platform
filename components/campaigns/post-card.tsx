@@ -140,6 +140,10 @@ export function PostCard({
           <p className="text-sm [overflow-wrap:anywhere]">
             <span className="text-muted-foreground">{t("post.link")}: </span>
             {post.link}
+            {asciiHost(post.link) && (
+              // A host in another script can imitate a familiar one; show what it really is.
+              <span className="text-muted-foreground"> ({asciiHost(post.link)})</span>
+            )}
             {!CHANNEL_IMAGES[post.channel].linkClickable && (
               <span className="block text-xs text-muted-foreground">{t("post.linkNotClickable")}</span>
             )}
@@ -212,6 +216,16 @@ export function PostCard({
       )}
     </article>
   );
+}
+
+/** The link's host in punycode, when it is written with non-ASCII characters. */
+function asciiHost(link: string): string | null {
+  try {
+    const url = new URL(link);
+    return url.hostname.includes("xn--") && !link.includes(url.hostname) ? url.hostname : null;
+  } catch {
+    return null;
+  }
 }
 
 function isField(value: string): value is ChecklistField {
