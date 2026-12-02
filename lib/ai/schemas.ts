@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CHANNELS, POST_FORMATS, type Channel } from "@/lib/campaigns/model";
 
 export const FACT_ATTRIBUTES = [
   "price",
@@ -63,3 +64,83 @@ export const StyleProfile = z.object({
   }),
 });
 export type StyleProfile = z.infer<typeof StyleProfile>;
+
+// Campaign generation. The shapes follow the build spec; bounds are checked
+// here, and stripped from what the model is sent (see lib/ai/wire.ts).
+
+export const Claim = z.object({
+  text: z.string().trim().min(1).max(500),
+  factId: z.uuid().nullable(),
+});
+
+export const Slide = z.object({
+  headline: z.string().trim().max(200),
+  body: z.string().trim().max(1000).optional(),
+});
+
+export const PostDraft = z.object({
+  channel: z.enum(CHANNELS),
+  /** BCP 47, such as "en" or "ko". */
+  language: z.string().trim().min(2).max(35),
+  format: z.enum(POST_FORMATS),
+  headline: z.string().trim().min(1).max(300),
+  caption: z.string().trim().min(1).max(5000),
+  cta: z.string().trim().max(200),
+  // Models write "" for no link as often as null.
+  link: z.union([z.url({ protocol: /^https?$/ }).max(2048), z.literal("")]).nullable(),
+  hashtags: z.array(z.string().trim().max(100)).max(30),
+  slides: z.array(Slide).max(20).optional(),
+  claims: z.array(Claim).max(60),
+  templateKey: z.string().max(40),
+  assetId: z.uuid().nullable(),
+});
+export type PostDraft = z.infer<typeof PostDraft>;
+
+export const CampaignDraft = z.object({
+  brief: z.object({
+    audience: z.string().trim().max(1000),
+    objective: z.string().trim().max(1000),
+    mainMessage: z.string().trim().max(1000),
+    callToAction: z.string().trim().max(500),
+    sourcesUsed: z.array(z.uuid()).max(100),
+  }),
+  posts: z.array(PostDraft).min(1).max(CHANNELS.length),
+  missing: z.array(z.object({ field: z.string().max(60), reason: z.string().max(500) })).max(20),
+});
+export type CampaignDraft = z.infer<typeof CampaignDraft>;
+
+/** Posts written natively in one more language, from the brief and the facts. */
+export const Transcreation = z.object({ posts: z.array(PostDraft).min(1).max(CHANNELS.length) });
+export type Transcreation = z.infer<typeof Transcreation>;
+
+/** One post written again, to an instruction ("shorter, more formal"). */
+export const Rewrite = z.object({ post: PostDraft });
+export type Rewrite = z.infer<typeof Rewrite>;
+
+/** Whether each claim is backed by the facts it cites. */
+export const ClaimCheck = z.object({
+  results: z
+    .array(z.object({ index: z.number().int().min(0), supported: z.boolean(), reason: z.string().max(300) }))
+    .max(100),
+});
+export type ClaimCheck = z.infer<typeof ClaimCheck>;
+
+/**
+ * The schema with one more rule: exactly one post per requested channel. A
+ * draft that misses or repeats a channel counts as invalid output, so the
+ * router asks again once with the problem stated.
+ */
+export function onePostPerChannel<S extends z.ZodType<{ posts: { channel: Channel }[] }>>(schema: S, channels: readonly Channel[]) {
+  return schema.superRefine((value, context) => {
+    const written = value.posts.map((post) => post.channel);
+    const exact =
+      written.length === channels.length && channels.every((channel) => written.filter((c) => c === channel).length === 1);
+    if (!exact) {
+      context.addIssue({
+        code: "custom",
+        message: `Write exactly one post for each of these channels and no others: ${channels.join(", ")}. You wrote: ${written.join(", ") || "none"}.`,
+        path: ["posts"],
+      });
+    }
+  });
+}
