@@ -4,6 +4,7 @@ import { createServiceClient, type ServiceClient } from "@/lib/db/service";
 import type { Database } from "@/lib/db/types";
 import { PermanentJobError, RetryLaterError, WaitForModelError } from "@/lib/jobs/errors";
 import { handlers } from "@/lib/jobs/handlers";
+import { processMetaRevocations } from "@/lib/jobs/meta";
 import { sweepAbandonedUploads, sweepOrphanedFiles } from "@/lib/jobs/sweep";
 
 export type Job = Database["public"]["Tables"]["jobs"]["Row"];
@@ -178,6 +179,7 @@ export async function runDueJobs(
   try {
     await sweepAbandonedUploads(db);
     await sweepOrphanedFiles(db);
+    await processMetaRevocations(db);
   } catch (error) {
     console.error("Housekeeping failed:", message(error));
   }

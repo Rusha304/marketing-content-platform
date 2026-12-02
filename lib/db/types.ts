@@ -291,6 +291,20 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"meta_revocations": {
+                  Row: {
+                    "id": number,"processed_at": string | null,"received_at": string,"signed_request": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "id"?: never,"processed_at"?: string | null,"received_at"?: string,"signed_request": string
+                  }
+                  Update: {
+                    "id"?: never,"processed_at"?: string | null,"received_at"?: string,"signed_request"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"notifications": {
                   Row: {
                     "actor_id": string | null,"campaign_id": string | null,"created_at": string,"id": string,"kind": Database["public"]['Enums']["notification_kind"],"post_variant_id": string | null,"read_at": string | null,"user_id": string,"workspace_id": string
@@ -768,6 +782,9 @@ isOneToOne: false
 { Args: { "max_rows": number,"older_than": string }; Returns: {
               "bucket": string,"name": string
             }[]
+                           },
+"receive_meta_revocation":
+{ Args: { "signed": string }; Returns: undefined
                            },
 "record_render":
 { Args: { "image_ratio": string,"rendered_version": string,"slide_number": number }; Returns: undefined
