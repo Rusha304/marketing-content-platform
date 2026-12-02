@@ -22,7 +22,8 @@ import { CHECKLIST_FIELDS } from "@/lib/facts/placeholders";
 export type ClaimKind = "url" | "percent" | "amount" | "date" | "phone" | "number";
 
 export interface CopyField {
-  field: "headline" | "caption" | "cta" | "slide" | "hashtag" | "link";
+  /** "graphic" is text someone typed into the post's graphic. */
+  field: "headline" | "caption" | "cta" | "slide" | "hashtag" | "link" | "graphic";
   text: string;
 }
 

@@ -141,6 +141,30 @@ describe("generating a campaign in mock mode", () => {
     for (const post of result.posts) expect(post.checked_at).not.toBeNull();
   });
 
+  it("checks text typed into a graphic like the post's own copy", async () => {
+    const ws = await createWorkspace(owner, "Graphic text");
+    const source = await factSource(ws, SPRING);
+    const id = await campaign(ws, [source], { campaign_languages: ["en"], campaign_channels: ["instagram"] });
+    await drain(ws);
+    const post = (await outcome(id)).posts[0]!;
+    const saved = await owner.client.rpc("save_design", {
+      post: post.id,
+      design: { version: 1, template: "announcement", text: { "0:headline": "Now $45 until {{confirm:hours}}" }, frames: {} },
+      base_revision: 1,
+    });
+    expect(saved.error).toBeNull();
+    await drain(ws);
+    const result = await outcome(id);
+    expect(result.flags).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: "unverified_claim", field: "$45", status: "open" }),
+        // A placeholder in the graphic is a missing detail too.
+        expect.objectContaining({ kind: "missing_fact", field: "hours", status: "open" }),
+      ]),
+    );
+    expect(result.posts[0]!.checked_at).not.toBeNull();
+  });
+
   it("flags no end date when the sources give one", async () => {
     const ws = await createWorkspace(owner, "With end date");
     const source = await factSource(ws, [...SPRING, END_DATE]);

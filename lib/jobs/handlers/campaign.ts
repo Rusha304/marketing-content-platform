@@ -8,6 +8,7 @@ import { checkLimits } from "@/lib/channels/limits";
 import { limits } from "@/lib/config";
 import type { ServiceClient } from "@/lib/db/service";
 import type { Database, Json } from "@/lib/db/types";
+import { readDesign } from "@/lib/design/document";
 import { placeholdersIn, unknownTokens, withoutPlaceholders, type ChecklistField } from "@/lib/facts/placeholders";
 import { unmatchedClaims, type CopyField } from "@/lib/facts/verify";
 import type { JobContext } from "@/lib/jobs/runner";
@@ -162,6 +163,20 @@ function copyFields(post: PostRow): CopyField[] {
   return fields;
 }
 
+/** Text typed into each post's graphic: copy like any other, so it is checked too. */
+async function graphicText(db: ServiceClient, postIds: string[]): Promise<Map<string, CopyField[]>> {
+  const found = new Map<string, CopyField[]>();
+  if (postIds.length === 0) return found;
+  const { data, error } = await db.from("designs").select("post_variant_id, scene").in("post_variant_id", postIds);
+  if (error) throw new Error(`Could not read designs: ${error.message}`);
+  for (const row of data) {
+    // What the app cannot read it does not draw either, so there is nothing to check.
+    const typed = Object.values(readDesign(row.scene, "announcement").text).filter((text) => text.trim() !== "");
+    found.set(row.post_variant_id, typed.map((text) => ({ field: "graphic", text })));
+  }
+  return found;
+}
+
 async function openFlag(
   db: ServiceClient,
   post: PostRow,
@@ -205,7 +220,8 @@ export async function checkPost({ db, job }: JobContext) {
     .order("created_at", { ascending: false });
   if (flags.error) throw new Error(`Could not read flags: ${flags.error.message}`);
   const now = () => new Date().toISOString();
-  const text = copyFields(row).map((part) => part.text).join("\n");
+  const copy = [...copyFields(row), ...((await graphicText(db, [row.id])).get(row.id) ?? [])];
+  const text = copy.map((part) => part.text).join("\n");
 
   // Missing details.
   const tokens = placeholdersIn(text);
@@ -245,7 +261,7 @@ export async function checkPost({ db, job }: JobContext) {
   // resolve are flagged too.
   const cited = new Set(((row.claims as PostDraft["claims"]) ?? []).map((claim) => claim.factId).filter(Boolean));
   const unmatched = unmatchedClaims(
-    copyFields(row).map((part) => ({ ...part, text: withoutPlaceholders(part.text) })),
+    copy.map((part) => ({ ...part, text: withoutPlaceholders(part.text) })),
     {
       facts: context.facts.filter((fact) => cited.has(fact.id)),
       texts: [
@@ -391,9 +407,13 @@ export async function verifyClaimsJob({ db, job }: JobContext) {
     ...context.facts.map((fact) => `${fact.subject}: ${fact.valueText}`),
     ...context.supplied.filter((value) => value.language === language).map((value) => `${value.field}: ${value.value}`),
   ];
+  const graphics = await graphicText(db, posts.data.map((post) => post.id));
   const texts = posts.data.map((post, index) => ({
     index,
-    text: copyFields(post).filter((part) => part.field !== "link").map((part) => withoutPlaceholders(part.text)).join("\n"),
+    text: [...copyFields(post), ...(graphics.get(post.id) ?? [])]
+      .filter((part) => part.field !== "link")
+      .map((part) => withoutPlaceholders(part.text))
+      .join("\n"),
   }));
   const unsupported = await checkStatements(campaign.workspace_id, texts, facts, { db, ...testDeps });
   for (const item of unsupported) {

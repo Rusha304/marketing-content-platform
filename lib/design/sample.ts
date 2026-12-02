@@ -65,7 +65,7 @@ export function brandSampleScene(
     { id: "band", type: "shape", ...layout.band, style: { fill: colors.primary, radius: 0, opacity: 1 } },
   ];
   if (look.hasLogo) {
-    layers.push({ id: "logo", type: "logo", slot: "logo", ...layout.logo, style: { fit: "contain" } });
+    layers.push({ id: "logo", type: "logo", slot: "logo", ...layout.logo, style: { fit: "contain", align: "left" } });
   }
   layers.push(
     {
@@ -78,8 +78,10 @@ export function brandSampleScene(
         font: fonts.heading,
         weight: 700,
         size: layout.headline.size,
+        minSize: layout.headline.size * 0.6,
         color: colors.text,
         align: "left",
+        verticalAlign: "top",
         lineHeight: 1.15,
       },
     },
@@ -93,8 +95,10 @@ export function brandSampleScene(
         font: fonts.body,
         weight: 400,
         size: layout.subhead.size,
+        minSize: layout.subhead.size * 0.7,
         color: colors.secondary,
         align: "left",
+        verticalAlign: "top",
         lineHeight: 1.4,
       },
     },
@@ -109,10 +113,12 @@ export function brandSampleScene(
         font: fonts.body,
         weight: 700,
         size: layout.cta.size,
+        minSize: layout.cta.size * 0.7,
         // The CTA's text takes whichever of white and the brand's text colour
         // reads better on the accent.
         color: bestTextOn(colors.accent, ["#ffffff", colors.text]),
         align: "center",
+        verticalAlign: "middle",
         lineHeight: 1,
       },
     },

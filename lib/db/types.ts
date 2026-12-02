@@ -175,6 +175,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"designs": {
+                  Row: {
+                    "created_at": string,"id": string,"post_variant_id": string,"revision": number,"scene": NonNullable<Json>,"template_key": string,"updated_at": string,"updated_by": string | null,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"post_variant_id": string,"revision"?: number,"scene": NonNullable<Json>,"template_key": string,"updated_at"?: string,"updated_by"?: string | null,"workspace_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"post_variant_id"?: string,"revision"?: number,"scene"?: NonNullable<Json>,"template_key"?: string,"updated_at"?: string,"updated_by"?: string | null,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "designs_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "designs_workspace_id_post_variant_id_fkey"
+      columns: ["workspace_id","post_variant_id"]
+isOneToOne: false
+      referencedRelation: "post_variants"
+      referencedColumns: ["workspace_id","id"]
+    }
+                  ]
                 },"facts": {
                   Row: {
                     "attribute": Database["public"]['Enums']["fact_attribute"],"campaign_id": string | null,"chunk_id": string | null,"confidence": number,"created_at": string,"created_by": string | null,"currency": string | null,"edited": boolean,"extracted_subject": string | null,"extracted_value_text": string | null,"id": string,"page": number | null,"source_id": string | null,"status": Database["public"]['Enums']["fact_status"],"subject": string,"updated_at": string,"updated_by": string | null,"value_date": string | null,"value_number": number | null,"value_text": string,"workspace_id": string
@@ -555,6 +581,9 @@ isOneToOne: false
                            },
 "save_brand_kit":
 { Args: { "kit_colors": Json,"kit_fonts": Json,"kit_voice_notes": string,"ws": string }; Returns: undefined
+                           },
+"save_design":
+{ Args: { "base_revision": number,"design": Json,"post": string }; Returns: number
                            },
 "schema_ready":
 { Args: Record<PropertyKey, never>; Returns: boolean
