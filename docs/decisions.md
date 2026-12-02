@@ -772,7 +772,9 @@ failure paths by hand.
 - **The run claims the row first.** `begin_publish` sets a due row to
   "publishing" in one statement before anything is read or sent. Cancel,
   reopen, disconnect and reschedule never touch a row that is publishing, so
-  whichever lands first wins and the other is refused. A post moved later
+  whichever lands first wins and the other is refused (a disconnect with
+  "A post is being published to this account right now"). A removal Meta asks
+  for is not refused: a post already going out finishes. A post moved later
   while its job was already claimed waits for the new time.
 - **Nothing is left stuck.** An error nobody planned for (a token renewal
   that fails during an outage, a database write) is retried on the same
@@ -781,7 +783,9 @@ failure paths by hand.
   attention" when the final request may have gone out, by
   `give_up_stuck_publishes` in the runner's housekeeping, 15 minutes after
   its time.
-- **A resumed run asks the adapter.** After `finalSent`, the adapter is called
+- **A resumed run asks the adapter.** A run that stops after `finalSent` for a
+  reason of its own (recording the result failed, say) is tried again while
+  attempts remain. After `finalSent`, the adapter is called
   again and must not send the final request; it returns "published" when what
   it saved proves the post is live (Instagram's media id, Facebook's post id,
   a Bluesky record found under the saved key) and fails otherwise. "Try

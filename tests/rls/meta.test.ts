@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { processMetaRevocations } from "@/lib/jobs/meta";
 import { encrypt } from "@/lib/security/crypto";
 import { anonClient, createUser, createWorkspace, deleteCreatedUsers, serviceClient, type TestUser } from "./clients";
+import { inRolledBackTransaction } from "./database";
 
 // Meta's deauthorize and data deletion callbacks: anyone may leave a request,
 // nobody but the job runner reads them, and only a properly signed one
@@ -69,4 +70,17 @@ describe("Meta's removal requests", () => {
     expect((await db.from("meta_revocations").select("id").eq("signed_request", signed).not("processed_at", "is", null)).data).toHaveLength(1);
     expect((await db.from("meta_revocations").select("id").eq("signed_request", sign("17841400000000012", "not-the-secret"))).data).toEqual([]);
   });
+
+  it("are refused without the server's key once the database holds the cron secret, as a deployed one does", () =>
+    inRolledBackTransaction(async (pg) => {
+      const key = "test-cron-secret-for-the-meta-queue-0123456789";
+      const { rows } = await pg.query<{ id: string }>("select id from vault.secrets where name = 'cron_secret'");
+      if (rows[0]) await pg.query("select vault.update_secret($1, $2)", [rows[0].id, key]);
+      else await pg.query("select vault.create_secret($1, 'cron_secret')", [key]);
+      const queue = async (withKey: string) =>
+        (await pg.query<{ queued: boolean }>("select public.receive_meta_revocation($1, $2) as queued", [sign("17841400000000013"), withKey])).rows[0]?.queued;
+      expect(await queue("not-the-key")).toBe(false);
+      expect(await queue("")).toBe(false);
+      expect(await queue(key)).toBe(true);
+    }));
 });

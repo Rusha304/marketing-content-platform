@@ -110,7 +110,8 @@ function untilDue(row: Scheduled): number {
  * Publishes one scheduled post: one code path for "publish now" and a
  * scheduled time. The row is claimed (set to "publishing") before anything is
  * read or sent, so a cancel, reopen, disconnect or move either lands first and
- * wins, or is refused. Whatever goes wrong after that, the row ends up
+ * wins, or is refused. (A removal Meta asks for is not refused: the post
+ * already going out finishes, but renewed tokens are never stored again.) Whatever goes wrong after that, the row ends up
  * waiting for a retry, failed, or (if the final request may have gone out)
  * needing a person to check: never stuck.
  */
@@ -148,7 +149,15 @@ async function afterUnexpected(db: ServiceClient, row: Scheduled, error: unknown
     await db.rpc("sync_post_status", { post: row.post_variant_id });
     await notify(db, row, kind, campaign);
   };
-  if (state.finalSent) return end("needs_attention", "needs_attention");
+  if (state.finalSent) {
+    // The final request may have gone out. Another run asks the adapter, which can still prove
+    // it from what it saved (a post id, a record key); a person checks only when tries run out.
+    if (row.attempts < MAX_PUBLISH_ATTEMPTS) {
+      await update(db, row.id, { last_error: message, error_code: "unexpected" });
+      throw new RetryLaterError(message, publishBackoff(row.attempts));
+    }
+    return end("needs_attention", "needs_attention");
+  }
   if (row.attempts < MAX_PUBLISH_ATTEMPTS) {
     await update(db, row.id, { status: "scheduled", last_error: message, error_code: "unexpected" });
     await db.rpc("sync_post_status", { post: row.post_variant_id });

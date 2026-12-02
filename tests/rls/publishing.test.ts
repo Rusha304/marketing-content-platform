@@ -332,6 +332,22 @@ describe("publishing", () => {
     await run(live);
     expect(await row(live)).toMatchObject({ status: "published", permalink: expect.stringMatching(/\/p9$/) });
 
+    // The post went out but recording it failed: the next run asks again and finds it, rather than asking a person.
+    const recorded = await approvedPost(ws);
+    const unrecorded = (await schedule(editor, recorded.post, account, new Date())).data as string;
+    setPublishDepsForTests({
+      adapters: adapter(async (_account, _post, state, context) => {
+        await context.checkpoint({ ...state, finalSent: true, postId: "p7" });
+        // An id the column refuses stands in for a database that is briefly unreachable.
+        return { status: "published", externalId: "p7\u0000", permalink: "https://example.test/p7" };
+      }),
+    });
+    expect(await run(unrecorded).catch((caught: unknown) => caught)).toBeInstanceOf(RetryLaterError);
+    expect(await row(unrecorded)).toMatchObject({ status: "publishing", error_code: "unexpected" });
+    setPublishDepsForTests({});
+    await run(unrecorded);
+    expect(await row(unrecorded)).toMatchObject({ status: "published", permalink: expect.stringMatching(/\/p7$/) });
+
     // The adapter itself dies after sending: same outcome.
     const second = await approvedPost(ws);
     const crashing = (await schedule(editor, second.post, account, new Date())).data as string;
@@ -438,13 +454,14 @@ describe("a publish run racing a person", () => {
     expect(await row(scheduled)).toMatchObject({ status: "scheduled", attempts: 0 });
   });
 
-  it("never brings back an account disconnected while its token was being renewed", async () => {
+  it("refuses an owner's disconnect while a post is going out, and never brings back an account Meta removed meanwhile", async () => {
     const ws = await team("Race disconnect");
     const account = (await connect(owner, ws)).data!;
     await db.from("social_accounts").update({ expires_at: new Date(Date.now() + 60_000).toISOString() }).eq("id", account);
     const { post } = await approvedPost(ws);
     const scheduled = (await schedule(editor, post, account, new Date())).data as string;
     let called = false;
+    let refused: string | undefined;
     setPublishDepsForTests({
       adapters: adapter(
         async () => {
@@ -452,16 +469,21 @@ describe("a publish run racing a person", () => {
           return { status: "published", externalId: "gone", permalink: "https://example.test/gone" };
         },
         async (current) => {
-          await owner.client.rpc("disconnect_social_account", { account });
+          refused = (await owner.client.rpc("disconnect_social_account", { account })).error?.message;
+          // Meta's removal is not refused: it clears the account while the token is being renewed.
+          await db.from("social_accounts").update({ status: "disconnected", access_token_enc: null, refresh_token_enc: null }).eq("id", account);
           return { ...current.tokens, accessToken: "renewed", expiresAt: new Date(Date.now() + 3_600_000) };
         },
       ),
     });
     await run(scheduled);
+    expect(refused).toBe("account_busy");
     expect(called).toBe(false);
     expect(await row(scheduled)).toMatchObject({ status: "failed", error_code: "account_inactive" });
     const { data } = await db.from("social_accounts").select("status, access_token_enc, refresh_token_enc").eq("id", account).single();
     expect(data).toEqual({ status: "disconnected", access_token_enc: null, refresh_token_enc: null });
+    // With nothing going out, the owner can disconnect again (it is already gone, so this changes nothing).
+    expect((await owner.client.rpc("disconnect_social_account", { account })).error).toBeNull();
   });
 
   it("retries after an error nobody planned for, and never leaves a post stuck when the job gives up", async () => {

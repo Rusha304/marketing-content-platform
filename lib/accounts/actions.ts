@@ -15,7 +15,7 @@ import { workspaceIdSchema } from "@/lib/validation";
 
 export interface AccountActionResult {
   ok?: boolean;
-  error?: "invalid" | "invalidCredentials" | "notAllowed" | "notConfigured" | "network" | "unexpected";
+  error?: "invalid" | "invalidCredentials" | "notAllowed" | "notConfigured" | "network" | "busy" | "unexpected";
 }
 
 const blueskyInput = z.object({
@@ -56,6 +56,8 @@ export async function disconnectAccount(input: unknown): Promise<AccountActionRe
   await requireUser(`/${parsed.data.workspace}/settings/accounts`);
   const supabase = await createClient();
   const { error } = await supabase.rpc("disconnect_social_account", { account: parsed.data.account });
+  // A post is going out on it right now; a moment later it can be disconnected.
+  if (error?.message === "account_busy") return { error: "busy" };
   if (error) return { error: databaseFailure(error) === "notAllowed" ? "notAllowed" : "unexpected" };
   revalidatePath(`/${parsed.data.workspace}/settings/accounts`);
   revalidatePath(`/${parsed.data.workspace}/calendar`);

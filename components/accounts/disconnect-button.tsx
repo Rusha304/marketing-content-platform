@@ -69,7 +69,7 @@ export function DisconnectButton({ workspace, account, name, heading }: { worksp
               document.getElementById(heading)?.focus();
               return;
             }
-            toast.error(common("unexpectedError"));
+            toast.error(result?.error === "busy" ? t("errors.busy") : common("unexpectedError"));
             cancel();
           })
         }
