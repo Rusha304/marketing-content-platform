@@ -116,3 +116,42 @@ describe.each(BROWSER_ROLES)("objects created later, as %s", (role) => {
       expect(rows).toEqual([{ table: false, sequence: false, function: false }]);
     }));
 });
+
+describe("an invitation", () => {
+  it("cannot be accepted by an account whose email is not confirmed", () =>
+    inRolledBackTransaction(async (db) => {
+      const insertUser = (confirmed: boolean) =>
+        db.query<{ id: string; email: string }>(
+          `insert into auth.users (instance_id, id, aud, role, email, email_confirmed_at)
+           values ('00000000-0000-0000-0000-000000000000', gen_random_uuid(),
+                   'authenticated', 'authenticated',
+                   gen_random_uuid() || '@example.test', $1)
+           returning id, email`,
+          [confirmed ? new Date() : null],
+        );
+      const owner = (await insertUser(true)).rows[0];
+      const unconfirmed = (await insertUser(false)).rows[0];
+      if (!owner || !unconfirmed) throw new Error("users were not created");
+
+      const actAs = (id: string) =>
+        db.query("select set_config('request.jwt.claims', $1, true)", [
+          JSON.stringify({ sub: id, role: "authenticated" }),
+        ]);
+
+      await db.query("set local role authenticated");
+      await actAs(owner.id);
+      const ws = (await db.query<{ ws: string }>("select public.create_workspace('Probe') as ws"))
+        .rows[0]?.ws;
+      const token = (
+        await db.query<{ token: string }>(
+          "select token from public.invite_member($1, $2, 'editor')",
+          [ws, unconfirmed.email],
+        )
+      ).rows[0]?.token;
+
+      await actAs(unconfirmed.id);
+      await expect(db.query("select public.accept_invitation($1)", [token])).rejects.toThrow(
+        "invalid_invitation",
+      );
+    }));
+});

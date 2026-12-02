@@ -245,6 +245,25 @@ describe("the owner of workspace A", () => {
     ]);
   });
 
+  it.each([
+    ["an unknown time zone", { timezone: "Not/AZone" }],
+    ["an unsupported language", { default_language: "xx" }],
+    ["a blank name", { name: " \t " }],
+  ])("cannot save %s, even through the API", async (_label, change) => {
+    const { error } = await alice.client.from("workspaces").update(change).eq("id", a);
+    expect(error?.code).toBe("23514");
+  });
+
+  it("can save valid settings through the API", async () => {
+    const { data, error } = await alice.client
+      .from("workspaces")
+      .update({ timezone: "Asia/Seoul", default_language: "ko" })
+      .eq("id", a)
+      .select("timezone, default_language");
+    expect(error).toBeNull();
+    expect(data).toEqual([{ timezone: "Asia/Seoul", default_language: "ko" }]);
+  });
+
   it("cannot demote or remove the last owner", async () => {
     const own = await memberId(a, alice);
     const demote = await alice.client.rpc("change_member_role", {
@@ -301,7 +320,7 @@ describe("invitations", () => {
   it("can only be accepted by the invited address", async () => {
     const intended = await createUser("intended");
     const other = await createUser("other");
-    const { token } = await invite(alice, a, intended.email, "editor");
+    const { invitation_id, token } = await invite(alice, a, intended.email, "editor");
 
     const stolen = await other.client.rpc("accept_invitation", {
       invite_token: token,
@@ -312,6 +331,20 @@ describe("invitations", () => {
       invite_token: token,
     });
     expect(accepted.data).toBe(a);
+
+    const { data: audit } = await alice.client
+      .from("audit_log")
+      .select("action, actor_id, data")
+      .eq("entity_id", invitation_id)
+      .order("created_at");
+    expect(audit).toEqual([
+      {
+        action: "member.invited",
+        actor_id: alice.id,
+        data: { email: intended.email, role: "editor" },
+      },
+      { action: "member.joined", actor_id: intended.id, data: { role: "editor" } },
+    ]);
   });
 
   it("match the address case-insensitively", async () => {
@@ -369,6 +402,20 @@ describe("invitations", () => {
       invite_token: token,
     });
     expect(error?.message).toBe("invalid_invitation");
+
+    const { data: audit } = await alice.client
+      .from("audit_log")
+      .select("action, actor_id, data")
+      .eq("entity_id", invitation_id)
+      .order("created_at");
+    expect(audit).toEqual([
+      {
+        action: "member.invited",
+        actor_id: alice.id,
+        data: { email: user.email, role: "editor" },
+      },
+      { action: "invitation.revoked", actor_id: alice.id, data: { email: user.email } },
+    ]);
   });
 
   it("are refused for someone who is already a member", async () => {
