@@ -123,8 +123,19 @@ at `/auth/confirm?token_hash=...`, which works in any browser, unlike the PKCE
 code flow. Where to go afterwards is kept in a short-lived cookie, never read
 from the link, so the link cannot be used as an open redirect.
 
-**Magic links do not create accounts** (`shouldCreateUser: false`), and an
-unknown address gets the same reply as a known one.
+**Magic links do not create accounts** (`shouldCreateUser: false`). The form
+gives the same reply for every address, even when Supabase rate-limits a real
+one. This only covers the app: Supabase Auth's public `/auth/v1/otp` endpoint
+still answers differently for unknown addresses to anyone holding the
+publishable key, and app code cannot change that.
+
+**Signed-out form posts reach their action.** The proxy only redirects page
+loads. A form submitted after the session ended runs its action, whose own
+sign-in check redirects properly, instead of failing with an error page.
+
+**Workspace settings are checked in the database too.** Owners can update
+name, time zone and language through the Data API, so constraints reject a
+blank name, an unknown time zone or an unsupported language.
 
 **Sign-out ends only this session** (`scope: "local"`), not every device.
 
