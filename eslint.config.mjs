@@ -8,7 +8,24 @@ const eslintConfig = defineConfig([
   {
     rules: {
       "@typescript-eslint/no-explicit-any": "error",
+      // The service-role client bypasses row-level security; only the job
+      // runner may use it.
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@/lib/db/service",
+              message: "Only the job runner (lib/jobs, app/api/jobs) may use the service-role client.",
+            },
+          ],
+        },
+      ],
     },
+  },
+  {
+    files: ["lib/jobs/**", "app/api/jobs/**", "lib/db/service.ts"],
+    rules: { "no-restricted-imports": "off" },
   },
   // Override default ignores of eslint-config-next.
   globalIgnores([
