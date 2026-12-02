@@ -51,7 +51,8 @@
     "workspaces": "Workspaces",
     "newWorkspace": "New workspace",
     "switchWorkspace": "Switch workspace",
-    "account": "Account"
+    "account": "Account",
+    "library": "Library"
   },
   "dashboard": {
     "title": "Dashboard",
@@ -136,5 +137,130 @@
     "title": "Page not found",
     "body": "This page does not exist, or you do not have access to it.",
     "home": "Go to my workspace"
+  },
+  "library": {
+    "title": "Library",
+    "description": "Material the app learns from: brochures, decks, documents, photos, videos and web pages.",
+    "uploadTitle": "Add material",
+    "dropHere": "Drop files here",
+    "chooseFiles": "Choose files",
+    "accepted": "PDF, PPTX or DOCX up to {documentMb} MB · PNG, JPG or WebP up to {imageMb} MB · MP4 or MOV up to {videoMb} MB and {videoSeconds} seconds",
+    "useAs": "Use these files as",
+    "roles": {
+      "fact_source": "Facts",
+      "style_reference": "Style reference",
+      "asset_only": "Images and video only"
+    },
+    "roleHelp": {
+      "fact_source": "Prices, offers and details may be taken from it.",
+      "style_reference": "Guides tone and look. Nothing in it is used as a fact.",
+      "asset_only": "Photos, videos or logos to use in designs."
+    },
+    "privacy": "AI providers on free plans may use what you upload to improve their products. Do not upload anything confidential.",
+    "addUrl": "Add a web page",
+    "urlLabel": "Page address",
+    "urlPlaceholder": "https://example.com/spring-sale",
+    "addUrlButton": "Add page",
+    "urlAdded": "Page added. It will be read in a moment.",
+    "batchSummary": "{done} of {total} uploaded",
+    "fileStatus": {
+      "waiting": "Waiting",
+      "hashing": "Checking",
+      "uploading": "Uploading",
+      "done": "Uploaded",
+      "duplicate": "Already in your library",
+      "failed": "Failed"
+    },
+    "fileErrors": {
+      "type": "This file type is not supported.",
+      "size": "This file is larger than allowed for its type.",
+      "quota": "Your workspace is out of storage space.",
+      "videoLength": "Videos can be at most {seconds} seconds.",
+      "network": "The upload was interrupted. Try again.",
+      "notAllowed": "Only owners and editors can add material.",
+      "unexpected": "The upload failed. Try again."
+    },
+    "retry": "Retry",
+    "cancel": "Cancel",
+    "emptyTitle": "Nothing in your library yet",
+    "emptyBody": "Upload a brochure, a deck or a few photos, or add a web page.",
+    "columns": {
+      "name": "Name",
+      "usedAs": "Used as",
+      "status": "Status",
+      "facts": "Facts",
+      "added": "Added"
+    },
+    "status": {
+      "uploading": "Uploading",
+      "pending": "Queued",
+      "processing": "Processing",
+      "ready": "Ready",
+      "failed": "Failed",
+      "needs_model": "Waiting for AI"
+    },
+    "statusHelp": {
+      "needs_model": "No AI model can read this right now. It will be tried again automatically."
+    },
+    "kinds": {
+      "url": "Web page",
+      "file": "File"
+    },
+    "pages": "{count, plural, =1 {1 page} other {# pages}}",
+    "delete": "Delete",
+    "deleteConfirm": "Delete \"{name}\" and everything taken from it? This cannot be undone.",
+    "deleted": "Deleted.",
+    "summary": "Summary",
+    "assetsTitle": "Images and video",
+    "noAssets": "No images or video from this source.",
+    "backToLibrary": "Back to the library",
+    "updating": "Updating…",
+    "readOnly": "Only owners and editors can change the library."
+  },
+  "facts": {
+    "title": "Facts",
+    "description": "Details found in this material. Confirm the ones that are right, fix or reject the rest. Rejected facts are never used.",
+    "empty": "No facts were found in this material.",
+    "pendingEmpty": "Facts appear here once processing finishes.",
+    "reviewed": "{reviewed} of {total} reviewed",
+    "columns": {
+      "subject": "About",
+      "attribute": "Kind",
+      "value": "Value",
+      "where": "Where",
+      "status": "Status",
+      "actions": "Actions"
+    },
+    "attributes": {
+      "price": "Price",
+      "discount": "Discount",
+      "promo_start_date": "Offer starts",
+      "promo_end_date": "Offer ends",
+      "feature": "Feature",
+      "terms": "Terms",
+      "contact": "Contact",
+      "location": "Location",
+      "hours": "Hours",
+      "other": "Other"
+    },
+    "page": "p. {page}",
+    "noPage": "In the text",
+    "status": {
+      "extracted": "To review",
+      "confirmed": "Confirmed",
+      "rejected": "Rejected"
+    },
+    "confirm": "Confirm",
+    "reject": "Reject",
+    "edit": "Edit",
+    "save": "Save",
+    "cancel": "Cancel",
+    "edited": "Edited",
+    "subjectLabel": "What it is about",
+    "valueLabel": "Value",
+    "confirmFact": "Confirm {subject}: {value}",
+    "rejectFact": "Reject {subject}: {value}",
+    "editFact": "Edit {subject}: {value}",
+    "invalid": "Enter what the fact is about and its value."
   }
 }

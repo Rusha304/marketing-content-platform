@@ -14,8 +14,10 @@ function flatten(tree: Tree, prefix = ""): Record<string, string> {
   );
 }
 
+// Arguments only ({name} or {name, plural, ...}); plural branch bodies such as
+// "{1 page}" differ between languages and are not arguments.
 const placeholders = (text: string) =>
-  [...text.matchAll(/\{(\w+)/g)].map((match) => match[1]).sort();
+  [...new Set([...text.matchAll(/\{(\w+)\s*[,}]/g)].map((match) => match[1]))].sort();
 
 const english = flatten(en);
 const korean = flatten(ko);

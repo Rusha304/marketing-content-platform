@@ -44,7 +44,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   pageServer.closeAllConnections();
-  pageServer.close();
+  await new Promise((resolve) => pageServer.close(resolve));
   await deleteCreatedUsers();
 });
 

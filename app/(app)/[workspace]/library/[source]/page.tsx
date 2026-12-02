@@ -1,0 +1,109 @@
+import { ArrowLeftIcon } from "lucide-react";
+import Link from "next/link";
+import { getTranslations } from "next-intl/server";
+import { AutoRefresh } from "@/components/library/auto-refresh";
+import { FactTable } from "@/components/library/fact-table";
+import { DeleteButton, RetryButton } from "@/components/library/source-actions";
+import { StatusBadge } from "@/components/library/status-badge";
+import { IN_PROGRESS, getSource } from "@/lib/library/queries";
+import { getWorkspace } from "@/lib/workspaces/queries";
+
+export default async function SourcePage({ params }: PageProps<"/[workspace]/library/[source]">) {
+  const { workspace: workspaceId, source: sourceId } = await params;
+  const workspace = await getWorkspace(workspaceId);
+  const [{ source, facts, assets }, t] = await Promise.all([getSource(workspace.id, sourceId), getTranslations()]);
+  const canEdit = workspace.role !== "reviewer";
+  const name = source.title || source.url || "—";
+
+  return (
+    <>
+      <Link
+        href={`/${workspace.id}/library`}
+        className="inline-flex items-center gap-1 self-start text-sm text-muted-foreground hover:text-foreground"
+      >
+        <ArrowLeftIcon aria-hidden className="size-4" />
+        {t("library.backToLibrary")}
+      </Link>
+
+      <AutoRefresh active={IN_PROGRESS.has(source.status)} />
+
+      <header className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-start gap-3">
+          <h1 className="min-w-0 flex-1 text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]">{name}</h1>
+          <StatusBadge status={source.status} />
+        </div>
+        <p className="text-sm text-muted-foreground">
+          {t(`library.kinds.${source.kind}`)} · {t(`library.roles.${source.role}`)}
+          {source.page_count ? ` · ${t("library.pages", { count: source.page_count })}` : ""}
+        </p>
+        {source.url && (
+          <a href={source.url} className="text-sm underline underline-offset-4 [overflow-wrap:anywhere]" rel="noreferrer noopener" target="_blank">
+            {source.url}
+          </a>
+        )}
+        {source.status === "failed" && source.error && <p className="text-sm text-destructive">{source.error}</p>}
+        {source.status === "needs_model" && <p className="text-sm text-muted-foreground">{t("library.statusHelp.needs_model")}</p>}
+        {canEdit && (
+          <div className="flex gap-2">
+            {(source.status === "failed" || source.status === "needs_model") && (
+              <RetryButton workspace={workspace.id} source={source.id} />
+            )}
+            <DeleteButton workspace={workspace.id} source={source.id} name={name} />
+          </div>
+        )}
+      </header>
+
+      {source.summary && (
+        <section className="flex flex-col gap-1">
+          <h2 className="text-sm font-medium">{t("library.summary")}</h2>
+          <p className="text-sm text-muted-foreground">{source.summary}</p>
+        </section>
+      )}
+
+      {source.role === "fact_source" && (
+        <section className="flex flex-col gap-3" aria-labelledby="facts-title">
+          <div className="flex flex-col gap-1">
+            <h2 id="facts-title" className="text-lg font-semibold">{t("facts.title")}</h2>
+            <p className="text-sm text-muted-foreground">{t("facts.description")}</p>
+          </div>
+          {facts.length > 0 ? (
+            <FactTable workspace={workspace.id} facts={facts} canEdit={canEdit} />
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {IN_PROGRESS.has(source.status) ? t("facts.pendingEmpty") : t("facts.empty")}
+            </p>
+          )}
+        </section>
+      )}
+
+      <section className="flex flex-col gap-3" aria-labelledby="assets-title">
+        <h2 id="assets-title" className="text-lg font-semibold">{t("library.assetsTitle")}</h2>
+        {assets.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{t("library.noAssets")}</p>
+        ) : (
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4" data-testid="asset-list">
+            {assets.map((asset) => (
+              <li key={asset.id} className="flex flex-col gap-1 rounded-lg border p-2 text-xs">
+                {asset.previewUrl ? (
+                  // Signed, short-lived storage links; next/image would need the host configured.
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={asset.previewUrl}
+                    alt={asset.description ?? ""}
+                    className="aspect-video w-full rounded-md bg-muted object-cover"
+                    loading="lazy"
+                  />
+                ) : (
+                  <div className="flex aspect-video items-center justify-center rounded-md bg-muted text-muted-foreground">
+                    {asset.kind}
+                  </div>
+                )}
+                <span className="line-clamp-2 text-muted-foreground">{asset.description}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </>
+  );
+}
