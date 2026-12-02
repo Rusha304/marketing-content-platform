@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { ready, signUp, uniqueEmail, workspaceId } from "./helpers";
+import { DEFAULT_COLORS, DEFAULT_FONTS } from "@/lib/brand/defaults";
+import { ready, serviceClient, signUp, uniqueEmail, workspaceId } from "./helpers";
 
 async function openBrand(page: Page) {
   await signUp(page, uniqueEmail("brand"));
@@ -110,18 +111,57 @@ test("an editor cannot delete the file the logo uses", async ({ page, browser })
   await expect(page.getByText("No logo yet.")).toBeVisible();
 });
 
-test("a file that is not really an image shows as a failed logo, with the reason and Retry", async ({ page }) => {
+test("a file that is not really an image is refused before uploading", async ({ page }) => {
   await openBrand(page);
   await page.getByTestId("logo-input").setInputFiles({
     name: "logo.png",
     mimeType: "image/png",
-    buffer: Buffer.from("<html>not an image</html>"),
+    buffer: Buffer.from("%PDF-1.4 renamed to look like a picture"),
   });
-  await expect(page.getByTestId("logo-box")).toHaveAttribute("data-state", "failed", { timeout: 45_000 });
-  await expect(page.getByText("This file could not be used as the logo.")).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Choose a PNG, JPG or WebP image." })).toBeVisible();
+  await expect(page.getByTestId("logo-box")).toHaveAttribute("data-state", "none");
+});
+
+test("a failed logo shows its reason, and Retry only when trying again could help", async ({ page }) => {
+  await openBrand(page);
+  const ws = workspaceId(page);
+  const db = serviceClient();
+  const failedLogo = async (code: string) => {
+    const { data, error } = await db
+      .from("sources")
+      .insert({
+        workspace_id: ws,
+        kind: "file",
+        role: "asset_only",
+        title: `${code}.png`,
+        mime: "image/png",
+        storage_path: `${ws}/${crypto.randomUUID()}/${code}.png`,
+        status: "failed",
+        error_code: code,
+      })
+      .select("id")
+      .single();
+    if (error) throw error;
+    const kit = await db.from("brand_kits").upsert(
+      { workspace_id: ws, logo_source_id: data.id, colors: DEFAULT_COLORS, fonts: DEFAULT_FONTS },
+      { onConflict: "workspace_id" },
+    );
+    if (kit.error) throw kit.error;
+  };
+
+  // Refused for what the file is: it is gone, so Retry cannot help.
+  await failedLogo("unsupportedType");
+  await page.reload();
+  await expect(page.getByTestId("logo-box")).toHaveAttribute("data-state", "failed");
   await expect(page.getByText("This file type is not supported.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
-  await expect(page.getByTestId("scene").locator('[data-layer="logo"]')).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
+
+  // Failed for some other reason: Retry queues it again.
+  await failedLogo("failed");
+  await page.reload();
+  await expect(page.getByText("Processing failed. Try again later.")).toBeVisible();
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByTestId("logo-box")).not.toHaveAttribute("data-state", "failed");
 });
 
 test("the asset library finds assets by description, and keeps the ones people write", async ({ page }) => {
@@ -193,6 +233,35 @@ test("the asset library finds assets by description, and keeps the ones people w
   await page.getByRole("link", { name: "Brand" }).click();
   await ready(page);
   await expect(page.getByTestId("logo-image")).toBeVisible();
+});
+
+test("saving after the session ended leads to sign-in, not a lost-connection message", async ({ page, context }) => {
+  await openBrand(page);
+  const brand = page.url();
+  await context.clearCookies();
+  await page.getByLabel("Primary", { exact: true }).fill("#0f766e");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page).toHaveURL(/\/login/);
+
+  // The same for the asset library's description editor.
+  await signUp(page, uniqueEmail("expired-assets"));
+  await expect(page).toHaveURL(/\/dashboard$/);
+  const ws = workspaceId(page);
+  await page.goto(`/${ws}/library`);
+  await ready(page);
+  await page.getByRole("radio", { name: /Images and video only/ }).check();
+  await page.getByTestId("file-input").setInputFiles("tests/fixtures/photo.png");
+  await expect(page.getByTestId("source-row").locator("[data-status]")).toHaveAttribute("data-status", "ready", {
+    timeout: 45_000,
+  });
+  await page.goto(`/${ws}/library/assets`);
+  await ready(page);
+  await page.getByRole("button", { name: "Edit description" }).click();
+  await page.getByLabel("Description").fill("After expiry");
+  await context.clearCookies();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page).toHaveURL(/\/login/);
+  expect(brand).toContain("/brand");
 });
 
 test("the brand page works in Korean", async ({ page }) => {

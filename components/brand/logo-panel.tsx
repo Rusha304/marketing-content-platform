@@ -2,7 +2,7 @@
 
 import { ImageIcon, Loader2Icon } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { unstable_rethrow, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -12,7 +12,8 @@ import { setBrandLogo } from "@/lib/brand/actions";
 import type { BrandLogo } from "@/lib/brand/queries";
 import { limits } from "@/lib/config";
 import { finishUpload, prepareUpload, retrySource } from "@/lib/library/actions";
-import { mimeOf, put, sha256 } from "@/lib/library/upload-client";
+import { canRetry } from "@/lib/library/retry";
+import { mimeOf, put, sha256, sniffImage } from "@/lib/library/upload-client";
 
 const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 const MB = 1024 * 1024;
@@ -63,7 +64,8 @@ export function LogoPanel({
     setBusy(true);
     try {
       await step();
-    } catch {
+    } catch (error) {
+      unstable_rethrow(error);
       setError(t("library.fileErrors.network"));
     } finally {
       setBusy(false);
@@ -82,7 +84,9 @@ export function LogoPanel({
   async function upload(file: File) {
     setError(null);
     const mime = mimeOf(file);
-    if (!IMAGE_TYPES.has(mime)) return setError(t("brand.logo.notImage"));
+    // Checked from the file's first bytes too, so a renamed PDF is refused
+    // here rather than quietly dropped once the server reads it.
+    if (!IMAGE_TYPES.has(mime) || (await sniffImage(file)) !== mime) return setError(t("brand.logo.notImage"));
     if (file.size > limits.upload.imageBytes) return setError(t("brand.logo.tooLarge", { mb }));
     setBusy(true);
     try {
@@ -103,7 +107,8 @@ export function LogoPanel({
       const finished = await finishUpload(workspace, prepared.sourceId);
       if (!finished.ok) return setError(t("common.unexpectedError"));
       await applyLogo(prepared.sourceId);
-    } catch {
+    } catch (error) {
+      unstable_rethrow(error);
       setError(t("library.fileErrors.network"));
     } finally {
       setBusy(false);
@@ -170,7 +175,13 @@ export function LogoPanel({
               if (file) void upload(file);
             }}
           />
-          {(logo.state === "failed" || logo.state === "waiting") && logo.sourceId && (
+          {logo.sourceId &&
+            canRetry({
+              status: logo.state === "waiting" ? "needs_model" : logo.state,
+              kind: "file",
+              errorCode: logo.errorCode,
+              errorParams: logo.errorParams,
+            }) && (
             <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void guarded(() => retry(logo.sourceId!))}>
               {t("library.retry")}
             </Button>

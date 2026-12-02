@@ -363,7 +363,16 @@ answer for any file id and learns nothing about the workspace's files. SVG is
 not accepted: it can carry scripts and would need sanitising. The `logo`
 asset kind stays unused for now. Only an owner can delete the file the logo
 uses, since that changes the kit; deleting it clears the logo. A failed logo
-shows its reason and Retry.
+shows its reason. The logo panel also checks a file's first bytes before
+uploading, so a renamed PDF is refused at once instead of being dropped
+quietly after the server reads it.
+
+**Retry only when it can help.** A file refused for what it is (type, size,
+length, duplicate, quota) has already been removed, and an address that is not
+public stays so; retrying them could only fail again. Retry is offered for a
+source waiting for AI, one that failed for another reason, or a page that did
+not load (`lib/library/retry.ts`). This applies to the library's source page
+as well as the logo.
 
 **Fonts are installed, not fetched.** `next/font/google` serves Korean fonts
 well, but downloads them during every build, and a build fails outright when
@@ -409,7 +418,9 @@ empties text after a failed save. The Brand form and the description editor
 call their actions from `onSubmit` instead. A server action that never gets an
 answer (a dropped connection) throws, and a thrown action replaces the page
 with its error boundary; the new forms call actions through `lib/reach.ts`,
-which turns that into a message and keeps the page. Forms from M1 and M2 call
+which turns that into a message and keeps the page. It passes Next's own
+control flow on (`unstable_rethrow`), so an ended session still leads to
+sign-in; a browser test covers that. Forms from M1 and M2 call
 their actions directly and still lose the page this way; that is left for the
 hardening milestone (M8).
 

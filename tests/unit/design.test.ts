@@ -132,3 +132,17 @@ describe("the sample design", () => {
     expect(scene.layers.some((layer) => layer.type === "logo")).toBe(false);
   });
 });
+
+describe("text from a textarea", () => {
+  it("counts each line break once, as the textarea did", () => {
+    // 1,000 lines of one letter: 1,999 characters with LF, 2,998 with CRLF.
+    const note = Array.from({ length: 1000 }, () => "a").join("\r\n");
+    const parsed = brandKitSchema.parse({
+      colors: DEFAULT_COLORS,
+      fonts: { heading: "noto-sans-kr", body: "noto-sans-kr" },
+      voiceNotes: note,
+    });
+    expect(parsed.voiceNotes).not.toContain("\r");
+    expect(parsed.voiceNotes).toHaveLength(1999);
+  });
+});

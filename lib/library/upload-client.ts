@@ -47,3 +47,13 @@ export function put(url: string, body: Blob, publicKey: string, onProgress?: (fr
   });
 }
 
+/** The image type a file's first bytes show (PNG, JPEG or WebP), or null. */
+export async function sniffImage(file: Blob): Promise<string | null> {
+  const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const starts = (...bytes: number[]) => bytes.every((byte, i) => head[i] === byte);
+  if (starts(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return "image/png";
+  if (starts(0xff, 0xd8, 0xff)) return "image/jpeg";
+  const text = (from: number, to: number) => String.fromCharCode(...head.slice(from, to));
+  if (text(0, 4) === "RIFF" && text(8, 12) === "WEBP") return "image/webp";
+  return null;
+}

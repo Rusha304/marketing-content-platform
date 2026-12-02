@@ -7,6 +7,7 @@ import { SourceError } from "@/components/library/source-error";
 import { DeleteButton, RetryButton } from "@/components/library/source-actions";
 import { StatusBadge } from "@/components/library/status-badge";
 import { IN_PROGRESS, getSource } from "@/lib/library/queries";
+import { canRetry } from "@/lib/library/retry";
 import { getWorkspace } from "@/lib/workspaces/queries";
 
 export default async function SourcePage({ params }: PageProps<"/[workspace]/library/[source]">) {
@@ -48,7 +49,7 @@ export default async function SourcePage({ params }: PageProps<"/[workspace]/lib
         {source.status === "needs_model" && <p className="text-sm text-muted-foreground">{t("library.statusHelp.needs_model")}</p>}
         {canEdit && (
           <div className="flex gap-2">
-            {(source.status === "failed" || source.status === "needs_model") && (
+            {canRetry({ status: source.status, kind: source.kind, errorCode: source.error_code, errorParams: source.error_params }) && (
               <RetryButton workspace={workspace.id} source={source.id} />
             )}
             <DeleteButton workspace={workspace.id} source={source.id} name={name} />
