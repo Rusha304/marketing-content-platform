@@ -123,6 +123,13 @@ at `/auth/confirm?token_hash=...`, which works in any browser, unlike the PKCE
 code flow. Where to go afterwards is kept in a short-lived cookie, never read
 from the link, so the link cannot be used as an open redirect.
 
+**`/auth/confirm` accepts both link styles.** Our templates send a token
+hash, which works in any browser. Supabase's default templates send a one-time
+code, which only works in the browser that asked for the email. Locally the
+auth service starts before the gateway that serves our templates, so for about
+the first 10 seconds after `pnpm db:start` it sends the default emails. Both
+styles were checked with email confirmation turned on, the hosted default.
+
 **Magic links do not create accounts** (`shouldCreateUser: false`). The form
 gives the same reply for every address, even when Supabase rate-limits a real
 one. This only covers the app: Supabase Auth's public `/auth/v1/otp` endpoint
