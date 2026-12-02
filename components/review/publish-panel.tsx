@@ -14,26 +14,46 @@ import type { ScheduleItem } from "@/lib/publishing/queries";
 import { utcToZoned, zonedToUtc } from "@/lib/publishing/zone";
 import { reach } from "@/lib/reach";
 
-/** Failure codes with their own sentence; any other shows a general one and the platform's words. */
-const FAILURES = [
-  "needs_attention",
-  "not_approved",
-  "snapshot",
-  "images_missing",
-  "account_inactive",
-  "reconnect",
-  "invalid_post",
-  "stopped",
-  "unexpected",
-  "quota",
-  "rate_limited",
-  "network",
-  "server_error",
-  "processing",
-  "expired",
-  "image_too_large",
-  "text_too_long",
-] as const;
+/**
+ * Each failure code a run can leave, by the sentence that words it. Codes not
+ * listed (a platform's own) show a general sentence and the platform's words.
+ */
+const FAILURE_SENTENCES = {
+  not_approved: "not_approved",
+  snapshot: "snapshot",
+  images_missing: "images_missing",
+  account_inactive: "account_inactive",
+  reconnect: "reconnect",
+  invalid_post: "invalid_post",
+  stopped: "stopped",
+  unexpected: "unexpected",
+  quota: "quota",
+  rate_limited: "rate_limited",
+  network: "network",
+  timeout: "network",
+  server_error: "server_error",
+  unavailable: "server_error",
+  conflict: "server_error",
+  bad_response: "server_error",
+  unexpected_response: "server_error",
+  session: "temporary",
+  blob_expired: "temporary",
+  retrying: "temporary",
+  waiting: "temporary",
+  processing: "processing",
+  image_timeout: "processing",
+  not_ready: "processing",
+  expired: "expired",
+  container_expired: "expired",
+  media_expired: "expired",
+  media_error: "media",
+  invalid_media: "media",
+  image_type: "media",
+  upload_failed: "media",
+  container_missing: "media",
+  image_too_large: "image_too_large",
+  text_too_long: "text_too_long",
+} as const;
 
 /** Scheduling a post's approved version, publishing it now, and what became of each. */
 export function PublishPanel({
@@ -80,8 +100,10 @@ export function PublishPanel({
     t.has(`problems.${issue.code}`) ? t(`problems.${issue.code}`, issue.params) : t("problems.other");
   /** Why a publish stopped, in the reader's language; the platform's own words, if any, as a detail. */
   const failure = (item: ScheduleItem) => {
-    const code = FAILURES.find((known) => known === item.errorCode);
-    return { text: t(`failure.${code ?? "other"}`), detail: code ? null : item.lastError };
+    const known = Object.hasOwn(FAILURE_SENTENCES, item.errorCode ?? "")
+      ? FAILURE_SENTENCES[item.errorCode as keyof typeof FAILURE_SENTENCES]
+      : null;
+    return { text: t(`failure.${known ?? "other"}`), detail: known ? null : item.lastError };
   };
 
   const report = (result: PublishActionResult | null, done: string) => {
@@ -201,13 +223,20 @@ export function PublishPanel({
                   {t("viewPost")}
                 </a>
               )}
-              {item.errorCode && ["failed", "needs_attention", "scheduled"].includes(item.status) && (
+              {item.errorCode && ["failed", "scheduled"].includes(item.status) && (
                 <p className="text-xs text-muted-foreground">
                   {failure(item).text}
+                  {/* A post waiting again after a hiccup is retried on its own. */}
+                  {item.status === "scheduled" && ` ${t("willRetry")}`}
                   {failure(item).detail && <span className="block">{t("details", { detail: failure(item).detail ?? "" })}</span>}
                 </p>
               )}
-              {item.status === "needs_attention" && <p className="text-xs">{t("needsAttentionHelp", { account: item.accountName })}</p>}
+              {item.status === "needs_attention" && (
+                <p className="text-xs">
+                  {t("needsAttentionHelp", { account: item.accountName || channels(channel) })}
+                  {item.lastError && <span className="block text-muted-foreground">{t("details", { detail: item.lastError })}</span>}
+                </p>
+              )}
               {canPublish && item.status === "needs_attention" && item.current && (
                 <label className="flex items-start gap-2 text-xs">
                   <input

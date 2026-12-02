@@ -815,6 +815,29 @@ failure paths by hand.
   cannot connect or reactivate an account. A round trip that outlasts its
   ten-minute state returns to the accounts page with a message.
 
+**Changed after a second review of those fixes.**
+
+- **The busy checks lock what they check.** Disconnect and reopen lock the
+  post's (or account's) waiting rows before asking whether one is
+  publishing, so a run claiming a row at that moment either waits and finds
+  it cancelled, or has claimed it and makes the check refuse.
+- **What was saved is enough to prove a post went out.** LinkedIn now keeps
+  the post's URN, like the other adapters keep their ids. A run picking up
+  after the final request does not renew the token first. If the account was
+  removed meanwhile, the adapter is asked with no token and a network that
+  refuses every request, so it can only read what it saved; a post it can
+  prove is recorded as published, anything else needs a person.
+- **The platform saying "may be live" always means Needs attention**, even
+  before the final request (Instagram finding its container already
+  published after a retry).
+- **Answers from a Bluesky host are capped** at 1 MB, counted after
+  decompression, so a host someone points the app at cannot exhaust memory.
+- **Housekeeping steps run independently**, the stuck-post sweep first, so a
+  storage outage never holds it up.
+- **Failure codes are grouped into a few sentences** (temporary problem,
+  images, server, network...), with a neutral fallback ("Publishing did not
+  go through"), and a post waiting again says it will be retried on its own.
+
 ## M8. Hardening and deployment
 
 **Meta's callbacks go through a queue, not the service role.** The
@@ -826,7 +849,12 @@ needs the cron secret when the database holds one in Vault (every deployed
 database does, for the job schedule). The runner checks the signature again,
 disconnects the matching accounts (`revoke_meta_accounts`: Facebook Pages by
 the person who connected them, Instagram by its user ids) and keeps the
-request a week; one that does not check out is deleted. A request is queued
+request a week; one that does not check out is deleted. A data deletion
+request goes further: the accounts' names, handles and Meta ids are wiped
+too (also on accounts already disconnected), and the rows stay, emptied, so
+the record of what was published keeps its shape. A signed request is
+accepted in its one canonical spelling only, so it cannot be queued twice
+under different spellings. A request is queued
 once, and when it cannot be queued the route answers 503 so Meta tries
 again, rather than confirming a deletion that was never recorded.
 
