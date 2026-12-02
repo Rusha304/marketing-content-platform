@@ -111,9 +111,10 @@ export function PhotoPicker({
                     className="group flex w-full flex-col gap-1 rounded-md p-1 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
                     aria-label={`${t("choosePhoto")}: ${photo.description || t("photoNumber", { number: index + 1 })}`}
                   >
-                    {/* Signed, short-lived storage links; next/image would need the host configured. */}
+                    {/* Signed, short-lived storage links; next/image would need the host configured. Fetched */}
+                    {/* with CORS like the canvas fetches it, so a cached copy serves both. */}
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={photo.url} alt="" className="aspect-square w-full rounded-md bg-muted object-cover" />
+                    <img src={photo.url} alt="" crossOrigin="anonymous" className="aspect-square w-full rounded-md bg-muted object-cover" />
                     <span className="line-clamp-2 text-xs text-muted-foreground">{photo.description}</span>
                   </button>
                 </li>

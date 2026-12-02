@@ -618,7 +618,8 @@ the migration.
 post's caption and headline, so an unbacked "$45" or a placeholder typed into
 a graphic is flagged like any other, and saving such text checks the post
 again (claim flags only the old text raised go; statements a model flagged
-and claims a person checked stay). The editor edits text as written, with
+and claims a person checked stay). On a ready campaign it also queues the
+model's statement check for that language, as a rewrite does. The editor edits text as written, with
 `{{confirm:...}}` placeholders intact, so a detail still to supply stays
 flagged, and supplying it fills the graphic's text as well as the post's. The
 badge uses the words of a claim backed by a discount or price fact only when

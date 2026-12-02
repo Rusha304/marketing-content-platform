@@ -59,12 +59,17 @@ function paletteHex(ref: ColorRef, colors: DesignLook["colors"]): string {
   return ref === "white" ? "#ffffff" : ref === "black" ? "#000000" : colors[ref];
 }
 
-/** The same document with nothing hidden in one frame, to list every layer. */
-function unhidden(doc: DesignDoc, key: string): DesignDoc {
+/**
+ * The same document with nothing hidden in one frame and no slot emptied by
+ * typing, to list every layer: one a person hid or cleared stays in the list,
+ * where they can bring it back.
+ */
+function listable(doc: DesignDoc, key: string): DesignDoc {
+  const text = Object.fromEntries(Object.entries(doc.text).filter(([, value]) => value !== ""));
   const frame = doc.frames[key];
-  if (!frame) return doc;
+  if (!frame) return { ...doc, text };
   const layers = Object.fromEntries(Object.entries(frame.layers).map(([id, patch]) => [id, { ...patch, hidden: undefined }]));
-  return { ...doc, frames: { ...doc.frames, [key]: { ...frame, layers } } };
+  return { ...doc, text, frames: { ...doc.frames, [key]: { ...frame, layers } } };
 }
 
 /** Template layers without a slot are named by what they are. */
@@ -149,7 +154,7 @@ export function DesignEditor({
   const current = Math.min(slide, kinds.length - 1);
   const scene = useMemo(() => composeScene(doc, inputs, current, ratio), [doc, inputs, current, ratio]);
   const key = frameKey(current, ratio);
-  const allLayers = useMemo(() => composeScene(unhidden(doc, key), inputs, current, ratio).layers.filter(pickable), [doc, key, inputs, current, ratio]);
+  const allLayers = useMemo(() => composeScene(listable(doc, key), inputs, current, ratio).layers.filter(pickable), [doc, key, inputs, current, ratio]);
   const content = useMemo(() => frameContent(doc, inputs, current), [doc, inputs, current]);
   const written = useMemo(() => frameText(doc, inputs, current), [doc, inputs, current]);
   const { images, loading } = useSceneImages(photoUrls, look.logoUrl);
@@ -642,7 +647,7 @@ export function DesignEditor({
                 )}
                 {editable && (
                   <PlaceFields
-                    key={`${selectedLayer.id}-${key}-${selectedLayer.x}-${selectedLayer.y}-${selectedLayer.width}-${selectedLayer.height}`}
+                    key={`${selectedLayer.id}-${key}`}
                     id={`${id}-place`}
                     layer={selectedLayer}
                     labels={{ legend: t("place.legend"), x: t("place.x"), y: t("place.y"), width: t("place.width"), height: t("place.height") }}
@@ -750,18 +755,15 @@ function PlaceFields({
   onPlace: (geometry: Geometry) => void;
 }) {
   const percent = (value: number) => String(Math.round(value * 1000) / 10);
-  const [values, setValues] = useState({ x: percent(layer.x), y: percent(layer.y), width: percent(layer.width), height: percent(layer.height) });
+  // What is being typed in one field; the others show the layer as it is, so dragging updates them.
+  const [typing, setTyping] = useState<{ name: keyof Geometry; text: string } | null>(null);
   const apply = () => {
-    const read = (text: string, fallback: number) => {
-      const number = Number.parseFloat(text);
-      return Number.isFinite(number) ? number / 100 : fallback;
-    };
-    onPlace({
-      x: read(values.x, layer.x),
-      y: read(values.y, layer.y),
-      width: Math.max(0.02, read(values.width, layer.width)),
-      height: Math.max(0.02, read(values.height, layer.height)),
-    });
+    if (!typing) return;
+    const number = Number.parseFloat(typing.text);
+    setTyping(null);
+    if (!Number.isFinite(number)) return;
+    const value = typing.name === "width" || typing.name === "height" ? Math.max(0.02, number / 100) : number / 100;
+    onPlace({ ...layer, [typing.name]: value });
   };
   return (
     <fieldset className="grid grid-cols-2 gap-2">
@@ -776,8 +778,8 @@ function PlaceFields({
             type="number"
             inputMode="decimal"
             step="0.5"
-            value={values[name]}
-            onChange={(event) => setValues((current) => ({ ...current, [name]: event.target.value }))}
+            value={typing?.name === name ? typing.text : percent(layer[name])}
+            onChange={(event) => setTyping({ name, text: event.target.value })}
             onBlur={apply}
             onKeyDown={(event) => {
               if (event.key === "Enter") apply();

@@ -240,6 +240,7 @@ test("layers resize from the keyboard, and typing on the canvas edits text witho
   await width.fill("50");
   await width.press("Enter");
   await expect.poll(async () => Number(await width.inputValue())).toBe(50);
+  await expect(width).toBeFocused();
 
   // Double-click the headline on the canvas and type: arrow keys move the caret, not the layer.
   const x = Number(await left.inputValue());
@@ -256,4 +257,116 @@ test("layers resize from the keyboard, and typing on the canvas edits text witho
   await expect(inline).toHaveCount(0);
   await expect(left).toHaveValue(String(x));
   await expect(page.getByTestId("properties").getByRole("textbox", { name: "Text" })).toHaveValue(/!.$/);
+});
+
+/** The colour at a point of the editor's canvas, as fractions of its size. */
+async function canvasPixel(page: Page, x: number, y: number) {
+  return page.getByTestId("design-canvas").evaluate(
+    (element, at) => {
+      const canvas = element.querySelector("canvas") as HTMLCanvasElement;
+      const context = canvas.getContext("2d") as CanvasRenderingContext2D;
+      return [...context.getImageData(Math.floor(at.x * canvas.width), Math.floor(at.y * canvas.height), 1, 1).data.slice(0, 3)];
+    },
+    { x, y },
+  );
+}
+const distance = (a: number[], b: number[]) => Math.hypot(...a.map((value, i) => value - b[i]!));
+
+test("clearing a text field keeps the layer, and it can follow the post again", async ({ page }) => {
+  test.setTimeout(120_000);
+  await campaign(page);
+  await openGraphic(page, "facebook");
+  const list = page.getByTestId("layer-list");
+  await list.getByRole("button", { name: "Headline", exact: true }).click();
+  const field = page.getByTestId("properties").getByRole("textbox", { name: "Text" });
+  const original = await field.inputValue();
+  await field.press("ControlOrMeta+a");
+  await field.press("Backspace");
+  // Still there to type into, though the headline is gone from the graphic for now.
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("");
+  await page.keyboard.type("Fresh bread");
+  await expect(field).toHaveValue("Fresh bread");
+  await field.press("ControlOrMeta+a");
+  await field.press("Backspace");
+  await field.blur();
+  await expect(list.getByRole("button", { name: "Headline", exact: true })).toBeVisible();
+  await page.getByTestId("properties").getByRole("button", { name: "Use the post's words" }).click();
+  await expect(field).toHaveValue(original);
+  // One run of typing is one undo step.
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(field).toHaveValue("");
+});
+
+test("a photo from the asset library can be swapped in, saved and exported", async ({ page }) => {
+  test.setTimeout(150_000);
+  const ws = await campaign(page);
+  const campaignUrl = page.url();
+  await page.goto(`/${ws}/library`);
+  await ready(page);
+  await page.getByTestId("file-input").setInputFiles("tests/fixtures/photo.jpg");
+  await expect(page.getByTestId("source-row").filter({ hasText: "photo.jpg" }).locator("[data-status]")).toHaveAttribute("data-status", "ready", {
+    timeout: 45_000,
+  });
+  await page.goto(campaignUrl);
+  await ready(page);
+  await openGraphic(page, "facebook");
+  await page.getByLabel("Template").selectOption("photo-overlay");
+  await page.getByTestId("layer-list").getByRole("button", { name: "Photo", exact: true }).click();
+  // No photo yet: the photo's place is a block of the brand's primary colour.
+  const primary = [0x1e, 0x3a, 0x5f];
+  await expect.poll(async () => distance(await canvasPixel(page, 0.97, 0.5), primary)).toBeLessThan(10);
+
+  await page.getByTestId("properties").getByRole("button", { name: "Change photo" }).click();
+  await page.getByTestId("photo-choices").getByRole("button").first().click();
+  await expect.poll(async () => distance(await canvasPixel(page, 0.97, 0.5), primary)).toBeGreaterThan(60);
+  await page.getByTestId("save-design").click();
+  await expect(page.getByTestId("save-state")).toHaveText("Saved");
+
+  await page.reload();
+  await ready(page);
+  await expect(page.getByTestId("design-canvas")).toBeVisible();
+  await expect.poll(async () => distance(await canvasPixel(page, 0.97, 0.5), primary)).toBeGreaterThan(60);
+  const file = await downloadFrom(page, `Download ${RATIO_NAMES["1:1"]}`);
+  expect(jpegSize(file.bytes)).toEqual(IMAGE_SIZES["1:1"]);
+});
+
+test("layers move and resize with the mouse, and undo puts them back", async ({ page }) => {
+  test.setTimeout(120_000);
+  await campaign(page);
+  await openGraphic(page, "facebook");
+  await page.getByTestId("layer-list").getByRole("button", { name: "Headline", exact: true }).click();
+  const field = (name: string) => page.getByTestId("properties").getByRole("spinbutton", { name });
+  const read = async () => ({
+    x: Number(await field("Left").inputValue()),
+    y: Number(await field("Top").inputValue()),
+    width: Number(await field("Width").inputValue()),
+    height: Number(await field("Height").inputValue()),
+  });
+  const start = await read();
+  const box = (await page.getByTestId("design-canvas").boundingBox())!;
+  const at = (fx: number, fy: number) => ({ x: box.x + (box.width * fx) / 100, y: box.y + (box.height * fy) / 100 });
+
+  // Drag the headline right and down.
+  const grab = at(start.x + 2, start.y + 2);
+  await page.mouse.move(grab.x, grab.y);
+  await page.mouse.down();
+  await page.mouse.move(grab.x + 30, grab.y + 20, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await read()).x).toBeGreaterThan(start.x);
+  const moved = await read();
+  expect(moved.width).toBe(start.width);
+
+  // Pull the bottom-right handle in.
+  const corner = at(moved.x + moved.width, moved.y + moved.height);
+  await page.mouse.move(corner.x, corner.y);
+  await page.mouse.down();
+  await page.mouse.move(corner.x - 40, corner.y - 10, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await read()).width).toBeLessThan(moved.width);
+
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(read).toEqual(moved);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(read).toEqual(start);
 });
