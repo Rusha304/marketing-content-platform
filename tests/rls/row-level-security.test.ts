@@ -75,7 +75,7 @@ describe("functions", () => {
       expect(rows).toEqual([]);
     }));
 
-  it("are not callable by signed-out visitors, except the health check", () =>
+  it("are not callable by signed-out visitors, except the health check and Meta's callbacks", () =>
     inRolledBackTransaction(async (db) => {
       const { rows } = await db.query(
         `select p.oid::regprocedure::text as fn from pg_proc p
@@ -83,7 +83,8 @@ describe("functions", () => {
            and has_function_privilege('anon', p.oid, 'execute')
          order by 1`,
       );
-      expect(rows).toEqual([{ fn: "schema_ready()" }]);
+      // Meta's callbacks arrive without a session: they can only leave a request for the job runner to verify.
+      expect(rows).toEqual([{ fn: "receive_meta_revocation(text)" }, { fn: "schema_ready()" }]);
     }));
 
   it("in the private schema are not exposed through the Data API", () =>
