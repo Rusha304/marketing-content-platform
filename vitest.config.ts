@@ -37,6 +37,19 @@ export default defineConfig({
           hookTimeout: 30_000,
         },
       },
+      {
+        // On demand only (pnpm test:evals): these call real AI providers.
+        resolve: { alias },
+        test: {
+          name: "evals",
+          environment: "node",
+          include: ["tests/evals/**/*.eval.ts"],
+          setupFiles: ["./tests/evals/setup.ts"],
+          fileParallelism: false,
+          testTimeout: 180_000,
+          hookTimeout: 30_000,
+        },
+      },
     ],
   },
 });

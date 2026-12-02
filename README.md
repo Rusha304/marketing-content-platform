@@ -19,6 +19,7 @@ offline with no API keys in mock mode.
 pnpm install
 pnpm db:start     # first run downloads the Supabase images
 pnpm env:local    # writes .env.local from the running stack
+pnpm db:reset     # once, so the database's scheduler gets the values above
 pnpm dev
 ```
 
@@ -43,9 +44,10 @@ Changes to `supabase/config.jsonc` or `supabase/templates/` take effect after
 - The interface is in English and Korean. It follows the browser until you pick
   a language.
 
-`pnpm env:local` only fills in the three Supabase values. It leaves everything
-else in `.env.local` alone and refuses to replace values that differ from the
-local ones, such as a hosted project's keys, unless you pass `--force`.
+`pnpm env:local` fills in the three Supabase values, plus `CRON_SECRET`,
+`JOBS_TICK_URL` and `URL_FETCH_ALLOW_LOCAL` when they are empty. It leaves
+everything else in `.env.local` alone and refuses to replace values that differ
+from the local ones, such as a hosted project's keys, unless you pass `--force`.
 
 ## Library
 
@@ -55,10 +57,16 @@ the background: text is read page by page, embedded, and facts are pulled out
 for review. Facts can be confirmed, rejected or corrected, and show the page
 they came from.
 
+Each workspace has 300 MB of storage. Files count by their real size, checked
+after upload; a refused file is removed and stops counting. Deleting an item
+frees its space at once; its stored files are removed by the job runner a few
+hours later.
+
 Background work runs through a job queue. Locally the database calls
-`/api/jobs/tick` every minute, and new work also starts it straight away. For
-that, `.env.local` needs `CRON_SECRET` and `JOBS_TICK_URL`, which
-`pnpm env:local` fills in for local use.
+`/api/jobs/tick` every minute, and new work also starts it straight away. The
+database reads the tick's address and secret (`JOBS_TICK_URL`, `CRON_SECRET`)
+from Vault, which is filled from `.env.local` when the database is reset; that
+is why `pnpm db:reset` follows the first `pnpm env:local`.
 
 If `pnpm dev` starts reloading pages endlessly (usually after `next.config.ts`
 changes or a production build), its build cache is stale: stop it, delete
@@ -76,24 +84,33 @@ and set the chains, for example:
 ```
 AI_CHAIN_EXTRACT=google:gemini-3.5-flash-lite,google:gemini-3.6-flash
 AI_CHAIN_VISION=google:gemini-3.5-flash-lite,google:gemini-3.6-flash
-AI_CHAIN_DOCUMENT=google:gemini-3.6-flash,google:gemini-3.5-flash-lite
+AI_CHAIN_DOCUMENT=google:gemini-3.5-flash-lite,google:gemini-3.6-flash
 EMBEDDING_MODEL=gemini-embedding-2
 EMBEDDING_DIM=768
 ```
 
-Model ids change often; check the provider's model list before relying on these.
+Flash-lite comes first because it answers in a second or two; the larger
+model is the fallback. Model ids change often; check the provider's model list
+before relying on these. `pnpm test:evals` runs real material through the real
+models to check a key and its chains.
 
 ## Checks
 
-| Command          | What it runs                                      |
-| ---------------- | ------------------------------------------------- |
-| `pnpm lint`      | ESLint, zero warnings allowed                     |
-| `pnpm typecheck` | Route type generation and `tsc`                   |
-| `pnpm test`      | Unit tests                                        |
-| `pnpm test:rls`  | Grant and row-level security tests, local only     |
-| `pnpm test:e2e`  | Playwright, in mock mode                          |
+| Command           | What it runs                                                                                          |
+| ----------------- | ----------------------------------------------------------------------------------------------------- |
+| `pnpm lint`       | ESLint, zero warnings allowed                                                                         |
+| `pnpm typecheck`  | Route type generation and `tsc`                                                                       |
+| `pnpm test`       | Unit tests, in mock mode                                                                              |
+| `pnpm test:rls`   | Against local Supabase, in mock mode: grants, row-level security, storage, ingestion and the job runner |
+| `pnpm test:e2e`   | Playwright, in mock mode                                                                              |
+| `pnpm test:evals` | On demand only: real material through the real AI models; needs `GOOGLE_GENERATIVE_AI_API_KEY`         |
 
 Before the first end-to-end run: `pnpm exec playwright install chromium`.
+
+`pnpm test:e2e` reuses a dev server already running on port 3000, and stops at
+once if that server is not in mock mode. `pnpm test:rls` and `pnpm test:e2e`
+both serve test pages on port 3999 and share the local database, so run them
+one after the other, not together.
 
 ## Database changes
 

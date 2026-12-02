@@ -16,6 +16,7 @@
     "test": "vitest run --project unit",
     "test:rls": "vitest run --project rls",
     "test:e2e": "playwright test",
+    "test:evals": "vitest run --project evals",
     "db:start": "supabase start",
     "db:stop": "supabase stop",
     "db:reset": "supabase db reset",

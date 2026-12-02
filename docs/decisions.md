@@ -211,9 +211,12 @@ lets people upload only to the exact path prepared for a source that is still
 uploading.
 
 **Every job step is safe to run twice.** Chunks are replaced, not added; fact
-extraction clears its own batch before inserting. A job whose runner died is
-claimed again after 10 minutes. A job waiting for an AI model gets its attempt
-back.
+extraction clears its own batch before inserting, and never adds a fresh copy
+of a fact someone confirmed, rejected or corrected (same subject, attribute and
+value). A job whose runner died is claimed again after 10 minutes, unless that
+was its last attempt: then the job and its source fail. Queuing a job that is
+already waiting pulls it forward and keeps its attempt count. A job waiting for
+an AI model gets its attempt back.
 
 **The tick answers at once.** `/api/jobs/tick` checks its bearer secret (both
 sides hashed, so lengths never differ), replies 202 and does the work in
@@ -230,10 +233,21 @@ facts say "In the text" instead of a page.
 Providers without a key, or that cannot take the input (Groq takes no PDFs or
 video), are skipped. An answer that fails the schema gets one retry with the
 validation error; rate limits, server errors, timeouts and failed connections
-move to the next provider. When none can answer, the job waits 15 minutes
-without using up an attempt, and the source shows "Waiting for AI". Answers
-are cached by a hash of task, model and input for 30 days. In mock mode
+move to the next provider. When every provider is rate-limited, the job waits
+15 minutes without using up an attempt, and the source shows "Waiting for AI";
+any other failure counts as an attempt. Answers are cached for 30 days by a
+hash of task, model, prompt and input (for files, the hash of their bytes), and
+an input with a missing field is never cached. The cache is shared between
+workspaces, which only ever returns an answer for identical input. In mock mode
 (`AI_MOCK=1`) rule-based stand-ins answer instead.
+
+**Models get the schema's shape, not its bounds.** Gemini refuses structured
+output schemas with many constraints ("too many states for serving"): long
+length caps, array limits, number bounds (Zod adds safe-integer bounds to every
+integer), patterns and formats. `lib/ai/wire.ts` sends the shape without them
+and validates the answer against the full Zod schema, so an out-of-bounds
+answer is still refused and retried once. Found by running real scans through
+the job handlers; a hand-written check with plain schemas had passed.
 
 **Embeddings.** `gemini-embedding-2` at 768 dimensions, which it normalises
 itself; the column is `vector(768)` with an HNSW cosine index. Changing either
@@ -262,6 +276,44 @@ uploads without frames; the server still checks its length.
 
 **The `ai` package's agent skill is left unapproved.** pnpm 12 asks before
 linking skills that packages ship; nothing in the app needs it.
+
+**Storage is written by people and cleaned by the job runner.** People can
+upload only to a prepared path, never delete. Deleting a source removes its
+rows (freeing quota at once); the runner removes files nothing points to once
+they are older than every upload token (3 hours against the tokens' 2). A
+signed upload token still works after its file was refused and removed, so a
+file written there again counts as orphaned too. Keyframe slots are
+`frame-0` to `frame-4`, and each keyframe is checked to be a WebP within the
+image size limit before it is kept.
+
+**The quota is enforced in the database.** `create_file_source` checks the
+declared size while holding the workspace's row lock, so two uploads cannot
+both squeeze in. The job then reserves the measured size (file plus keyframes)
+with `reserve_storage`, under the same lock. A refused file (wrong type, too
+large, duplicate, over quota) is removed and its size set to 0. The limit lives
+in `private.storage_limit()` and in `lib/config.ts`; a test keeps them equal.
+
+**Failure reasons are codes.** Sources store `error_code` and `error_params`
+(`duplicate`, `tooLarge`, `videoTooLong {seconds}`, `urlRefused {reason}`,
+...), and the interface writes the sentence in the reader's language. The
+English text in `error` is for logs only. Server-made image captions are left
+empty for the interface to label.
+
+**The library is paged.** 50 sources a page, newest first, with "Showing 1–50
+of N". A page past the end shows the last one.
+
+**The end-to-end tests refuse real models.** `/api/health` reports whether AI
+mock mode is on, and the Playwright setup stops when a reused dev server says
+it is off. Unit and database tests force mock mode themselves.
+
+### Checked with real models
+
+`pnpm test:evals` runs two image-only PDFs with different text, a photo and a
+style reference through the job handlers with `gemini-3.5-flash-lite` and
+`gemini-embedding-2`. Each scan was read on its own (its own call, its own
+text), chunks stored 768-dimension vectors, and prices, discounts and dates
+came out as facts. Every call took under 3 seconds. `gemini-3.6-flash` took
+about 27 seconds for one document, so it is the fallback, not the first choice.
 
 ### Checked against official documentation on 2 December 2026
 
