@@ -2,8 +2,7 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { AcceptInviteForm } from "@/components/app/simple-forms";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { signOut } from "@/lib/auth/actions";
+import { buttonVariants } from "@/components/ui/button";
 import { requireUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/db/server";
 
@@ -42,19 +41,12 @@ export default async function InvitePage({ params }: PageProps<"/invite/[token]"
           {invitation.email.toLowerCase() === user.email.toLowerCase() ? (
             <AcceptInviteForm token={token} />
           ) : (
-            <>
-              <Alert role="alert">
-                <AlertDescription>
-                  {t("invite.wrongAccount", { email: invitation.email, current: user.email })}
-                </AlertDescription>
-              </Alert>
-              <form action={signOut}>
-                <input type="hidden" name="next" value={`/invite/${token}`} />
-                <Button type="submit" variant="outline">
-                  {t("auth.signOut")}
-                </Button>
-              </form>
-            </>
+            // The header's Sign out brings them back to this invite.
+            <Alert role="alert">
+              <AlertDescription>
+                {t("invite.wrongAccount", { email: invitation.email, current: user.email })}
+              </AlertDescription>
+            </Alert>
           )}
         </>
       )}

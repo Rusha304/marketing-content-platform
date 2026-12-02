@@ -2,11 +2,13 @@ import { getTranslations } from "next-intl/server";
 import { LanguageSwitcher } from "@/components/app/language-switcher";
 import { Button } from "@/components/ui/button";
 import { signOut } from "@/lib/auth/actions";
-import { requireUser } from "@/lib/auth/session";
+import { getUser } from "@/lib/auth/session";
+import { KeepInvite } from "@/components/auth/keep-invite";
 
 /** Pages for a signed-in person outside any workspace. */
 export default async function AccountLayout({ children }: LayoutProps<"/">) {
-  const user = await requireUser();
+  // Each page decides where sign-in should bring the person back to.
+  const user = await getUser();
   const t = await getTranslations();
   return (
     <div className="flex flex-1 flex-col">
@@ -16,9 +18,10 @@ export default async function AccountLayout({ children }: LayoutProps<"/">) {
           <div className="ml-auto flex items-center gap-2">
             <LanguageSwitcher />
             <span className="hidden text-sm text-muted-foreground sm:inline" data-testid="account-email">
-              {user.email}
+              {user?.email}
             </span>
             <form action={signOut}>
+              <KeepInvite />
               <Button type="submit" variant="outline" size="sm">
                 {t("auth.signOut")}
               </Button>
