@@ -4,9 +4,11 @@ import { existsSync } from "node:fs";
 if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 process.env.AI_MOCK = "0";
 
-// Chains left empty get the Gemini chain the README suggests.
+// Chains left empty get the Gemini chain the README suggests. Flash-Lite
+// comes first for drafting too: 3.6 Flash often took longer than a job step
+// may run.
 const gemini = "google:gemini-3.5-flash-lite,google:gemini-3.6-flash";
-for (const name of ["AI_CHAIN_EXTRACT", "AI_CHAIN_VISION", "AI_CHAIN_DOCUMENT"]) {
+for (const name of ["AI_CHAIN_EXTRACT", "AI_CHAIN_VISION", "AI_CHAIN_DOCUMENT", "AI_CHAIN_VERIFY", "AI_CHAIN_DRAFT"]) {
   process.env[name] ||= gemini;
 }
 
