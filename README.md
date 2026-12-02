@@ -22,11 +22,26 @@ pnpm env:local    # writes .env.local from the running stack
 pnpm dev
 ```
 
-Open <http://localhost:3000>. The page shows whether the database is reachable
-and whether mock mode is on. `GET /api/health` returns the same database check.
+Open <http://localhost:3000> and create an account. Your first workspace is
+created when you first sign in. `GET /api/health` reports whether the database
+is reachable and migrated.
 
-Supabase Studio is at <http://127.0.0.1:54323> and test emails land at
-<http://127.0.0.1:54324>.
+Supabase Studio is at <http://127.0.0.1:54323>. Emails, such as magic links,
+are not delivered locally; they land in Mailpit at <http://127.0.0.1:54324>.
+
+Changes to `supabase/config.jsonc` or `supabase/templates/` take effect after
+`pnpm db:stop && pnpm db:start`.
+
+## Sign-in and workspaces
+
+- Sign up with email and password, or sign in with a magic link.
+- Owners invite people from Settings > Members. The invite link works for 7
+  days, only for the invited address. With `RESEND_API_KEY` set it is also
+  emailed; either way the owner can copy it.
+- Roles: owners manage members and settings; editors create content; reviewers
+  comment and approve. A workspace always keeps at least one owner.
+- The interface is in English and Korean. It follows the browser until you pick
+  a language.
 
 `pnpm env:local` only fills in the three Supabase values. It leaves everything
 else in `.env.local` alone and refuses to replace values that differ from the

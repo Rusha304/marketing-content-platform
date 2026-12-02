@@ -90,3 +90,64 @@ None of these blocks the build. Details that matter later are noted here.
 | Vercel Hobby | 300 s functions; personal or non-commercial use only | As the spec assumes |
 | Vercel Hobby cron | Still daily. A newer Schedules feature (beta) allows every 15 minutes | No change: the spec uses `pg_cron` |
 | Vercel Hobby data | Terms allow Hobby content to be used for model training unless opted out | Owner to opt out before real data is deployed (M8) |
+
+## M1. Auth, workspaces and roles
+
+**Invitations get their own table.** The spec's data model has no place for a
+pending invite. `workspace_invitations` stores the address, role, expiry (7
+days) and only the SHA-256 of the token. Supabase's built-in invite email needs
+the secret key, which the spec reserves for the job runner.
+
+**Membership changes go through database functions.** Browser roles can read
+membership but cannot write it. `invite_member`, `accept_invitation`,
+`change_member_role` and `remove_member` check the caller's role, keep at least
+one owner (locking the workspace row so two owners cannot demote each other at
+once), and write the audit log. Only owners see invitations and the audit log.
+
+**Policies look up the caller's workspaces once per query.**
+`private.my_workspace_ids()` is used as `id in (select ...)`, which Postgres
+evaluates once per statement. `is_member` and `has_role` remain for functions.
+
+**An invite only works for the address it was sent to.** The check reads
+`auth.users.email` and `email_confirmed_at`, not the JWT. Locally, email
+confirmation is off, so this proves nothing about owning the mailbox there; on a
+hosted project confirmation is on by default and the check is meaningful.
+
+**The first workspace is created after sign-in, not on sign-up.** Every sign-in
+path (password, magic link, confirmation link) runs `ensure_workspace`, which is
+safe to call twice at once. Someone on their way to accept an invite skips it,
+so they do not get a spare empty workspace. It never runs during a page render.
+
+**Email links use a token hash.** Custom templates in `supabase/templates` point
+at `/auth/confirm?token_hash=...`, which works in any browser, unlike the PKCE
+code flow. Where to go afterwards is kept in a short-lived cookie, never read
+from the link, so the link cannot be used as an open redirect.
+
+**Magic links do not create accounts** (`shouldCreateUser: false`), and an
+unknown address gets the same reply as a known one.
+
+**Sign-out ends only this session** (`scope: "local"`), not every device.
+
+**Locale comes from a cookie, then the browser.** No locale in the URL, so
+workspace URLs stay the same in both languages. Workspace `default_language` is
+for generated posts, not the interface.
+
+**Native `<select>` elements.** Role, time zone and language pickers use the
+browser's select, which works before JavaScript loads and is accessible without
+extra code.
+
+**Resend is optional and never the only route.** Without `RESEND_API_KEY`
+nothing is sent. The owner always sees the invite link to copy, because a free
+Resend account without a verified domain only delivers to its own address.
+`EMAIL_FROM` sets the sender.
+
+**Workspace ids in URLs.** `/[workspace]/...` uses the id. The last one used is
+remembered in a cookie and checked against membership before use.
+
+### Carried forward
+
+| Item | For |
+| --- | --- |
+| Hosted Supabase's built-in email only reaches team members, about 2 per hour. Magic links and confirmation emails need custom SMTP (for example Resend SMTP) | M8 |
+| The email templates and redirect URLs in `supabase/config.jsonc` apply locally only. Set the same on the hosted project | M8 |
+| Hosted auth rate limits are per IP, so server-side calls share the server's IP | M8 |
