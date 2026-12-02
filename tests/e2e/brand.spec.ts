@@ -147,6 +147,7 @@ test("a failed logo shows its reason, and Retry only when trying again could hel
       { onConflict: "workspace_id" },
     );
     if (kit.error) throw kit.error;
+    return data.id;
   };
 
   // Refused for what the file is: it is gone, so Retry cannot help.
@@ -156,12 +157,16 @@ test("a failed logo shows its reason, and Retry only when trying again could hel
   await expect(page.getByText("This file type is not supported.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
 
-  // Failed for some other reason: Retry queues it again.
-  await failedLogo("failed");
+  // Failed for some other reason: Retry queues it again. (The file does not
+  // exist, so the job runner may fail it again at once; the queued job is the
+  // proof.)
+  const logo = await failedLogo("failed");
   await page.reload();
   await expect(page.getByText("Processing failed. Try again later.")).toBeVisible();
   await page.getByRole("button", { name: "Retry" }).click();
-  await expect(page.getByTestId("logo-box")).not.toHaveAttribute("data-state", "failed");
+  await expect
+    .poll(async () => (await db.from("jobs").select("id").eq("dedupe_key", `ingest_extract:${logo}`)).data?.length ?? 0)
+    .toBe(1);
 });
 
 test("the asset library finds assets by description, and keeps the ones people write", async ({ page }) => {
