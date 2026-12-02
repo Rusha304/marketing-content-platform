@@ -130,5 +130,10 @@
     "title": "Something went wrong",
     "body": "The page could not be loaded. Please try again.",
     "retry": "Try again"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "body": "This page does not exist, or you do not have access to it.",
+    "home": "Go to my workspace"
   }
 }

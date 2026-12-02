@@ -31,11 +31,24 @@ export function GeneralForm({
       <fieldset disabled={!canEdit || pending} className="flex flex-col gap-4">
         <div className="flex flex-col gap-2">
           <Label htmlFor={`${id}-name`}>{t("settings.name")}</Label>
-          <Input id={`${id}-name`} name="name" defaultValue={workspace.name} maxLength={120} required />
+          <Input
+            key={workspace.name}
+            id={`${id}-name`}
+            name="name"
+            defaultValue={workspace.name}
+            maxLength={120}
+            required
+          />
         </div>
         <div className="flex flex-col gap-2">
           <Label htmlFor={`${id}-tz`}>{t("settings.timezone")}</Label>
-          <NativeSelect id={`${id}-tz`} name="timezone" defaultValue={workspace.timezone}>
+          {/* Keyed so a saved value shows at once instead of the stale default. */}
+          <NativeSelect
+            key={workspace.timezone}
+            id={`${id}-tz`}
+            name="timezone"
+            defaultValue={workspace.timezone}
+          >
             {timeZones.map((zone) => (
               <option key={zone} value={zone}>
                 {zone}
@@ -45,7 +58,12 @@ export function GeneralForm({
         </div>
         <div className="flex flex-col gap-2">
           <Label htmlFor={`${id}-lang`}>{t("settings.defaultLanguage")}</Label>
-          <NativeSelect id={`${id}-lang`} name="default_language" defaultValue={workspace.defaultLanguage}>
+          <NativeSelect
+            key={workspace.defaultLanguage}
+            id={`${id}-lang`}
+            name="default_language"
+            defaultValue={workspace.defaultLanguage}
+          >
             {LOCALES.map((locale) => (
               <option key={locale} value={locale} lang={locale}>
                 {t(`common.languages.${locale}`)}

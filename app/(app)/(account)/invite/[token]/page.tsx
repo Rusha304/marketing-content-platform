@@ -1,8 +1,8 @@
+import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { AcceptInviteForm } from "@/components/app/simple-forms";
-import { LanguageSwitcher } from "@/components/app/language-switcher";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { signOut } from "@/lib/auth/actions";
 import { requireUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/db/server";
@@ -22,11 +22,15 @@ export default async function InvitePage({ params }: PageProps<"/invite/[token]"
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-4 px-6 py-16">
-      <LanguageSwitcher className="self-end" />
       {!usable ? (
-        <Alert variant="destructive" role="alert">
-          <AlertDescription>{t("invite.invalid")}</AlertDescription>
-        </Alert>
+        <>
+          <Alert variant="destructive" role="alert">
+            <AlertDescription>{t("invite.invalid")}</AlertDescription>
+          </Alert>
+          <Link href="/" className={buttonVariants({ variant: "outline", className: "self-start" })}>
+            {t("notFound.home")}
+          </Link>
+        </>
       ) : (
         <>
           <h1 className="text-2xl font-semibold tracking-tight">

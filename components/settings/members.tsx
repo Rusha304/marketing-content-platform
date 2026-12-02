@@ -68,7 +68,13 @@ function MemberItem({
               <Label htmlFor={`${id}-role`} className="sr-only">
                 {t("members.changeRole", { email: member.email })}
               </Label>
-              <NativeSelect id={`${id}-role`} name="role" defaultValue={member.role} className="w-32">
+              <NativeSelect
+                key={member.role}
+                id={`${id}-role`}
+                name="role"
+                defaultValue={member.role}
+                className="w-32"
+              >
                 <RoleOptions />
               </NativeSelect>
               <Button type="submit" variant="outline" size="sm" disabled={rolePending}>
@@ -118,10 +124,35 @@ export function MemberList({
   );
 }
 
+function InviteLink({ link, email, emailed }: { link: string; email: string; emailed: boolean }) {
+  const t = useTranslations();
+  const [copied, setCopied] = useState(false);
+  return (
+    <div role="status" className="flex flex-col gap-2 rounded-lg border bg-muted/40 p-3 text-sm">
+      <p>
+        {emailed ? t("members.inviteEmailed", { email }) : t("members.inviteCreated", { email })}{" "}
+        {!emailed && t("members.inviteShareLink")}
+      </p>
+      <div className="flex gap-2">
+        <Input readOnly value={link} aria-label={t("members.inviteShareLink")} data-testid="invite-link" />
+        <Button
+          type="button"
+          variant="outline"
+          onClick={async () => {
+            await navigator.clipboard.writeText(link);
+            setCopied(true);
+          }}
+        >
+          {copied ? t("common.copied") : t("common.copy")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export function InviteForm({ workspace }: { workspace: string }) {
   const t = useTranslations();
   const [state, action, pending] = useActionState(inviteMember, {});
-  const [copied, setCopied] = useState(false);
   const id = useId();
 
   return (
@@ -144,27 +175,13 @@ export function InviteForm({ workspace }: { workspace: string }) {
       </form>
       <FormMessage state={state} invalid={t("members.errors.invalidEmail")} />
       {state.ok && state.link && (
-        <div role="status" className="flex flex-col gap-2 rounded-lg border bg-muted/40 p-3 text-sm">
-          <p>
-            {state.emailed
-              ? t("members.inviteEmailed", { email: state.email ?? "" })
-              : t("members.inviteCreated", { email: state.email ?? "" })}{" "}
-            {!state.emailed && t("members.inviteShareLink")}
-          </p>
-          <div className="flex gap-2">
-            <Input readOnly value={state.link} aria-label={t("members.inviteShareLink")} data-testid="invite-link" />
-            <Button
-              type="button"
-              variant="outline"
-              onClick={async () => {
-                await navigator.clipboard.writeText(state.link ?? "");
-                setCopied(true);
-              }}
-            >
-              {copied ? t("common.copied") : t("common.copy")}
-            </Button>
-          </div>
-        </div>
+        // Keyed by the link, so "Copied" resets for every new invite.
+        <InviteLink
+          key={state.link}
+          link={state.link}
+          email={state.email ?? ""}
+          emailed={state.emailed ?? false}
+        />
       )}
     </div>
   );
