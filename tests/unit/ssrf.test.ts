@@ -2,7 +2,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { gzipSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { isPublicAddress, localExceptions, publicFetch, safeFetch, SsrfError } from "@/lib/security/ssrf";
+import { isPublicAddress, localExceptions, publicFetch, readCapped, safeFetch, SsrfError } from "@/lib/security/ssrf";
 
 let server: Server;
 let other: Server;
@@ -191,6 +191,34 @@ describe("publicFetch", () => {
       await blocked(publicFetch(url));
     },
   );
+});
+
+describe("readCapped", () => {
+  const stream = (sizes: number[]) =>
+    new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const size of sizes) controller.enqueue(new Uint8Array(size).fill(65));
+        controller.close();
+      },
+    });
+
+  it("reads a body up to the limit", async () => {
+    expect((await readCapped(stream([400, 600]), 1000)).byteLength).toBe(1000);
+    expect((await readCapped(null, 10)).byteLength).toBe(0);
+  });
+
+  it("refuses a body that grows past the limit, without reading the rest", async () => {
+    let pulled = 0;
+    const endless = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled++;
+        controller.enqueue(new Uint8Array(1024));
+      },
+    });
+    await blocked(readCapped(endless, 10_000), "too_large");
+    expect(pulled).toBeLessThan(20);
+    await blocked(readCapped(stream([600, 600]), 1000), "too_large");
+  });
 });
 
 describe("localExceptions", () => {

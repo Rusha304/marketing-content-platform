@@ -166,6 +166,38 @@ async function afterUnexpected(db: ServiceClient, row: Scheduled, error: unknown
   return end("failed", "publish_failed");
 }
 
+/**
+ * Asks the adapter, with no token and no network, whether what an earlier run
+ * saved proves the post went out (Instagram's media id, Facebook's post id,
+ * LinkedIn's post URN). Returns the published result, or null.
+ */
+async function resumeOffline(adapter: ChannelAdapter, row: AccountRow, input: PublishInput, state: ProviderState) {
+  const offline: typeof fetch = async () => {
+    throw new Error("The account is not connected.");
+  };
+  const account: SocialAccount = {
+    id: row.id,
+    provider: row.provider,
+    externalId: row.external_id,
+    displayName: row.display_name,
+    handle: row.handle,
+    meta: (row.meta ?? {}) as Record<string, unknown>,
+    tokens: { accessToken: "", refreshToken: null, expiresAt: null },
+  };
+  try {
+    const result = await adapter.publish(account, input, state, {
+      fetch: offline,
+      checkpoint: async () => {},
+      saveTokens: async () => {
+        throw new AccountGoneError();
+      },
+    });
+    return result.status === "published" ? result : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Publishes a row this run has claimed. `row.attempts` already counts this attempt. */
 async function publishClaimed(db: ServiceClient, row: Scheduled) {
   const id = row.id;
@@ -210,39 +242,7 @@ async function publishClaimed(db: ServiceClient, row: Scheduled) {
     return;
   }
 
-  const accountRow = await db.from("social_accounts").select("*").eq("id", row.social_account_id).single();
-  if (accountRow.error || accountRow.data.status !== "active") {
-    if (state.finalSent) await mayBeLive("the account was disconnected before the result was known.");
-    else await fail("The account is not connected. Connect it again, then try again.", "account_inactive");
-    return;
-  }
   const adapter = adapterFor(snapshot.post.channel, testAdapters);
-  // Bluesky's host comes from the account's own DID document, so it gets the guarded fetch.
-  const http = testFetch ?? (adapter.provider === "bluesky" ? publicFetch : fetch);
-  let account: SocialAccount;
-  try {
-    account = accountFrom(accountRow.data);
-    // Renew a token about to run out before using it.
-    const expiring = account.tokens.expiresAt && account.tokens.expiresAt.getTime() < Date.now() + 5 * 60_000;
-    if (expiring && adapter.refreshToken) {
-      account = { ...account, tokens: await adapter.refreshToken(account, { fetch: http }) };
-      await saveTokens(db, account.id, account.tokens);
-    }
-  } catch (error) {
-    if (error instanceof AccountGoneError) {
-      if (state.finalSent) await mayBeLive("the account was disconnected before the result was known.");
-      else await fail("The account was disconnected.", "account_inactive");
-      return;
-    }
-    if (error instanceof ReconnectError) {
-      await db.from("social_accounts").update({ status: "needs_reconnect", updated_at: new Date().toISOString() }).eq("id", row.social_account_id).eq("status", "active");
-      if (state.finalSent) await mayBeLive("the account needs to be connected again.");
-      else await fail("The account needs to be connected again.", "reconnect");
-      return;
-    }
-    throw error;
-  }
-
   const input: PublishInput = {
     channel: snapshot.post.channel,
     language: snapshot.post.language,
@@ -272,6 +272,66 @@ async function publishClaimed(db: ServiceClient, row: Scheduled) {
     return;
   }
 
+  const published = async (done: Extract<PublishResult, { status: "published" }>) => {
+    await update(db, id, {
+      status: "published",
+      external_post_id: done.externalId,
+      permalink: done.permalink,
+      published_at: new Date().toISOString(),
+      last_error: null,
+      error_code: null,
+      provider_state: state as NonNullable<Json>,
+    });
+    await db.rpc("sync_post_status", { post: row.post_variant_id });
+    await db.from("audit_log").insert({
+      workspace_id: row.workspace_id,
+      actor_id: row.created_by,
+      action: "post.published",
+      entity: "scheduled_post",
+      entity_id: id,
+      data: { permalink: done.permalink },
+    });
+    await notify(db, row, "published", campaign);
+  };
+
+  const accountRow = await db.from("social_accounts").select("*").eq("id", row.social_account_id).maybeSingle();
+  if (!accountRow.data || accountRow.data.status !== "active" || !accountRow.data.access_token_enc) {
+    if (!state.finalSent) {
+      await fail("The account is not connected. Connect it again, then try again.", "account_inactive");
+      return;
+    }
+    // The account went away after the final request. What the last run saved may still prove the
+    // post went out; nothing can be sent from here: no token, and a network that refuses everything.
+    const saved = accountRow.data ? await resumeOffline(adapter, accountRow.data, input, state) : null;
+    if (saved) await published(saved);
+    else await mayBeLive("the account was disconnected before the result was known.");
+    return;
+  }
+  // Bluesky's host comes from the account's own DID document, so it gets the guarded fetch.
+  const http = testFetch ?? (adapter.provider === "bluesky" ? publicFetch : fetch);
+  let account: SocialAccount;
+  try {
+    account = accountFrom(accountRow.data);
+    // Renew a token about to run out before using it; a run picking up after the final request
+    // only reads what it saved, so it does not renew.
+    const expiring = account.tokens.expiresAt && account.tokens.expiresAt.getTime() < Date.now() + 5 * 60_000;
+    if (expiring && adapter.refreshToken && !state.finalSent) {
+      account = { ...account, tokens: await adapter.refreshToken(account, { fetch: http }) };
+      await saveTokens(db, account.id, account.tokens);
+    }
+  } catch (error) {
+    if (error instanceof AccountGoneError) {
+      await fail("The account was disconnected.", "account_inactive");
+      return;
+    }
+    if (error instanceof ReconnectError) {
+      await db.from("social_accounts").update({ status: "needs_reconnect", updated_at: new Date().toISOString() }).eq("id", row.social_account_id).eq("status", "active");
+      await fail("The account needs to be connected again.", "reconnect");
+      return;
+    }
+    throw error;
+  }
+
   let result: PublishResult;
   try {
     result = await adapter.publish(account, input, state, {
@@ -292,25 +352,7 @@ async function publishClaimed(db: ServiceClient, row: Scheduled) {
   }
 
   if (result.status === "published") {
-    await update(db, id, {
-      status: "published",
-      external_post_id: result.externalId,
-      permalink: result.permalink,
-      published_at: new Date().toISOString(),
-      last_error: null,
-      error_code: null,
-      provider_state: state as NonNullable<Json>,
-    });
-    await db.rpc("sync_post_status", { post: row.post_variant_id });
-    await db.from("audit_log").insert({
-      workspace_id: row.workspace_id,
-      actor_id: row.created_by,
-      action: "post.published",
-      entity: "scheduled_post",
-      entity_id: id,
-      data: { permalink: result.permalink },
-    });
-    await notify(db, row, "published", campaign);
+    await published(result);
     return;
   }
   // Waiting on the platform does not use up an attempt.
@@ -320,7 +362,9 @@ async function publishClaimed(db: ServiceClient, row: Scheduled) {
     await update(db, id, { provider_state: state as NonNullable<Json>, attempts: unused });
     throw new RetryLaterError("Waiting for the platform to process the media", Math.max(5, result.retryAfterSec));
   }
-  if (state.finalSent) {
+  // After the final request went out, or when the platform itself says the post may be live
+  // (Instagram finding its container already published), a person checks.
+  if (state.finalSent || result.code === "needs_attention") {
     await mayBeLive(result.error);
     return;
   }

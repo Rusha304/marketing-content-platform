@@ -528,6 +528,44 @@ describe("a publish run racing a person", () => {
     expect(notes?.map((note) => note.kind).sort()).toEqual(["needs_attention", "publish_failed", "publish_failed"]);
   });
 
+  it("stops for a person when the platform says the post may already be live, even before the final request", async () => {
+    const ws = await team("Already live");
+    const account = (await connect(owner, ws)).data!;
+    const { post } = await approvedPost(ws);
+    const scheduled = (await schedule(editor, post, account, new Date())).data as string;
+    // Instagram, retried after "needs attention", finds its container already published.
+    setPublishDepsForTests({
+      adapters: adapter(async () => ({ status: "failed", retryable: false, error: "Instagram reports this post as already published.", code: "needs_attention" })),
+    });
+    await run(scheduled);
+    expect(await row(scheduled)).toMatchObject({ status: "needs_attention", error_code: "needs_attention" });
+  });
+
+  it("records a post that went out before its account was removed, from what the last run saved", async () => {
+    const ws = await team("Removed after sending");
+    const account = (await connect(owner, ws)).data!;
+    const first = await approvedPost(ws);
+    const proven = (await schedule(editor, first.post, account, new Date())).data as string;
+    const second = await approvedPost(ws);
+    const unproven = (await schedule(editor, second.post, account, new Date())).data as string;
+    await db.from("scheduled_posts").update({ status: "publishing", provider_state: { finalSent: true, postId: "p5" }, attempts: 1 }).eq("id", proven);
+    await db.from("scheduled_posts").update({ status: "publishing", provider_state: { finalSent: true }, attempts: 1 }).eq("id", unproven);
+    // Meta removes the app while both are in flight (an owner's disconnect would be refused).
+    await db.from("social_accounts").update({ status: "disconnected", access_token_enc: null, refresh_token_enc: null }).eq("id", account);
+    let network = false;
+    setPublishDepsForTests({
+      fetch: (async () => {
+        network = true;
+        throw new Error("no network in this test");
+      }) as typeof fetch,
+    });
+    await run(proven);
+    await run(unproven);
+    expect(await row(proven)).toMatchObject({ status: "published", permalink: expect.stringMatching(/\/p5$/) });
+    expect(await row(unproven)).toMatchObject({ status: "needs_attention" });
+    expect(network).toBe(false);
+  });
+
   it("marks the account when Instagram says its sign-in or permission is gone", async () => {
     const ws = await team("Instagram auth");
     const account = (await connect(owner, ws)).data!;

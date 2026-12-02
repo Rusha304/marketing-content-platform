@@ -158,7 +158,12 @@ describe("publishing to LinkedIn", () => {
       },
     ]);
     for (const request of requests) expect(request.signal).toBeInstanceOf(AbortSignal);
-    expect(checkpoints).toEqual([{ images: ["urn:li:image:IMG1"] }, { images: ["urn:li:image:IMG1"], finalSent: true }]);
+    expect(checkpoints).toEqual([
+      { images: ["urn:li:image:IMG1"] },
+      { images: ["urn:li:image:IMG1"], finalSent: true },
+      // The post's URN is kept, so a run that stops before recording it can still prove it went out.
+      { images: ["urn:li:image:IMG1"], finalSent: true, postUrn: "urn:li:share:7001" },
+    ]);
     // finalSent is saved right before the create request, and only then.
     expect(events).toEqual([
       "POST https://api.linkedin.com/rest/images?action=initializeUpload",
@@ -166,6 +171,7 @@ describe("publishing to LinkedIn", () => {
       "checkpoint",
       "checkpoint final",
       "POST https://api.linkedin.com/rest/posts",
+      "checkpoint final",
     ]);
     expect(saved).toEqual([]);
   });
@@ -200,9 +206,10 @@ describe("publishing to LinkedIn", () => {
       ["urn:li:image:IMG1", "urn:li:image:IMG2"],
       ["urn:li:image:IMG1", "urn:li:image:IMG2", "urn:li:image:IMG3"],
       ["urn:li:image:IMG1", "urn:li:image:IMG2", "urn:li:image:IMG3"],
+      ["urn:li:image:IMG1", "urn:li:image:IMG2", "urn:li:image:IMG3"],
     ]);
-    expect(checkpoints.filter((state) => state.finalSent)).toHaveLength(1);
-    expect(checkpoints.at(-1)?.finalSent).toBe(true);
+    expect(checkpoints.filter((state) => state.finalSent)).toHaveLength(2);
+    expect(checkpoints.at(-1)).toMatchObject({ finalSent: true, postUrn: "urn:li:ugcPost:9" });
   });
 
   it("uses the author from meta, so another kind of author can be added later", async () => {
@@ -243,7 +250,7 @@ describe("publishing to LinkedIn", () => {
     expect(second.requests[2]?.body).toMatchObject({
       content: { multiImage: { images: [{ id: "urn:li:image:IMG1" }, { id: "urn:li:image:IMG2" }] } },
     });
-    expect(second.checkpoints.at(-1)).toEqual({ images: ["urn:li:image:IMG1", "urn:li:image:IMG2"], other: "kept", finalSent: true });
+    expect(second.checkpoints.at(-1)).toEqual({ images: ["urn:li:image:IMG1", "urn:li:image:IMG2"], other: "kept", finalSent: true, postUrn: "urn:li:share:7001" });
   });
 
   it("goes straight to the post when every image is already uploaded", async () => {
@@ -251,7 +258,7 @@ describe("publishing to LinkedIn", () => {
     const { ctx, requests, events } = context([created()]);
     const result = await linkedinAdapter.publish(account(), post, { images: ["urn:li:image:OLD"] }, ctx);
     expect(result).toMatchObject({ status: "published" });
-    expect(events).toEqual(["checkpoint final", "POST https://api.linkedin.com/rest/posts"]);
+    expect(events).toEqual(["checkpoint final", "POST https://api.linkedin.com/rest/posts", "checkpoint final"]);
     expect(requests[0]?.body).toMatchObject({ content: { media: { id: "urn:li:image:OLD" } } });
     expect(post.images[0]?.bytes).not.toHaveBeenCalled();
   });
@@ -262,6 +269,13 @@ describe("publishing to LinkedIn", () => {
     expect(result).toMatchObject({ status: "failed", retryable: false, code: "needs_attention" });
     expect(requests).toEqual([]);
     expect(checkpoints).toEqual([]);
+  });
+
+  it("knows the post went out when an earlier run saved its URN, without asking LinkedIn", async () => {
+    const { ctx, requests } = context([]);
+    const result = await linkedinAdapter.publish(account(), input(1), { images: ["urn:li:image:OLD"], finalSent: true, postUrn: "urn:li:share:7009" }, ctx);
+    expect(result).toEqual({ status: "published", externalId: "urn:li:share:7009", permalink: "https://www.linkedin.com/feed/update/urn:li:share:7009/" });
+    expect(requests).toEqual([]);
   });
 
   it("escapes LinkedIn's reserved characters but keeps hashtags", async () => {

@@ -208,7 +208,8 @@ export const linkedinAdapter: ChannelAdapter = {
   },
 
   async publish(account, post, state, context) {
-    // The create request may already have gone out; never send it again.
+    // The create request may already have gone out; never send it again. Its URN, once saved, proves it did.
+    if (typeof state.postUrn === "string" && /^urn:li:(?:share|ugcPost):\d+$/.test(state.postUrn)) return published(state.postUrn);
     if (state.finalSent) return failed(false, "An earlier attempt already sent this post. Check the account before trying again.", "needs_attention");
     const token = account.tokens.accessToken;
     if (account.tokens.expiresAt && account.tokens.expiresAt.getTime() <= Date.now()) return failed(false, RECONNECT, "reconnect");
@@ -257,6 +258,11 @@ export const linkedinAdapter: ChannelAdapter = {
     }
     const urn = response.headers.get("x-restli-id");
     if (!urn) return failed(false, "LinkedIn accepted the post but did not say which post it is. Check the account.", "no_post_id");
+    try {
+      await context.checkpoint({ ...progress, finalSent: true, postUrn: urn });
+    } catch {
+      // The post is live; losing this note must not turn it into a failure.
+    }
     return published(urn);
   },
 };

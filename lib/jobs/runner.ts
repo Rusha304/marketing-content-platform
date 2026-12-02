@@ -176,15 +176,26 @@ export async function runDueJobs(
   const summary: RunSummary = { done: 0, retried: 0, failed: 0, waiting: 0 };
   const deadline = Date.now() + budgetMs;
 
-  try {
-    await sweepAbandonedUploads(db);
-    await sweepOrphanedFiles(db);
-    await processMetaRevocations(db);
+  // Each step on its own, so one that keeps failing (storage down, say) never holds up the others.
+  const housekeeping: [string, () => Promise<unknown>][] = [
     // A post whose publish job stopped for good is failed with a reason, never left waiting.
-    const stuck = await db.rpc("give_up_stuck_publishes");
-    if (stuck.error) throw new Error(`Could not check for stuck posts: ${stuck.error.message}`);
-  } catch (error) {
-    console.error("Housekeeping failed:", message(error));
+    [
+      "stuck posts",
+      async () => {
+        const stuck = await db.rpc("give_up_stuck_publishes");
+        if (stuck.error) throw new Error(stuck.error.message);
+      },
+    ],
+    ["abandoned uploads", () => sweepAbandonedUploads(db)],
+    ["orphaned files", () => sweepOrphanedFiles(db)],
+    ["Meta requests", () => processMetaRevocations(db)],
+  ];
+  for (const [name, step] of housekeeping) {
+    try {
+      await step();
+    } catch (error) {
+      console.error(`Housekeeping (${name}) failed:`, message(error));
+    }
   }
 
   while (Date.now() < deadline) {

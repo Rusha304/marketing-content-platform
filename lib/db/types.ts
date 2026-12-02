@@ -293,14 +293,14 @@ isOneToOne: false
                   ]
                 },"meta_revocations": {
                   Row: {
-                    "id": number,"processed_at": string | null,"received_at": string,"signed_request": string
+                    "id": number,"kind": string,"processed_at": string | null,"received_at": string,"signed_request": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "id"?: never,"processed_at"?: string | null,"received_at"?: string,"signed_request": string
+                    "id"?: never,"kind"?: string,"processed_at"?: string | null,"received_at"?: string,"signed_request": string
                   }
                   Update: {
-                    "id"?: never,"processed_at"?: string | null,"received_at"?: string,"signed_request"?: string
+                    "id"?: never,"kind"?: string,"processed_at"?: string | null,"received_at"?: string,"signed_request"?: string
                   }
                   Relationships: [
                     
@@ -815,7 +815,7 @@ isOneToOne: false
             }[]
                            },
 "receive_meta_revocation":
-{ Args: { "key": string,"signed": string }; Returns: boolean
+{ Args: { "key": string,"request_kind"?: string,"signed": string }; Returns: boolean
                            },
 "record_render":
 { Args: { "image_ratio": string,"rendered_version": string,"slide_number": number }; Returns: undefined
@@ -857,7 +857,7 @@ isOneToOne: false
 { Args: { "invitation": string }; Returns: undefined
                            },
 "revoke_meta_accounts":
-{ Args: { "meta_user": string }; Returns: number
+{ Args: { "meta_user": string,"wipe"?: boolean }; Returns: number
                            },
 "rewrite_post":
 { Args: { "instruction": string,"post": string }; Returns: undefined

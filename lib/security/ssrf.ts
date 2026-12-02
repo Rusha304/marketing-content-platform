@@ -227,22 +227,62 @@ export function localExceptions(configured: string | undefined, appUrl: string):
 
 let publicAgent: Agent | undefined;
 
+/** API answers (XRPC, DID documents) are small; anything bigger is refused. */
+export const PUBLIC_FETCH_MAX_BYTES = 1024 * 1024;
+const NULL_BODY_STATUS = new Set([101, 204, 205, 304]);
+
+/** Reads a body up to `max` bytes, counted after decompression, so a small compressed answer cannot grow past it. */
+export async function readCapped(body: ReadableStream<Uint8Array> | null, max: number): Promise<Uint8Array<ArrayBuffer>> {
+  if (!body) return new Uint8Array(new ArrayBuffer(0));
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      await reader.cancel().catch(() => {});
+      throw new SsrfError("The answer is too large", "too_large");
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(new ArrayBuffer(total));
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
+
 /**
  * A fetch for API calls to a host a person chose (a Bluesky PDS named in a DID
  * document they control). Like `safeFetch`, it connects only to public
- * addresses, checked at connect time; it refuses redirects outright, and
- * leaves reading the answer to the caller.
+ * addresses, checked at connect time, and caps the answer's size; it refuses
+ * redirects outright. The answer comes back already read, as a plain Response.
  */
 export const publicFetch: typeof fetch = async (input, init) => {
   publicAgent ??= new Agent({ connect: { lookup: createSafeLookup(), timeout: 5_000 } });
   const url = new URL(input instanceof Request ? input.url : String(input));
   assertAllowed(url, new Set());
+  let response: Awaited<ReturnType<typeof undiciFetch>>;
   try {
     // undici's own fetch, so the agent and the request share one implementation.
-    const response = await undiciFetch(url, { ...(init as Parameters<typeof undiciFetch>[1]), redirect: "error", dispatcher: publicAgent });
-    return response as unknown as Response;
+    response = await undiciFetch(url, { ...(init as Parameters<typeof undiciFetch>[1]), redirect: "error", dispatcher: publicAgent });
   } catch (error) {
     if (error instanceof Error && error.cause instanceof SsrfError) throw error.cause;
     throw error;
   }
+  const declared = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > PUBLIC_FETCH_MAX_BYTES) {
+    await response.body?.cancel().catch(() => {});
+    throw new SsrfError("The answer is too large", "too_large");
+  }
+  const bytes = await readCapped(response.body as ReadableStream<Uint8Array> | null, PUBLIC_FETCH_MAX_BYTES);
+  const headers = new Headers([...response.headers]);
+  // The body is already decompressed: it must not be read as compressed again.
+  headers.delete("content-encoding");
+  headers.delete("content-length");
+  return new Response(NULL_BODY_STATUS.has(response.status) ? null : bytes, { status: response.status, statusText: response.statusText, headers });
 };
