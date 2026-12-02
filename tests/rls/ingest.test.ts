@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { limits } from "@/lib/config";
 import { ingestExtract } from "@/lib/jobs/handlers/extract";
 import { ingestFacts } from "@/lib/jobs/handlers/facts";
+import { ingestStyle } from "@/lib/jobs/handlers/style";
 import { runDueJobs, type Job } from "@/lib/jobs/runner";
 import { sweepOrphanedFiles } from "@/lib/jobs/sweep";
 import { createUser, createWorkspace, deleteCreatedUsers, serviceClient, type TestUser } from "./clients";
@@ -123,6 +124,10 @@ const stored = async (sourceId: string) => {
 const unique = (name: string) =>
   new Uint8Array([...readFileSync(`tests/fixtures/${name}`), ...new TextEncoder().encode(crypto.randomUUID())]);
 
+/** A job for calling a handler directly, without claiming anything. */
+const fakeJob = (type: Job["type"], payload: Record<string, unknown>) =>
+  ({ id: crypto.randomUUID(), workspace_id: ws, type, payload, attempts: 1, max_attempts: 5 }) as Job;
+
 const factsOf = async (sourceId: string) =>
   (await db.from("facts").select("attribute, value_text, value_number, currency, value_date, page").eq("source_id", sourceId)).data ?? [];
 
@@ -195,6 +200,44 @@ describe("ingesting files in mock mode", () => {
     expect(chunks?.[0]?.content).toContain("mock transcript");
   });
 
+  it("keeps only keyframes that really are small WebP images", async () => {
+    const other = await createWorkspace(owner, "Keyframes");
+    const bytes = readFileSync("tests/fixtures/clip.mp4");
+    const { data, error } = await owner.client.rpc("create_file_source", {
+      ws: other,
+      source_role: "asset_only",
+      file_name: "clip.mp4",
+      file_mime: "video/mp4",
+      file_size: bytes.byteLength,
+    });
+    if (error) throw error;
+    const { source_id, storage_path } = data[0]!;
+    const put = async (bucket: string, path: string, body: Uint8Array, type: string) => {
+      const signed = await owner.client.storage.from(bucket).createSignedUploadUrl(path);
+      if (signed.error) throw signed.error;
+      const uploaded = await owner.client.storage
+        .from(bucket)
+        .uploadToSignedUrl(path, signed.data.token, new Blob([new Uint8Array(body)], { type }));
+      if (uploaded.error) throw uploaded.error;
+    };
+    await put("sources", storage_path, bytes, "video/mp4");
+    const folder = `${other}/${source_id}`;
+    // Storage checks only the declared type, so anything can arrive as a frame.
+    await put("assets", `${folder}/frame-0.webp`, readFileSync("tests/fixtures/photo.webp"), "image/webp");
+    await put("assets", `${folder}/frame-1.webp`, readFileSync("tests/fixtures/photo.png"), "image/webp");
+    await put("assets", `${folder}/frame-2.webp`, new TextEncoder().encode("<svg onload=alert(1)>"), "image/webp");
+    await owner.client.rpc("finish_upload", { source: source_id });
+
+    expect(await settle(source_id)).toEqual(READY);
+    const { data: assets } = await db.from("assets").select("kind, storage_path").eq("source_id", source_id).order("kind");
+    expect(assets).toEqual([
+      { kind: "image", storage_path: `${folder}/frame-0.webp` },
+      { kind: "video", storage_path },
+    ]);
+    const left = await db.storage.from("assets").list(folder);
+    expect(left.data?.map((file) => file.name)).toEqual(["frame-0.webp"]);
+  });
+
   it("accepts a QuickTime video", async () => {
     const id = await upload("clip.mov", "asset_only");
     expect((await settle(id)).status).toBe("ready");
@@ -226,6 +269,14 @@ describe("ingesting files in mock mode", () => {
     expect(data?.tone).toEqual(expect.objectContaining({ formality: expect.any(String) }));
     // A style reference yields no facts.
     expect(await factsOf(id)).toEqual([]);
+
+    // One that waited for an AI model counts once its step runs again.
+    await db.from("sources").update({ status: "needs_model" }).eq("id", id);
+    await db.from("style_profiles").update({ source_ids: [] }).eq("workspace_id", ws);
+    await ingestStyle({ db, job: fakeJob("ingest_style", { source_id: id }) });
+    const rebuilt = await db.from("style_profiles").select("source_ids").eq("workspace_id", ws).single();
+    expect(rebuilt.data?.source_ids).toEqual([id]);
+    expect((await db.from("sources").select("status").eq("id", id).single()).data?.status).toBe("ready");
   });
 });
 
@@ -430,16 +481,15 @@ describe("running a step twice", () => {
     const reviewed = await db.from("facts").select("id, attribute").eq("source_id", brochure).order("attribute");
     const price = reviewed.data!.find((fact) => fact.attribute === "price")!;
     const discount = reviewed.data!.find((fact) => fact.attribute === "discount")!;
-    await db.from("facts").update({ status: "confirmed" }).eq("id", price.id);
-    await db.from("facts").update({ status: "rejected" }).eq("id", discount.id);
+    // Someone corrects the price and rejects the discount.
+    await owner.client.from("facts").update({ value_text: "$35", status: "confirmed" }).eq("id", price.id);
+    await owner.client.from("facts").update({ status: "rejected" }).eq("id", discount.id);
     const before = await db.from("source_chunks").select("ordinal, content").eq("source_id", brochure).order("ordinal");
 
     // Called directly, not through claim_jobs, so no other test's jobs run.
-    const job = (type: Job["type"], payload: Record<string, unknown>) =>
-      ({ id: crypto.randomUUID(), workspace_id: ws, type, payload, attempts: 1, max_attempts: 5 }) as Job;
     for (let run = 0; run < 2; run++) {
-      await ingestExtract({ db, job: job("ingest_extract", { source_id: brochure }) });
-      await ingestFacts({ db, job: job("ingest_facts", { source_id: brochure, after: -1 }) });
+      await ingestExtract({ db, job: fakeJob("ingest_extract", { source_id: brochure }) });
+      await ingestFacts({ db, job: fakeJob("ingest_facts", { source_id: brochure, after: -1 }) });
     }
     expect(await settle(brochure)).toEqual(READY);
 
@@ -448,8 +498,10 @@ describe("running a step twice", () => {
     const facts = await db.from("facts").select("id, attribute, status").eq("source_id", brochure);
     expect(facts.data).toContainEqual({ id: price.id, attribute: "price", status: "confirmed" });
     expect(facts.data).toContainEqual({ id: discount.id, attribute: "discount", status: "rejected" });
-    // No fresh copies of the reviewed facts, and no doubled extracted ones.
+    // No fresh copies of the reviewed facts (the corrected price's original
+    // "$39" included), and no doubled extracted ones.
     const byAttribute = (name: string) => facts.data!.filter((fact) => fact.attribute === name);
+    expect(byAttribute("price")).toHaveLength(1);
     expect(byAttribute("discount")).toHaveLength(1);
     expect(byAttribute("promo_end_date")).toHaveLength(1);
   });

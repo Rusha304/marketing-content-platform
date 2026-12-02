@@ -2,14 +2,15 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PermanentJobError, WaitForModelError } from "@/lib/jobs/errors";
 import { loadSource } from "@/lib/jobs/handlers/shared";
 import { backoffSeconds, settle, type Job, type RunSummary } from "@/lib/jobs/runner";
-import { createUser, createWorkspace, deleteCreatedUsers, serviceClient } from "./clients";
+import { createUser, createWorkspace, deleteCreatedUsers, serviceClient, type TestUser } from "./clients";
 import { inRolledBackTransaction } from "./database";
 
 const db = serviceClient();
 let ws: string;
+let owner: TestUser;
 
 beforeAll(async () => {
-  const owner = await createUser("runner");
+  owner = await createUser("runner");
   ws = await createWorkspace(owner, "Runner");
 });
 
@@ -103,6 +104,27 @@ describe("settling a job", () => {
     const after = await state(sourceId, job.id);
     expect(after.source).toEqual({ status: "failed", error_code: "urlRefused", error_params: { reason: "blocked" } });
     expect(after.job.status).toBe("failed");
+  });
+});
+
+describe("retrying a source that waits for an AI model", () => {
+  it("runs its waiting job now instead of hours later", async () => {
+    const { sourceId, job } = await running(1);
+    await db.from("sources").update({ status: "needs_model" }).eq("id", sourceId);
+    const later = new Date(Date.now() + 6 * 3600 * 1000).toISOString();
+    await db
+      .from("jobs")
+      .update({ status: "queued", locked_at: null, run_at: later, dedupe_key: `ingest_extract:${sourceId}` })
+      .eq("id", job.id);
+
+    const retried = await owner.client.rpc("retry_source", { source: sourceId });
+    expect(retried.error).toBeNull();
+    const after = await db.from("jobs").select("status, run_at").eq("id", job.id).single();
+    // Done at once, so no job runner on this database tries the made-up page.
+    await db.from("jobs").update({ status: "done" }).eq("id", job.id);
+    expect(after.data?.status).toBe("queued");
+    expect(secondsFromNow(after.data!.run_at)).toBeLessThan(5);
+    expect((await state(sourceId, job.id)).source.status).toBe("pending");
   });
 });
 

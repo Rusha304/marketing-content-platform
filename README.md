@@ -110,7 +110,12 @@ Before the first end-to-end run: `pnpm exec playwright install chromium`.
 `pnpm test:e2e` reuses a dev server already running on port 3000, and stops at
 once if that server is not in mock mode. `pnpm test:rls` and `pnpm test:e2e`
 both serve test pages on port 3999 and share the local database, so run them
-one after the other, not together.
+one after the other, not together. `pnpm test:rls` also runs due jobs from
+every workspace in the local database.
+
+`pnpm test:evals` claims its own jobs as it goes, but a dev server's minute
+tick can occasionally take one first and process it in mock mode, and the
+eval then fails. Stop the dev server, or run the eval again.
 
 ## Database changes
 

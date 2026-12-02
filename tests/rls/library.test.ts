@@ -216,6 +216,10 @@ describe("background work", () => {
       key: "x",
     });
     expect(enqueue.error?.code).toBe(DENIED);
+    const reserve = await client().rpc("reserve_storage", { source: ids.source, file_bytes: 0, extra_bytes: 0 });
+    expect(reserve.error?.code).toBe(DENIED);
+    const orphans = await client().rpc("orphaned_files", { older_than: "0 seconds", max_rows: 10 });
+    expect(orphans.error?.code).toBe(DENIED);
   });
 
   it("keeps cached AI output out of reach", async () => {

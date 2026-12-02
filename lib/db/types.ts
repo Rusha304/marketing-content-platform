@@ -73,14 +73,14 @@ isOneToOne: false
                   ]
                 },"facts": {
                   Row: {
-                    "attribute": Database["public"]['Enums']["fact_attribute"],"chunk_id": string | null,"confidence": number,"created_at": string,"currency": string | null,"edited": boolean,"id": string,"page": number | null,"source_id": string,"status": Database["public"]['Enums']["fact_status"],"subject": string,"updated_at": string,"updated_by": string | null,"value_date": string | null,"value_number": number | null,"value_text": string,"workspace_id": string
+                    "attribute": Database["public"]['Enums']["fact_attribute"],"chunk_id": string | null,"confidence": number,"created_at": string,"currency": string | null,"edited": boolean,"extracted_subject": string | null,"extracted_value_text": string | null,"id": string,"page": number | null,"source_id": string,"status": Database["public"]['Enums']["fact_status"],"subject": string,"updated_at": string,"updated_by": string | null,"value_date": string | null,"value_number": number | null,"value_text": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "attribute": Database["public"]['Enums']["fact_attribute"],"chunk_id"?: string | null,"confidence"?: number,"created_at"?: string,"currency"?: string | null,"edited"?: boolean,"id"?: string,"page"?: number | null,"source_id": string,"status"?: Database["public"]['Enums']["fact_status"],"subject": string,"updated_at"?: string,"updated_by"?: string | null,"value_date"?: string | null,"value_number"?: number | null,"value_text": string,"workspace_id": string
+                    "attribute": Database["public"]['Enums']["fact_attribute"],"chunk_id"?: string | null,"confidence"?: number,"created_at"?: string,"currency"?: string | null,"edited"?: boolean,"extracted_subject"?: string | null,"extracted_value_text"?: string | null,"id"?: string,"page"?: number | null,"source_id": string,"status"?: Database["public"]['Enums']["fact_status"],"subject": string,"updated_at"?: string,"updated_by"?: string | null,"value_date"?: string | null,"value_number"?: number | null,"value_text": string,"workspace_id": string
                   }
                   Update: {
-                    "attribute"?: Database["public"]['Enums']["fact_attribute"],"chunk_id"?: string | null,"confidence"?: number,"created_at"?: string,"currency"?: string | null,"edited"?: boolean,"id"?: string,"page"?: number | null,"source_id"?: string,"status"?: Database["public"]['Enums']["fact_status"],"subject"?: string,"updated_at"?: string,"updated_by"?: string | null,"value_date"?: string | null,"value_number"?: number | null,"value_text"?: string,"workspace_id"?: string
+                    "attribute"?: Database["public"]['Enums']["fact_attribute"],"chunk_id"?: string | null,"confidence"?: number,"created_at"?: string,"currency"?: string | null,"edited"?: boolean,"extracted_subject"?: string | null,"extracted_value_text"?: string | null,"id"?: string,"page"?: number | null,"source_id"?: string,"status"?: Database["public"]['Enums']["fact_status"],"subject"?: string,"updated_at"?: string,"updated_by"?: string | null,"value_date"?: string | null,"value_number"?: number | null,"value_text"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {

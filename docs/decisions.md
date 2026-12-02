@@ -212,8 +212,12 @@ uploading.
 
 **Every job step is safe to run twice.** Chunks are replaced, not added; fact
 extraction clears its own batch before inserting, and never adds a fresh copy
-of a fact someone confirmed, rejected or corrected (same subject, attribute and
-value). A job whose runner died is claimed again after 10 minutes, unless that
+of a fact someone confirmed, rejected or corrected. Facts keep what the model
+first read (`extracted_subject`, `extracted_value_text`, which people cannot
+change), so a corrected fact is recognised by its original subject, attribute
+and value. Reading a source again replaces its chunks, which leaves reviewed
+facts without a chunk link (`chunk_id` becomes null) but keeps their page;
+campaign retrieval (M4) must not rely on that link for reviewed facts. A job whose runner died is claimed again after 10 minutes, unless that
 was its last attempt: then the job and its source fail. Queuing a job that is
 already waiting pulls it forward and keeps its attempt count. A job waiting for
 an AI model gets its attempt back.
@@ -284,7 +288,9 @@ they are older than every upload token (3 hours against the tokens' 2). A
 signed upload token still works after its file was refused and removed, so a
 file written there again counts as orphaned too. Keyframe slots are
 `frame-0` to `frame-4`, and each keyframe is checked to be a WebP within the
-image size limit before it is kept.
+image size limit before it is kept. Anything in the `sources` and `assets`
+buckets without a row is treated as orphaned, so later features that store
+files there (brand kit logos in M3) must give each file an `assets` row.
 
 **The quota is enforced in the database.** `create_file_source` checks the
 declared size while holding the workspace's row lock, so two uploads cannot

@@ -68,13 +68,17 @@ export async function ingestFacts({ db, job }: JobContext) {
     ];
   });
   // A later pass over the same text must not add a second copy of a fact
-  // someone already confirmed, rejected or corrected.
+  // someone already confirmed, rejected or corrected. A corrected fact is
+  // recognised by what the model first read, not by the correction.
   const reviewed = await db
     .from("facts")
-    .select("subject, attribute, value_text")
+    .select("extracted_subject, attribute, extracted_value_text")
     .eq("source_id", source.id)
     .neq("status", "extracted");
-  const seen = new Set((reviewed.data ?? []).map((f) => `${f.subject}\u0000${f.attribute}\u0000${f.value_text}`));
+  if (reviewed.error) throw new Error(`Could not read reviewed facts: ${reviewed.error.message}`);
+  const seen = new Set(
+    reviewed.data.map((f) => `${f.extracted_subject}\u0000${f.attribute}\u0000${f.extracted_value_text}`),
+  );
   const fresh = rows.filter((row) => !seen.has(`${row.subject}\u0000${row.attribute}\u0000${row.value_text}`));
 
   if (fresh.length > 0) {
