@@ -3,7 +3,7 @@ import { BlueskyForm } from "@/components/accounts/bluesky-form";
 import { DisconnectButton } from "@/components/accounts/disconnect-button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { CHANNELS, type Channel } from "@/lib/campaigns/model";
 import { isOAuthChannel, OAUTH, oauthCredentials } from "@/lib/channels/oauth";
 import { createClient } from "@/lib/db/server";
@@ -11,7 +11,7 @@ import { env } from "@/lib/env";
 import { hasEncryptionKey } from "@/lib/security/crypto";
 import { getWorkspace } from "@/lib/workspaces/queries";
 
-const ERRORS = ["notAllowed", "notConfigured", "denied", "noPages", "notProfessional", "failed"] as const;
+const ERRORS = ["notAllowed", "notConfigured", "denied", "noPages", "notProfessional", "expired", "failed"] as const;
 
 export default async function AccountsPage({ params, searchParams }: PageProps<"/[workspace]/settings/accounts">) {
   const { workspace: workspaceId } = await params;
@@ -64,7 +64,7 @@ export default async function AccountsPage({ params, searchParams }: PageProps<"
         const configured = mock || !isOAuthChannel(channel) || oauthCredentials(channel) !== null;
         return (
           <section key={channel} aria-labelledby={`accounts-${channel}`} className="flex flex-col gap-3 rounded-lg border p-4" data-testid={`accounts-${channel}`}>
-            <h3 id={`accounts-${channel}`} className="text-sm font-medium">
+            <h3 id={`accounts-${channel}`} tabIndex={-1} className="text-sm font-medium outline-none">
               {channels(channel)}
             </h3>
             {accounts.length === 0 ? (
@@ -86,7 +86,12 @@ export default async function AccountsPage({ params, searchParams }: PageProps<"
                       </span>
                     )}
                     {owner && account.status !== "disconnected" && (
-                      <DisconnectButton workspace={workspace.id} account={account.id!} name={account.display_name || account.handle || channels(channel)} />
+                      <DisconnectButton
+                        workspace={workspace.id}
+                        account={account.id!}
+                        name={account.display_name || account.handle || channels(channel)}
+                        heading={`accounts-${channel}`}
+                      />
                     )}
                   </li>
                 ))}
@@ -97,9 +102,13 @@ export default async function AccountsPage({ params, searchParams }: PageProps<"
               (channel === "bluesky" ? (
                 <BlueskyForm workspace={workspace.id} />
               ) : configured ? (
-                <a href={`/api/oauth/${channel}/start?workspace=${workspace.id}`} className={buttonVariants({ variant: "outline", size: "sm", className: "self-start" })}>
-                  {accounts.some((account) => account.status === "needs_reconnect") ? t("reconnect", { provider: channels(channel) }) : t("connect", { provider: channels(channel) })}
-                </a>
+                // A form, not a link: only this page can start connecting an account.
+                <form method="post" action={`/api/oauth/${channel}/start`} className="self-start">
+                  <input type="hidden" name="workspace" value={workspace.id} />
+                  <Button type="submit" variant="outline" size="sm">
+                    {accounts.some((account) => account.status === "needs_reconnect") ? t("reconnect", { provider: channels(channel) }) : t("connect", { provider: channels(channel) })}
+                  </Button>
+                </form>
               ) : (
                 <p className="text-xs text-muted-foreground">
                   {t("notConfigured", {

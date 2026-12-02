@@ -61,8 +61,13 @@ test("accounts connect in mock mode, and an approved post publishes now with a l
   await bluesky.getByLabel("App password").fill("abcd-efgh-ijkl-mnop");
   await bluesky.getByRole("button", { name: "Connect Bluesky" }).click();
   await expect(page.getByTestId("accounts-bluesky").getByTestId("account")).toHaveAttribute("data-status", "active");
+  // Following a link cannot connect an account: it only leads back to this page.
+  await page.goto(`/api/oauth/facebook/start?workspace=${ws}`);
+  await expect(page).toHaveURL(new RegExp(`/${ws}/settings/accounts$`));
+  await ready(page);
+  await expect(page.getByTestId("accounts-facebook").getByTestId("account")).toHaveCount(0);
   // OAuth channels connect a stand-in account in mock mode.
-  await page.getByRole("link", { name: "Connect Facebook" }).click();
+  await page.getByRole("button", { name: "Connect Facebook" }).click();
   await expect(page).toHaveURL(/connected=facebook/);
   await expect(page.getByTestId("accounts-facebook").getByTestId("account")).toHaveCount(1);
 
@@ -79,6 +84,18 @@ test("accounts connect in mock mode, and an approved post publishes now with a l
   await expect(pack.getByRole("button", { name: "Download images" })).toBeEnabled();
   const [file] = await Promise.all([page.waitForEvent("download"), pack.getByRole("button", { name: "Download images" }).click()]);
   expect(file.suggestedFilename()).toMatch(/^bluesky-en/);
+
+  // Disconnecting asks first; Cancel puts focus back, and afterwards focus stays on the channel.
+  await page.goto(`/${ws}/settings/accounts`);
+  await ready(page);
+  const section = page.getByTestId("accounts-bluesky");
+  await section.getByRole("button", { name: "Disconnect" }).click();
+  await page.keyboard.press("Escape");
+  await expect(section.getByRole("button", { name: "Disconnect" })).toBeFocused();
+  await section.getByRole("button", { name: "Disconnect" }).click();
+  await section.getByRole("group").getByRole("button", { name: "Disconnect" }).click();
+  await expect(section.getByTestId("account")).toHaveAttribute("data-status", "disconnected");
+  await expect(section.getByRole("heading", { name: "Bluesky" })).toBeFocused();
 });
 
 test("a scheduled post can be cancelled, and editing an approved post cancels its schedule after asking", async ({ page }) => {
@@ -86,11 +103,18 @@ test("a scheduled post can be cancelled, and editing an approved post cancels it
   const { ws, url } = await campaign(page);
   await page.goto(`/${ws}/settings/accounts`);
   await ready(page);
-  await page.getByRole("link", { name: "Connect Facebook" }).click();
+  await page.getByRole("button", { name: "Connect Facebook" }).click();
   await expect(page).toHaveURL(/connected=facebook/);
 
   await approve(page, url, "facebook");
   const publish = page.getByTestId("publish-panel");
+  // A time already gone is refused: only Publish now means now.
+  const chosen = await publish.getByLabel(/Date and time/).inputValue();
+  await publish.getByLabel(/Date and time/).fill("2020-01-01T09:00");
+  await publish.getByRole("button", { name: "Schedule" }).click();
+  await expect(page.getByText("That time has already passed. Choose a later time, or use Publish now.")).toBeVisible();
+  await expect(publish.getByTestId("schedules")).toHaveCount(0);
+  await publish.getByLabel(/Date and time/).fill(chosen);
   await publish.getByRole("button", { name: "Schedule" }).click();
   await expect(publish.getByTestId("schedules").locator("li").first()).toHaveAttribute("data-status", "scheduled");
   await expect(page.getByTestId("review-panel")).toHaveAttribute("data-status", "scheduled");
@@ -114,7 +138,7 @@ test("the calendar shows a scheduled post, and dragging it to another day moves 
   const { ws, url } = await campaign(page);
   await page.goto(`/${ws}/settings/accounts`);
   await ready(page);
-  await page.getByRole("link", { name: "Connect Facebook" }).click();
+  await page.getByRole("button", { name: "Connect Facebook" }).click();
   await expect(page).toHaveURL(/connected=facebook/);
   await approve(page, url, "facebook");
   await page.getByTestId("publish-panel").getByRole("button", { name: "Schedule" }).click();
@@ -142,4 +166,6 @@ test("the calendar shows a scheduled post, and dragging it to another day moves 
   await dialog.getByLabel("Time").fill("10:30");
   await dialog.getByRole("button", { name: "Move post" }).click();
   await expect(page.getByTestId("calendar-entry")).toContainText("10:30", { timeout: 15_000 });
+  // Focus follows the entry, so the keyboard user carries on from where it is now.
+  await expect(page.getByTestId("calendar-entry").getByRole("button", { name: /^Reschedule the/ })).toBeFocused();
 });

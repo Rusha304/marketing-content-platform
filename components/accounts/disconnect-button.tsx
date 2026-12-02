@@ -1,28 +1,59 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { disconnectAccount } from "@/lib/accounts/actions";
 import { reach } from "@/lib/reach";
 
-/** Disconnects an account after asking, since anything queued for it is cancelled. */
-export function DisconnectButton({ workspace, account, name }: { workspace: string; account: string; name: string }) {
+/**
+ * Disconnects an account after asking, since anything queued for it is
+ * cancelled. Cancel (or Escape) puts focus back on Disconnect; once the
+ * account is gone, focus moves to its channel's heading (`heading` is its id).
+ */
+export function DisconnectButton({ workspace, account, name, heading }: { workspace: string; account: string; name: string; heading: string }) {
   const t = useTranslations("accounts");
   const common = useTranslations("common");
+  const id = useId();
   const [asking, setAsking] = useState(false);
   const [pending, startTransition] = useTransition();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const restore = useRef(false);
+
+  useEffect(() => {
+    if (asking || !restore.current) return;
+    restore.current = false;
+    trigger.current?.focus();
+  }, [asking]);
+
+  const cancel = () => {
+    restore.current = true;
+    setAsking(false);
+  };
+
   if (!asking) {
     return (
-      <Button type="button" variant="ghost" size="xs" onClick={() => setAsking(true)}>
+      <Button ref={trigger} type="button" variant="ghost" size="xs" onClick={() => setAsking(true)}>
         {t("disconnect")}
       </Button>
     );
   }
   return (
-    <span className="flex flex-wrap items-center gap-2" role="alertdialog" aria-label={t("disconnectConfirm", { name })}>
-      <span className="text-xs">{t("disconnectConfirm", { name })}</span>
+    <span
+      role="group"
+      aria-labelledby={`${id}-ask`}
+      className="flex flex-wrap items-center gap-2"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !pending) {
+          event.stopPropagation();
+          cancel();
+        }
+      }}
+    >
+      <span id={`${id}-ask`} className="text-xs">
+        {t("disconnectConfirm", { name })}
+      </span>
       <Button
         type="button"
         variant="destructive"
@@ -32,15 +63,20 @@ export function DisconnectButton({ workspace, account, name }: { workspace: stri
         onClick={() =>
           startTransition(async () => {
             const result = await reach(() => disconnectAccount({ workspace, account }));
-            if (result?.ok) toast.success(t("disconnected"));
-            else toast.error(common("unexpectedError"));
-            setAsking(false);
+            if (result?.ok) {
+              toast.success(t("disconnected"));
+              // This control goes away with the account; the channel's heading keeps the place.
+              document.getElementById(heading)?.focus();
+              return;
+            }
+            toast.error(common("unexpectedError"));
+            cancel();
           })
         }
       >
         {t("disconnect")}
       </Button>
-      <Button type="button" variant="ghost" size="xs" onClick={() => setAsking(false)}>
+      <Button type="button" variant="ghost" size="xs" onClick={cancel} disabled={pending}>
         {common("cancel")}
       </Button>
     </span>

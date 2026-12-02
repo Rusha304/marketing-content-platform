@@ -101,7 +101,7 @@ test("every main page has no serious or critical accessibility violations, in En
   // A connected mock Facebook account, so the review page can schedule.
   await page.goto(`/${ws}/settings/accounts`);
   await ready(page);
-  await page.getByRole("link", { name: "Connect Facebook" }).click();
+  await page.getByRole("button", { name: "Connect Facebook" }).click();
   await expect(page).toHaveURL(/connected=facebook/);
   await ready(page);
   findings.push(...(await scan(page, "accounts")));

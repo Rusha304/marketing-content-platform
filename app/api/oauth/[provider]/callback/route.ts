@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { cookieName, openState } from "@/lib/accounts/oauth-state";
+import { z } from "zod";
+import { cookieName, openState, RETURN_COOKIE } from "@/lib/accounts/oauth-state";
 import { saveConnected } from "@/lib/accounts/save";
 import { getUser } from "@/lib/auth/session";
 import { ConnectError } from "@/lib/channels/connect";
@@ -17,8 +18,15 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
   const search = request.nextUrl.searchParams;
   const state = openState(request.cookies.get(cookieName(provider))?.value, search.get("state"), user.id);
-  // Without a matching state nothing is exchanged: the request did not start here.
-  if (!state) return NextResponse.redirect(new URL("/", appUrl));
+  // Without a matching state nothing is exchanged: the request did not start here, or it took
+  // longer than the state lasts. The person goes back to the accounts page they started from.
+  if (!state) {
+    const started = request.cookies.get(RETURN_COOKIE)?.value ?? "";
+    const target = z.uuid().safeParse(started).success ? `/${started}/settings/accounts?error=expired` : "/";
+    const response = NextResponse.redirect(new URL(target, appUrl));
+    response.cookies.delete({ name: cookieName(provider), path: `/api/oauth/${provider}` });
+    return response;
+  }
   const back = (query: string) => {
     const response = NextResponse.redirect(new URL(`/${state.workspace}/settings/accounts?${query}`, appUrl));
     response.cookies.delete({ name: cookieName(provider), path: `/api/oauth/${provider}` });

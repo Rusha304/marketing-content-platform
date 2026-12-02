@@ -11,7 +11,7 @@ test("owners see audited actions newest first; other members are told the log is
   // Connecting an account in mock mode is audited.
   await page.goto(`/${ws}/settings/accounts`);
   await ready(page);
-  await page.getByRole("link", { name: "Connect Facebook" }).click();
+  await page.getByRole("button", { name: "Connect Facebook" }).click();
   await expect(page).toHaveURL(/connected=facebook/);
 
   // Inviting someone, and their joining, are audited too.

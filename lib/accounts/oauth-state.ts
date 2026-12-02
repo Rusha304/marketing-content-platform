@@ -13,6 +13,8 @@ export type OAuthState = z.infer<typeof State>;
 
 export const STATE_TTL_SECONDS = 600;
 export const cookieName = (provider: string) => `oauth_${provider}`;
+/** The workspace a connection started from (not secret), for coming back after the state ran out. */
+export const RETURN_COOKIE = "oauth_return";
 
 export function sealState(value: Omit<OAuthState, "expires">): string {
   return encrypt(JSON.stringify({ ...value, expires: Date.now() + STATE_TTL_SECONDS * 1000 }));

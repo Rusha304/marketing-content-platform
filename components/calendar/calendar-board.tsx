@@ -14,7 +14,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
-import { useMemo, useState, useTransition, type DragEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition, type DragEvent } from "react";
 import { toast } from "sonner";
 import { MoveDialog, useMoveError } from "@/components/calendar/move-dialog";
 import type { CalendarDay, CalendarItem } from "@/components/calendar/types";
@@ -89,6 +89,16 @@ export function CalendarBoard({
   const [moving, setMoving] = useState<string | null>(null);
   const [editing, setEditing] = useState<CalendarItem | null>(null);
   const [, startTransition] = useTransition();
+  const grid = useRef<HTMLDivElement>(null);
+  // After a move from the keyboard the entry is drawn in its new cell; focus follows it there.
+  const refocus = useRef<string | null>(null);
+  useEffect(() => {
+    const id = refocus.current;
+    if (!id) return;
+    refocus.current = null;
+    const button = grid.current?.querySelector<HTMLElement>(`[data-reschedule="${CSS.escape(id)}"]`);
+    (button ?? grid.current)?.focus();
+  }, [items]);
 
   const byId = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
   const bySlot = useMemo(() => {
@@ -166,7 +176,7 @@ export function CalendarBoard({
 
   return (
     <>
-      <div className="overflow-x-auto rounded-lg border" data-testid="calendar-grid" data-view={view}>
+      <div ref={grid} tabIndex={-1} className="overflow-x-auto rounded-lg border outline-none" data-testid="calendar-grid" data-view={view}>
         {view === "month" ? (
           <table className="w-full min-w-[56rem] table-fixed border-collapse text-sm">
             <thead>
@@ -250,7 +260,10 @@ export function CalendarBoard({
           workspace={workspace}
           timezone={timezone}
           onClose={() => setEditing(null)}
-          onMoved={moved}
+          onMoved={(at) => {
+            refocus.current = editing.id;
+            moved(at);
+          }}
         />
       )}
     </>
@@ -350,6 +363,7 @@ function Entry({
           className="mt-0.5 w-fit"
           onClick={onReschedule}
           disabled={moving}
+          data-reschedule={item.id}
           aria-label={t("entry.rescheduleLabel", { time: item.time, account: item.account })}
         >
           {moving ? t("entry.moving") : t("entry.reschedule")}

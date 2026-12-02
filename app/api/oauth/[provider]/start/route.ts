@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { cookieName, sealState, STATE_TTL_SECONDS } from "@/lib/accounts/oauth-state";
+import { cookieName, RETURN_COOKIE, sealState, STATE_TTL_SECONDS } from "@/lib/accounts/oauth-state";
 import { mockAccount, saveConnected } from "@/lib/accounts/save";
 import { getUser } from "@/lib/auth/session";
 import { isOAuthChannel, OAUTH, oauthCredentials, redirectUri } from "@/lib/channels/oauth";
@@ -11,17 +11,36 @@ import { hasEncryptionKey } from "@/lib/security/crypto";
 
 const NAMES = { linkedin: "LinkedIn", instagram: "Instagram", facebook: "Facebook Page" } as const;
 
-/** Starts connecting a LinkedIn, Instagram or Facebook account for a workspace (owners only). */
-export async function GET(request: NextRequest, { params }: { params: Promise<{ provider: string }> }) {
-  const { provider } = await params;
+/** Whether the request came from one of this app's own pages, not a link or a form on another site. */
+function fromThisApp(request: NextRequest, appUrl: string): boolean {
+  const site = request.headers.get("sec-fetch-site");
+  if (site) return site === "same-origin";
+  return request.headers.get("origin") === new URL(appUrl).origin;
+}
+
+/**
+ * Connecting starts from the accounts page's button, a POST: a link cannot
+ * connect an account, so a GET only goes back to that page.
+ */
+export async function GET(request: NextRequest) {
   const workspace = request.nextUrl.searchParams.get("workspace") ?? "";
+  const target = z.uuid().safeParse(workspace).success ? `/${workspace}/settings/accounts` : "/";
+  return NextResponse.redirect(new URL(target, env().APP_URL));
+}
+
+/** Starts connecting a LinkedIn, Instagram or Facebook account for a workspace (owners only). */
+export async function POST(request: NextRequest, { params }: { params: Promise<{ provider: string }> }) {
+  const { provider } = await params;
+  const form = await request.formData().catch(() => null);
+  const workspace = String(form?.get("workspace") ?? "");
   const appUrl = env().APP_URL;
-  if (!isOAuthChannel(provider) || !z.uuid().safeParse(workspace).success) {
-    return NextResponse.redirect(new URL("/", appUrl));
-  }
-  const back = (query: string) => NextResponse.redirect(new URL(`/${workspace}/settings/accounts?${query}`, appUrl));
+  // 303: the browser follows with a GET, never re-sending the form.
+  const go = (target: string | URL) => NextResponse.redirect(typeof target === "string" ? new URL(target, appUrl) : target, 303);
+  if (!isOAuthChannel(provider) || !z.uuid().safeParse(workspace).success) return go("/");
+  const back = (query: string) => go(`/${workspace}/settings/accounts?${query}`);
+  if (!fromThisApp(request, appUrl)) return back("error=notAllowed");
   const user = await getUser();
-  if (!user) return NextResponse.redirect(new URL(`/login?next=${encodeURIComponent(`/${workspace}/settings/accounts`)}`, appUrl));
+  if (!user) return go(`/login?next=${encodeURIComponent(`/${workspace}/settings/accounts`)}`);
 
   const supabase = await createClient();
   const member = await supabase.from("workspace_members").select("role").eq("workspace_id", workspace).eq("user_id", user.id).maybeSingle();
@@ -37,15 +56,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!credentials) return back("error=notConfigured");
 
   const state = randomBytes(32).toString("base64url");
-  const response = NextResponse.redirect(
-    OAUTH[provider].authorizeUrl({ clientId: credentials.clientId, redirectUri: redirectUri(provider), state }),
-  );
-  response.cookies.set(cookieName(provider), sealState({ state, workspace, user: user.id }), {
-    httpOnly: true,
-    secure: appUrl.startsWith("https://"),
-    sameSite: "lax",
-    path: `/api/oauth/${provider}`,
-    maxAge: STATE_TTL_SECONDS,
-  });
+  const response = go(OAUTH[provider].authorizeUrl({ clientId: credentials.clientId, redirectUri: redirectUri(provider), state }));
+  const cookie = { httpOnly: true, secure: appUrl.startsWith("https://"), sameSite: "lax" as const, path: `/api/oauth/${provider}` };
+  response.cookies.set(cookieName(provider), sealState({ state, workspace, user: user.id }), { ...cookie, maxAge: STATE_TTL_SECONDS });
+  // Outlives the state, so a round trip that took too long still comes back to the right page.
+  response.cookies.set(RETURN_COOKIE, workspace, { ...cookie, maxAge: 86_400 });
   return response;
 }
