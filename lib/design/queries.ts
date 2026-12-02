@@ -4,6 +4,7 @@ import { getBrandKit } from "@/lib/brand/queries";
 import { defaultTemplate, TEMPLATE_KEYS, type Channel, type TemplateKey } from "@/lib/campaigns/model";
 import { createClient } from "@/lib/db/server";
 import type { Json } from "@/lib/db/types";
+import { pickBadge } from "@/lib/design/badge";
 import { readDesign, type DesignDoc } from "@/lib/design/document";
 import type { PostCopy } from "@/lib/design/inputs";
 
@@ -62,36 +63,53 @@ function asSlides(value: Json): PostCopy["slides"] {
   });
 }
 
-/**
- * Badge text for each post: the words of the first claim the post backs with a
- * discount fact, or failing that a price fact. Text the post's own check has
- * already passed, so the badge adds nothing unchecked.
- */
+/** The post's checked copy, as one text: what a badge's words must come from. */
+function copyOf(post: PostRowForDesign): string {
+  const slides = asSlides(post.slides).flatMap((slide) => [slide.headline ?? "", slide.body ?? ""]);
+  return [post.headline, post.caption, post.cta, ...slides].join("\n");
+}
+
+/** Badge text for each post, by post id (see pickBadge). */
 async function badges(posts: PostRowForDesign[]): Promise<Map<string, string>> {
-  const claims = posts.flatMap((post) =>
-    (Array.isArray(post.claims) ? post.claims : []).flatMap((claim) => {
-      if (!claim || typeof claim !== "object" || Array.isArray(claim)) return [];
-      const { text, factId } = claim as { text?: unknown; factId?: unknown };
-      return typeof text === "string" && typeof factId === "string" ? [{ post: post.id, text: text.trim(), factId }] : [];
-    }),
+  const claimsByPost = new Map(
+    posts.map((post) => [
+      post.id,
+      (Array.isArray(post.claims) ? post.claims : []).flatMap((claim) => {
+        if (!claim || typeof claim !== "object" || Array.isArray(claim)) return [];
+        const { text, factId } = claim as { text?: unknown; factId?: unknown };
+        return typeof text === "string" && typeof factId === "string" ? [{ text, factId }] : [];
+      }),
+    ]),
   );
+  const ids = [...new Set([...claimsByPost.values()].flat().map((claim) => claim.factId))];
   const found = new Map<string, string>();
-  if (claims.length === 0) return found;
+  if (ids.length === 0) return found;
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("facts")
-    .select("id, attribute")
-    .in("id", [...new Set(claims.map((claim) => claim.factId))]);
+  const { data, error } = await supabase.from("facts").select("id, attribute, status").in("id", ids);
   if (error) throw new Error(`Could not read facts: ${error.message}`);
-  const attribute = new Map(data.map((fact) => [fact.id, fact.attribute]));
-  for (const wanted of ["discount", "price"]) {
-    for (const claim of claims) {
-      if (found.has(claim.post) || attribute.get(claim.factId) !== wanted) continue;
-      // A badge is a few words; a long claim stays in the copy only.
-      if (claim.text.length > 0 && claim.text.length <= 28) found.set(claim.post, claim.text);
-    }
+  const facts = new Map(data.map((fact) => [fact.id, { attribute: fact.attribute, status: fact.status }]));
+  for (const post of posts) {
+    const badge = pickBadge(claimsByPost.get(post.id) ?? [], facts, copyOf(post));
+    if (badge) found.set(post.id, badge);
   }
   return found;
+}
+
+/** Of the given asset ids, those that still exist in the workspace. */
+async function existingAssets(workspace: string, ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("assets").select("id").eq("workspace_id", workspace).in("id", ids);
+  if (error) throw new Error(`Could not read assets: ${error.message}`);
+  return new Set(data.map((row) => row.id));
+}
+
+/** A design whose chosen photo has since been deleted follows the post's photo again. */
+function withoutDeletedPhoto(doc: DesignDoc, existing: Set<string>): DesignDoc {
+  if (typeof doc.photo !== "string" || existing.has(doc.photo)) return doc;
+  const rest: DesignDoc = { ...doc };
+  delete rest.photo;
+  return rest;
 }
 
 function toDesignPost(post: PostRowForDesign, badge: string | null): DesignPost {
@@ -160,9 +178,11 @@ export async function campaignDesigns(workspace: string, campaign: string) {
   if (designs.error) throw new Error(`Could not read designs: ${designs.error.message}`);
   const stored = new Map(designs.data.map((row) => [row.post_variant_id, row]));
   const badge = await badges(rows);
-  const entries = rows.map((post) => {
-    const row = stored.get(post.id);
-    const design: PostDesign = { doc: readDesign(row?.scene, fallbackTemplate(post)), revision: row?.revision ?? 0 };
+  const docs = rows.map((post) => readDesign(stored.get(post.id)?.scene, fallbackTemplate(post)));
+  const chosen = docs.flatMap((doc) => (typeof doc.photo === "string" ? [doc.photo] : []));
+  const existing = await existingAssets(workspace, chosen);
+  const entries = rows.map((post, index) => {
+    const design: PostDesign = { doc: withoutDeletedPhoto(docs[index]!, existing), revision: stored.get(post.id)?.revision ?? 0 };
     return { post: toDesignPost(post, badge.get(post.id) ?? null), design };
   });
   const photos = entries.map(({ post, design }) => (design.doc.photo === undefined ? post.copy.assetId : design.doc.photo));
@@ -188,11 +208,10 @@ export async function postDesign(workspace: string, campaign: string, postId: st
   if (!post.data) return null;
   const row = post.data as PostRowForDesign;
   const badge = await badges([row]);
-  const stored: PostDesign = {
-    doc: readDesign(design.data?.scene, fallbackTemplate(row)),
-    revision: design.data?.revision ?? 0,
-  };
-  const photo = stored.doc.photo === undefined ? row.asset_id : stored.doc.photo;
-  const [images, look] = await Promise.all([imageLinks(workspace, [photo]), designLook(workspace)]);
+  const doc = readDesign(design.data?.scene, fallbackTemplate(row));
+  const existing = await existingAssets(workspace, typeof doc.photo === "string" ? [doc.photo] : []);
+  const stored: PostDesign = { doc: withoutDeletedPhoto(doc, existing), revision: design.data?.revision ?? 0 };
+  // The post's own photo too, so "Use the post's photo" draws at once.
+  const [images, look] = await Promise.all([imageLinks(workspace, [stored.doc.photo, row.asset_id]), designLook(workspace)]);
   return { post: toDesignPost(row, badge.get(row.id) ?? null), design: stored, images, look };
 }

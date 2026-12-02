@@ -190,3 +190,78 @@ describe("saving a design", () => {
     expect((await save(alice, post, doc({ photo: null }), 2)).error).toBeNull();
   });
 });
+
+describe("a design over time", () => {
+  it("can still be saved after its chosen photo is deleted, but not switched to a missing one", async () => {
+    const ws = await team("Design deleted photo");
+    const { posts: ids } = await posts(ws, [{}]);
+    const post = ids[0]!;
+    const { data: photo } = await db
+      .from("assets")
+      .insert({ workspace_id: ws, storage_path: `${ws}/${crypto.randomUUID()}/z.png`, kind: "image" })
+      .select("id")
+      .single();
+    expect((await save(editor, post, doc({ photo: photo!.id }))).error).toBeNull();
+    await db.from("assets").delete().eq("id", photo!.id);
+    // Keeping the photo it already had is fine; the app draws nothing for it.
+    expect((await save(editor, post, doc({ photo: photo!.id, frames: { "0:1:1": { layers: { headline: { x: 0.2 } } } } }), 2)).error).toBeNull();
+    expect((await save(editor, post, doc({ photo: crypto.randomUUID() }), 3)).error?.message).toBe("invalid_design");
+  });
+
+  it("drops claim flags that only the old typed text raised, and keeps checked ones and statements", async () => {
+    const ws = await team("Design stale flags");
+    const { campaign, posts: ids } = await posts(ws, [{}]);
+    const post = ids[0]!;
+    const flag = (field: string, status: "open" | "resolved", detail: Record<string, string>) => ({
+      workspace_id: ws,
+      campaign_id: campaign,
+      post_variant_id: post,
+      kind: "unverified_claim" as const,
+      field,
+      status,
+      detail,
+    });
+    await db.from("flags").insert([
+      flag("$45", "open", { kind: "amount", part: "graphic" }),
+      flag("$40", "resolved", { kind: "amount", part: "caption" }),
+      flag("Best in town", "open", { kind: "statement" }),
+    ]);
+    expect((await save(editor, post, doc({ text: { "0:headline": "Spring sale" } }))).error).toBeNull();
+    const { data } = await db.from("flags").select("field, status").eq("post_variant_id", post).order("field");
+    expect(data).toEqual([
+      { field: "$40", status: "resolved" },
+      { field: "Best in town", status: "open" },
+    ]);
+    await quiet(post);
+  });
+
+  it("gets a supplied detail where its typed text has the placeholder, and a new revision", async () => {
+    const ws = await team("Design supplied");
+    const { campaign, posts: ids } = await posts(ws, [{}]);
+    const post = ids[0]!;
+    // The post's own copy has no placeholder; only the graphic's typed text does.
+    expect((await save(editor, post, doc({ text: { "0:headline": "Ends {{confirm:promo_end_date}}", "0:cta": "Shop" } }))).error).toBeNull();
+    await quiet(post);
+    const { data: flag } = await db
+      .from("flags")
+      .insert({ workspace_id: ws, campaign_id: campaign, post_variant_id: post, kind: "missing_fact", field: "promo_end_date" })
+      .select("id")
+      .single();
+    const supplied = await editor.client.rpc("resolve_missing_fact", {
+      flag: flag!.id,
+      post_texts: { [post]: "March 31, 2027" },
+      fact_value_text: "March 31, 2027",
+      fact_value_number: null as unknown as number,
+      fact_currency: "",
+      fact_value_date: "2027-03-31",
+      save_fact: false,
+    });
+    expect(supplied).toMatchObject({ data: 1, error: null });
+    const { data } = await db.from("designs").select("scene, revision").eq("post_variant_id", post).single();
+    expect(data?.scene).toMatchObject({ text: { "0:headline": "Ends March 31, 2027", "0:cta": "Shop" } });
+    expect(data?.revision).toBe(3);
+    // An editor still holding revision 2 cannot write the placeholder back.
+    expect((await save(editor, post, doc({ text: { "0:headline": "Ends {{confirm:promo_end_date}}" } }), 2)).error?.message).toBe("stale_design");
+    await quiet(post);
+  });
+});
