@@ -134,19 +134,24 @@ describe("saving a design", () => {
 
   it("checks the post again only when text typed into the graphic changed", async () => {
     const ws = await team("Design text");
-    const { posts: ids } = await posts(ws, [{}]);
+    const { campaign, posts: ids } = await posts(ws, [{}]);
     const post = ids[0]!;
+    const statementCheck = () => db.from("jobs").select("status, payload").eq("dedupe_key", `verify_claims:${campaign}:en`);
     // Moving a layer changes no words.
     expect((await save(editor, post, doc({ frames: { "0:4:5": { layers: { headline: { y: 0.2 } } } } }))).error).toBeNull();
     let row = await db.from("post_variants").select("checked_at").eq("id", post).single();
     expect(row.data?.checked_at).not.toBeNull();
     expect((await db.from("jobs").select("id").eq("dedupe_key", `check_post:${post}`)).data).toEqual([]);
+    expect((await statementCheck()).data).toEqual([]);
 
     expect((await save(editor, post, doc({ text: { "0:headline": "Now $45" } }), 2)).error).toBeNull();
     row = await db.from("post_variants").select("checked_at").eq("id", post).single();
     expect(row.data?.checked_at).toBeNull();
     const { data: jobs } = await db.from("jobs").select("status").eq("dedupe_key", `check_post:${post}`);
     expect(jobs).toEqual([{ status: "queued" }]);
+    // On a ready campaign the model looks for unsupported statements too, as after a rewrite.
+    expect((await statementCheck()).data).toEqual([{ status: "queued", payload: { campaign_id: campaign, language: "en" } }]);
+    await db.from("jobs").update({ status: "done" }).eq("dedupe_key", `verify_claims:${campaign}:en`);
     await quiet(post);
   });
 
