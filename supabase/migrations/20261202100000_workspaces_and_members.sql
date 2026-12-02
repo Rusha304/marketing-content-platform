@@ -98,6 +98,35 @@ revoke execute on function private.has_role(uuid, public.workspace_role[]) from 
 grant execute on function private.is_member(uuid) to authenticated, service_role;
 grant execute on function private.has_role(uuid, public.workspace_role[]) to authenticated, service_role;
 
+-- The caller's workspaces, computed once per statement. Policies use these
+-- with `in (select ...)` so the lookup is not repeated for every row.
+create function private.my_workspace_ids()
+returns setof uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select m.workspace_id from public.workspace_members m
+  where m.user_id = (select auth.uid());
+$$;
+
+create function private.my_workspace_ids_with_role(roles public.workspace_role[])
+returns setof uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select m.workspace_id from public.workspace_members m
+  where m.user_id = (select auth.uid()) and m.role = any (roles);
+$$;
+
+revoke execute on function private.my_workspace_ids() from public;
+revoke execute on function private.my_workspace_ids_with_role(public.workspace_role[]) from public;
+grant execute on function private.my_workspace_ids() to authenticated, service_role;
+grant execute on function private.my_workspace_ids_with_role(public.workspace_role[]) to authenticated, service_role;
+
 create function private.current_user_id()
 returns uuid
 language plpgsql
@@ -153,19 +182,19 @@ revoke execute on function private.audit(uuid, uuid, text, text, uuid, jsonb) fr
 
 create policy workspaces_select on public.workspaces
   for select to authenticated
-  using ((select private.is_member(id)));
+  using (id in (select private.my_workspace_ids()));
 
 create policy workspaces_update on public.workspaces
   for update to authenticated
-  using ((select private.has_role(id, array['owner']::public.workspace_role[])))
-  with check ((select private.has_role(id, array['owner']::public.workspace_role[])));
+  using (id in (select private.my_workspace_ids_with_role(array['owner']::public.workspace_role[])))
+  with check (id in (select private.my_workspace_ids_with_role(array['owner']::public.workspace_role[])));
 
 grant select on public.workspaces to authenticated;
 grant update (name, timezone, default_language) on public.workspaces to authenticated;
 
 create policy workspace_members_select on public.workspace_members
   for select to authenticated
-  using ((select private.is_member(workspace_id)));
+  using (workspace_id in (select private.my_workspace_ids()));
 
 grant select on public.workspace_members to authenticated;
 grant select, insert, update, delete on public.workspace_members to service_role;
@@ -173,7 +202,7 @@ grant select, insert, update, delete on public.workspace_members to service_role
 -- Owners see pending invitations, but never the token hash.
 create policy workspace_invitations_select on public.workspace_invitations
   for select to authenticated
-  using ((select private.has_role(workspace_id, array['owner']::public.workspace_role[])));
+  using (workspace_id in (select private.my_workspace_ids_with_role(array['owner']::public.workspace_role[])));
 
 grant select (id, workspace_id, email, role, invited_by, expires_at, accepted_at, created_at)
   on public.workspace_invitations to authenticated;
@@ -181,7 +210,7 @@ grant select, insert, update, delete on public.workspace_invitations to service_
 
 create policy audit_log_select on public.audit_log
   for select to authenticated
-  using ((select private.has_role(workspace_id, array['owner']::public.workspace_role[])));
+  using (workspace_id in (select private.my_workspace_ids_with_role(array['owner']::public.workspace_role[])));
 
 grant select on public.audit_log to authenticated;
 grant select, insert on public.audit_log to service_role;
