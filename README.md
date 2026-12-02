@@ -235,9 +235,63 @@ eval then fails. Stop the dev server, or run the eval again.
    local data.
 3. `pnpm db:types` regenerates `lib/db/types.ts`. CI fails if it is out of date.
 
-## Hosted Supabase
+## Deploy (Vercel Hobby and Supabase free)
 
-Supabase pauses a free project after about a week of low database activity. To
-restore it, open the paused project in the Supabase dashboard and choose Resume
-project. A paused project can be restored for up to a year. Deployment steps will
-be added with the deployment milestone.
+Everything below stays on free plans. Do it in this order.
+
+1. **Supabase project.** Create a free project at https://supabase.com. In
+   Database > Extensions, enable `vector`, `pg_cron` and `pg_net`. From
+   Project Settings > API copy the project URL, the publishable key and the
+   secret key.
+2. **Database.** From a clone of this repository:
+   ```bash
+   pnpm install
+   pnpm exec supabase login
+   pnpm exec supabase link --project-ref <project-ref>
+   pnpm exec supabase db push
+   ```
+   `db push` applies every migration in `supabase/migrations`, including the
+   storage buckets and the scheduled jobs.
+3. **Secrets.** Generate two random values:
+   ```bash
+   openssl rand -base64 32
+   ```
+   one for `CRON_SECRET` and one for `TOKEN_ENCRYPTION_KEY`. Keep them; the
+   encryption key can never change once accounts are connected.
+4. **Vercel project.** Import the repository at https://vercel.com/new (Hobby
+   plan, framework Next.js, default build settings). Add the environment
+   variables from `.env.example`: at least `NEXT_PUBLIC_SUPABASE_URL`,
+   `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `APP_URL`
+   (the deployment's https address, no trailing slash), `CRON_SECRET`,
+   `TOKEN_ENCRYPTION_KEY`, and either `AI_MOCK=1` and `CHANNELS_MOCK=1` for a
+   mock-mode deployment or the AI keys and chains and the channel ids and
+   secrets. Deploy.
+5. **Scheduler.** In the Supabase SQL editor, tell the database where the job
+   runner is (it calls it every minute with `pg_cron` and `pg_net`):
+   ```sql
+   select vault.create_secret('https://<your-app>/api/jobs/tick', 'jobs_tick_url');
+   select vault.create_secret('<CRON_SECRET>', 'cron_secret');
+   ```
+6. **Auth.** In Authentication > URL Configuration set the Site URL to
+   `APP_URL` and add `<APP_URL>/auth/confirm` to the redirect URLs, so
+   sign-in and invitation links come back to the app.
+7. **Channels.** Register each channel's redirect URL as described under
+   "Connecting channels". For Meta apps, the deauthorize callback is
+   `<APP_URL>/api/meta/deauthorize`, the data deletion callback
+   `<APP_URL>/api/meta/data-deletion`, and the privacy policy `<APP_URL>/privacy`.
+
+Check it: open `<APP_URL>/api/health`, sign up, and with mock mode on run the
+end-to-end tests against the deployment, with `.env.local` pointing at the
+hosted project (some tests read the database directly):
+```bash
+BASE_URL=<APP_URL> pnpm test:e2e --grep-invert "magic link|magic-link"
+```
+The excluded tests read emails from the local mail catcher, which a hosted
+project does not have.
+
+### When Supabase pauses the project
+
+Supabase pauses a free project after about a week of low activity. Open the
+paused project in the Supabase dashboard and choose Resume project (possible
+for up to a year); the scheduled jobs and data come back with it. The app shows
+a database error page while it is paused.
