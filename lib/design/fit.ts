@@ -1,0 +1,259 @@
+/**
+ * Fits text into a box: wraps it, shrinks it down to a minimum size, then
+ * truncates it with an ellipsis. The thumbnail, the editor and the export all
+ * draw exactly the lines this returns, so the wrapping is done here rather
+ * than by the canvas library. Pure: widths come from the `measure` passed in.
+ */
+
+export interface FitFont {
+  family: string;
+  weight: number;
+  /** In px. */
+  size: number;
+}
+
+/** The width of `text` in px, drawn in `font`. */
+export type Measure = (text: string, font: FitFont) => number;
+
+export interface FitStyle {
+  family: string;
+  weight: number;
+  /** The size to start from, in px. */
+  size: number;
+  /** Shrinking stops here, in px; the text is truncated if it still does not fit. */
+  minSize: number;
+  /** A multiple of the size. */
+  lineHeight: number;
+  maxLines?: number;
+  /** Extra space after each character, as a multiple of the size (so it shrinks with the text). */
+  letterSpacing?: number;
+}
+
+export interface FitResult {
+  /** The font size the lines were fitted at, in px. */
+  size: number;
+  lines: string[];
+  /** True when text was cut off; the last line then ends with "…". */
+  truncated: boolean;
+  lineHeightPx: number;
+  /** lines.length × lineHeightPx. */
+  height: number;
+}
+
+export const ELLIPSIS = "…";
+
+// Canvas widths are floats; a hair over the box is still a fit.
+const EPSILON = 0.001;
+// Each step shrinks by 4%, but at least 1 px.
+const SHRINK = 0.04;
+
+const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+function graphemes(text: string): string[] {
+  return Array.from(graphemeSegmenter.segment(text), (part) => part.segment);
+}
+
+// Japanese and Chinese may break between any two characters. Script
+// extensions also catch marks such as ー and 々 that are "Common" by script.
+// Hangul is left out on purpose: Korean wraps only at spaces.
+const CJK = /^[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}]/u;
+
+/** Never starts a line. */
+const CLOSING = new Set([..."。、，．！？）」』】〕〉》｝］：；々ゝゞヽヾ…‥,.!?)]}:;"]);
+/** Never ends a line. */
+const OPENING = new Set([..."（「『【〔〈《｛［([{"]);
+
+// Runs of white space other than newlines (and the no-break spaces) become one space.
+const SPACES = /[^\S\n   ]+/g;
+
+/** The text's paragraphs with spaces collapsed; none when there is nothing to draw. */
+function paragraphs(text: string): string[] {
+  const trimmed = text.replace(/\r\n?/g, "\n").trim();
+  if (!trimmed) return [];
+  return trimmed.split("\n").map((paragraph) => paragraph.replace(SPACES, " ").trim());
+}
+
+function canBreakBetween(before: string, after: string): boolean {
+  // A space stays at the end of the unit before it and is trimmed at a line end.
+  if (after === " " || CLOSING.has(after) || OPENING.has(before)) return false;
+  if (before === " ") return true;
+  return CJK.test(before) || CJK.test(after);
+}
+
+/** Splits a paragraph into pieces that are kept whole on a line where they fit. */
+function units(paragraph: string): string[] {
+  const parts = graphemes(paragraph);
+  const out: string[] = [];
+  let current = "";
+  let previous = "";
+  for (const part of parts) {
+    if (current && canBreakBetween(previous, part)) {
+      out.push(current);
+      current = "";
+    }
+    current += part;
+    previous = part;
+  }
+  if (current) out.push(current);
+  return out;
+}
+
+type Fits = (line: string) => boolean;
+
+/** Breaks a unit wider than the line between graphemes. The last piece may keep a trailing space. */
+function splitUnit(unit: string, fits: Fits): string[] {
+  const lines: string[] = [];
+  let current: string[] = [];
+  for (const part of graphemes(unit)) {
+    if (current.length > 0 && !fits((current.join("") + part).trimEnd())) {
+      while (current.at(-1) === " ") current.pop();
+      // Rather than start a line with closing punctuation, carry the
+      // character before it down too.
+      let carried: string[] = [];
+      const last = current.at(-1);
+      if (CLOSING.has(part) && current.length > 1 && last !== undefined && fits(last + part)) {
+        carried = current.splice(-1);
+      }
+      if (current.length > 0) lines.push(current.join(""));
+      current = carried;
+    }
+    if (current.length === 0 && part === " ") continue;
+    current.push(part);
+  }
+  if (current.length > 0) lines.push(current.join(""));
+  return lines;
+}
+
+interface Wrapped {
+  lines: string[];
+  /** True when a unit had to be broken between graphemes. */
+  split: boolean;
+}
+
+function wrapParagraph(paragraph: string, fits: Fits): Wrapped {
+  const lines: string[] = [];
+  let line = "";
+  let split = false;
+  for (const unit of units(paragraph)) {
+    const candidate = line + unit;
+    if (fits(candidate.trimEnd())) {
+      line = candidate;
+      continue;
+    }
+    if (line) lines.push(line.trimEnd());
+    if (fits(unit.trimEnd())) {
+      line = unit;
+      continue;
+    }
+    split = true;
+    const pieces = splitUnit(unit, fits);
+    line = pieces.pop() ?? "";
+    lines.push(...pieces);
+  }
+  lines.push(line.trimEnd());
+  return { lines, split };
+}
+
+function wrap(text: string, fits: Fits): Wrapped {
+  const lines: string[] = [];
+  let split = false;
+  for (const paragraph of paragraphs(text)) {
+    const wrapped = wrapParagraph(paragraph, fits);
+    lines.push(...wrapped.lines);
+    split ||= wrapped.split;
+  }
+  return { lines, split };
+}
+
+/** Measures a whole line, adding letter spacing between characters as the canvas library draws it. */
+function lineWidth(font: FitFont, measure: Measure, letterSpacingPx: number): (line: string) => number {
+  return (line) => {
+    if (!line) return 0;
+    const width = measure(line, font);
+    return letterSpacingPx ? width + letterSpacingPx * Math.max(0, graphemes(line).length - 1) : width;
+  };
+}
+
+/**
+ * Wraps text to a width: at spaces, between Japanese and Chinese characters,
+ * and inside a word only when the word is wider than the line. Korean wraps
+ * only at spaces. Explicit newlines are kept.
+ */
+export function breakLines(text: string, width: number, font: FitFont, measure: Measure): string[] {
+  if (!(width > 0)) return [];
+  const widthOf = lineWidth(font, measure, 0);
+  return wrap(text, (line) => widthOf(line) <= width + EPSILON).lines;
+}
+
+/** Ends a line with "…", dropping characters until it fits; null when even "…" alone does not. */
+function withEllipsis(line: string, fits: Fits): string | null {
+  const parts = graphemes(line);
+  for (;;) {
+    const candidate = parts.join("").trimEnd() + ELLIPSIS;
+    if (fits(candidate)) return candidate;
+    if (parts.length === 0) return null;
+    parts.pop();
+  }
+}
+
+function result(size: number, lineHeight: number, lines: string[], truncated: boolean): FitResult {
+  const lineHeightPx = size * lineHeight;
+  return { size, lines, truncated, lineHeightPx, height: lines.length * lineHeightPx };
+}
+
+/**
+ * Shrinks text from `style.size` until it fits the box (every line within the
+ * width, all lines within the height and `maxLines`), never below
+ * `style.minSize`. A word is broken between characters only at the minimum
+ * size. If the text still does not fit, as many lines as fit are kept and the
+ * last ends with "…".
+ */
+export function fitText(
+  text: string,
+  box: { width: number; height: number },
+  style: FitStyle,
+  measure: Measure,
+): FitResult {
+  const lineHeight = style.lineHeight > 0 ? style.lineHeight : 1;
+  const startSize = Number.isFinite(style.size) && style.size > 0 ? style.size : 0;
+  // At least 1 px, so the shrinking loop always ends.
+  const minSize = Math.min(Number.isFinite(style.minSize) ? Math.max(style.minSize, 1) : 1, startSize);
+  if (paragraphs(text).length === 0) return result(startSize, lineHeight, [], false);
+  if (!(minSize > 0 && box.width > 0 && box.height > 0)) return result(minSize, lineHeight, [], true);
+
+  const maxLines = style.maxLines ?? Number.POSITIVE_INFINITY;
+  const layoutAt = (size: number) => {
+    const widthOf = lineWidth({ family: style.family, weight: style.weight, size }, measure, (style.letterSpacing ?? 0) * size);
+    const fits: Fits = (line) => widthOf(line) <= box.width + EPSILON;
+    return { fits, wrapped: wrap(text, fits) };
+  };
+
+  for (let size = startSize; ; size = Math.max(minSize, size - Math.max(1, size * SHRINK))) {
+    const atMin = size <= minSize;
+    const { fits, wrapped } = layoutAt(size);
+    const { lines } = wrapped;
+    const fitsBox =
+      (atMin || !wrapped.split) &&
+      lines.length <= maxLines &&
+      lines.length * size * lineHeight <= box.height + EPSILON &&
+      lines.every(fits);
+    if (fitsBox) return result(size, lineHeight, lines, false);
+    if (atMin) return truncate(lines, fits, Math.min(maxLines, Math.floor((box.height + EPSILON) / (size * lineHeight))), size, lineHeight);
+  }
+}
+
+function truncate(lines: string[], fits: Fits, maxCount: number, size: number, lineHeight: number): FitResult {
+  let kept = lines.slice(0, Math.max(0, maxCount));
+  // A single character wider than the box can leave a line too wide; cut there.
+  const tooWide = kept.findIndex((line) => !fits(line));
+  if (tooWide >= 0) kept = kept.slice(0, tooWide + 1);
+  while (kept.length > 0) {
+    const last = withEllipsis(kept[kept.length - 1] ?? "", fits);
+    if (last !== null) {
+      kept[kept.length - 1] = last;
+      break;
+    }
+    kept.pop();
+  }
+  return result(size, lineHeight, kept, true);
+}
