@@ -5,7 +5,53 @@ export type Database = {
   
   "public": {
           Tables: {
-            "audit_log": {
+            "ai_calls": {
+                  Row: {
+                    "cache_key": string | null,"created_at": string,"error": string | null,"id": string,"input_tokens": number | null,"latency_ms": number | null,"model": string,"output": Json | null,"output_tokens": number | null,"provider": string,"status": string,"task": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cache_key"?: string | null,"created_at"?: string,"error"?: string | null,"id"?: string,"input_tokens"?: number | null,"latency_ms"?: number | null,"model": string,"output"?: Json | null,"output_tokens"?: number | null,"provider": string,"status": string,"task": string,"workspace_id": string
+                  }
+                  Update: {
+                    "cache_key"?: string | null,"created_at"?: string,"error"?: string | null,"id"?: string,"input_tokens"?: number | null,"latency_ms"?: number | null,"model"?: string,"output"?: Json | null,"output_tokens"?: number | null,"provider"?: string,"status"?: string,"task"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ai_calls_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"assets": {
+                  Row: {
+                    "created_at": string,"description": string | null,"focal_point": Json | null,"height": number | null,"id": string,"kind": Database["public"]['Enums']["asset_kind"],"mime": string | null,"size_bytes": number | null,"source_id": string | null,"storage_path": string,"width": number | null,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"description"?: string | null,"focal_point"?: Json | null,"height"?: number | null,"id"?: string,"kind": Database["public"]['Enums']["asset_kind"],"mime"?: string | null,"size_bytes"?: number | null,"source_id"?: string | null,"storage_path": string,"width"?: number | null,"workspace_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"description"?: string | null,"focal_point"?: Json | null,"height"?: number | null,"id"?: string,"kind"?: Database["public"]['Enums']["asset_kind"],"mime"?: string | null,"size_bytes"?: number | null,"source_id"?: string | null,"storage_path"?: string,"width"?: number | null,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "assets_source_id_fkey"
+      columns: ["source_id"]
+isOneToOne: false
+      referencedRelation: "sources"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "assets_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"audit_log": {
                   Row: {
                     "action": string,"actor_id": string | null,"created_at": string,"data": NonNullable<Json>,"entity": string,"entity_id": string | null,"id": string,"workspace_id": string
                   }
@@ -21,6 +67,124 @@ export type Database = {
       foreignKeyName: "audit_log_workspace_id_fkey"
       columns: ["workspace_id"]
 isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"facts": {
+                  Row: {
+                    "attribute": Database["public"]['Enums']["fact_attribute"],"chunk_id": string | null,"confidence": number,"created_at": string,"currency": string | null,"edited": boolean,"id": string,"page": number | null,"source_id": string,"status": Database["public"]['Enums']["fact_status"],"subject": string,"updated_at": string,"updated_by": string | null,"value_date": string | null,"value_number": number | null,"value_text": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "attribute": Database["public"]['Enums']["fact_attribute"],"chunk_id"?: string | null,"confidence"?: number,"created_at"?: string,"currency"?: string | null,"edited"?: boolean,"id"?: string,"page"?: number | null,"source_id": string,"status"?: Database["public"]['Enums']["fact_status"],"subject": string,"updated_at"?: string,"updated_by"?: string | null,"value_date"?: string | null,"value_number"?: number | null,"value_text": string,"workspace_id": string
+                  }
+                  Update: {
+                    "attribute"?: Database["public"]['Enums']["fact_attribute"],"chunk_id"?: string | null,"confidence"?: number,"created_at"?: string,"currency"?: string | null,"edited"?: boolean,"id"?: string,"page"?: number | null,"source_id"?: string,"status"?: Database["public"]['Enums']["fact_status"],"subject"?: string,"updated_at"?: string,"updated_by"?: string | null,"value_date"?: string | null,"value_number"?: number | null,"value_text"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "facts_chunk_id_fkey"
+      columns: ["chunk_id"]
+isOneToOne: false
+      referencedRelation: "source_chunks"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "facts_source_id_fkey"
+      columns: ["source_id"]
+isOneToOne: false
+      referencedRelation: "sources"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "facts_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"jobs": {
+                  Row: {
+                    "attempts": number,"created_at": string,"dedupe_key": string | null,"finished_at": string | null,"id": string,"last_error": string | null,"locked_at": string | null,"max_attempts": number,"payload": NonNullable<Json>,"run_at": string,"status": Database["public"]['Enums']["job_status"],"type": Database["public"]['Enums']["job_type"],"updated_at": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "attempts"?: number,"created_at"?: string,"dedupe_key"?: string | null,"finished_at"?: string | null,"id"?: string,"last_error"?: string | null,"locked_at"?: string | null,"max_attempts"?: number,"payload"?: NonNullable<Json>,"run_at"?: string,"status"?: Database["public"]['Enums']["job_status"],"type": Database["public"]['Enums']["job_type"],"updated_at"?: string,"workspace_id": string
+                  }
+                  Update: {
+                    "attempts"?: number,"created_at"?: string,"dedupe_key"?: string | null,"finished_at"?: string | null,"id"?: string,"last_error"?: string | null,"locked_at"?: string | null,"max_attempts"?: number,"payload"?: NonNullable<Json>,"run_at"?: string,"status"?: Database["public"]['Enums']["job_status"],"type"?: Database["public"]['Enums']["job_type"],"updated_at"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "jobs_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"source_chunks": {
+                  Row: {
+                    "content": string,"created_at": string,"embedding": string | null,"id": string,"ordinal": number,"page": number | null,"source_id": string,"token_estimate": number,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "content": string,"created_at"?: string,"embedding"?: string | null,"id"?: string,"ordinal": number,"page"?: number | null,"source_id": string,"token_estimate"?: number,"workspace_id": string
+                  }
+                  Update: {
+                    "content"?: string,"created_at"?: string,"embedding"?: string | null,"id"?: string,"ordinal"?: number,"page"?: number | null,"source_id"?: string,"token_estimate"?: number,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "source_chunks_source_id_fkey"
+      columns: ["source_id"]
+isOneToOne: false
+      referencedRelation: "sources"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "source_chunks_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"sources": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"error": string | null,"id": string,"kind": Database["public"]['Enums']["source_kind"],"mime": string | null,"page_count": number | null,"role": Database["public"]['Enums']["source_role"],"sha256": string | null,"size_bytes": number | null,"status": Database["public"]['Enums']["source_status"],"storage_path": string | null,"summary": string | null,"title": string,"updated_at": string,"url": string | null,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"error"?: string | null,"id"?: string,"kind": Database["public"]['Enums']["source_kind"],"mime"?: string | null,"page_count"?: number | null,"role": Database["public"]['Enums']["source_role"],"sha256"?: string | null,"size_bytes"?: number | null,"status"?: Database["public"]['Enums']["source_status"],"storage_path"?: string | null,"summary"?: string | null,"title"?: string,"updated_at"?: string,"url"?: string | null,"workspace_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"error"?: string | null,"id"?: string,"kind"?: Database["public"]['Enums']["source_kind"],"mime"?: string | null,"page_count"?: number | null,"role"?: Database["public"]['Enums']["source_role"],"sha256"?: string | null,"size_bytes"?: number | null,"status"?: Database["public"]['Enums']["source_status"],"storage_path"?: string | null,"summary"?: string | null,"title"?: string,"updated_at"?: string,"url"?: string | null,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "sources_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"style_profiles": {
+                  Row: {
+                    "created_at": string,"id": string,"source_ids": (string)[],"tone": NonNullable<Json>,"updated_at": string,"visual": NonNullable<Json>,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"source_ids"?: (string)[],"tone"?: NonNullable<Json>,"updated_at"?: string,"visual"?: NonNullable<Json>,"workspace_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"source_ids"?: (string)[],"tone"?: NonNullable<Json>,"updated_at"?: string,"visual"?: NonNullable<Json>,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "style_profiles_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: true
       referencedRelation: "workspaces"
       referencedColumns: ["id"]
     }
@@ -91,11 +255,48 @@ isOneToOne: false
 "change_member_role":
 { Args: { "member": string,"new_role": Database["public"]['Enums']["workspace_role"] }; Returns: undefined
                            },
+"claim_jobs":
+{ Args: { "batch": number }; Returns: {
+              "attempts": number,
+"created_at": string,
+"dedupe_key": string | null,
+"finished_at": string | null,
+"id": string,
+"last_error": string | null,
+"locked_at": string | null,
+"max_attempts": number,
+"payload": NonNullable<Json>,
+"run_at": string,
+"status": Database["public"]['Enums']["job_status"],
+"type": Database["public"]['Enums']["job_type"],
+"updated_at": string,
+"workspace_id": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "jobs"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
+"create_file_source":
+{ Args: { "file_mime": string,"file_name": string,"file_size": number,"source_role": Database["public"]['Enums']["source_role"],"ws": string }; Returns: {
+              "source_id": string,"storage_path": string
+            }[]
+                           },
+"create_url_source":
+{ Args: { "source_role": Database["public"]['Enums']["source_role"],"source_url": string,"ws": string }; Returns: string
+                           },
 "create_workspace":
 { Args: { "workspace_name": string }; Returns: string
                            },
+"enqueue_job":
+{ Args: { "at"?: string,"job": Database["public"]['Enums']["job_type"],"job_payload": Json,"key": string,"ws": string }; Returns: undefined
+                           },
 "ensure_workspace":
 { Args: { "default_name": string }; Returns: string
+                           },
+"finish_upload":
+{ Args: { "source": string }; Returns: undefined
                            },
 "get_invitation":
 { Args: { "invite_token": string }; Returns: {
@@ -115,15 +316,21 @@ isOneToOne: false
 "remove_member":
 { Args: { "member": string }; Returns: undefined
                            },
+"retry_source":
+{ Args: { "source": string }; Returns: undefined
+                           },
 "revoke_invitation":
 { Args: { "invitation": string }; Returns: undefined
                            },
 "schema_ready":
 { Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"workspace_storage_bytes":
+{ Args: { "ws": string }; Returns: number
                            }
           }
           Enums: {
-            "workspace_role": "owner"|"editor"|"reviewer"
+            "asset_kind": "image"|"video"|"logo","fact_attribute": "price"|"discount"|"promo_start_date"|"promo_end_date"|"feature"|"terms"|"contact"|"location"|"hours"|"other","fact_status": "extracted"|"confirmed"|"rejected","job_status": "queued"|"running"|"done"|"failed","job_type": "ingest_extract"|"ingest_embed"|"ingest_facts"|"ingest_style","source_kind": "file"|"url","source_role": "fact_source"|"style_reference"|"asset_only","source_status": "uploading"|"pending"|"processing"|"ready"|"failed"|"needs_model","workspace_role": "owner"|"editor"|"reviewer"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -239,7 +446,7 @@ export type CompositeTypes<
 export const Constants = {
   "public": {
           Enums: {
-            "workspace_role": ["owner", "editor", "reviewer"]
+            "asset_kind": ["image", "video", "logo"],"fact_attribute": ["price", "discount", "promo_start_date", "promo_end_date", "feature", "terms", "contact", "location", "hours", "other"],"fact_status": ["extracted", "confirmed", "rejected"],"job_status": ["queued", "running", "done", "failed"],"job_type": ["ingest_extract", "ingest_embed", "ingest_facts", "ingest_style"],"source_kind": ["file", "url"],"source_role": ["fact_source", "style_reference", "asset_only"],"source_status": ["uploading", "pending", "processing", "ready", "failed", "needs_model"],"workspace_role": ["owner", "editor", "reviewer"]
           }
         }
 } as const
