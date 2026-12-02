@@ -84,7 +84,8 @@
       "nameRequired": "Enter a name of up to 120 characters.",
       "timezoneInvalid": "Choose a valid time zone."
     },
-    "accounts": "Accounts"
+    "accounts": "Accounts",
+    "activity": "Activity"
   },
   "members": {
     "title": "Members",
@@ -1067,5 +1068,43 @@
     "ai": "Text and images you upload are sent to the AI services the workspace is set up with to read them and to write drafts. Free tiers of those services may use submitted content to improve their products.",
     "deleted": "The connection data Meta asked about has been deleted. Confirmation code: {code}.",
     "back": "Back to sign in"
+  },
+  "activity": {
+    "title": "Activity log",
+    "description": "Approvals, scheduling, publishing, connected accounts and member changes in this workspace, newest first. Times are shown in {timezone}.",
+    "ownersOnly": "Only owners can see the activity log.",
+    "emptyTitle": "No activity yet",
+    "emptyBody": "When someone approves, schedules or publishes a post, connects an account or changes who is in the workspace, it is recorded here.",
+    "emptyAction": "Invite someone",
+    "loadError": "The activity log could not be loaded.",
+    "retry": "Try again",
+    "pagination": "Activity log pages",
+    "openPost": "Open the post",
+    "brandParts": {
+      "logo": "logo",
+      "colors": "colours",
+      "fonts": "fonts",
+      "voice_notes": "voice",
+      "other": "details"
+    },
+    "sentences": {
+      "workspace_created": "{actorKind, select, member {{actor}} former {A former member} other {The system}} created the workspace",
+      "member_invited": "{actorKind, select, member {{actor}} former {A former member} other {The system}} invited {email} as {role}",
+      "invitation_revoked": "{actorKind, select, member {{actor}} former {A former member} other {The system}} revoked the invite for {email}",
+      "member_joined": "{actorKind, select, member {{actor}} former {A former member} other {A new member}} joined as {role}",
+      "member_role_changed": "{actorKind, select, member {{actor}} former {A former member} other {The system}} changed {targetKnown, select, yes {the role of {target}} other {a member’s role}} from {fromRole} to {role}",
+      "member_removed": "{actorKind, select, member {{actor}} former {A former member} other {The system}} removed {targetKnown, select, yes {{target}} other {a member}} from the workspace",
+      "brand_kit_updated": "{actorKind, select, member {{actor}} former {A former member} other {The system}} updated the brand kit: {parts}",
+      "post_approved": "{actorKind, select, member {{actor}} former {A former member} other {The system}} approved a post",
+      "post_reopened": "{actorKind, select, member {{actor}} former {A former member} other {The system}} reopened an approved post for changes",
+      "post_scheduled": "{actorKind, select, member {{actor}} former {A former member} other {The system}} scheduled a post for {at}",
+      "post_rescheduled": "{actorKind, select, member {{actor}} former {A former member} other {The system}} moved a scheduled post to {at}",
+      "post_cancelled": "{actorKind, select, member {{actor}} former {A former member} other {The system}} cancelled a scheduled post{reason, select, reopened { by reopening it} other {}}",
+      "post_publish_retried": "{actorKind, select, member {{actor}} former {A former member} other {The system}} tried publishing a post again",
+      "post_published": "{actorKind, select, member {A post scheduled by {actor} was published} former {A post scheduled by a former member was published} other {A scheduled post was published}}",
+      "account_connected": "{actorKind, select, member {{actor}} former {A former member} other {The system}} connected a {provider} account{hasName, select, yes { ({name})} other {}}",
+      "account_disconnected": "{actorKind, select, member {{actor}} former {A former member} other {The system}} disconnected a {provider} account{hasName, select, yes { ({name})} other {}}",
+      "other": "{actorKind, select, member {{actor}} former {A former member} other {The system}}: {action}"
+    }
   }
 }

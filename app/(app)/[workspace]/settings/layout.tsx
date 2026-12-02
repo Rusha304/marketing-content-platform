@@ -20,6 +20,10 @@ export default async function SettingsLayout({
         <Link className="rounded-t-md px-3 py-2 hover:bg-muted" href={`/${workspace}/settings/accounts`}>
           {t("accounts")}
         </Link>
+        {/* Shown to everyone: the layout does not know the role, and the page tells non-owners it is for owners. */}
+        <Link className="rounded-t-md px-3 py-2 hover:bg-muted" href={`/${workspace}/settings/activity`}>
+          {t("activity")}
+        </Link>
       </nav>
       {children}
     </>

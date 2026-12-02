@@ -33,6 +33,13 @@ are not delivered locally; they land in Mailpit at <http://127.0.0.1:54324>.
 Changes to `supabase/config.jsonc` or `supabase/templates/` take effect after
 `pnpm db:stop && pnpm db:start`.
 
+## Demo data
+
+`pnpm seed:demo` fills the local database with a demo bakery workspace in
+mock mode (a campaign in English and Korean, posts in review, approved and
+scheduled, connected test accounts), with an owner and a reviewer to sign in
+as. See `docs/demo.md`; it is for a local database only.
+
 ## Sign-in and workspaces
 
 - Sign up with email and password, or sign in with a magic link.
@@ -48,6 +55,9 @@ Changes to `supabase/config.jsonc` or `supabase/templates/` take effect after
 `JOBS_TICK_URL` and `URL_FETCH_ALLOW_LOCAL` when they are empty. It leaves
 everything else in `.env.local` alone and refuses to replace values that differ
 from the local ones, such as a hosted project's keys, unless you pass `--force`.
+
+Owners see who did what (approvals, schedules, publishing, cancellations,
+connected and disconnected accounts, member changes) in Settings > Activity.
 
 ## Library
 

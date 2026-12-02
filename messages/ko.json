@@ -84,7 +84,8 @@
       "nameRequired": "120자 이내로 이름을 입력해 주세요.",
       "timezoneInvalid": "올바른 시간대를 선택해 주세요."
     },
-    "accounts": "계정"
+    "accounts": "계정",
+    "activity": "활동"
   },
   "members": {
     "title": "멤버",
@@ -1067,5 +1068,43 @@
     "ai": "올린 글과 이미지는 내용을 읽고 초안을 쓰기 위해 워크스페이스에 설정된 AI 서비스로 보내집니다. 그 서비스의 무료 요금제는 제출된 내용을 서비스 개선에 쓸 수 있습니다.",
     "deleted": "Meta가 요청한 연결 데이터를 삭제했습니다. 확인 코드: {code}.",
     "back": "로그인으로 돌아가기"
+  },
+  "activity": {
+    "title": "활동 기록",
+    "description": "이 워크스페이스의 게시물 승인, 예약, 게시, 계정 연결, 멤버 변경 기록입니다. 최신 항목이 먼저 나오고, 시간은 {timezone} 기준입니다.",
+    "ownersOnly": "활동 기록은 소유자만 볼 수 있습니다.",
+    "emptyTitle": "아직 활동 기록이 없습니다",
+    "emptyBody": "누군가 게시물을 승인, 예약, 게시하거나 계정을 연결하거나 멤버를 바꾸면 여기에 기록됩니다.",
+    "emptyAction": "멤버 초대하기",
+    "loadError": "활동 기록을 불러오지 못했습니다.",
+    "retry": "다시 시도",
+    "pagination": "활동 기록 페이지",
+    "openPost": "게시물 열기",
+    "brandParts": {
+      "logo": "로고",
+      "colors": "색상",
+      "fonts": "글꼴",
+      "voice_notes": "말투",
+      "other": "세부 정보"
+    },
+    "sentences": {
+      "workspace_created": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} 워크스페이스를 만들었습니다",
+      "member_invited": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} {email}님을 초대했습니다(역할: {role})",
+      "invitation_revoked": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} {email}님에게 보낸 초대를 취소했습니다",
+      "member_joined": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {누군가}} 워크스페이스에 참여했습니다(역할: {role})",
+      "member_role_changed": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} {targetKnown, select, yes {{target}님의} other {한 구성원의}} 역할을 바꿨습니다({fromRole} → {role})",
+      "member_removed": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} 워크스페이스에서 {targetKnown, select, yes {{target}님을} other {구성원 한 명을}} 내보냈습니다",
+      "brand_kit_updated": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} 브랜드 키트를 수정했습니다: {parts}",
+      "post_approved": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} 게시물을 승인했습니다",
+      "post_reopened": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} 승인된 게시물을 다시 수정할 수 있게 열었습니다",
+      "post_scheduled": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} 게시물을 {at}에 게시하도록 예약했습니다",
+      "post_rescheduled": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} 예약된 게시물을 {at}에 게시하도록 일정을 바꿨습니다",
+      "post_cancelled": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} {reason, select, reopened {게시물을 다시 열어 } other {}}예약된 게시를 취소했습니다",
+      "post_publish_retried": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} 게시물 게시를 다시 시도했습니다",
+      "post_published": "{actorKind, select, member {{actor}님이 예약한 게시물이 게시되었습니다} former {이전 구성원이 예약한 게시물이 게시되었습니다} other {예약된 게시물이 게시되었습니다}}",
+      "account_connected": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} {provider} 계정{hasName, select, yes {({name})} other {}}을 연결했습니다",
+      "account_disconnected": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} {provider} 계정{hasName, select, yes {({name})} other {}}의 연결을 해제했습니다",
+      "other": "{actorKind, select, member {{actor}님} former {이전 구성원} other {시스템}}: {action}"
+    }
   }
 }
