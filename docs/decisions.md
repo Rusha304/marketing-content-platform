@@ -766,3 +766,85 @@ that wall-clock time in the workspace's IANA zone; it is converted with
 stand-in account and publishing returns a link on example.test after a
 moment. A caption containing "[mock-fail]" or "[mock-retry]" tries the
 failure paths by hand.
+
+**Changed after the publishing review.**
+
+- **The run claims the row first.** `begin_publish` sets a due row to
+  "publishing" in one statement before anything is read or sent. Cancel,
+  reopen, disconnect and reschedule never touch a row that is publishing, so
+  whichever lands first wins and the other is refused. A post moved later
+  while its job was already claimed waits for the new time.
+- **Nothing is left stuck.** An error nobody planned for (a token renewal
+  that fails during an outage, a database write) is retried on the same
+  backoff and then failed with a reason. A row whose job the runner gave up
+  on (killed at the time limit every time) is failed, or set to "Needs
+  attention" when the final request may have gone out, by
+  `give_up_stuck_publishes` in the runner's housekeeping, 15 minutes after
+  its time.
+- **A resumed run asks the adapter.** After `finalSent`, the adapter is called
+  again and must not send the final request; it returns "published" when what
+  it saved proves the post is live (Instagram's media id, Facebook's post id,
+  a Bluesky record found under the saved key) and fails otherwise. "Try
+  again" after "Needs attention" needs a ticked "I checked {account} and the
+  post isn't there", and keeps everything but the sent mark (and Instagram's
+  list of ready containers, so each container's status is checked again and a
+  published one stops the run).
+- **A checkpoint counts once stored**, and renewed tokens are saved only while
+  the account is still connected: a disconnect during a renewal is never
+  undone.
+- **A clear refusal of the final request takes back `finalSent`** (LinkedIn
+  4xx, as Bluesky and Facebook already did), so the usual retry and
+  reconnect rules apply. Instagram's `auth` and `permission` codes mark the
+  account for reconnecting.
+- **Only "Publish now" means now.** A scheduled time already gone is refused
+  in the form and by the server action. The form reads wall-clock times with
+  the calendar's converter (a skipped time moves forward; a repeated one is
+  the first).
+- **Codes, not sentences.** Validation issues and failures carry a code and
+  values; the interface words them in English or Korean, with a platform's
+  own message only as a detail.
+- **Bluesky hosts are guarded.** The PDS address comes from a DID document
+  the account's owner controls, so Bluesky requests go through `publicFetch`:
+  public addresses only, checked at connect time, and no redirects.
+- **Connecting starts from a form.** The OAuth start route takes a
+  same-origin POST; a GET only goes back to the accounts page, so a link
+  cannot connect or reactivate an account. A round trip that outlasts its
+  ten-minute state returns to the accounts page with a message.
+
+## M8. Hardening and deployment
+
+**Meta's callbacks go through a queue, not the service role.** The
+deauthorize and data deletion routes have no signed-in person, and the
+service role stays in the job runner. So a route verifies Meta's
+`signed_request` (HMAC-SHA256 with the Facebook or Instagram app secret) and
+leaves it through `receive_meta_revocation`, which anyone may call but which
+needs the cron secret when the database holds one in Vault (every deployed
+database does, for the job schedule). The runner checks the signature again,
+disconnects the matching accounts (`revoke_meta_accounts`: Facebook Pages by
+the person who connected them, Instagram by its user ids) and keeps the
+request a week; one that does not check out is deleted. A request is queued
+once, and when it cannot be queued the route answers 503 so Meta tries
+again, rather than confirming a deletion that was never recorded.
+
+**Accessibility is tested, not assumed.** An axe scan
+(`tests/e2e/accessibility.spec.ts`) visits every main page signed out and in,
+in English and Korean, with a source, a campaign, a scheduled post and the
+calendar populated, and fails on any serious or critical WCAG 2.1 AA
+violation. Motion is reduced during the scan so toasts and dialogs are
+checked settled, and a success toast is on screen on purpose. It found muted
+text and the destructive colour just under 4.5:1 in light mode, Sonner's
+light toast colours, and an unlabelled workspace switcher; all fixed.
+
+**A demo seed for trying it by hand.** `pnpm seed:demo` (local only, always
+in mock mode) creates an owner and a reviewer, a workspace with a brand kit,
+a fact source and an English and Korean campaign with posts in review,
+approved and scheduled, plus mock Bluesky and Facebook accounts. Running it
+again rebuilds the same demo. The credentials are in `docs/demo.md` and exist
+only in the local database.
+
+**An activity log for owners.** Settings › Activity lists the audit log (who
+did what, newest first, a page at a time), read through RLS: owners only.
+
+**Testing a deployment.** Playwright takes `BASE_URL`; with it set, no local
+server starts and the suite runs against that address (in mock mode, minus
+the magic-link tests, which need the local mail catcher).
