@@ -17,8 +17,10 @@ beforeAll(async () => {
 });
 afterAll(deleteCreatedUsers);
 
+// Each run signs fresh requests: the queue takes a given request once.
+const issuedAt = Math.floor(Date.now() / 1000);
 const sign = (userId: string, secret = SECRET) => {
-  const body = Buffer.from(JSON.stringify({ algorithm: "HMAC-SHA256", user_id: userId, issued_at: 1 })).toString("base64url");
+  const body = Buffer.from(JSON.stringify({ algorithm: "HMAC-SHA256", user_id: userId, issued_at: issuedAt })).toString("base64url");
   return `${createHmac("sha256", secret).update(body).digest("base64url")}.${body}`;
 };
 
@@ -43,8 +45,15 @@ describe("Meta's removal requests", () => {
     const forgedAccount = (await connect("17841400000000012")).data!;
 
     const anon = anonClient();
-    expect((await anon.rpc("receive_meta_revocation", { signed: sign("17841400000000011") })).error).toBeNull();
-    expect((await anon.rpc("receive_meta_revocation", { signed: sign("17841400000000012", "not-the-secret") })).error).toBeNull();
+    // The server passes the cron secret; a database without one in Vault takes any caller.
+    const key = process.env.CRON_SECRET ?? "";
+    const signed = sign("17841400000000011");
+    expect((await anon.rpc("receive_meta_revocation", { signed, key })).data).toBe(true);
+    // The same request again is accepted but queued once.
+    expect((await anon.rpc("receive_meta_revocation", { signed, key })).data).toBe(true);
+    expect((await db.from("meta_revocations").select("id").eq("signed_request", signed)).data).toHaveLength(1);
+    expect((await anon.rpc("receive_meta_revocation", { signed: sign("17841400000000012", "not-the-secret"), key })).data).toBe(true);
+    expect((await anon.rpc("receive_meta_revocation", { signed: "short", key })).data).toBe(false);
     expect((await anon.from("meta_revocations").select("id")).error).not.toBeNull();
     expect((await owner.client.from("meta_revocations").select("id")).data ?? []).toEqual([]);
 
@@ -56,5 +65,8 @@ describe("Meta's removal requests", () => {
     ]);
     const { count } = await db.from("meta_revocations").select("id", { count: "exact", head: true }).is("processed_at", null);
     expect(count).toBe(0);
+    // The forged one is gone; the genuine one is kept for the record.
+    expect((await db.from("meta_revocations").select("id").eq("signed_request", signed).not("processed_at", "is", null)).data).toHaveLength(1);
+    expect((await db.from("meta_revocations").select("id").eq("signed_request", sign("17841400000000012", "not-the-secret"))).data).toEqual([]);
   });
 });

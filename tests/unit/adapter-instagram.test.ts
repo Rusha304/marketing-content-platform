@@ -434,8 +434,8 @@ describe("instagram validate", () => {
     // Tags typed into the caption count too, once each.
     expect(codes(input(1, { caption: "#a #b #c", hashtags: ["a", "d", "e"] }))).toEqual([]);
     expect(codes(input(1, { caption: "#a #b #c", hashtags: ["d", "e", "f"] }))).toEqual(["too_many_hashtags"]);
-    expect(codes(input(1, { images: [image(1, { url: "http://127.0.0.1/renders/1.jpg" })] }))).toEqual(["other"]);
-    expect(codes(input(1, { images: [image(1, { width: 1080, height: 1920 })] }))).toEqual(["other"]);
+    expect(codes(input(1, { images: [image(1, { url: "http://127.0.0.1/renders/1.jpg" })] }))).toEqual(["image_not_public"]);
+    expect(codes(input(1, { images: [image(1, { width: 1080, height: 1920 })] }))).toEqual(["image_shape"]);
     expect(instagramAdapter.validate(input(1, { text: "x".repeat(2201) }))[0]?.message).toBe("The text is 2201 characters; Instagram allows 2200.");
   });
 });

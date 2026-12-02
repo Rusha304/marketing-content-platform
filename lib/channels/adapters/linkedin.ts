@@ -191,18 +191,18 @@ export const linkedinAdapter: ChannelAdapter = {
     // The limit applies to the text as written, before LinkedIn's escaping.
     const length = measure(post.text, limits.graphemes);
     if (length > limits.maxLength) {
-      issues.push({ code: "text_too_long", message: `The text is ${length.toLocaleString("en")} characters; LinkedIn allows ${limits.maxLength.toLocaleString("en")}.` });
+      issues.push({ code: "text_too_long", params: { length, max: limits.maxLength }, message: `The text is ${length.toLocaleString("en")} characters; LinkedIn allows ${limits.maxLength.toLocaleString("en")}.` });
     }
     const maxImages = limits.carousel?.max ?? 1;
     if (post.images.length === 0) issues.push({ code: "no_images", message: "There is no image to post." });
     else if (post.images.length > maxImages) {
-      issues.push({ code: "too_many_images", message: `LinkedIn takes at most ${maxImages} images in one post; this one has ${post.images.length}.` });
+      issues.push({ code: "too_many_images", params: { count: post.images.length, max: maxImages }, message: `LinkedIn takes at most ${maxImages} images in one post; this one has ${post.images.length}.` });
     }
     if (post.hashtags.length > limits.maxHashtags) {
-      issues.push({ code: "too_many_hashtags", message: `Use at most ${limits.maxHashtags} hashtags on LinkedIn; this post has ${post.hashtags.length}.` });
+      issues.push({ code: "too_many_hashtags", params: { count: post.hashtags.length, max: limits.maxHashtags }, message: `Use at most ${limits.maxHashtags} hashtags on LinkedIn; this post has ${post.hashtags.length}.` });
     }
     if (post.images.some((image) => image.width * image.height >= MAX_PIXELS)) {
-      issues.push({ code: "other", message: "An image has too many pixels for LinkedIn." });
+      issues.push({ code: "image_too_many_pixels", message: "An image has too many pixels for LinkedIn." });
     }
     return issues;
   },
@@ -249,7 +249,11 @@ export const linkedinAdapter: ChannelAdapter = {
       // Reported by others, not LinkedIn's docs: identical content is refused
       // with the URN of the post already live, so it counts as published.
       const duplicate = response.status === 422 ? error.message.match(/duplicate of (urn:li:(?:share|ugcPost):\d+)/)?.[1] : undefined;
-      return duplicate ? published(duplicate) : failureOf(response.status, error, "post", token);
+      if (duplicate) return published(duplicate);
+      // A 4xx is a clear refusal: nothing was created, so the usual retry,
+      // reconnect and failure rules apply. A 5xx or no answer stays "may be live".
+      if (response.status < 500) await context.checkpoint({ ...progress, finalSent: false });
+      return failureOf(response.status, error, "post", token);
     }
     const urn = response.headers.get("x-restli-id");
     if (!urn) return failed(false, "LinkedIn accepted the post but did not say which post it is. Check the account.", "no_post_id");

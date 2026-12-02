@@ -180,7 +180,7 @@ export const facebookAdapter: ChannelAdapter = {
     const issues: ValidationIssue[] = [];
     const length = measure(post.text, limits.graphemes);
     if (length > limits.maxLength) {
-      issues.push({ code: "text_too_long", message: `The text is ${length} characters long; Facebook posts take up to ${limits.maxLength}.` });
+      issues.push({ code: "text_too_long", params: { length, max: limits.maxLength }, message: `The text is ${length} characters long; Facebook posts take up to ${limits.maxLength}.` });
     }
     if (post.images.length === 0) issues.push({ code: "no_images", message: "There is no image to post." });
     // The app posts one image to Facebook until specs.ts allows more (the photo maximum is unverified).
@@ -188,11 +188,12 @@ export const facebookAdapter: ChannelAdapter = {
     if (post.images.length > maxImages) {
       issues.push({
         code: "too_many_images",
+        params: { count: post.images.length, max: maxImages },
         message: maxImages === 1 ? "Facebook posts from this app take one image." : `Facebook posts from this app take up to ${maxImages} images.`,
       });
     }
     if (post.hashtags.length > limits.maxHashtags) {
-      issues.push({ code: "too_many_hashtags", message: `There are ${post.hashtags.length} hashtags; Facebook posts take up to ${limits.maxHashtags}.` });
+      issues.push({ code: "too_many_hashtags", params: { count: post.hashtags.length, max: limits.maxHashtags }, message: `There are ${post.hashtags.length} hashtags; Facebook posts take up to ${limits.maxHashtags}.` });
     }
     return issues;
   },
@@ -265,6 +266,7 @@ export const facebookAdapter: ChannelAdapter = {
 // Connecting
 
 const TokenReply = z.object({ access_token: z.string().min(1) });
+const MeReply = z.object({ id: z.string().regex(/^\d{1,30}$/) });
 const PermissionsReply = z.object({ data: z.array(z.object({ permission: z.string(), status: z.string() })) });
 const AccountsReply = z.object({
   data: z.array(
@@ -338,6 +340,9 @@ export function createFacebookOAuth(options: { configId?: string } = {}): OAuthP
         throw new ConnectError("Facebook was not allowed to let this app post to your Pages. Connect again and allow posting.", "denied");
       }
 
+      // Meta's removal callbacks name the person, not a Page, so each Page row keeps who connected it.
+      const me = await connectGet(http, graphUrl("me", { fields: "id", access_token: userToken }), MeReply);
+
       const pages: ConnectedAccount[] = [];
       let next: string | undefined = graphUrl("me/accounts", { fields: "id,name,access_token,tasks", access_token: userToken });
       for (let read = 0; next && read < MAX_PAGE_LISTS; read++) {
@@ -351,7 +356,7 @@ export function createFacebookOAuth(options: { configId?: string } = {}): OAuthP
             handle: null,
             tokens: { accessToken: page.access_token, refreshToken: null, expiresAt: null },
             scopes,
-            meta: { pageId: page.id },
+            meta: { pageId: page.id, userId: me.id },
           });
         }
         // The next cursor carries the user token, so it is only followed to Graph itself.

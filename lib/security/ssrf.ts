@@ -224,3 +224,25 @@ export function localExceptions(configured: string | undefined, appUrl: string):
       .filter((entry) => /^(\d{1,3}(\.\d{1,3}){3}):\d{1,5}$/.test(entry)),
   );
 }
+
+let publicAgent: Agent | undefined;
+
+/**
+ * A fetch for API calls to a host a person chose (a Bluesky PDS named in a DID
+ * document they control). Like `safeFetch`, it connects only to public
+ * addresses, checked at connect time; it refuses redirects outright, and
+ * leaves reading the answer to the caller.
+ */
+export const publicFetch: typeof fetch = async (input, init) => {
+  publicAgent ??= new Agent({ connect: { lookup: createSafeLookup(), timeout: 5_000 } });
+  const url = new URL(input instanceof Request ? input.url : String(input));
+  assertAllowed(url, new Set());
+  try {
+    // undici's own fetch, so the agent and the request share one implementation.
+    const response = await undiciFetch(url, { ...(init as Parameters<typeof undiciFetch>[1]), redirect: "error", dispatcher: publicAgent });
+    return response as unknown as Response;
+  } catch (error) {
+    if (error instanceof Error && error.cause instanceof SsrfError) throw error.cause;
+    throw error;
+  }
+};

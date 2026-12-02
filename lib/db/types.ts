@@ -677,6 +677,34 @@ isOneToOne: false
 "add_review_comment":
 { Args: { "comment_body": string,"post": string }; Returns: string
                            },
+"begin_publish":
+{ Args: { "scheduled": string }; Returns: {
+              "ai_generated": boolean,
+"attempts": number,
+"created_at": string,
+"created_by": string | null,
+"error_code": string | null,
+"external_post_id": string | null,
+"id": string,
+"idempotency_key": string,
+"last_error": string | null,
+"permalink": string | null,
+"post_variant_id": string,
+"post_version_id": string,
+"provider_state": NonNullable<Json>,
+"published_at": string | null,
+"scheduled_at": string,
+"social_account_id": string,
+"status": Database["public"]['Enums']["schedule_status"],
+"updated_at": string,
+"workspace_id": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "scheduled_posts"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
 "campaign_facts":
 { Args: { "campaign": string,"k": number,"query": string }; Returns: {
               "attribute": Database["public"]['Enums']["fact_attribute"],"currency": string,"distance": number,"id": string,"page": number,"source_id": string,"status": Database["public"]['Enums']["fact_status"],"subject": string,"value_date": string,"value_number": number,"value_text": string
@@ -755,6 +783,9 @@ isOneToOne: false
               "accepted": boolean,"email": string,"expired": boolean,"role": Database["public"]['Enums']["workspace_role"],"workspace_name": string
             }[]
                            },
+"give_up_stuck_publishes":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
 "invite_member":
 { Args: { "invitee_email": string,"invitee_role": Database["public"]['Enums']["workspace_role"],"ws": string }; Returns: {
               "expires_at": string,"invitation_id": string,"token": string
@@ -784,7 +815,7 @@ isOneToOne: false
             }[]
                            },
 "receive_meta_revocation":
-{ Args: { "signed": string }; Returns: undefined
+{ Args: { "key": string,"signed": string }; Returns: boolean
                            },
 "record_render":
 { Args: { "image_ratio": string,"rendered_version": string,"slide_number": number }; Returns: undefined

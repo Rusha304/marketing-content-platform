@@ -19,11 +19,15 @@ export function mockAdapter(provider: Channel): ChannelAdapter {
     validate(post) {
       const limits = CHANNEL_LIMITS[provider];
       const issues: ValidationIssue[] = [];
-      if (measure(post.text, limits.graphemes) > limits.maxLength) issues.push({ code: "text_too_long", message: "The text is too long for this channel." });
+      if (measure(post.text, limits.graphemes) > limits.maxLength) issues.push({ code: "text_too_long", params: { length: measure(post.text, limits.graphemes), max: limits.maxLength }, message: "The text is too long for this channel." });
       if (post.images.length === 0) issues.push({ code: "no_images", message: "There is no image to post." });
       return issues;
     },
     async publish(account, post, state, context) {
+      const permalink = (id: string) => `https://example.test/${provider}/${account.externalId}/${id}`;
+      // Resumed after the final step: the saved id proves it went out; without one, a person checks.
+      if (typeof state.postId === "string") return { status: "published", externalId: `mock-${state.postId}`, permalink: permalink(state.postId) };
+      if (state.finalSent) return { status: "failed", retryable: false, error: "The last attempt may already have published this post.", code: "needs_attention" };
       if (post.caption.includes("[mock-fail]")) return { status: "failed", retryable: false, error: "The mock channel refused this post." };
       if (post.caption.includes("[mock-retry]") && !state.retried) {
         await context.checkpoint({ ...state, retried: true });
@@ -32,7 +36,8 @@ export function mockAdapter(provider: Channel): ChannelAdapter {
       await new Promise((resolve) => setTimeout(resolve, 150));
       await context.checkpoint({ ...state, finalSent: true });
       const id = crypto.randomUUID();
-      return { status: "published", externalId: `mock-${id}`, permalink: `https://example.test/${provider}/${account.externalId}/${id}` };
+      await context.checkpoint({ ...state, finalSent: true, postId: id });
+      return { status: "published", externalId: `mock-${id}`, permalink: permalink(id) };
     },
   };
 }

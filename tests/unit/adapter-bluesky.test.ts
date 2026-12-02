@@ -503,10 +503,10 @@ describe("validating a Bluesky post", () => {
 
   it("counts graphemes, then bytes", () => {
     expect(blueskyAdapter.validate(input({ text: "가".repeat(301) }))).toEqual([
-      { code: "text_too_long", message: "The text is 301 characters; Bluesky allows 300." },
+      { code: "text_too_long", params: { length: 301, max: 300 }, message: "The text is 301 characters; Bluesky allows 300." },
     ]);
     const family = "👩‍👩‍👧‍👦".repeat(130);
-    expect(blueskyAdapter.validate(input({ text: family }))[0]).toMatchObject({ code: "text_too_long" });
+    expect(blueskyAdapter.validate(input({ text: family }))[0]).toMatchObject({ code: "text_too_many_bytes", params: { max: 3000 } });
   });
 
   it("needs one to four images and at most three hashtags", () => {
@@ -590,6 +590,17 @@ describe("connecting a Bluesky account", () => {
       scopes: [],
       meta: { pds: PDS, sessionHost: ENTRYWAY },
     });
+  });
+
+  it("follows no redirect: a host named in a DID document could point anywhere", async () => {
+    const modes: (RequestRedirect | undefined)[] = [];
+    const { fetch: inner } = fakeFetch([json(200, { did: DID }), didDoc(PDS), session(ACCESS, REFRESH), json(200, { did: DID, handle: HANDLE })]);
+    const fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      modes.push(init?.redirect);
+      return inner(input, init);
+    }) as typeof globalThis.fetch;
+    await connect(fetch);
+    expect(modes).toEqual(["error", "error", "error", "error"]);
   });
 
   it("logs in on a self-hosted PDS directly, and falls back to the handle for the name", async () => {

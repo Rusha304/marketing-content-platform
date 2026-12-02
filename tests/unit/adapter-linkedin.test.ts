@@ -330,7 +330,7 @@ describe("publishing to LinkedIn", () => {
     expect(checkpoints.some((state) => state.finalSent)).toBe(false);
   });
 
-  it("asks for a reconnect when the post request gets 401, after marking it sent", async () => {
+  it("asks for a reconnect when the post request gets 401, taking back the sent mark: a clear refusal created nothing", async () => {
     const { ctx, checkpoints } = context([initialized(1), uploaded(), json(401, { message: "Invalid access token", status: 401, code: "EMPTY_ACCESS_TOKEN" })]);
     const result = await linkedinAdapter.publish(account(), input(1), {}, ctx);
     expect(result).toEqual({
@@ -339,7 +339,17 @@ describe("publishing to LinkedIn", () => {
       error: "LinkedIn no longer accepts this account's sign-in. Connect the account again.",
       code: "reconnect",
     });
-    expect(checkpoints.at(-1)?.finalSent).toBe(true);
+    expect(checkpoints.some((state) => state.finalSent)).toBe(true);
+    expect(checkpoints.at(-1)?.finalSent).toBe(false);
+  });
+
+  it("retries a throttled post request, and keeps the sent mark when LinkedIn answers with a server error", async () => {
+    const throttled = context([initialized(1), uploaded(), json(429, { message: "Too many requests", status: 429 })]);
+    expect(await linkedinAdapter.publish(account(), input(1), {}, throttled.ctx)).toMatchObject({ status: "failed", retryable: true, code: "rate_limited" });
+    expect(throttled.checkpoints.at(-1)?.finalSent).toBe(false);
+    const broken = context([initialized(1), uploaded(), json(500, { message: "Internal error", status: 500 })]);
+    expect(await linkedinAdapter.publish(account(), input(1), {}, broken.ctx)).toMatchObject({ status: "failed", code: "server_error" });
+    expect(broken.checkpoints.at(-1)?.finalSent).toBe(true);
   });
 
   it("maps refused posts to readable permanent errors without the token", async () => {
@@ -408,21 +418,21 @@ describe("validating a LinkedIn post", () => {
 
   it("reports text, image and hashtag problems in readable words", () => {
     expect(linkedinAdapter.validate(input(1, { caption: "x".repeat(3001), hashtags: [], link: null }))).toEqual([
-      { code: "text_too_long", message: "The text is 3,001 characters; LinkedIn allows 3,000." },
+      { code: "text_too_long", params: { length: 3001, max: 3000 }, message: "The text is 3,001 characters; LinkedIn allows 3,000." },
     ]);
     expect(linkedinAdapter.validate(input(0))).toEqual([{ code: "no_images", message: "There is no image to post." }]);
     expect(linkedinAdapter.validate(input(21))).toEqual([
-      { code: "too_many_images", message: "LinkedIn takes at most 20 images in one post; this one has 21." },
+      { code: "too_many_images", params: { count: 21, max: 20 }, message: "LinkedIn takes at most 20 images in one post; this one has 21." },
     ]);
     expect(linkedinAdapter.validate(input(1, { hashtags: ["a", "b", "c", "d", "e", "f"] }))).toEqual([
-      { code: "too_many_hashtags", message: "Use at most 5 hashtags on LinkedIn; this post has 6." },
+      { code: "too_many_hashtags", params: { count: 6, max: 5 }, message: "Use at most 5 hashtags on LinkedIn; this post has 6." },
     ]);
   });
 
   it("refuses an image over LinkedIn's pixel limit", () => {
     const post = input(1);
     post.images[0] = { ...image(1), width: 7000, height: 7000 };
-    expect(linkedinAdapter.validate(post)).toEqual([{ code: "other", message: "An image has too many pixels for LinkedIn." }]);
+    expect(linkedinAdapter.validate(post)).toEqual([{ code: "image_too_many_pixels", message: "An image has too many pixels for LinkedIn." }]);
   });
 });
 

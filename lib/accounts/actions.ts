@@ -10,6 +10,7 @@ import { databaseFailure } from "@/lib/db/errors";
 import { createClient } from "@/lib/db/server";
 import { env } from "@/lib/env";
 import { hasEncryptionKey } from "@/lib/security/crypto";
+import { publicFetch } from "@/lib/security/ssrf";
 import { workspaceIdSchema } from "@/lib/validation";
 
 export interface AccountActionResult {
@@ -28,13 +29,16 @@ export async function connectBlueskyAccount(input: unknown): Promise<AccountActi
   const parsed = blueskyInput.safeParse(input);
   if (!parsed.success) return { error: "invalid" };
   const { workspace, identifier, appPassword } = parsed.data;
-  await requireUser(`/${workspace}/settings/accounts`);
+  const user = await requireUser(`/${workspace}/settings/accounts`);
   if (!hasEncryptionKey()) return { error: "notConfigured" };
   const supabase = await createClient();
+  // Owners only, checked before anything leaves the server.
+  const member = await supabase.from("workspace_members").select("role").eq("workspace_id", workspace).eq("user_id", user.id).maybeSingle();
+  if (member.data?.role !== "owner") return { error: "notAllowed" };
   try {
     const account = env().CHANNELS_MOCK
       ? mockAccount("bluesky", identifier.replace(/^@/, ""))
-      : await connectBluesky({ identifier: identifier.replace(/^@/, ""), appPassword, fetch });
+      : await connectBluesky({ identifier: identifier.replace(/^@/, ""), appPassword, fetch: publicFetch });
     await saveConnected(supabase, workspace, "bluesky", [account]);
   } catch (error) {
     if (error instanceof ConnectError) return { error: error.code === "invalid_credentials" ? "invalidCredentials" : error.code === "network" ? "network" : "unexpected" };

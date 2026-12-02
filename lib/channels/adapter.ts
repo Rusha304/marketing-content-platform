@@ -50,7 +50,21 @@ export interface PublishInput {
 }
 
 export interface ValidationIssue {
-  code: "text_too_long" | "too_many_images" | "no_images" | "too_many_hashtags" | "link_not_allowed" | "other";
+  code:
+    | "text_too_long"
+    | "text_too_many_bytes"
+    | "too_many_images"
+    | "no_images"
+    | "too_many_hashtags"
+    | "too_many_mentions"
+    | "image_not_public"
+    | "image_shape"
+    | "image_too_many_pixels"
+    | "link_not_allowed"
+    | "other";
+  /** For the sentence the interface writes in the reader's language. */
+  params?: Record<string, string | number>;
+  /** English, for logs. */
   message: string;
 }
 
@@ -90,7 +104,22 @@ export interface ChannelAdapter {
   connectType: "oauth" | "app_password";
   refreshToken?(account: SocialAccount, context: { fetch: typeof fetch }): Promise<AccountTokens>;
   validate(post: PublishInput): ValidationIssue[];
+  /**
+   * Publishes the post, carrying on from `state`. Called again with
+   * finalSent: true after a run stopped once the final request was out: the
+   * adapter then never sends that request again. It returns "published" when
+   * what it saved proves the post is live (an id, a record it can look up),
+   * and otherwise fails, so a person checks the account.
+   */
   publish(account: SocialAccount, post: PublishInput, state: ProviderState, context: PublishContext): Promise<PublishResult>;
+}
+
+/** Thrown when renewed tokens are saved for an account that was disconnected meanwhile. */
+export class AccountGoneError extends Error {
+  constructor() {
+    super("The account was disconnected.");
+    this.name = "AccountGoneError";
+  }
 }
 
 /** Thrown by refreshToken when the account must be connected again. */

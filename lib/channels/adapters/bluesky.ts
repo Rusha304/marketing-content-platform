@@ -52,7 +52,8 @@ type XrpcResult =
 async function xrpc(fetcher: typeof fetch, url: string, init: RequestInit): Promise<XrpcResult> {
   let response: Response;
   try {
-    response = await fetcher(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    // A redirect could point anywhere, an internal address included: none is followed.
+    response = await fetcher(url, { ...init, redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS) });
   } catch (error) {
     const name = typeof error === "object" && error !== null && "name" in error ? error.name : "";
     const timedOut = name === "TimeoutError" || name === "AbortError";
@@ -458,17 +459,17 @@ function validate(post: PublishInput): ValidationIssue[] {
   const length = measure(post.text, true);
   const bytes = encoder.encode(post.text).length;
   if (length > limits.maxLength) {
-    issues.push({ code: "text_too_long", message: `The text is ${length} characters; Bluesky allows ${limits.maxLength}.` });
+    issues.push({ code: "text_too_long", params: { length, max: limits.maxLength }, message: `The text is ${length} characters; Bluesky allows ${limits.maxLength}.` });
   } else if (limits.maxBytes !== null && bytes > limits.maxBytes) {
-    issues.push({ code: "text_too_long", message: `The text is ${bytes} bytes; Bluesky allows ${limits.maxBytes}.` });
+    issues.push({ code: "text_too_many_bytes", params: { length: bytes, max: limits.maxBytes }, message: `The text is ${bytes} bytes; Bluesky allows ${limits.maxBytes}.` });
   }
   if (post.images.length === 0) issues.push({ code: "no_images", message: "There is no image to post." });
   const maxImages = Math.min(limits.carousel?.max ?? 1, MAX_IMAGES);
   if (post.images.length > maxImages) {
-    issues.push({ code: "too_many_images", message: `Bluesky takes at most ${maxImages} images in a post; this one has ${post.images.length}.` });
+    issues.push({ code: "too_many_images", params: { count: post.images.length, max: maxImages }, message: `Bluesky takes at most ${maxImages} images in a post; this one has ${post.images.length}.` });
   }
   if (post.hashtags.length > limits.maxHashtags) {
-    issues.push({ code: "too_many_hashtags", message: `Use at most ${limits.maxHashtags} hashtags on Bluesky; this post has ${post.hashtags.length}.` });
+    issues.push({ code: "too_many_hashtags", params: { count: post.hashtags.length, max: limits.maxHashtags }, message: `Use at most ${limits.maxHashtags} hashtags on Bluesky; this post has ${post.hashtags.length}.` });
   }
   return issues;
 }

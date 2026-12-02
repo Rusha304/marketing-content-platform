@@ -180,6 +180,9 @@ export async function runDueJobs(
     await sweepAbandonedUploads(db);
     await sweepOrphanedFiles(db);
     await processMetaRevocations(db);
+    // A post whose publish job stopped for good is failed with a reason, never left waiting.
+    const stuck = await db.rpc("give_up_stuck_publishes");
+    if (stuck.error) throw new Error(`Could not check for stuck posts: ${stuck.error.message}`);
   } catch (error) {
     console.error("Housekeeping failed:", message(error));
   }

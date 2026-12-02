@@ -1,17 +1,18 @@
 import { z } from "zod";
 import { CHANNEL_IMAGES } from "@/lib/channels/specs";
 import { composeText } from "@/lib/channels/limits";
-import type { AccountTokens, ChannelAdapter, ProviderState, PublishInput, SocialAccount } from "@/lib/channels/adapter";
-import { ReconnectError } from "@/lib/channels/adapter";
+import type { AccountTokens, ChannelAdapter, ProviderState, PublishInput, PublishResult, SocialAccount } from "@/lib/channels/adapter";
+import { AccountGoneError, ReconnectError } from "@/lib/channels/adapter";
 import { adapterFor } from "@/lib/channels/registry";
 import type { ServiceClient } from "@/lib/db/service";
 import type { Database, Json } from "@/lib/db/types";
 import { composeScene, frameKinds } from "@/lib/design/compose";
-import { env } from "@/lib/env";
+import { renderUrl } from "@/lib/publishing/render-url";
 import { RetryLaterError } from "@/lib/jobs/errors";
 import type { JobContext } from "@/lib/jobs/runner";
 import { readSnapshot, snapshotDesign, snapshotInputs } from "@/lib/review/snapshot";
 import { decrypt, encrypt } from "@/lib/security/crypto";
+import { publicFetch } from "@/lib/security/ssrf";
 
 type Scheduled = Database["public"]["Tables"]["scheduled_posts"]["Row"];
 type AccountRow = Database["public"]["Tables"]["social_accounts"]["Row"];
@@ -69,28 +70,96 @@ export function accountFrom(row: AccountRow): SocialAccount {
   };
 }
 
+/**
+ * Stores renewed tokens, only while the account is still connected: a
+ * disconnect that lands during a renewal is never undone, and neither its
+ * tokens nor a Bluesky app password are written back.
+ */
 export async function saveTokens(db: ServiceClient, account: string, tokens: AccountTokens) {
-  const { error } = await db
+  const { data, error } = await db
     .from("social_accounts")
     .update({
       access_token_enc: encrypt(tokens.accessToken),
       refresh_token_enc: tokens.refreshToken ? encrypt(tokens.refreshToken) : null,
       expires_at: tokens.expiresAt?.toISOString() ?? null,
       refresh_expires_at: tokens.refreshExpiresAt?.toISOString() ?? null,
-      status: "active",
       updated_at: new Date().toISOString(),
     })
-    .eq("id", account);
+    .eq("id", account)
+    .eq("status", "active")
+    .select("id");
   if (error) throw new Error(`Could not save the tokens: ${error.message}`);
+  if (!data.length) throw new AccountGoneError();
 }
 
-/** Publishes one scheduled post: one code path for "publish now" and a scheduled time. */
+/** Codes with which a platform says it no longer accepts the account's sign-in. */
+const RECONNECT_CODES = new Set(["reconnect", "auth", "permission"]);
+
+async function readRow(db: ServiceClient, id: string, workspace: string): Promise<Scheduled | null> {
+  const loaded = await db.from("scheduled_posts").select("*").eq("id", id).eq("workspace_id", workspace).maybeSingle();
+  if (loaded.error) throw new Error(`Could not read the scheduled post: ${loaded.error.message}`);
+  return loaded.data;
+}
+
+/** Seconds until the row is due, at least five. */
+function untilDue(row: Scheduled): number {
+  return Math.max(5, Math.ceil((Date.parse(row.scheduled_at) - Date.now()) / 1000));
+}
+
+/**
+ * Publishes one scheduled post: one code path for "publish now" and a
+ * scheduled time. The row is claimed (set to "publishing") before anything is
+ * read or sent, so a cancel, reopen, disconnect or move either lands first and
+ * wins, or is refused. Whatever goes wrong after that, the row ends up
+ * waiting for a retry, failed, or (if the final request may have gone out)
+ * needing a person to check: never stuck.
+ */
 export async function publishPost({ db, job }: JobContext) {
   const { scheduled_post_id: id } = Payload.parse(job.payload);
-  const loaded = await db.from("scheduled_posts").select("*").eq("id", id).eq("workspace_id", job.workspace_id).maybeSingle();
-  if (loaded.error) throw new Error(`Could not read the scheduled post: ${loaded.error.message}`);
-  const row = loaded.data;
-  if (!row || !["scheduled", "publishing"].includes(row.status)) return;
+  const current = await readRow(db, id, job.workspace_id);
+  if (!current || !["scheduled", "publishing"].includes(current.status)) return;
+  const claim = await db.rpc("begin_publish", { scheduled: id }).maybeSingle();
+  if (claim.error) throw new Error(`Could not claim the scheduled post: ${claim.error.message}`);
+  const row = claim.data;
+  if (!row) {
+    // Moved to a later time while this job waited to start: run again then.
+    const moved = await readRow(db, id, job.workspace_id);
+    if (moved?.status === "scheduled") throw new RetryLaterError("Moved to a later time", untilDue(moved));
+    return;
+  }
+  await db.rpc("sync_post_status", { post: row.post_variant_id });
+  try {
+    await publishClaimed(db, row);
+  } catch (error) {
+    if (error instanceof RetryLaterError) throw error;
+    await afterUnexpected(db, row, error);
+  }
+}
+
+/** Ends the row after an error nothing else handled, by what was saved last. */
+async function afterUnexpected(db: ServiceClient, row: Scheduled, error: unknown) {
+  const message = (error instanceof Error ? error.message : String(error)).slice(0, 1000);
+  const latest = await readRow(db, row.id, row.workspace_id);
+  if (!latest || latest.status !== "publishing") return;
+  const state = (latest.provider_state ?? {}) as ProviderState;
+  const campaign = (await db.from("post_variants").select("campaign_id").eq("id", row.post_variant_id).single()).data?.campaign_id ?? null;
+  const end = async (status: "failed" | "needs_attention", kind: NotificationKind) => {
+    await update(db, row.id, { status, last_error: message, error_code: status === "needs_attention" ? "needs_attention" : "unexpected" });
+    await db.rpc("sync_post_status", { post: row.post_variant_id });
+    await notify(db, row, kind, campaign);
+  };
+  if (state.finalSent) return end("needs_attention", "needs_attention");
+  if (row.attempts < MAX_PUBLISH_ATTEMPTS) {
+    await update(db, row.id, { status: "scheduled", last_error: message, error_code: "unexpected" });
+    await db.rpc("sync_post_status", { post: row.post_variant_id });
+    throw new RetryLaterError(message, publishBackoff(row.attempts));
+  }
+  return end("failed", "publish_failed");
+}
+
+/** Publishes a row this run has claimed. `row.attempts` already counts this attempt. */
+async function publishClaimed(db: ServiceClient, row: Scheduled) {
+  const id = row.id;
   const post = await db.from("post_variants").select("id, campaign_id, approved_version_id, channel").eq("id", row.post_variant_id).single();
   if (post.error) throw new Error(`Could not read the post: ${post.error.message}`);
   const campaign = post.data.campaign_id;
@@ -101,14 +170,10 @@ export async function publishPost({ db, job }: JobContext) {
     await db.rpc("sync_post_status", { post: row.post_variant_id });
     await notify(db, row, kind, campaign);
   };
+  // After the final request went out, nobody can tell whether it posted.
+  const mayBeLive = (detail: string) =>
+    fail(`The post may have been published: ${detail}`, "needs_attention", "needs_attention", "needs_attention");
 
-  // A run already started this one and did not finish. If the call that makes
-  // the post public may have gone out, someone checks the account rather than
-  // risking it twice.
-  if (row.status === "publishing" && state.finalSent) {
-    await fail("The last attempt stopped after sending the post. Check the account before trying again.", "needs_attention", "needs_attention", "needs_attention");
-    return;
-  }
   if (post.data.approved_version_id !== row.post_version_id) {
     await fail("This version is no longer the approved one.", "not_approved");
     return;
@@ -138,11 +203,13 @@ export async function publishPost({ db, job }: JobContext) {
 
   const accountRow = await db.from("social_accounts").select("*").eq("id", row.social_account_id).single();
   if (accountRow.error || accountRow.data.status !== "active") {
-    await fail("The account is not connected. Connect it again, then try again.", "account_inactive");
+    if (state.finalSent) await mayBeLive("the account was disconnected before the result was known.");
+    else await fail("The account is not connected. Connect it again, then try again.", "account_inactive");
     return;
   }
   const adapter = adapterFor(snapshot.post.channel, testAdapters);
-  const http = testFetch ?? fetch;
+  // Bluesky's host comes from the account's own DID document, so it gets the guarded fetch.
+  const http = testFetch ?? (adapter.provider === "bluesky" ? publicFetch : fetch);
   let account: SocialAccount;
   try {
     account = accountFrom(accountRow.data);
@@ -153,15 +220,20 @@ export async function publishPost({ db, job }: JobContext) {
       await saveTokens(db, account.id, account.tokens);
     }
   } catch (error) {
+    if (error instanceof AccountGoneError) {
+      if (state.finalSent) await mayBeLive("the account was disconnected before the result was known.");
+      else await fail("The account was disconnected.", "account_inactive");
+      return;
+    }
     if (error instanceof ReconnectError) {
-      await db.from("social_accounts").update({ status: "needs_reconnect" }).eq("id", row.social_account_id);
-      await fail("The account needs to be connected again.", "account_inactive");
+      await db.from("social_accounts").update({ status: "needs_reconnect", updated_at: new Date().toISOString() }).eq("id", row.social_account_id).eq("status", "active");
+      if (state.finalSent) await mayBeLive("the account needs to be connected again.");
+      else await fail("The account needs to be connected again.", "reconnect");
       return;
     }
     throw error;
   }
 
-  const { SUPABASE_URL } = { SUPABASE_URL: env().NEXT_PUBLIC_SUPABASE_URL };
   const input: PublishInput = {
     channel: snapshot.post.channel,
     language: snapshot.post.language,
@@ -171,7 +243,7 @@ export async function publishPost({ db, job }: JobContext) {
     link: snapshot.post.link,
     aiGenerated: row.ai_generated,
     images: (rendered.data ?? []).slice(0, slides).map((image, index) => ({
-      url: `${SUPABASE_URL}/storage/v1/object/public/renders/${image.storage_path}`,
+      url: renderUrl(image.storage_path),
       bytes: async () => {
         const file = await db.storage.from("renders").download(image.storage_path);
         if (file.error || !file.data) throw new Error("The image could not be read.");
@@ -186,27 +258,28 @@ export async function publishPost({ db, job }: JobContext) {
     })),
   };
   const issues = adapter.validate(input);
-  if (issues.length > 0) {
+  if (issues.length > 0 && !state.finalSent) {
     await fail(issues.map((issue) => issue.message).join(" "), "invalid_post");
     return;
   }
 
-  const attempt = row.attempts + 1;
-  await update(db, id, { status: "publishing", attempts: attempt });
-  await db.rpc("sync_post_status", { post: row.post_variant_id });
-
-  let result;
+  let result: PublishResult;
   try {
     result = await adapter.publish(account, input, state, {
       fetch: http,
+      // Only what was saved counts: a write that failed leaves state as it was.
       checkpoint: async (next) => {
-        state = next;
         await update(db, id, { provider_state: next as NonNullable<Json> });
+        state = next;
       },
       saveTokens: (tokens) => saveTokens(db, account.id, tokens),
     });
   } catch (error) {
-    result = { status: "failed" as const, retryable: true, error: error instanceof Error ? error.message : String(error) };
+    if (error instanceof AccountGoneError && !state.finalSent) {
+      await fail("The account was disconnected.", "account_inactive");
+      return;
+    }
+    result = { status: "failed", retryable: true, error: error instanceof Error ? error.message : String(error) };
   }
 
   if (result.status === "published") {
@@ -231,31 +304,32 @@ export async function publishPost({ db, job }: JobContext) {
     await notify(db, row, "published", campaign);
     return;
   }
+  // Waiting on the platform does not use up an attempt.
+  const unused = row.attempts - 1;
   if (result.status === "pending") {
     state = result.state;
-    await update(db, id, { provider_state: state as NonNullable<Json>, attempts: row.attempts });
+    await update(db, id, { provider_state: state as NonNullable<Json>, attempts: unused });
     throw new RetryLaterError("Waiting for the platform to process the media", Math.max(5, result.retryAfterSec));
   }
-  // Failed. After the final call went out, nobody can tell whether it posted.
   if (state.finalSent) {
-    await fail(`The post may have been published: ${result.error}`, "needs_attention", "needs_attention", "needs_attention");
+    await mayBeLive(result.error);
     return;
   }
-  if (result.code === "reconnect") {
+  if (RECONNECT_CODES.has(result.code ?? "")) {
     // The platform no longer accepts the account's sign-in.
-    await db.from("social_accounts").update({ status: "needs_reconnect", updated_at: new Date().toISOString() }).eq("id", row.social_account_id);
-    await fail("The account needs to be connected again.", "reconnect");
+    await db.from("social_accounts").update({ status: "needs_reconnect", updated_at: new Date().toISOString() }).eq("id", row.social_account_id).eq("status", "active");
+    await fail(result.error, "reconnect");
     return;
   }
   if (result.retryable && result.retryAfterSec) {
-    await update(db, id, { status: "scheduled", attempts: row.attempts, last_error: result.error.slice(0, 1000), error_code: result.code ?? "waiting" });
+    await update(db, id, { status: "scheduled", attempts: unused, last_error: result.error.slice(0, 1000), error_code: result.code ?? "waiting" });
     await db.rpc("sync_post_status", { post: row.post_variant_id });
     throw new RetryLaterError(result.error, result.retryAfterSec);
   }
-  if (result.retryable && attempt < MAX_PUBLISH_ATTEMPTS) {
+  if (result.retryable && row.attempts < MAX_PUBLISH_ATTEMPTS) {
     await update(db, id, { status: "scheduled", last_error: result.error.slice(0, 1000), error_code: result.code ?? "retrying" });
     await db.rpc("sync_post_status", { post: row.post_variant_id });
-    throw new RetryLaterError(result.error, publishBackoff(attempt));
+    throw new RetryLaterError(result.error, publishBackoff(row.attempts));
   }
   await fail(result.error, result.code ?? "failed");
 }
@@ -271,14 +345,16 @@ export async function refreshToken({ db, job }: JobContext) {
   if (!adapter.refreshToken) return;
   try {
     const account = accountFrom(row.data);
-    await saveTokens(db, account.id, await adapter.refreshToken(account, { fetch: testFetch ?? fetch }));
+    const http = testFetch ?? (adapter.provider === "bluesky" ? publicFetch : fetch);
+    await saveTokens(db, account.id, await adapter.refreshToken(account, { fetch: http }));
   } catch (error) {
+    if (error instanceof AccountGoneError) return;
     if (!(error instanceof ReconnectError)) throw error;
     // A token that cannot be renewed but still works (LinkedIn's, for 60 days)
     // keeps publishing until it runs out; the owners hear about it now either way.
     const expired = !row.data.expires_at || new Date(row.data.expires_at).getTime() <= Date.now();
     if (expired) {
-      await db.from("social_accounts").update({ status: "needs_reconnect", updated_at: new Date().toISOString() }).eq("id", account_id);
+      await db.from("social_accounts").update({ status: "needs_reconnect", updated_at: new Date().toISOString() }).eq("id", account_id).eq("status", "active");
     }
     const owners = await db.from("workspace_members").select("user_id").eq("workspace_id", job.workspace_id).eq("role", "owner");
     if (owners.data?.length) {

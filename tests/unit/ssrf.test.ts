@@ -2,7 +2,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { gzipSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { isPublicAddress, localExceptions, safeFetch, SsrfError } from "@/lib/security/ssrf";
+import { isPublicAddress, localExceptions, publicFetch, safeFetch, SsrfError } from "@/lib/security/ssrf";
 
 let server: Server;
 let other: Server;
@@ -182,6 +182,15 @@ describe("safeFetch", () => {
   it("refuses a page that is missing", async () => {
     await blocked(safeFetch(`${base}/missing`, { allowLocal: allow }), "http_status");
   });
+});
+
+describe("publicFetch", () => {
+  it.each(["http://127.0.0.1/", "https://localhost/xrpc/x", "http://169.254.169.254/latest/meta-data/", "https://[::1]/", "https://pds.internal/", "https://example.test:8443/"])(
+    "refuses %s before connecting",
+    async (url) => {
+      await blocked(publicFetch(url));
+    },
+  );
 });
 
 describe("localExceptions", () => {

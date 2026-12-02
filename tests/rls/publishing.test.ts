@@ -303,25 +303,34 @@ describe("publishing", () => {
     expect(await row(limited)).toMatchObject({ status: "scheduled", attempts: 0, error_code: "quota" });
   });
 
-  it("never posts twice: a run that died after sending stops for a person to check, one that died before resumes", async () => {
+  it("never posts twice: a run that died after sending asks the channel, and stops for a person when it cannot tell", async () => {
     const ws = await team("Crash");
     const account = (await connect(owner, ws)).data!;
     const first = await approvedPost(ws);
     const sent = (await schedule(editor, first.post, account, new Date())).data as string;
     // The run checkpointed "final call sent" and then the process died.
-    await db.from("scheduled_posts").update({ status: "publishing", provider_state: { finalSent: true }, attempts: 1 }).eq("id", sent);
-    let called = false;
+    await db.from("scheduled_posts").update({ status: "publishing", provider_state: { finalSent: true, rkey: "3kexample", finished: ["c1"] }, attempts: 1 }).eq("id", sent);
+    let seen: unknown;
     setPublishDepsForTests({
-      adapters: adapter(async () => {
-        called = true;
-        return { status: "published", externalId: "dup", permalink: "https://example.test/dup" } satisfies PublishResult;
+      adapters: adapter(async (_account, _post, state) => {
+        // As every adapter does: it never sends the final request again, and cannot prove it went out.
+        seen = state;
+        return { status: "failed", retryable: false, error: "May already be live", code: "needs_attention" } satisfies PublishResult;
       }),
     });
     await run(sent);
-    expect(called).toBe(false);
+    expect(seen).toMatchObject({ finalSent: true, rkey: "3kexample" });
     expect(await row(sent)).toMatchObject({ status: "needs_attention", error_code: "needs_attention" });
     const { data: notes } = await editor.client.from("notifications").select("kind").eq("workspace_id", ws).eq("kind", "needs_attention");
     expect(notes).toHaveLength(1);
+
+    // A run that died after the channel answered with the post's id: the adapter finds it, so it is published.
+    const known = await approvedPost(ws);
+    const live = (await schedule(editor, known.post, account, new Date())).data as string;
+    await db.from("scheduled_posts").update({ status: "publishing", provider_state: { finalSent: true, postId: "p9" }, attempts: 1 }).eq("id", live);
+    setPublishDepsForTests({});
+    await run(live);
+    expect(await row(live)).toMatchObject({ status: "published", permalink: expect.stringMatching(/\/p9$/) });
 
     // The adapter itself dies after sending: same outcome.
     const second = await approvedPost(ws);
@@ -342,9 +351,170 @@ describe("publishing", () => {
     setPublishDepsForTests({});
     await run(early);
     expect((await row(early)).status).toBe("published");
-    // After checking the account, a person can try a "needs attention" post again from scratch.
+
+    // After checking the account, a person can try a "needs attention" post again. What lets the
+    // channel spot a duplicate (Bluesky's record key) stays; the sent mark and Instagram's list of ready containers go.
     expect((await editor.client.rpc("retry_scheduled_post", { scheduled: sent })).error).toBeNull();
-    expect(await row(sent)).toMatchObject({ status: "scheduled", provider_state: {} });
+    expect(await row(sent)).toMatchObject({ status: "scheduled", provider_state: { rkey: "3kexample" } });
+    expect((await row(sent)).provider_state).toEqual({ rkey: "3kexample" });
+  });
+
+  it("is not undone by a save that failed: a checkpoint that was not stored does not count as sent", async () => {
+    const ws = await team("Checkpoint");
+    const account = (await connect(owner, ws)).data!;
+    const { post } = await approvedPost(ws);
+    const scheduled = (await schedule(editor, post, account, new Date())).data as string;
+    setPublishDepsForTests({
+      adapters: adapter(async (_account, _post, state, context) => {
+        // A value the column refuses stands in for a database that is briefly unreachable.
+        await context.checkpoint({ ...state, finalSent: true, broken: "\u0000" });
+        return { status: "published", externalId: "never", permalink: "https://example.test/never" };
+      }),
+    });
+    const error = await run(scheduled).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(RetryLaterError);
+    expect(await row(scheduled)).toMatchObject({ status: "scheduled", error_code: "retrying", provider_state: {} });
+  });
+});
+
+describe("a publish run racing a person", () => {
+  it("claims the post first: a cancel that lands later is refused, and one that landed first stops the run", async () => {
+    const ws = await team("Race cancel");
+    const account = (await connect(owner, ws)).data!;
+    const first = await approvedPost(ws);
+    const racing = (await schedule(editor, first.post, account, new Date())).data as string;
+    let refused: string | undefined;
+    setPublishDepsForTests({
+      adapters: adapter(async () => {
+        refused = (await editor.client.rpc("cancel_scheduled_post", { scheduled: racing })).error?.message;
+        return { status: "published", externalId: "x1", permalink: "https://example.test/x1" };
+      }),
+    });
+    await run(racing);
+    expect(refused).toBe("not_cancellable");
+    expect((await row(racing)).status).toBe("published");
+    // Reopening the post while it is going out is refused too.
+    const second = await approvedPost(ws);
+    const reopened = (await schedule(editor, second.post, account, new Date())).data as string;
+    setPublishDepsForTests({
+      adapters: adapter(async () => {
+        refused = (await editor.client.rpc("reopen_post", { post: second.post })).error?.message;
+        return { status: "published", externalId: "x2", permalink: "https://example.test/x2" };
+      }),
+    });
+    await run(reopened);
+    expect(refused).toBe("invalid_transition");
+
+    // Cancelled before the run claimed it: nothing is sent.
+    const third = await approvedPost(ws);
+    const cancelled = (await schedule(editor, third.post, account, new Date())).data as string;
+    const claimed = await job(cancelled);
+    expect((await editor.client.rpc("cancel_scheduled_post", { scheduled: cancelled })).error).toBeNull();
+    let called = false;
+    setPublishDepsForTests({
+      adapters: adapter(async () => {
+        called = true;
+        return { status: "published", externalId: "x3", permalink: "https://example.test/x3" };
+      }),
+    });
+    await handlers.publish_post({ db, job: claimed });
+    expect(called).toBe(false);
+    expect((await row(cancelled)).status).toBe("cancelled");
+  });
+
+  it("waits for a time moved later while the job was already claimed", async () => {
+    const ws = await team("Race move");
+    const account = (await connect(owner, ws)).data!;
+    const { post } = await approvedPost(ws);
+    const scheduled = (await schedule(editor, post, account, new Date())).data as string;
+    const claimed = await job(scheduled);
+    // The job was taken by a runner; the person then moves the post two hours on.
+    await db.from("jobs").update({ status: "running" }).eq("id", claimed.id);
+    const later = new Date(Date.now() + 2 * 3_600_000);
+    expect((await editor.client.rpc("reschedule_post", { scheduled, publish_at: later.toISOString() })).error).toBeNull();
+    const error = await handlers.publish_post({ db, job: claimed }).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(RetryLaterError);
+    expect((error as RetryLaterError).retryAfterSeconds).toBeGreaterThan(7000);
+    expect(await row(scheduled)).toMatchObject({ status: "scheduled", attempts: 0 });
+  });
+
+  it("never brings back an account disconnected while its token was being renewed", async () => {
+    const ws = await team("Race disconnect");
+    const account = (await connect(owner, ws)).data!;
+    await db.from("social_accounts").update({ expires_at: new Date(Date.now() + 60_000).toISOString() }).eq("id", account);
+    const { post } = await approvedPost(ws);
+    const scheduled = (await schedule(editor, post, account, new Date())).data as string;
+    let called = false;
+    setPublishDepsForTests({
+      adapters: adapter(
+        async () => {
+          called = true;
+          return { status: "published", externalId: "gone", permalink: "https://example.test/gone" };
+        },
+        async (current) => {
+          await owner.client.rpc("disconnect_social_account", { account });
+          return { ...current.tokens, accessToken: "renewed", expiresAt: new Date(Date.now() + 3_600_000) };
+        },
+      ),
+    });
+    await run(scheduled);
+    expect(called).toBe(false);
+    expect(await row(scheduled)).toMatchObject({ status: "failed", error_code: "account_inactive" });
+    const { data } = await db.from("social_accounts").select("status, access_token_enc, refresh_token_enc").eq("id", account).single();
+    expect(data).toEqual({ status: "disconnected", access_token_enc: null, refresh_token_enc: null });
+  });
+
+  it("retries after an error nobody planned for, and never leaves a post stuck when the job gives up", async () => {
+    const ws = await team("Unexpected");
+    const account = (await connect(owner, ws)).data!;
+    await db.from("social_accounts").update({ expires_at: new Date(Date.now() + 60_000).toISOString() }).eq("id", account);
+    const { post } = await approvedPost(ws);
+    const scheduled = (await schedule(editor, post, account, new Date())).data as string;
+    setPublishDepsForTests({
+      adapters: adapter(
+        async () => ({ status: "published", externalId: "y", permalink: "https://example.test/y" }),
+        async () => {
+          throw new Error("Bluesky could not renew the session right now.");
+        },
+      ),
+    });
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      const error = await run(scheduled).catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(RetryLaterError);
+      expect(await row(scheduled)).toMatchObject({ status: "scheduled", attempts: attempt, error_code: "unexpected" });
+    }
+    await run(scheduled);
+    expect(await row(scheduled)).toMatchObject({ status: "failed", attempts: 5, error_code: "unexpected" });
+    expect(await postStatus(post)).toBe("failed");
+
+    // Rows whose job stopped for good (a runner killed every time) are failed, or left for a person
+    // when the final request may have gone out.
+    const second = await approvedPost(ws);
+    const waiting = (await schedule(editor, second.post, account, new Date())).data as string;
+    const third = await approvedPost(ws);
+    const sending = (await schedule(editor, third.post, account, new Date())).data as string;
+    const past = new Date(Date.now() - 30 * 60_000).toISOString();
+    await db.from("scheduled_posts").update({ scheduled_at: past }).in("id", [waiting, sending]);
+    await db.from("scheduled_posts").update({ status: "publishing", provider_state: { finalSent: true } }).eq("id", sending);
+    await db.from("jobs").update({ status: "failed" }).in("dedupe_key", [`publish_post:${waiting}`, `publish_post:${sending}`]);
+    expect((await editor.client.rpc("give_up_stuck_publishes")).error?.code).toBe(DENIED);
+    expect((await db.rpc("give_up_stuck_publishes")).error).toBeNull();
+    expect(await row(waiting)).toMatchObject({ status: "failed", error_code: "stopped" });
+    expect(await row(sending)).toMatchObject({ status: "needs_attention", error_code: "stopped" });
+    expect(await postStatus(second.post)).toBe("failed");
+    const { data: notes } = await editor.client.from("notifications").select("kind").eq("workspace_id", ws).in("kind", ["publish_failed", "needs_attention"]);
+    expect(notes?.map((note) => note.kind).sort()).toEqual(["needs_attention", "publish_failed", "publish_failed"]);
+  });
+
+  it("marks the account when Instagram says its sign-in or permission is gone", async () => {
+    const ws = await team("Instagram auth");
+    const account = (await connect(owner, ws)).data!;
+    const { post } = await approvedPost(ws);
+    const scheduled = (await schedule(editor, post, account, new Date())).data as string;
+    setPublishDepsForTests({ adapters: adapter(async () => ({ status: "failed", retryable: false, error: "Error validating access token", code: "auth" })) });
+    await run(scheduled);
+    expect(await row(scheduled)).toMatchObject({ status: "failed", error_code: "reconnect" });
+    expect((await db.from("social_accounts").select("status").eq("id", account).single()).data?.status).toBe("needs_reconnect");
   });
 });
 
@@ -398,5 +568,33 @@ describe("removing the app on Meta's side", () => {
       { id: instagram, status: "disconnected", access_token_enc: null },
       { id: other, status: "active", access_token_enc: expect.stringMatching(/^v1\./) },
     ]);
+  });
+
+  it("matches Facebook Pages by the person who connected them, and Instagram by its token's user id", async () => {
+    const ws = await team("Meta match");
+    const connectWith = (provider: "facebook" | "instagram", external: string, meta: Record<string, string>) =>
+      owner.client.rpc("connect_social_account", {
+        ws,
+        account_provider: provider,
+        account_external_id: external,
+        account_display_name: "Bakery",
+        account_handle: null as unknown as string,
+        access_enc: encrypt("token"),
+        refresh_enc: null as unknown as string,
+        access_expires: null as unknown as string,
+        refresh_expires: null as unknown as string,
+        account_scopes: [],
+        account_meta: meta,
+      });
+    // Two Pages one person connected, as the Facebook adapter saves them.
+    const pageA = (await connectWith("facebook", "111", { pageId: "111", userId: "9001" })).data!;
+    const pageB = (await connectWith("facebook", "222", { pageId: "222", userId: "9001" })).data!;
+    const instagram = (await connectWith("instagram", "17841400000000077", { igUserId: "17841400000000077", tokenUserId: "26000000000000077" })).data!;
+    // A Page id is not a person: it matches nothing.
+    expect((await db.rpc("revoke_meta_accounts", { meta_user: "111" })).data).toBe(0);
+    expect((await db.rpc("revoke_meta_accounts", { meta_user: "9001" })).data).toBe(2);
+    expect((await db.rpc("revoke_meta_accounts", { meta_user: "26000000000000077" })).data).toBe(1);
+    const { data } = await db.from("social_accounts").select("id, status").in("id", [pageA, pageB, instagram]);
+    expect(data?.every((entry) => entry.status === "disconnected")).toBe(true);
   });
 });

@@ -84,7 +84,7 @@ describe("functions", () => {
          order by 1`,
       );
       // Meta's callbacks arrive without a session: they can only leave a request for the job runner to verify.
-      expect(rows).toEqual([{ fn: "receive_meta_revocation(text)" }, { fn: "schema_ready()" }]);
+      expect(rows).toEqual([{ fn: "receive_meta_revocation(text,text)" }, { fn: "schema_ready()" }]);
     }));
 
   it("in the private schema are not exposed through the Data API", () =>

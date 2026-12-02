@@ -432,27 +432,27 @@ function validate(input: PublishInput): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   const length = measure(input.text, limits.graphemes);
   if (length > limits.maxLength) {
-    issues.push({ code: "text_too_long", message: `The text is ${length} characters; Instagram allows ${limits.maxLength}.` });
+    issues.push({ code: "text_too_long", params: { length, max: limits.maxLength }, message: `The text is ${length} characters; Instagram allows ${limits.maxLength}.` });
   }
   const max = limits.carousel?.max ?? 1;
   if (input.images.length === 0) issues.push({ code: "no_images", message: "Instagram needs at least one image." });
   else if (input.images.length > max) {
-    issues.push({ code: "too_many_images", message: `Instagram takes up to ${max} images in one post; this one has ${input.images.length}.` });
+    issues.push({ code: "too_many_images", params: { count: input.images.length, max }, message: `Instagram takes up to ${max} images in one post; this one has ${input.images.length}.` });
   }
   // Tags typed into the caption count as well as the hashtag list.
   const tags = new Set([...input.hashtags, ...[...input.caption.matchAll(HASHTAG)].map((match) => match[0].slice(1))].map((tag) => tag.toLowerCase()));
   if (tags.size > limits.maxHashtags) {
-    issues.push({ code: "too_many_hashtags", message: `The post has ${tags.size} hashtags; Instagram posts here take up to ${limits.maxHashtags}.` });
+    issues.push({ code: "too_many_hashtags", params: { count: tags.size, max: limits.maxHashtags }, message: `The post has ${tags.size} hashtags; Instagram posts here take up to ${limits.maxHashtags}.` });
   }
-  if ([...input.text.matchAll(MENTION)].length > 20) issues.push({ code: "other", message: "Instagram allows up to 20 @mentions in a caption." });
+  if ([...input.text.matchAll(MENTION)].length > 20) issues.push({ code: "too_many_mentions", params: { max: 20 }, message: "Instagram allows up to 20 @mentions in a caption." });
   input.images.forEach((image, index) => {
     // Meta fetches each image itself, from a US-ASCII address.
     if (!/^https:\/\/[\x21-\x7e]+$/.test(image.url)) {
-      issues.push({ code: "other", message: `Image ${index + 1} needs a public https address for Instagram.` });
+      issues.push({ code: "image_not_public", params: { image: index + 1 }, message: `Image ${index + 1} needs a public https address for Instagram.` });
     }
     const ratio = image.height > 0 ? image.width / image.height : 1;
     if (ratio < 0.8 - 0.01 || ratio > 1.91 + 0.01) {
-      issues.push({ code: "other", message: `Image ${index + 1} has a shape Instagram does not accept (4:5 to 1.91:1).` });
+      issues.push({ code: "image_shape", params: { image: index + 1 }, message: `Image ${index + 1} has a shape Instagram does not accept (4:5 to 1.91:1).` });
     }
   });
   return issues;

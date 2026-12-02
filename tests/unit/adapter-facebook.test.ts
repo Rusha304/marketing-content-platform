@@ -373,19 +373,19 @@ describe("facebook validate", () => {
   it("limits the text to the channel's length", () => {
     expect(facebookAdapter.validate(input([image("a")], { text: "x".repeat(5000) }))).toEqual([]);
     const issues = facebookAdapter.validate(input([image("a")], { text: "x".repeat(5001) }));
-    expect(issues).toEqual([{ code: "text_too_long", message: "The text is 5001 characters long; Facebook posts take up to 5000." }]);
+    expect(issues).toEqual([{ code: "text_too_long", params: { length: 5001, max: 5000 }, message: "The text is 5001 characters long; Facebook posts take up to 5000." }]);
   });
 
   it("needs an image, and takes one while the channel has no multi-image posts", () => {
     expect(facebookAdapter.validate(input([]))).toEqual([{ code: "no_images", message: "There is no image to post." }]);
     expect(facebookAdapter.validate(input([image("a"), image("b")]))).toEqual([
-      { code: "too_many_images", message: "Facebook posts from this app take one image." },
+      { code: "too_many_images", params: { count: 2, max: 1 }, message: "Facebook posts from this app take one image." },
     ]);
   });
 
   it("limits hashtags", () => {
     const issues = facebookAdapter.validate(input([image("a")], { hashtags: ["a", "b", "c", "d", "e", "f"] }));
-    expect(issues).toEqual([{ code: "too_many_hashtags", message: "There are 6 hashtags; Facebook posts take up to 5." }]);
+    expect(issues).toEqual([{ code: "too_many_hashtags", params: { count: 6, max: 5 }, message: "There are 6 hashtags; Facebook posts take up to 5." }]);
   });
 });
 
@@ -429,6 +429,7 @@ describe("facebook connection", () => {
       { body: { access_token: "SHORT-USER", token_type: "bearer", expires_in: 5000 } },
       { body: { access_token: "LONG-USER", token_type: "bearer", expires_in: 5183944 } },
       granted,
+      { body: { id: "9001" } },
       {
         body: {
           data: [
@@ -442,7 +443,7 @@ describe("facebook connection", () => {
     ]);
     const accounts = await facebookOAuth.exchange(exchangeInput(fetcher));
 
-    expect(requests.map((request) => request.method)).toEqual(["GET", "GET", "GET", "GET", "GET"]);
+    expect(requests.map((request) => request.method)).toEqual(["GET", "GET", "GET", "GET", "GET", "GET"]);
     for (const request of requests) expect(request.signal).toBeInstanceOf(AbortSignal);
     expect(path(requests[0]!)).toBe(`${GRAPH}/oauth/access_token`);
     expect(query(requests[0]!)).toEqual({
@@ -460,9 +461,11 @@ describe("facebook connection", () => {
     });
     expect(path(requests[2]!)).toBe(`${GRAPH}/me/permissions`);
     expect(query(requests[2]!)).toEqual({ access_token: "LONG-USER" });
-    expect(path(requests[3]!)).toBe(`${GRAPH}/me/accounts`);
-    expect(query(requests[3]!)).toEqual({ fields: "id,name,access_token,tasks", access_token: "LONG-USER" });
-    expect(requests[4]?.url).toBe("https://graph.facebook.com/v27.0/me/accounts?after=abc&access_token=LONG-USER");
+    expect(path(requests[3]!)).toBe(`${GRAPH}/me`);
+    expect(query(requests[3]!)).toEqual({ fields: "id", access_token: "LONG-USER" });
+    expect(path(requests[4]!)).toBe(`${GRAPH}/me/accounts`);
+    expect(query(requests[4]!)).toEqual({ fields: "id,name,access_token,tasks", access_token: "LONG-USER" });
+    expect(requests[5]?.url).toBe("https://graph.facebook.com/v27.0/me/accounts?after=abc&access_token=LONG-USER");
 
     const scopes = ["pages_show_list", "pages_read_engagement", "pages_manage_posts", "public_profile"];
     expect(accounts).toEqual([
@@ -472,7 +475,7 @@ describe("facebook connection", () => {
         handle: null,
         tokens: { accessToken: "PAGE-111", refreshToken: null, expiresAt: null },
         scopes,
-        meta: { pageId: "111" },
+        meta: { pageId: "111", userId: "9001" },
       },
       {
         externalId: "333",
@@ -480,7 +483,7 @@ describe("facebook connection", () => {
         handle: null,
         tokens: { accessToken: "PAGE-333", refreshToken: null, expiresAt: null },
         scopes,
-        meta: { pageId: "333" },
+        meta: { pageId: "333", userId: "9001" },
       },
     ]);
   });
@@ -490,6 +493,7 @@ describe("facebook connection", () => {
       { body: { access_token: "SHORT-USER" } },
       { body: { access_token: "LONG-USER" } },
       granted,
+      { body: { id: "9001" } },
       {
         body: {
           data: [{ id: "111", name: "Bakery", access_token: "PAGE-111", tasks: ["CREATE_CONTENT"] }],
@@ -499,7 +503,7 @@ describe("facebook connection", () => {
     ]);
     const accounts = await facebookOAuth.exchange(exchangeInput(fetcher));
     expect(accounts).toHaveLength(1);
-    expect(requests).toHaveLength(4);
+    expect(requests).toHaveLength(5);
   });
 
   it("refuses when no Page can be posted to", async () => {
@@ -507,6 +511,7 @@ describe("facebook connection", () => {
       { body: { access_token: "SHORT-USER" } },
       { body: { access_token: "LONG-USER" } },
       granted,
+      { body: { id: "9001" } },
       { body: { data: [{ id: "222", name: "Read only", access_token: "PAGE-222", tasks: ["ANALYZE"] }] } },
     ]);
     const error = await facebookOAuth.exchange(exchangeInput(fetcher)).catch((caught: unknown) => caught);
