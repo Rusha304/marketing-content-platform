@@ -26,7 +26,8 @@ const BY_OBJECTIVE: Record<Objective, Requirement[]> = {
 };
 
 const BY_ACTION: Record<DesiredAction, Requirement[]> = {
-  buy: [{ field: "link", anyOf: ["target_link", "price"] }],
+  // A way to buy: a link, contact details or a shop to visit. A price alone is not one.
+  buy: [{ field: "link", anyOf: ["target_link", "contact", "location"] }],
   book: [{ field: "contact", anyOf: ["target_link", "contact"] }],
   quote: [{ field: "contact", anyOf: ["target_link", "contact"] }],
   contact: [{ field: "contact", anyOf: ["target_link", "contact"] }],

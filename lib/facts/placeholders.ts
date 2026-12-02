@@ -59,9 +59,20 @@ export function replacePlaceholder(text: string, field: ChecklistField, value: s
   return text.replaceAll(placeholder(field), value);
 }
 
-/** The text with every token removed, for checks that must not read them as claims. */
+/**
+ * The text with every token for a known detail removed, for checks that must
+ * not read them as claims. A token for an unknown field stays, so it is seen.
+ */
 export function withoutPlaceholders(text: string): string {
-  return text.replace(TOKEN, " ");
+  return text.replace(TOKEN, (token, field: string) => (isField(field) ? " " : token));
+}
+
+/** Tokens that look like placeholders but name no known detail, so nobody can resolve them. */
+export function unknownTokens(text: string): string[] {
+  return [...new Set([...text.matchAll(/\{\{[^{}]{0,60}\}\}/g)].map(([token]) => token))].filter((token) => {
+    const known = /^\{\{confirm:([a-z_]+)\}\}$/.exec(token);
+    return !known || !isField(known[1]!);
+  });
 }
 
 /**

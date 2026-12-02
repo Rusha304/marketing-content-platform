@@ -40,6 +40,8 @@ const eslintConfig = defineConfig([
     "lib/db/types.ts",
     "playwright-report/**",
     "test-results/**",
+    // Temporary git worktrees used while building.
+    ".claude/**",
   ]),
 ]);
 

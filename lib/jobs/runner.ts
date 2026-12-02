@@ -32,6 +32,14 @@ const message = (error: unknown) =>
 export async function settle(db: ServiceClient, job: Job, error: unknown, summary: RunSummary) {
   const now = Date.now();
 
+  // Asked for again while it ran (new copy to check, say): run it again rather
+  // than record this run's failure.
+  const requeued = await db.rpc("requeue_if_rerun", { job: job.id });
+  if (requeued.data) {
+    summary.retried++;
+    return;
+  }
+
   if (error instanceof WaitForModelError) {
     // Waiting for a model is not the job's fault, so the attempt is given back.
     await db
@@ -44,7 +52,7 @@ export async function settle(db: ServiceClient, job: Job, error: unknown, summar
         last_error: message(error),
       })
       .eq("id", job.id);
-    await markSource(db, job, "needs_model", error.message, "waitingForModel");
+    await markSubject(db, job, "needs_model", error.message, "waitingForModel");
     summary.waiting++;
     return;
   }
@@ -61,9 +69,9 @@ export async function settle(db: ServiceClient, job: Job, error: unknown, summar
       })
       .eq("id", job.id);
     if (error instanceof PermanentJobError) {
-      await markSource(db, job, "failed", error.userMessage, error.code, error.params);
+      await markSubject(db, job, "failed", error.userMessage, error.code, error.params);
     } else {
-      await markSource(db, job, "failed", "Processing failed. Try again later.", "failed");
+      await markSubject(db, job, "failed", "Processing failed. Try again later.", "failed");
     }
     summary.failed++;
     return;
@@ -81,7 +89,17 @@ export async function settle(db: ServiceClient, job: Job, error: unknown, summar
   summary.retried++;
 }
 
-async function markSource(
+/**
+ * Records why a job stopped on what it works on.
+ * - A source shows it.
+ * - A campaign step (drafting, transcreating) shows it on the campaign while
+ *   the campaign is still being generated.
+ * - A post step shows it on the post: waiting for AI keeps the post busy with
+ *   a note; failing frees it with a reason. A failed rewrite still has its
+ *   post checked, so the campaign can finish; a failed check fails a campaign
+ *   still being generated. A finished campaign is never changed.
+ */
+async function markSubject(
   db: ServiceClient,
   job: Job,
   status: "failed" | "needs_model",
@@ -89,13 +107,45 @@ async function markSource(
   code: string,
   params: Record<string, string | number> = {},
 ) {
-  const sourceId = (job.payload as { source_id?: unknown }).source_id;
-  if (typeof sourceId !== "string") return;
-  await db
-    .from("sources")
-    .update({ status, error, error_code: code, error_params: params })
-    .eq("id", sourceId)
-    .eq("workspace_id", job.workspace_id);
+  const payload = job.payload as { source_id?: unknown; campaign_id?: unknown; post_id?: unknown };
+  if (typeof payload.source_id === "string") {
+    await db
+      .from("sources")
+      .update({ status, error, error_code: code, error_params: params })
+      .eq("id", payload.source_id)
+      .eq("workspace_id", job.workspace_id);
+  }
+  const campaign = typeof payload.campaign_id === "string" ? payload.campaign_id : null;
+  if (typeof payload.post_id === "string") {
+    const post = payload.post_id;
+    if (status === "needs_model") {
+      await db.from("post_variants").update({ waiting_for_model: true }).eq("id", post).eq("workspace_id", job.workspace_id);
+      return;
+    }
+    await db
+      .from("post_variants")
+      .update({ busy: false, waiting_for_model: false, error_code: code })
+      .eq("id", post)
+      .eq("workspace_id", job.workspace_id);
+    if (job.type === "rewrite_post" && campaign) {
+      await db.rpc("enqueue_job", {
+        ws: job.workspace_id,
+        job: "check_post",
+        job_payload: { post_id: post, campaign_id: campaign },
+        key: `check_post:${post}`,
+      });
+      return;
+    }
+    if (job.type !== "check_post") return;
+  }
+  if (campaign) {
+    await db
+      .from("campaigns")
+      .update({ status, error_code: code, error_params: params })
+      .eq("id", campaign)
+      .eq("workspace_id", job.workspace_id)
+      .in("status", ["generating", "needs_model"]);
+  }
 }
 
 /**
@@ -125,10 +175,9 @@ export async function runDueJobs(
     for (const job of jobs) {
       try {
         await handlers[job.type]({ db, job });
-        await db
-          .from("jobs")
-          .update({ status: "done", locked_at: null, finished_at: new Date().toISOString(), last_error: null })
-          .eq("id", job.id);
+        // Done, or queued again at once if it was asked for while it ran.
+        const finished = await db.rpc("finish_job", { job: job.id });
+        if (finished.error) throw new Error(`Could not finish the job: ${finished.error.message}`);
         summary.done++;
       } catch (error) {
         if (error instanceof PermanentJobError) {

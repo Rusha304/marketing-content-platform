@@ -15,6 +15,11 @@ export interface EmbedDeps {
   mockMode?: boolean;
 }
 
+/** A search query in the form the embedding model expects. */
+export function queryInput(text: string) {
+  return `task: search result | query: ${text}`;
+}
+
 /** Chunk text in the form the embedding model expects for stored documents. */
 export function documentInput(title: string, text: string) {
   return `title: ${title || "none"} | text: ${text}`;

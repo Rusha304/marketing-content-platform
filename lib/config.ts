@@ -30,6 +30,16 @@ export const limits = {
     /** Assets shown per page; previews are full images, so fewer. */
     assetPageSize: 24,
   },
+  ai: {
+    /**
+     * Drafts, transcreations and rewrites a workspace is expected to manage
+     * in a day on free model tiers (the spec assumes about 20 on the stronger
+     * model). Shown as "generations left today"; providers enforce the real limit.
+     */
+    dailyGenerations: 20,
+    /** Model checks of claims per day; skipped beyond this. */
+    dailyClaimChecks: 100,
+  },
   jobs: {
     /** A tick stops claiming new jobs after this long. */
     tickBudgetMs: 200_000,

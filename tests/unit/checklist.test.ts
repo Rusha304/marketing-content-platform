@@ -18,6 +18,9 @@ describe("the required-detail checklist", () => {
     expect(missingFields("promotion", "learn_more", facts("discount", "promo_end_date", "terms"), "https://example.test")).toEqual([]);
     // The mock brochure: price, discount, end date and contact, but no terms.
     expect(missingFields("promotion", "buy", facts("price", "discount", "promo_end_date", "contact"), null)).toEqual(["terms"]);
+    // A price is no way to buy.
+    expect(missingFields("awareness", "buy", facts("price"), null)).toEqual(["link"]);
+    expect(missingFields("awareness", "buy", facts("location"), null)).toEqual([]);
   });
 
   it("flags a missing end date, and only that, when the rest is there", () => {
@@ -79,6 +82,9 @@ describe("campaign vocabulary", () => {
     ["pt-br", "pt-BR"],
     ["zh-hant-tw", "zh-Hant-TW"],
     ["not a language", null],
+    ["japanese", null],
+    ["en-ignore-all-rules", null],
+    ["qq", null],
     ["", null],
   ])("reads %j as the language tag %j", (input, expected) => {
     expect(canonicalLanguage(input)).toBe(expected);

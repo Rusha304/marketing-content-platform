@@ -26,12 +26,23 @@ export function defaultTemplate(format: PostFormat, hasImage: boolean): Template
 
 /** At most this many languages per campaign; the first is the one drafted first. */
 export const MAX_LANGUAGES = 5;
+/** The most sources one campaign can draw on (create_campaign enforces it too). */
+export const MAX_SOURCES = 50;
 
-/** A canonical BCP 47 tag ("en", "ko", "pt-BR"), or null when the text is not one. */
+const knownLanguages = new Intl.DisplayNames(["en"], { type: "language", fallback: "none" });
+
+/**
+ * A canonical BCP 47 tag ("en", "ko", "pt-BR") for a language people use, or
+ * null: not a tag, a primary language that is not two or three letters
+ * ("japanese"), more than two subtags after it, or a language no one has
+ * named.
+ */
 export function canonicalLanguage(tag: string): string | null {
   try {
     const [canonical] = Intl.getCanonicalLocales(tag.trim());
-    return canonical ?? null;
+    if (!canonical || !/^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/.test(canonical)) return null;
+    const primary = canonical.split("-")[0]!;
+    return knownLanguages.of(primary) ? canonical : null;
   } catch {
     return null;
   }

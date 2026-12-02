@@ -1,0 +1,405 @@
+import { z } from "zod";
+import { checkStatements, draftCampaign, rewritePost, transcreateCampaign } from "@/lib/ai/campaign";
+import type { RouterDeps } from "@/lib/ai/router";
+import type { PostDraft } from "@/lib/ai/schemas";
+import { generationsToday } from "@/lib/ai/quota";
+import { gatherContext, savedContext, type CampaignRow, type GenerationContext } from "@/lib/campaigns/context";
+import { checkLimits } from "@/lib/channels/limits";
+import { limits } from "@/lib/config";
+import type { ServiceClient } from "@/lib/db/service";
+import type { Database, Json } from "@/lib/db/types";
+import { placeholdersIn, unknownTokens, withoutPlaceholders, type ChecklistField } from "@/lib/facts/placeholders";
+import { unmatchedClaims, type CopyField } from "@/lib/facts/verify";
+import type { JobContext } from "@/lib/jobs/runner";
+
+type PostRow = Database["public"]["Tables"]["post_variants"]["Row"];
+type PostInsert = Database["public"]["Tables"]["post_variants"]["Insert"];
+
+const CampaignPayload = z.object({ campaign_id: z.uuid() });
+const LanguagePayload = CampaignPayload.extend({ language: z.string().min(2).max(35) });
+const PostPayload = z.object({ post_id: z.uuid(), campaign_id: z.uuid() });
+const RewritePayload = PostPayload.extend({ instruction: z.string().max(300) });
+
+/** The instruction the app gives itself when a post is over its channel's limit. */
+export const SHORTEN = "__shorten__";
+const SHORTEN_INSTRUCTION =
+  "Make the post shorter so the caption, hashtags and link fit the channel's length limit. Keep every fact, citation and placeholder token.";
+
+/** Lets tests supply language models (embeddings follow AI_MOCK); the job runner uses the defaults. */
+export type GenerationDeps = Omit<RouterDeps, "db">;
+let testDeps: GenerationDeps = {};
+export function setGenerationDepsForTests(deps: GenerationDeps) {
+  testDeps = deps;
+}
+
+async function loadCampaign(db: ServiceClient, workspaceId: string, id: string): Promise<CampaignRow | null> {
+  const { data, error } = await db.from("campaigns").select("*").eq("id", id).eq("workspace_id", workspaceId).maybeSingle();
+  if (error) throw new Error(`Could not load the campaign: ${error.message}`);
+  return data;
+}
+
+async function enqueue(db: ServiceClient, workspaceId: string, job: Database["public"]["Enums"]["job_type"], payload: NonNullable<Json>, key: string) {
+  const { error } = await db.rpc("enqueue_job", { ws: workspaceId, job, job_payload: payload, key });
+  if (error) throw new Error(`Could not queue ${job}: ${error.message}`);
+}
+
+function postRow(campaign: CampaignRow, post: PostDraft): PostInsert {
+  return {
+    workspace_id: campaign.workspace_id,
+    campaign_id: campaign.id,
+    channel: post.channel,
+    language: post.language,
+    format: post.format,
+    headline: post.headline,
+    caption: post.caption,
+    cta: post.cta,
+    link: post.link,
+    hashtags: post.hashtags,
+    slides: (post.slides ?? []) as NonNullable<Json>,
+    claims: post.claims as NonNullable<Json>,
+    template_key: post.templateKey,
+    asset_id: post.assetId,
+    checked_at: null,
+    shortened: false,
+    busy: false,
+  };
+}
+
+function draftOf(row: PostRow): PostDraft {
+  return {
+    channel: row.channel,
+    language: row.language,
+    format: row.format,
+    headline: row.headline,
+    caption: row.caption,
+    cta: row.cta,
+    link: row.link,
+    hashtags: row.hashtags,
+    slides: Array.isArray(row.slides) && row.slides.length ? (row.slides as PostDraft["slides"]) : undefined,
+    claims: (row.claims as PostDraft["claims"]) ?? [],
+    templateKey: row.template_key ?? "announcement",
+    assetId: row.asset_id,
+  };
+}
+
+/** Replaces one language's posts (so running a step twice is harmless) and queues their checks. */
+async function savePosts(db: ServiceClient, campaign: CampaignRow, language: string, posts: PostDraft[]) {
+  const removed = await db.from("post_variants").delete().eq("campaign_id", campaign.id).eq("language", language);
+  if (removed.error) throw new Error(`Could not clear old posts: ${removed.error.message}`);
+  const inserted = await db.from("post_variants").insert(posts.map((post) => postRow(campaign, post))).select("id");
+  if (inserted.error) throw new Error(`Could not save posts: ${inserted.error.message}`);
+  for (const post of inserted.data) {
+    await enqueue(db, campaign.workspace_id, "check_post", { post_id: post.id, campaign_id: campaign.id }, `check_post:${post.id}`);
+  }
+}
+
+async function generating(db: ServiceClient, campaign: CampaignRow) {
+  if (campaign.status === "needs_model") {
+    await db.from("campaigns").update({ status: "generating", error_code: null, error_params: {} }).eq("id", campaign.id);
+  }
+}
+
+/**
+ * Step 1: gather the grounding, work out missing details, and draft the brief
+ * and every post in the first language. Starting again (Retry) replaces
+ * everything written before.
+ */
+export async function generateCampaign({ db, job }: JobContext) {
+  const { campaign_id } = CampaignPayload.parse(job.payload);
+  const campaign = await loadCampaign(db, job.workspace_id, campaign_id);
+  if (!campaign || !["generating", "needs_model"].includes(campaign.status)) return;
+  await generating(db, campaign);
+
+  const { context, snapshot } = await gatherContext(db, campaign);
+  const [primary, ...others] = campaign.languages;
+  const draft = await draftCampaign(context, primary!, { db, ...testDeps });
+
+  const previous = await db.from("briefs").select("version").eq("campaign_id", campaign.id).order("version", { ascending: false }).limit(1);
+  const version = (previous.data?.[0]?.version ?? 0) + 1;
+  const brief = await db.from("briefs").insert({
+    workspace_id: campaign.workspace_id,
+    campaign_id: campaign.id,
+    version,
+    content: { ...draft.brief, missing: draft.missing } as NonNullable<Json>,
+  });
+  if (brief.error) throw new Error(`Could not save the brief: ${brief.error.message}`);
+  const saved = await db.from("campaigns").update({ context: snapshot as unknown as NonNullable<Json> }).eq("id", campaign.id);
+  if (saved.error) throw new Error(`Could not save the campaign's grounding: ${saved.error.message}`);
+
+  // A fresh start: earlier posts of every language go.
+  await db.from("post_variants").delete().eq("campaign_id", campaign.id);
+  await savePosts(db, campaign, primary!, draft.posts);
+  for (const language of others) {
+    await enqueue(db, campaign.workspace_id, "transcreate_campaign", { campaign_id: campaign.id, language }, `transcreate_campaign:${campaign.id}:${language}`);
+  }
+}
+
+/** Step 2, per further language: the posts written natively from the brief and the facts. */
+export async function transcreateCampaignJob({ db, job }: JobContext) {
+  const { campaign_id, language } = LanguagePayload.parse(job.payload);
+  const campaign = await loadCampaign(db, job.workspace_id, campaign_id);
+  if (!campaign || !["generating", "needs_model"].includes(campaign.status)) return;
+  await generating(db, campaign);
+  const context = await savedContext(db, campaign);
+  const brief = await db.from("briefs").select("content").eq("campaign_id", campaign.id).order("version", { ascending: false }).limit(1).single();
+  if (brief.error) throw new Error(`Could not read the brief: ${brief.error.message}`);
+  const posts = await transcreateCampaign(context, brief.data.content as never, language, { db, ...testDeps });
+  await savePosts(db, campaign, language, posts);
+}
+
+/** What the post's copy says, part by part, for the claim check. */
+function copyFields(post: PostRow): CopyField[] {
+  const fields: CopyField[] = [
+    { field: "headline", text: post.headline },
+    { field: "caption", text: post.caption },
+    { field: "cta", text: post.cta },
+  ];
+  for (const slide of (Array.isArray(post.slides) ? post.slides : []) as { headline?: string; body?: string }[]) {
+    fields.push({ field: "slide", text: [slide.headline, slide.body].filter(Boolean).join("\n") });
+  }
+  for (const tag of post.hashtags) fields.push({ field: "hashtag", text: `#${tag}` });
+  if (post.link) fields.push({ field: "link", text: post.link });
+  return fields;
+}
+
+async function openFlag(
+  db: ServiceClient,
+  post: PostRow,
+  kind: Database["public"]["Enums"]["flag_kind"],
+  field: string,
+  detail: NonNullable<Json> = {},
+) {
+  const { error } = await db.from("flags").insert({
+    workspace_id: post.workspace_id,
+    campaign_id: post.campaign_id,
+    post_variant_id: post.id,
+    kind,
+    field: field.slice(0, 500),
+    detail,
+  });
+  if (error) throw new Error(`Could not save a flag: ${error.message}`);
+}
+
+/**
+ * Step 3, per post, deterministic only. Afterwards:
+ * - every required detail is backed by a fact, visibly supplied in this
+ *   post's copy, or flagged; a placeholder in the copy always has an open flag
+ *   (a rewrite that brings one back reopens it);
+ * - every number, amount, date and link is backed by a fact the post cites,
+ *   the campaign form or a value a person supplied, or flagged; so is any
+ *   token that names no known detail;
+ * - the channel's limits hold, after one automatic shortening, or are flagged.
+ * Once every post of every language is checked, the campaign is ready.
+ */
+export async function checkPost({ db, job }: JobContext) {
+  const { post_id, campaign_id } = PostPayload.parse(job.payload);
+  const campaign = await loadCampaign(db, job.workspace_id, campaign_id);
+  const post = await db.from("post_variants").select("*").eq("id", post_id).eq("workspace_id", job.workspace_id).maybeSingle();
+  if (!campaign || !post.data) return;
+  const row = post.data;
+  const context = await savedContext(db, campaign);
+  const flags = await db
+    .from("flags")
+    .select("id, kind, field, status, resolution_value, resolved_at")
+    .eq("post_variant_id", row.id)
+    .order("created_at", { ascending: false });
+  if (flags.error) throw new Error(`Could not read flags: ${flags.error.message}`);
+  const now = () => new Date().toISOString();
+  const text = copyFields(row).map((part) => part.text).join("\n");
+
+  // Missing details.
+  const tokens = placeholdersIn(text);
+  const supplied = context.supplied.filter((value) => value.language === row.language);
+  const fields = new Set<ChecklistField>([...context.missing, ...tokens]);
+  for (const field of fields) {
+    const mine = flags.data.filter((flag) => flag.kind === "missing_fact" && flag.field === field);
+    const shown = supplied.find((value) => value.field === field && text.includes(value.value));
+    if (shown && !tokens.includes(field)) {
+      // Supplied and visible in the copy: settled.
+      const open = mine.filter((flag) => flag.status === "open").map((flag) => flag.id);
+      if (open.length) {
+        await db.from("flags").update({ status: "resolved", resolution_value: shown.value, resolved_at: now() }).in("id", open);
+      }
+    } else if (!mine.some((flag) => flag.status === "open")) {
+      const latest = mine[0];
+      if (latest) {
+        await db
+          .from("flags")
+          .update({ status: "open", resolution_value: null, resolved_by: null, resolved_at: null })
+          .eq("id", latest.id);
+      } else {
+        await openFlag(db, row, "missing_fact", field);
+      }
+    }
+  }
+  // Details a fact now supplies (saved by a person, say), with no placeholder left: settled.
+  const settled = flags.data.filter(
+    (flag) => flag.kind === "missing_fact" && flag.status === "open" && !fields.has(flag.field as ChecklistField),
+  );
+  if (settled.length) {
+    await db.from("flags").update({ status: "resolved", resolved_at: now() }).in("id", settled.map((flag) => flag.id));
+  }
+
+  // Claims: every number, amount, date and link must come from a cited fact,
+  // the campaign form, or a value a person supplied; tokens nobody can
+  // resolve are flagged too.
+  const cited = new Set(((row.claims as PostDraft["claims"]) ?? []).map((claim) => claim.factId).filter(Boolean));
+  const unmatched = unmatchedClaims(
+    copyFields(row).map((part) => ({ ...part, text: withoutPlaceholders(part.text) })),
+    {
+      facts: context.facts.filter((fact) => cited.has(fact.id)),
+      texts: [
+        campaign.target_url,
+        campaign.key_message,
+        campaign.name,
+        campaign.objective_details,
+        ...supplied.map((value) => value.value),
+      ].filter((value): value is string => Boolean(value)),
+    },
+  );
+  const claims = [
+    ...unmatched.map((claim) => ({ text: claim.text, detail: { kind: claim.kind, part: claim.field } })),
+    ...unknownTokens(text).map((token) => ({ text: token, detail: { kind: "token", part: "caption" } })),
+  ];
+  const flagged = new Set(flags.data.filter((flag) => flag.kind === "unverified_claim").map((flag) => flag.field));
+  for (const claim of claims) {
+    const field = claim.text.slice(0, 500);
+    if (flagged.has(field)) continue;
+    flagged.add(field);
+    await openFlag(db, row, "unverified_claim", field, claim.detail);
+  }
+
+  // Channel limits: shorten once, automatically; after that, a flag. The
+  // rewrite is queued before the post is marked, so a retried step never
+  // leaves the post marked busy with nothing queued.
+  const issues = checkLimits(draftOf(row), context.limits[row.channel]);
+  if (issues.length > 0 && !row.shortened) {
+    await enqueue(db, row.workspace_id, "rewrite_post", { post_id: row.id, campaign_id: row.campaign_id, instruction: SHORTEN }, `rewrite_post:${row.id}`);
+    await db.from("post_variants").update({ shortened: true, busy: true }).eq("id", row.id);
+    return;
+  }
+  for (const issue of issues) {
+    if (!flags.data.some((flag) => flag.kind === "over_limit" && flag.field === issue.part && flag.status === "open")) {
+      await openFlag(db, row, "over_limit", issue.part, { length: issue.length, max: issue.max });
+    }
+  }
+  // Limits that now fit close their flags.
+  const fitting = ["text", "hashtags", "slides"].filter((part) => !issues.some((issue) => issue.part === part));
+  if (fitting.length) {
+    await db
+      .from("flags")
+      .update({ status: "resolved", resolved_at: now() })
+      .eq("post_variant_id", row.id)
+      .eq("kind", "over_limit")
+      .eq("status", "open")
+      .in("field", fitting);
+  }
+
+  await db.from("post_variants").update({ checked_at: now() }).eq("id", row.id);
+  await finishIfComplete(db, campaign);
+}
+
+/** The campaign is ready once every language has its posts, all checked and none being rewritten. */
+async function finishIfComplete(db: ServiceClient, campaign: CampaignRow) {
+  if (campaign.status !== "generating") return;
+  const { data: posts, error } = await db.from("post_variants").select("language, checked_at, busy").eq("campaign_id", campaign.id);
+  if (error) throw new Error(`Could not read posts: ${error.message}`);
+  const complete = campaign.languages.every(
+    (language) => posts.filter((post) => post.language === language).length === campaign.channels.length,
+  );
+  if (!complete || posts.some((post) => !post.checked_at || post.busy)) return;
+  const updated = await db
+    .from("campaigns")
+    .update({ status: "ready", error_code: null, error_params: {} })
+    .eq("id", campaign.id)
+    .eq("status", "generating")
+    .select("id");
+  if (updated.data?.length) {
+    for (const language of campaign.languages) {
+      await enqueue(db, campaign.workspace_id, "verify_claims", { campaign_id: campaign.id, language }, `verify_claims:${campaign.id}:${language}`);
+    }
+  }
+}
+
+/** Rewrites one post, to a person's instruction or to fit its channel. */
+export async function rewritePostJob({ db, job }: JobContext) {
+  const { post_id, campaign_id, instruction } = RewritePayload.parse(job.payload);
+  const campaign = await loadCampaign(db, job.workspace_id, campaign_id);
+  const post = await db.from("post_variants").select("*").eq("id", post_id).eq("workspace_id", job.workspace_id).maybeSingle();
+  if (!campaign || !post.data) return;
+  const row = post.data;
+  if (!["draft", "changes_requested"].includes(row.status)) {
+    await db.from("post_variants").update({ busy: false }).eq("id", row.id);
+    return;
+  }
+  const context = await savedContext(db, campaign);
+  const rewritten = await rewritePost(
+    context,
+    draftOf(row),
+    instruction === SHORTEN ? SHORTEN_INSTRUCTION : instruction,
+    { db, ...testDeps },
+  );
+  const next = postRow(campaign, rewritten);
+  const updated = await db
+    .from("post_variants")
+    .update({
+      format: next.format,
+      headline: next.headline,
+      caption: next.caption,
+      cta: next.cta,
+      link: next.link,
+      hashtags: next.hashtags,
+      slides: next.slides,
+      claims: next.claims,
+      template_key: next.template_key,
+      asset_id: next.asset_id,
+      busy: false,
+      waiting_for_model: false,
+      error_code: null,
+      checked_at: null,
+    })
+    .eq("id", row.id);
+  if (updated.error) throw new Error(`Could not save the rewrite: ${updated.error.message}`);
+  // The old copy's claim and limit flags no longer apply; missing details are
+  // settled again by the check.
+  await db.from("flags").delete().eq("post_variant_id", row.id).eq("status", "open").in("kind", ["unverified_claim", "over_limit"]);
+  await enqueue(db, row.workspace_id, "check_post", { post_id: row.id, campaign_id: row.campaign_id }, `check_post:${row.id}`);
+  // The model's check of statements runs again for the new copy.
+  if (campaign.status === "ready") {
+    await enqueue(db, row.workspace_id, "verify_claims", { campaign_id: campaign.id, language: row.language }, `verify_claims:${campaign.id}:${row.language}`);
+  }
+}
+
+/**
+ * Step 4, per language, when the daily allowance permits: a light model reads
+ * each post against the facts and names every statement they do not support,
+ * cited or not (guarantees, availability, results...). Numbers, dates and
+ * links were checked exactly by checkPost. This step never holds the campaign
+ * back.
+ */
+export async function verifyClaimsJob({ db, job }: JobContext) {
+  const { campaign_id, language } = LanguagePayload.parse(job.payload);
+  const campaign = await loadCampaign(db, job.workspace_id, campaign_id);
+  if (!campaign) return;
+  if ((await generationsToday(db, campaign.workspace_id, ["verify_claims"])) >= limits.ai.dailyClaimChecks) return;
+  const context: GenerationContext = await savedContext(db, campaign);
+  const posts = await db.from("post_variants").select("*").eq("campaign_id", campaign.id).eq("language", language);
+  if (posts.error) throw new Error(`Could not read posts: ${posts.error.message}`);
+  if (posts.data.length === 0) return;
+
+  const facts = [
+    ...context.facts.map((fact) => `${fact.subject}: ${fact.valueText}`),
+    ...context.supplied.filter((value) => value.language === language).map((value) => `${value.field}: ${value.value}`),
+  ];
+  const texts = posts.data.map((post, index) => ({
+    index,
+    text: copyFields(post).filter((part) => part.field !== "link").map((part) => withoutPlaceholders(part.text)).join("\n"),
+  }));
+  const unsupported = await checkStatements(campaign.workspace_id, texts, facts, { db, ...testDeps });
+  for (const item of unsupported) {
+    const post = posts.data[item.post]!;
+    const field = item.statement.slice(0, 500);
+    const known = await db.from("flags").select("id").eq("post_variant_id", post.id).eq("kind", "unverified_claim").eq("field", field);
+    if (!known.data?.length) await openFlag(db, post, "unverified_claim", field, { kind: "statement", reason: item.reason.slice(0, 300) });
+  }
+}

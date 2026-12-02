@@ -1,0 +1,278 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { requireUser } from "@/lib/auth/session";
+import { asFact, formatValue, type TypedValue } from "@/lib/campaigns/format";
+import { canonicalLanguage, CHANNELS, DESIRED_ACTIONS, MAX_LANGUAGES, MAX_SOURCES, OBJECTIVES } from "@/lib/campaigns/model";
+import { databaseFailure } from "@/lib/db/errors";
+import { createClient } from "@/lib/db/server";
+import { CHECKLIST_FIELDS, valueKind, type ChecklistField } from "@/lib/facts/placeholders";
+import { kickJobRunner } from "@/lib/jobs/kick";
+import { workspaceIdSchema } from "@/lib/validation";
+
+export interface CampaignFormState {
+  error?: "invalid" | "languages" | "notAllowed" | "rateLimited" | "sources" | "tooManySources" | "unexpected";
+  ok?: boolean;
+}
+
+function failure(error: { code?: string; message?: string }): CampaignFormState {
+  switch (error.message) {
+    case "rate_limited":
+      return { error: "rateLimited" };
+    case "invalid_sources":
+      return { error: "sources" };
+  }
+  if (error.code === "23514" || error.code === "22023") return { error: "invalid" };
+  return { error: databaseFailure(error) === "notAllowed" ? "notAllowed" : "unexpected" };
+}
+
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .transform((value) => value || null);
+
+const campaignForm = z.object({
+  workspace: workspaceIdSchema,
+  name: z.string().trim().min(1).max(120),
+  audience: z.string().trim().min(1).max(500),
+  objective: z.enum(OBJECTIVES),
+  objectiveDetails: optionalText(500),
+  channels: z.array(z.enum(CHANNELS)).min(1).max(CHANNELS.length),
+  desiredAction: z.enum(DESIRED_ACTIONS),
+  targetUrl: z.union([z.url({ protocol: /^https?$/ }).max(2048), z.literal("")]).transform((value) => value || null),
+  keyMessage: optionalText(500),
+  sources: z.array(z.uuid()).max(MAX_SOURCES),
+});
+
+/** The chosen languages, the first one first, each a canonical BCP 47 tag; null when any is not one. */
+function languagesFrom(formData: FormData): string[] | null {
+  const typed = String(formData.get("otherLanguages") ?? "")
+    .split(/[,\s]+/)
+    .filter(Boolean);
+  const chosen = [...formData.getAll("languages").map(String), ...typed];
+  const canonical = chosen.map(canonicalLanguage);
+  if (canonical.some((tag) => tag === null)) return null;
+  const first = canonicalLanguage(String(formData.get("firstLanguage") ?? ""));
+  const ordered = [...new Set([...(first && canonical.includes(first) ? [first] : []), ...(canonical as string[])])];
+  return ordered.length >= 1 && ordered.length <= MAX_LANGUAGES ? ordered : null;
+}
+
+export async function createCampaign(_previous: CampaignFormState, formData: FormData): Promise<CampaignFormState> {
+  const parsed = campaignForm.safeParse({
+    workspace: formData.get("workspace"),
+    name: formData.get("name") ?? "",
+    audience: formData.get("audience") ?? "",
+    objective: formData.get("objective"),
+    objectiveDetails: formData.get("objectiveDetails") ?? "",
+    channels: formData.getAll("channels"),
+    desiredAction: formData.get("desiredAction"),
+    targetUrl: formData.get("targetUrl") ?? "",
+    keyMessage: formData.get("keyMessage") ?? "",
+    sources: formData.getAll("sources"),
+  });
+  if (!parsed.success) {
+    return { error: formData.getAll("sources").length > MAX_SOURCES ? "tooManySources" : "invalid" };
+  }
+  const languages = languagesFrom(formData);
+  if (!languages) return { error: "languages" };
+  const form = parsed.data;
+  await requireUser(`/${form.workspace}/campaigns/new`);
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("create_campaign", {
+    ws: form.workspace,
+    campaign_name: form.name,
+    campaign_audience: form.audience,
+    campaign_objective: form.objective,
+    campaign_objective_details: form.objectiveDetails ?? "",
+    campaign_languages: languages,
+    campaign_channels: form.channels,
+    campaign_action: form.desiredAction,
+    campaign_link: form.targetUrl ?? "",
+    campaign_message: form.keyMessage ?? "",
+    source_ids: form.sources,
+  });
+  if (error) return failure(error);
+  kickJobRunner();
+  revalidatePath(`/${form.workspace}/campaigns`);
+  redirect(`/${form.workspace}/campaigns/${data}`);
+}
+
+const campaignRef = z.object({ workspace: workspaceIdSchema, campaign: z.uuid() });
+
+export async function retryCampaign(_previous: CampaignFormState, formData: FormData): Promise<CampaignFormState> {
+  const parsed = campaignRef.safeParse({ workspace: formData.get("workspace"), campaign: formData.get("campaign") });
+  if (!parsed.success) return { error: "invalid" };
+  await requireUser(`/${parsed.data.workspace}/campaigns/${parsed.data.campaign}`);
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("retry_campaign", { campaign: parsed.data.campaign });
+  if (error) return failure(error);
+  kickJobRunner();
+  revalidatePath(`/${parsed.data.workspace}/campaigns/${parsed.data.campaign}`);
+  return { ok: true };
+}
+
+export interface PostActionState {
+  ok?: boolean;
+  /** Posts a supplied value was written into. */
+  changed?: number;
+  error?: "invalid" | "notAllowed" | "rateLimited" | "locked" | "busy" | "noPlaceholder" | "unexpected";
+}
+
+function postFailure(error: { code?: string; message?: string }): PostActionState {
+  if (error.message === "rate_limited") return { error: "rateLimited" };
+  if (error.message === "post_locked") return { error: "locked" };
+  if (error.message === "post_busy") return { error: "busy" };
+  if (error.message === "no_placeholder") return { error: "noPlaceholder" };
+  if (error.message === "invalid_value" || error.message === "invalid_instruction" || error.code === "22023") {
+    return { error: "invalid" };
+  }
+  return { error: databaseFailure(error) === "notAllowed" ? "notAllowed" : "unexpected" };
+}
+
+const rewriteForm = z.object({
+  workspace: workspaceIdSchema,
+  campaign: z.uuid(),
+  post: z.uuid(),
+  instruction: z.string().trim().max(300),
+});
+
+/** Asks for a post to be written again, to an optional instruction. */
+export async function rewritePost(_previous: PostActionState, formData: FormData): Promise<PostActionState> {
+  const parsed = rewriteForm.safeParse({
+    workspace: formData.get("workspace"),
+    campaign: formData.get("campaign"),
+    post: formData.get("post"),
+    instruction: formData.get("instruction") ?? "",
+  });
+  if (!parsed.success) return { error: "invalid" };
+  await requireUser(`/${parsed.data.workspace}/campaigns/${parsed.data.campaign}`);
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("rewrite_post", { post: parsed.data.post, instruction: parsed.data.instruction });
+  if (error) return postFailure(error);
+  kickJobRunner();
+  revalidatePath(`/${parsed.data.workspace}/campaigns/${parsed.data.campaign}`);
+  return { ok: true };
+}
+
+const resolveForm = z.object({
+  workspace: workspaceIdSchema,
+  campaign: z.uuid(),
+  flag: z.uuid(),
+  field: z.enum(CHECKLIST_FIELDS),
+  save: z.boolean(),
+});
+
+/** The typed value for a field, from the form; null when it is not a valid value of the field's kind. */
+function typedValue(field: ChecklistField, formData: FormData): TypedValue | null {
+  const text = (name: string) => String(formData.get(name) ?? "").trim();
+  switch (valueKind(field)) {
+    case "date": {
+      const date = z.iso.date().safeParse(text("date"));
+      return date.success ? { kind: "date", date: date.data } : null;
+    }
+    case "amount": {
+      const amount = z.coerce.number().positive().max(1e12).safeParse(text("amount"));
+      const currency = z.string().regex(/^[A-Z]{3}$/).safeParse(text("currency").toUpperCase());
+      return amount.success && currency.success ? { kind: "amount", amount: amount.data, currency: currency.data } : null;
+    }
+    case "percent": {
+      const percent = z.coerce.number().positive().max(100).safeParse(text("percent"));
+      return percent.success ? { kind: "percent", percent: percent.data } : null;
+    }
+    case "link": {
+      const url = z.url({ protocol: /^https?$/ }).max(2048).safeParse(text("url"));
+      return url.success ? { kind: "link", url: url.data } : null;
+    }
+    case "text": {
+      const value = z.string().min(1).max(300).safeParse(text("text"));
+      return value.success ? { kind: "text", text: value.data } : null;
+    }
+  }
+}
+
+/**
+ * Supplies a missing detail. The value is written in each post's own language
+ * and replaces that post's placeholder; optionally it is kept as a confirmed
+ * fact of this campaign.
+ */
+export async function resolveMissingFact(_previous: PostActionState, formData: FormData): Promise<PostActionState> {
+  const parsed = resolveForm.safeParse({
+    workspace: formData.get("workspace"),
+    campaign: formData.get("campaign"),
+    flag: formData.get("flag"),
+    field: formData.get("field"),
+    save: formData.get("save") === "on",
+  });
+  if (!parsed.success) return { error: "invalid" };
+  const { workspace, campaign, flag, field, save } = parsed.data;
+  const value = typedValue(field, formData);
+  if (!value) return { error: "invalid" };
+  await requireUser(`/${workspace}/campaigns/${campaign}`);
+
+  const supabase = await createClient();
+  const [open, campaignRow] = await Promise.all([
+    supabase
+      .from("flags")
+      .select("post_variant_id, post_variants(language)")
+      .eq("campaign_id", campaign)
+      .eq("kind", "missing_fact")
+      .eq("field", field)
+      .eq("status", "open"),
+    supabase.from("campaigns").select("languages").eq("id", campaign).maybeSingle(),
+  ]);
+  if (open.error || campaignRow.error || !campaignRow.data) return { error: "unexpected" };
+  const postTexts = Object.fromEntries(
+    open.data.map((row) => [row.post_variant_id, formatValue(value, row.post_variants?.language ?? "en")]),
+  );
+  const fact = asFact(value, field, campaignRow.data.languages[0] ?? "en");
+  const { data: changed, error } = await supabase.rpc("resolve_missing_fact", {
+    flag,
+    post_texts: postTexts,
+    fact_value_text: fact.valueText,
+    // The generated types say number/string; the function takes null for "none".
+    fact_value_number: fact.valueNumber as number,
+    fact_currency: fact.currency ?? "",
+    fact_value_date: fact.valueDate as string,
+    save_fact: save,
+  });
+  if (error) return postFailure(error);
+  kickJobRunner();
+  revalidatePath(`/${workspace}/campaigns/${campaign}`);
+  return { ok: true, changed: changed ?? 0 };
+}
+
+const flagForm = z.object({ workspace: workspaceIdSchema, campaign: z.uuid(), flag: z.uuid() });
+
+/** Marks an unverified claim as checked by a person. */
+export async function resolveFlag(_previous: PostActionState, formData: FormData): Promise<PostActionState> {
+  const parsed = flagForm.safeParse({ workspace: formData.get("workspace"), campaign: formData.get("campaign"), flag: formData.get("flag") });
+  if (!parsed.success) return { error: "invalid" };
+  await requireUser(`/${parsed.data.workspace}/campaigns/${parsed.data.campaign}`);
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("resolve_flag", { flag: parsed.data.flag });
+  if (error) return postFailure(error);
+  revalidatePath(`/${parsed.data.workspace}/campaigns/${parsed.data.campaign}`);
+  return { ok: true };
+}
+
+const factForm = z.object({ workspace: workspaceIdSchema, campaign: z.uuid(), fact: z.uuid() });
+
+/** Stops using a detail someone confirmed for this campaign. */
+export async function rejectConfirmedFact(_previous: PostActionState, formData: FormData): Promise<PostActionState> {
+  const parsed = factForm.safeParse({ workspace: formData.get("workspace"), campaign: formData.get("campaign"), fact: formData.get("fact") });
+  if (!parsed.success) return { error: "invalid" };
+  await requireUser(`/${parsed.data.workspace}/campaigns/${parsed.data.campaign}`);
+  const supabase = await createClient();
+  // Its flags open again and the posts are checked again, so a value left in
+  // the copy shows as unbacked.
+  const { error } = await supabase.rpc("stop_using_fact", { fact: parsed.data.fact });
+  if (error) return postFailure(error);
+  kickJobRunner();
+  revalidatePath(`/${parsed.data.workspace}/campaigns/${parsed.data.campaign}`);
+  return { ok: true };
+}

@@ -117,10 +117,10 @@ export type Transcreation = z.infer<typeof Transcreation>;
 export const Rewrite = z.object({ post: PostDraft });
 export type Rewrite = z.infer<typeof Rewrite>;
 
-/** Whether each claim is backed by the facts it cites. */
+/** Statements in posts that the facts do not support. */
 export const ClaimCheck = z.object({
   results: z
-    .array(z.object({ index: z.number().int().min(0), supported: z.boolean(), reason: z.string().max(300) }))
+    .array(z.object({ post: z.number().int().min(0), statement: z.string().trim().min(1).max(500), reason: z.string().max(300) }))
     .max(100),
 });
 export type ClaimCheck = z.infer<typeof ClaimCheck>;

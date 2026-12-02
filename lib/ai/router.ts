@@ -8,7 +8,15 @@ import type { ServiceClient } from "@/lib/db/service";
 import { env } from "@/lib/env";
 import { WaitForModelError } from "@/lib/jobs/errors";
 
-export type AiTask = "extract_facts" | "read_document" | "describe_image" | "style_profile" | "draft_campaign" | "transcreate" | "verify_claims";
+export type AiTask =
+  | "extract_facts"
+  | "read_document"
+  | "describe_image"
+  | "style_profile"
+  | "draft_campaign"
+  | "transcreate"
+  | "rewrite_post"
+  | "verify_claims";
 
 const CHAIN_VARIABLE: Record<AiTask, "AI_CHAIN_EXTRACT" | "AI_CHAIN_DOCUMENT" | "AI_CHAIN_VISION" | "AI_CHAIN_DRAFT" | "AI_CHAIN_VERIFY"> = {
   extract_facts: "AI_CHAIN_EXTRACT",
@@ -17,6 +25,7 @@ const CHAIN_VARIABLE: Record<AiTask, "AI_CHAIN_EXTRACT" | "AI_CHAIN_DOCUMENT" | 
   describe_image: "AI_CHAIN_VISION",
   draft_campaign: "AI_CHAIN_DRAFT",
   transcreate: "AI_CHAIN_DRAFT",
+  rewrite_post: "AI_CHAIN_DRAFT",
   verify_claims: "AI_CHAIN_VERIFY",
 };
 

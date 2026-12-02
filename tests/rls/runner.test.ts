@@ -188,3 +188,55 @@ describe("claiming jobs", () => {
     });
   });
 });
+
+describe("settling a campaign's jobs", () => {
+  async function campaignJob(type: Job["type"], status: "generating" | "ready", payload: (campaign: string, post: string) => Record<string, unknown>) {
+    const campaign = await db
+      .from("campaigns")
+      .insert({ workspace_id: ws, name: "Jobs", audience: "All", objective: "awareness", languages: ["en"], channels: ["bluesky"], desired_action: "learn_more", status })
+      .select("id")
+      .single();
+    if (campaign.error) throw campaign.error;
+    const post = await db
+      .from("post_variants")
+      .insert({ workspace_id: ws, campaign_id: campaign.data.id, channel: "bluesky", language: "en", busy: true })
+      .select("id")
+      .single();
+    if (post.error) throw post.error;
+    const job = await db
+      .from("jobs")
+      .insert({ workspace_id: ws, type, payload: payload(campaign.data.id, post.data.id) as never, status: "running", locked_at: new Date().toISOString(), attempts: 1 })
+      .select("*")
+      .single();
+    if (job.error) throw job.error;
+    return { campaign: campaign.data.id, post: post.data.id, job: job.data as Job };
+  }
+  const read = async (campaign: string, post: string) => ({
+    campaign: (await db.from("campaigns").select("status, error_code").eq("id", campaign).single()).data,
+    busy: (await db.from("post_variants").select("busy").eq("id", post).single()).data?.busy,
+  });
+
+  it("shows a generating campaign as waiting for AI", async () => {
+    const { campaign, post, job } = await campaignJob("generate_campaign", "generating", (c) => ({ campaign_id: c }));
+    await settle(db, job, new WaitForModelError("No model"), summary());
+    expect(await read(campaign, post)).toEqual({ campaign: { status: "needs_model", error_code: "waitingForModel" }, busy: true });
+  });
+
+  it("fails a generating campaign on a permanent error", async () => {
+    const { campaign, post, job } = await campaignJob("transcreate_campaign", "generating", (c) => ({ campaign_id: c, language: "ko" }));
+    await settle(db, job, new PermanentJobError("Broken", "failed"), summary());
+    expect((await read(campaign, post)).campaign).toEqual({ status: "failed", error_code: "failed" });
+  });
+
+  it("frees a post whose rewrite failed, and leaves a finished campaign as it was", async () => {
+    const { campaign, post, job } = await campaignJob("rewrite_post", "ready", (c, p) => ({ campaign_id: c, post_id: p, instruction: "" }));
+    await settle(db, job, new PermanentJobError("Broken", "failed"), summary());
+    expect(await read(campaign, post)).toEqual({ campaign: { status: "ready", error_code: null }, busy: false });
+  });
+
+  it("keeps a post busy while its rewrite waits for AI", async () => {
+    const { campaign, post, job } = await campaignJob("rewrite_post", "ready", (c, p) => ({ campaign_id: c, post_id: p, instruction: "" }));
+    await settle(db, job, new WaitForModelError("No model"), summary());
+    expect(await read(campaign, post)).toEqual({ campaign: { status: "ready", error_code: null }, busy: true });
+  });
+});

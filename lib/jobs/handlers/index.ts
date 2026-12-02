@@ -3,6 +3,7 @@ import { ingestEmbed } from "@/lib/jobs/handlers/embed";
 import { ingestExtract } from "@/lib/jobs/handlers/extract";
 import { ingestFacts } from "@/lib/jobs/handlers/facts";
 import { ingestStyle } from "@/lib/jobs/handlers/style";
+import { checkPost, generateCampaign, rewritePostJob, transcreateCampaignJob, verifyClaimsJob } from "@/lib/jobs/handlers/campaign";
 import type { JobContext } from "@/lib/jobs/runner";
 
 type JobType = Database["public"]["Enums"]["job_type"];
@@ -13,4 +14,9 @@ export const handlers: Record<JobType, JobHandler> = {
   ingest_embed: ingestEmbed,
   ingest_facts: ingestFacts,
   ingest_style: ingestStyle,
+  generate_campaign: generateCampaign,
+  transcreate_campaign: transcreateCampaignJob,
+  check_post: checkPost,
+  rewrite_post: rewritePostJob,
+  verify_claims: verifyClaimsJob,
 };
