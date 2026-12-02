@@ -56,6 +56,7 @@ export function PostCard({
   canEdit,
   timeZone,
   defaultCurrency,
+  graphic,
 }: {
   workspace: string;
   campaign: string;
@@ -64,6 +65,8 @@ export function PostCard({
   canEdit: boolean;
   timeZone: string;
   defaultCurrency: string;
+  /** The post's graphic, drawn by the design module. */
+  graphic?: React.ReactNode;
 }) {
   const t = useTranslations("campaigns");
   const format = useFormatter();
@@ -161,6 +164,8 @@ export function PostCard({
           </ol>
         )}
       </div>
+
+      {graphic}
 
       {(open.length > 0 || closed.length > 0) && (
         <section aria-label={t("flags.title")} className="flex flex-col gap-2 border-t pt-3">

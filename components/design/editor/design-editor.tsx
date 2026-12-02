@@ -1,0 +1,726 @@
+"use client";
+
+import "@/components/design/brand-fonts";
+import { ArrowDownIcon, ArrowLeftIcon, ArrowUpIcon, DownloadIcon, EyeIcon, EyeOffIcon, Redo2Icon, Undo2Icon } from "lucide-react";
+import Link from "next/link";
+import { useTranslations } from "next-intl";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
+import { toast } from "sonner";
+import { EditCanvas, pickable, type Geometry } from "@/components/design/editor/edit-canvas";
+import { PhotoPicker } from "@/components/design/editor/photo-picker";
+import { SceneCanvas, usePreparedScene } from "@/components/design/scene-canvas";
+import { useDesignInputs } from "@/components/design/use-design-inputs";
+import { useSceneImages } from "@/components/design/use-scene-images";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
+import { Textarea } from "@/components/ui/textarea";
+import { TEMPLATE_KEYS, type TemplateKey } from "@/lib/campaigns/model";
+import { CHANNEL_IMAGES } from "@/lib/channels/specs";
+import { saveDesign, type PhotoChoice } from "@/lib/design/actions";
+import { download, prepareInBrowser, renderBlob, zipFiles } from "@/lib/design/browser/export";
+import { composeScene, frameContent, frameKinds } from "@/lib/design/compose";
+import { COLOR_REFS, frameKey, textKey, TEXT_SLOTS, type ColorRef, type DesignDoc, type TextSlot } from "@/lib/design/document";
+import {
+  moveLayer,
+  reorderLayer,
+  resetFrame,
+  setLayerColor,
+  setLayerHidden,
+  setPhoto,
+  setTemplate,
+  setText,
+} from "@/lib/design/edits";
+import type { DesignLook, DesignPost, PostDesign } from "@/lib/design/queries";
+import { RATIO_KEYS, type Layer, type Ratio } from "@/lib/design/scene";
+import { reach } from "@/lib/reach";
+import { cn } from "cn";
+
+interface History {
+  past: DesignDoc[];
+  present: DesignDoc;
+  future: DesignDoc[];
+}
+
+const HISTORY_LIMIT = 100;
+/** Message keys cannot hold the dot in "1.91:1", so sizes are named. */
+const RATIO_NAMES: Record<Ratio, "square" | "portrait" | "landscape" | "story"> = {
+  "1:1": "square",
+  "4:5": "portrait",
+  "1.91:1": "landscape",
+  "9:16": "story",
+};
+const NUDGE = 0.005;
+
+/** The brand colour a palette entry stands for. */
+function paletteHex(ref: ColorRef, colors: DesignLook["colors"]): string {
+  return ref === "white" ? "#ffffff" : ref === "black" ? "#000000" : colors[ref];
+}
+
+/** The same document with nothing hidden in one frame, to list every layer. */
+function unhidden(doc: DesignDoc, key: string): DesignDoc {
+  const frame = doc.frames[key];
+  if (!frame) return doc;
+  const layers = Object.fromEntries(Object.entries(frame.layers).map(([id, patch]) => [id, { ...patch, hidden: undefined }]));
+  return { ...doc, frames: { ...doc.frames, [key]: { ...frame, layers } } };
+}
+
+/** Template layers without a slot are named by what they are. */
+const SHAPE_NAMES: Record<string, "background" | "panel" | "rule" | "badgeShape" | "button" | "quote"> = {
+  background: "background",
+  panel: "panel",
+  rule: "rule",
+  "badge-shape": "badgeShape",
+  "cta-button": "button",
+  "quote-mark": "quote",
+};
+
+function layerNameKey(layer: Layer) {
+  if (layer.slot) return layer.slot;
+  if (layer.type === "image") return "photo";
+  if (layer.type === "logo") return "logo";
+  return SHAPE_NAMES[layer.id] ?? "shape";
+}
+
+function fileStem(campaign: string, post: DesignPost) {
+  const words = campaign
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 40);
+  return [words || "campaign", post.channel, post.copy.language].join("-");
+}
+
+export function DesignEditor({
+  workspace,
+  campaign,
+  campaignName,
+  post,
+  design,
+  photoUrls: initialPhotoUrls,
+  look,
+  canEdit,
+  notice,
+}: {
+  workspace: string;
+  campaign: string;
+  campaignName: string;
+  post: DesignPost;
+  design: PostDesign;
+  photoUrls: Record<string, string>;
+  look: DesignLook;
+  canEdit: boolean;
+  /** Why the graphic cannot be changed, when it cannot. */
+  notice: "readOnly" | "locked" | "busy" | null;
+}) {
+  const t = useTranslations("design");
+  const channels = useTranslations("campaigns.channels");
+  const common = useTranslations("common");
+  const id = useId();
+
+  const [history, setHistory] = useState<History>({ past: [], present: design.doc, future: [] });
+  const doc = history.present;
+  const [revision, setRevision] = useState(design.revision);
+  const [saved, setSaved] = useState(JSON.stringify(design.doc));
+  const dirty = JSON.stringify(doc) !== saved;
+  const [saving, startSaving] = useTransition();
+  const [exporting, setExporting] = useState(false);
+
+  const [ratio, setRatio] = useState<Ratio>(CHANNEL_IMAGES[post.channel as keyof typeof CHANNEL_IMAGES]?.ratios[0] ?? "1:1");
+  const [slide, setSlide] = useState(0);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [photoUrls, setPhotoUrls] = useState(initialPhotoUrls);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [editing, setEditing] = useState<{ id: string; slot: TextSlot; box: Geometry & { fontSize: number; fontFamily: string } } | null>(null);
+  const canvasArea = useRef<HTMLDivElement>(null);
+
+  const inputs = useDesignInputs(post, look);
+  const kinds = useMemo(() => frameKinds(doc, inputs), [doc, inputs]);
+  const current = Math.min(slide, kinds.length - 1);
+  const scene = useMemo(() => composeScene(doc, inputs, current, ratio), [doc, inputs, current, ratio]);
+  const key = frameKey(current, ratio);
+  const allLayers = useMemo(() => composeScene(unhidden(doc, key), inputs, current, ratio).layers.filter(pickable), [doc, key, inputs, current, ratio]);
+  const content = useMemo(() => frameContent(doc, inputs, current), [doc, inputs, current]);
+  const { images, loading } = useSceneImages(photoUrls, look.logoUrl);
+  const { prepared } = usePreparedScene(scene, images, !loading);
+  const editable = canEdit && notice === null;
+
+  const commit = useCallback((change: (doc: DesignDoc) => DesignDoc) => {
+    setHistory((state) => {
+      const next = change(state.present);
+      if (JSON.stringify(next) === JSON.stringify(state.present)) return state;
+      return { past: [...state.past, state.present].slice(-HISTORY_LIMIT), present: next, future: [] };
+    });
+  }, []);
+  const undo = useCallback(() => {
+    setHistory((state) =>
+      state.past.length === 0
+        ? state
+        : { past: state.past.slice(0, -1), present: state.past[state.past.length - 1]!, future: [state.present, ...state.future] },
+    );
+  }, []);
+  const redo = useCallback(() => {
+    setHistory((state) =>
+      state.future.length === 0
+        ? state
+        : { past: [...state.past, state.present], present: state.future[0]!, future: state.future.slice(1) },
+    );
+  }, []);
+
+  const save = useCallback(() => {
+    if (!editable || !dirty) return;
+    const snapshot = doc;
+    startSaving(async () => {
+      const result = await reach(() => saveDesign({ workspace, campaign, post: post.id, revision, doc: snapshot }));
+      if (!result) {
+        toast.error(common("unexpectedError"));
+        return;
+      }
+      if (result.ok && result.revision !== undefined) {
+        setRevision(result.revision);
+        setSaved(JSON.stringify(snapshot));
+        toast.success(t("saved"));
+      } else if (result.error && result.error !== "unexpected") {
+        toast.error(t(`errors.${result.error}`));
+      } else {
+        toast.error(common("unexpectedError"));
+      }
+    });
+  }, [editable, dirty, doc, workspace, campaign, post.id, revision, common, t]);
+
+  // Undo, redo and save from the keyboard, except while typing in a field.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable]")) return;
+      const mod = event.metaKey || event.ctrlKey;
+      if (!mod) return;
+      const letter = event.key.toLowerCase();
+      if (letter === "z" && !event.shiftKey) {
+        event.preventDefault();
+        undo();
+      } else if ((letter === "z" && event.shiftKey) || letter === "y") {
+        event.preventDefault();
+        redo();
+      } else if (letter === "s") {
+        event.preventDefault();
+        save();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [undo, redo, save]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  const selectedLayer = allLayers.find((layer) => layer.id === selected) ?? null;
+  const layerName = (layer: Layer) => t(`layerNames.${layerNameKey(layer)}`);
+
+  const nudge = (dx: number, dy: number) => {
+    if (!selectedLayer || !editable) return;
+    commit((value) =>
+      moveLayer(value, current, ratio, selectedLayer.id, {
+        x: selectedLayer.x + dx,
+        y: selectedLayer.y + dy,
+        width: selectedLayer.width,
+        height: selectedLayer.height,
+      }),
+    );
+  };
+
+  const exportFrames = async (frames: { slide: number; ratio: Ratio }[]) => {
+    setExporting(true);
+    try {
+      const files = [];
+      for (const frame of frames) {
+        const prepared = await prepareInBrowser(composeScene(doc, inputs, frame.slide, frame.ratio), images);
+        const blob = await renderBlob(prepared, images);
+        const slidePart = kinds.length > 1 ? `-${frame.slide + 1}` : "";
+        files.push({ name: `${fileStem(campaignName, post)}${slidePart}-${frame.ratio.replace(":", "x")}.jpg`, blob });
+      }
+      if (files.length === 1) download(files[0]!.blob, files[0]!.name);
+      else download(await zipFiles(files), `${fileStem(campaignName, post)}.zip`);
+      toast.success(t("downloaded"));
+    } catch {
+      toast.error(t("errors.export"));
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const typedKey = (slot: TextSlot) => textKey(current, slot);
+  const slotOf = (layer: Layer | null): TextSlot | null =>
+    layer?.type === "text" && layer.slot && (TEXT_SLOTS as readonly string[]).includes(layer.slot) ? (layer.slot as TextSlot) : null;
+  const selectedSlot = slotOf(selectedLayer);
+  // The palette entry the selected layer uses: the one picked for it, or else the first with its colour
+  // (white and a white background are the same colour, but only one should look chosen).
+  const selectedColor = selectedLayer?.type === "text" ? selectedLayer.style.color : selectedLayer?.type === "shape" ? selectedLayer.style.fill : null;
+  const pressedColor: ColorRef | undefined = selectedLayer
+    ? (doc.frames[key]?.layers[selectedLayer.id]?.color ?? COLOR_REFS.find((ref) => paletteHex(ref, look.colors) === selectedColor?.toLowerCase()))
+    : undefined;
+  const truncatedNames = (prepared?.truncated ?? [])
+    .map((layerId) => allLayers.find((layer) => layer.id === layerId))
+    .filter((layer): layer is Layer => Boolean(layer))
+    .map(layerName);
+  const showsPlaceholder = scene.layers.some((layer) => layer.type === "text" && /\[[^\]]+\]/.test(layer.text)) &&
+    [post.copy.headline, post.copy.caption, post.copy.cta, ...post.copy.slides.flatMap((s) => [s.headline ?? "", s.body ?? ""]), ...Object.values(doc.text)].some((text) =>
+      text.includes("{{confirm:"),
+    );
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Link
+        href={`/${workspace}/campaigns/${campaign}`}
+        className="inline-flex items-center gap-1 self-start text-sm text-muted-foreground hover:text-foreground"
+      >
+        <ArrowLeftIcon aria-hidden className="size-4" />
+        {t("back")}
+      </Link>
+
+      <header className="flex flex-wrap items-center gap-3">
+        <h1 className="min-w-0 flex-1 text-2xl font-semibold tracking-tight">
+          {t("title")} · {channels(post.channel)}
+        </h1>
+        {editable && (
+          <span className="text-sm text-muted-foreground" role="status" data-testid="save-state">
+            {saving ? t("saving") : dirty ? t("unsaved") : t("saved")}
+          </span>
+        )}
+        {editable && (
+          <div className="flex items-center gap-1">
+            <Button type="button" variant="ghost" size="icon" onClick={undo} disabled={history.past.length === 0} aria-label={t("undo")} title={t("undo")}>
+              <Undo2Icon />
+            </Button>
+            <Button type="button" variant="ghost" size="icon" onClick={redo} disabled={history.future.length === 0} aria-label={t("redo")} title={t("redo")}>
+              <Redo2Icon />
+            </Button>
+          </div>
+        )}
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button type="button" variant="outline" disabled={exporting} />}>
+            <DownloadIcon aria-hidden />
+            {exporting ? t("preparing") : t("download")}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-56">
+            {RATIO_KEYS.map((size) => (
+              <DropdownMenuItem key={size} onClick={() => exportFrames([{ slide: current, ratio: size }])}>
+                {t("downloadSize", { ratio: t(`ratio.${RATIO_NAMES[size]}`) })}
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={() => exportFrames(kinds.flatMap((_, index) => RATIO_KEYS.map((size) => ({ slide: index, ratio: size }))))}
+            >
+              {t("downloadAll")}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        {editable && (
+          <Button type="button" onClick={save} disabled={!dirty || saving} data-testid="save-design">
+            {t("save")}
+          </Button>
+        )}
+      </header>
+
+      {notice && (
+        <Alert>
+          <AlertDescription>{t(notice)}</AlertDescription>
+        </Alert>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <section aria-label={t("title")} className="flex min-w-0 flex-col gap-3">
+          <div role="tablist" aria-label={t("sizes")} className="flex flex-wrap gap-1">
+            {RATIO_KEYS.map((size) => (
+              <Button
+                key={size}
+                type="button"
+                role="tab"
+                aria-selected={size === ratio}
+                variant={size === ratio ? "secondary" : "ghost"}
+                size="sm"
+                onClick={() => {
+                  setRatio(size);
+                  setEditing(null);
+                }}
+              >
+                {t(`ratio.${RATIO_NAMES[size]}`)}
+              </Button>
+            ))}
+          </div>
+
+          <div
+            ref={canvasArea}
+            tabIndex={0}
+            aria-describedby={`${id}-help`}
+            onKeyDown={(event) => {
+              const step = event.shiftKey ? NUDGE * 10 : NUDGE;
+              const moves: Record<string, [number, number]> = {
+                ArrowLeft: [-step, 0],
+                ArrowRight: [step, 0],
+                ArrowUp: [0, -step],
+                ArrowDown: [0, step],
+              };
+              const move = moves[event.key];
+              if (move && selectedLayer) {
+                event.preventDefault();
+                nudge(...move);
+              } else if (event.key === "Escape") setSelected(null);
+            }}
+            className={cn(
+              "relative mx-auto w-full rounded-lg border bg-muted/40 p-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+              ratio === "9:16" ? "max-w-sm" : ratio === "4:5" ? "max-w-lg" : "max-w-2xl",
+            )}
+          >
+            <p id={`${id}-help`} className="sr-only">
+              {t("canvasHelp")}
+            </p>
+            {prepared ? (
+              <div className="relative">
+                <EditCanvas
+                  prepared={prepared}
+                  images={images}
+                  selected={selected}
+                  editable={editable}
+                  label={t("graphicLabel", { channel: channels(post.channel), headline: content.headline })}
+                  onSelect={setSelected}
+                  onGeometry={(layerId, geometry) => commit((value) => moveLayer(value, current, ratio, layerId, geometry))}
+                  onEditText={(layerId, box) => {
+                    const layer = allLayers.find((item) => item.id === layerId) ?? null;
+                    const slot = slotOf(layer);
+                    if (slot) setEditing({ id: layerId, slot, box });
+                  }}
+                />
+                {editing && (
+                  <InlineText
+                    key={`${editing.id}-${current}-${ratio}`}
+                    box={editing.box}
+                    label={t("editText")}
+                    initial={content[editing.slot] ?? ""}
+                    onDone={(text) => {
+                      if (text !== null && text !== (content[editing.slot] ?? "")) {
+                        commit((value) => setText(value, current, editing.slot, text));
+                      }
+                      setEditing(null);
+                      canvasArea.current?.focus();
+                    }}
+                  />
+                )}
+              </div>
+            ) : (
+              <SceneCanvas scene={scene} images={images} loading label={t("preparing")} testId="design-loading" />
+            )}
+            {selectedLayer && (
+              <p className="sr-only" aria-live="polite">
+                {t("selected", { name: layerName(selectedLayer) })}
+              </p>
+            )}
+          </div>
+
+          {truncatedNames.length > 0 && (
+            <Alert data-testid="fit-warning">
+              <AlertDescription>{t("fit.truncated", { names: truncatedNames.join(", ") })}</AlertDescription>
+            </Alert>
+          )}
+          {showsPlaceholder && (
+            <Alert>
+              <AlertDescription>{t("fit.placeholder")}</AlertDescription>
+            </Alert>
+          )}
+
+          {kinds.length > 1 && (
+            <nav aria-label={t("slides")} className="flex flex-wrap gap-2" data-testid="slides">
+              {kinds.map((_, index) => (
+                <Button
+                  key={index}
+                  type="button"
+                  size="sm"
+                  variant={index === current ? "secondary" : "ghost"}
+                  aria-current={index === current ? "true" : undefined}
+                  onClick={() => {
+                    setSlide(index);
+                    setSelected(null);
+                    setEditing(null);
+                  }}
+                >
+                  {t("slide", { number: index + 1 })}
+                </Button>
+              ))}
+            </nav>
+          )}
+        </section>
+
+        <aside className="flex flex-col gap-5" aria-label={t("layers")}>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor={`${id}-template`}>{t("template")}</Label>
+            {post.copy.format === "carousel" && kinds.length > 1 ? (
+              <p className="text-sm text-muted-foreground">{t("carouselTemplate")}</p>
+            ) : (
+              <NativeSelect
+                id={`${id}-template`}
+                value={doc.template}
+                disabled={!editable}
+                onChange={(event) => {
+                  commit((value) => setTemplate(value, event.target.value as TemplateKey));
+                  setSelected(null);
+                }}
+              >
+                {TEMPLATE_KEYS.filter((key) => key !== "carousel").map((key) => (
+                  <option key={key} value={key}>
+                    {t(`templates.${key}`)}
+                  </option>
+                ))}
+              </NativeSelect>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <h2 className="text-sm font-medium">{t("layers")}</h2>
+            <ul className="flex flex-col divide-y rounded-md border text-sm" data-testid="layer-list">
+              {[...allLayers].reverse().map((layer) => {
+                const name = layerName(layer);
+                const hidden = !scene.layers.some((drawn) => drawn.id === layer.id);
+                return (
+                  <li key={layer.id} className={cn("flex items-center gap-1 px-2 py-1", layer.id === selected && "bg-accent")} data-layer={layer.id}>
+                    <button
+                      type="button"
+                      className={cn("min-w-0 flex-1 truncate rounded-sm px-1 py-1 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50", hidden && "text-muted-foreground line-through")}
+                      aria-pressed={layer.id === selected}
+                      onClick={() => {
+                        setSelected(layer.id);
+                        canvasArea.current?.focus();
+                      }}
+                    >
+                      {name}
+                    </button>
+                    {editable && (
+                      <>
+                        <Button type="button" variant="ghost" size="icon-sm" aria-label={t(hidden ? "show" : "hide", { name })} onClick={() => commit((value) => setLayerHidden(value, current, ratio, layer.id, !hidden))}>
+                          {hidden ? <EyeOffIcon /> : <EyeIcon />}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={t("forward", { name })}
+                          onClick={() => commit((value) => reorderLayer(value, current, ratio, layer.id, "forward", allLayers.map((item) => item.id)))}
+                        >
+                          <ArrowUpIcon />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={t("backward", { name })}
+                          onClick={() => commit((value) => reorderLayer(value, current, ratio, layer.id, "backward", allLayers.map((item) => item.id)))}
+                        >
+                          <ArrowDownIcon />
+                        </Button>
+                      </>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            {editable && (
+              <div className="flex flex-col gap-1">
+                <Button type="button" variant="ghost" size="sm" className="self-start" onClick={() => commit((value) => resetFrame(value, current, ratio))} disabled={!doc.frames[key]}>
+                  {t("resetSize")}
+                </Button>
+                <p className="text-xs text-muted-foreground">{t("resetSizeHelp")}</p>
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-3" data-testid="properties">
+            {!selectedLayer ? (
+              <p className="text-sm text-muted-foreground">{t("nothingSelected")}</p>
+            ) : (
+              <>
+                <h2 className="text-sm font-medium">{layerName(selectedLayer)}</h2>
+                {selectedSlot && (
+                  <TextField
+                    key={`${selectedLayer.id}-${current}-${doc.text[typedKey(selectedSlot)] ?? ""}`}
+                    id={`${id}-text`}
+                    label={t("text")}
+                    help={t("textHelp")}
+                    value={content[selectedSlot] ?? ""}
+                    typed={typedKey(selectedSlot) in doc.text}
+                    disabled={!editable}
+                    status={typedKey(selectedSlot) in doc.text ? t("typed") : t("followsPost")}
+                    followLabel={t("followPost")}
+                    onCommit={(text) => commit((value) => setText(value, current, selectedSlot, text))}
+                  />
+                )}
+                {(selectedLayer.type === "text" || selectedLayer.type === "shape") && editable && (
+                  <fieldset className="flex flex-col gap-2">
+                    <legend className="mb-1 text-sm">{t("color")}</legend>
+                    <div className="flex flex-wrap gap-2">
+                      {COLOR_REFS.map((ref) => {
+                        const hex = paletteHex(ref, look.colors);
+                        return (
+                          <button
+                            key={ref}
+                            type="button"
+                            aria-label={t(`colors.${ref}`)}
+                            aria-pressed={ref === pressedColor}
+                            title={t(`colors.${ref}`)}
+                            onClick={() => commit((value) => setLayerColor(value, current, ratio, selectedLayer.id, ref))}
+                            className="size-8 rounded-md border outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:ring-2 aria-pressed:ring-foreground"
+                            style={{ background: hex }}
+                          />
+                        );
+                      })}
+                    </div>
+                  </fieldset>
+                )}
+                {selectedLayer.slot === "photo" && editable && (
+                  <div className="flex flex-col gap-2">
+                    <Button type="button" variant="outline" size="sm" onClick={() => setPickerOpen(true)}>
+                      {t("changePhoto")}
+                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                      <Button type="button" variant="ghost" size="sm" disabled={doc.photo === undefined} onClick={() => commit((value) => setPhoto(value, undefined))}>
+                        {t("postPhoto")}
+                      </Button>
+                      <Button type="button" variant="ghost" size="sm" disabled={doc.photo === null} onClick={() => commit((value) => setPhoto(value, null))}>
+                        {t("noPhoto")}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </aside>
+      </div>
+
+      {editable && (
+        <PhotoPicker
+          workspace={workspace}
+          open={pickerOpen}
+          onClose={() => setPickerOpen(false)}
+          onChoose={(photo: PhotoChoice) => {
+            setPhotoUrls((urls) => ({ ...urls, [photo.id]: photo.url }));
+            commit((value) => setPhoto(value, photo.id));
+            setPickerOpen(false);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Text for one slot, committed when the field loses focus so one undo takes back one edit. */
+function TextField({
+  id,
+  label,
+  help,
+  value,
+  typed,
+  disabled,
+  status,
+  followLabel,
+  onCommit,
+}: {
+  id: string;
+  label: string;
+  help: string;
+  value: string;
+  typed: boolean;
+  disabled: boolean;
+  status: string;
+  followLabel: string;
+  onCommit: (text: string | null) => void;
+}) {
+  const [draft, setDraft] = useState(value);
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Textarea
+        id={id}
+        value={draft}
+        rows={3}
+        maxLength={500}
+        disabled={disabled}
+        aria-describedby={`${id}-help`}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={() => {
+          if (draft !== value) onCommit(draft);
+        }}
+      />
+      <p id={`${id}-help`} className="text-xs text-muted-foreground">
+        {status} {help}
+      </p>
+      {typed && !disabled && (
+        <Button type="button" variant="ghost" size="sm" className="self-start" onClick={() => onCommit(null)}>
+          {followLabel}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** Typing over the text on the canvas: Enter with Shift adds a line, Enter alone or leaving saves, Escape cancels. */
+function InlineText({
+  box,
+  label,
+  initial,
+  onDone,
+}: {
+  box: Geometry & { fontSize: number; fontFamily: string };
+  label: string;
+  initial: string;
+  onDone: (text: string | null) => void;
+}) {
+  const field = useRef<HTMLTextAreaElement>(null);
+  const [text, setTextValue] = useState(initial);
+  const done = useRef(false);
+  const finish = (value: string | null) => {
+    if (done.current) return;
+    done.current = true;
+    onDone(value);
+  };
+  useEffect(() => {
+    field.current?.focus();
+    field.current?.select();
+  }, []);
+  return (
+    <textarea
+      ref={field}
+      aria-label={label}
+      data-testid="inline-text"
+      value={text}
+      maxLength={500}
+      onChange={(event) => setTextValue(event.target.value)}
+      onBlur={() => finish(text)}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          finish(null);
+        } else if (event.key === "Enter" && !event.shiftKey) {
+          event.preventDefault();
+          finish(text);
+        }
+      }}
+      className="absolute resize-none rounded-sm border-2 border-primary bg-background/95 p-0 text-foreground outline-none"
+      style={{
+        left: box.x,
+        top: box.y,
+        width: box.width,
+        height: box.height,
+        fontSize: box.fontSize,
+        fontFamily: box.fontFamily,
+        lineHeight: 1.2,
+      }}
+    />
+  );
+}

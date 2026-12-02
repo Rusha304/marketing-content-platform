@@ -4,9 +4,11 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { RetryCampaign, StopUsingFact } from "@/components/campaigns/campaign-actions";
 import { CampaignStatus } from "@/components/campaigns/campaign-status";
 import { PostCard } from "@/components/campaigns/post-card";
+import { PostGraphic } from "@/components/design/post-graphic";
 import { AutoRefresh } from "@/components/library/auto-refresh";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { generationQuota, getCampaign } from "@/lib/campaigns/queries";
+import { campaignDesigns } from "@/lib/design/queries";
 import { getWorkspace } from "@/lib/workspaces/queries";
 
 interface BriefContent {
@@ -20,12 +22,14 @@ interface BriefContent {
 export default async function CampaignPage({ params }: PageProps<"/[workspace]/campaigns/[campaign]">) {
   const { workspace: workspaceId, campaign: campaignId } = await params;
   const workspace = await getWorkspace(workspaceId);
-  const [{ campaign, brief, posts, flags, sources, confirmedFacts }, quota, t, locale] = await Promise.all([
+  const [{ campaign, brief, posts, flags, sources, confirmedFacts }, quota, t, locale, designs] = await Promise.all([
     getCampaign(workspace.id, campaignId),
     generationQuota(workspace.id),
     getTranslations("campaigns"),
     getLocale(),
+    campaignDesigns(workspace.id, campaignId),
   ]);
+  const designByPost = new Map(designs.entries.map((entry) => [entry.post.id, entry]));
   const canEdit = workspace.role !== "reviewer";
   const names = new Intl.DisplayNames([locale], { type: "language" });
   const languageName = (tag: string) => {
@@ -173,6 +177,19 @@ export default async function CampaignPage({ params }: PageProps<"/[workspace]/c
                   canEdit={canEdit}
                   timeZone={workspace.timezone}
                   defaultCurrency={defaultCurrency}
+                  graphic={
+                    designByPost.has(post.id) ? (
+                      <PostGraphic
+                        workspace={workspace.id}
+                        campaign={campaign.id}
+                        post={designByPost.get(post.id)!.post}
+                        design={designByPost.get(post.id)!.design}
+                        photoUrls={designs.images}
+                        look={designs.look}
+                        canEdit={canEdit}
+                      />
+                    ) : null
+                  }
                 />
               ))}
             </div>

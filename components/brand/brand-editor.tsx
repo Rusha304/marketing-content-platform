@@ -1,9 +1,10 @@
 "use client";
 
 import { useFormatter, useTranslations } from "next-intl";
-import { startTransition, useActionState, useId, useState } from "react";
+import { startTransition, useActionState, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { SceneView } from "@/components/design/scene-view";
+import { SceneCanvas } from "@/components/design/scene-canvas";
+import { useSceneImages } from "@/components/design/use-scene-images";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,6 +25,9 @@ import { BRAND_FONTS, brandFont, fontStack, type FontKey } from "@/lib/design/fo
 import { brandSampleScene } from "@/lib/design/sample";
 import type { Ratio } from "@/lib/design/scene";
 import { cn } from "cn";
+
+/** The sample has no photo; one object, so the image loader sees no change between renders. */
+const NO_PHOTOS: Record<string, string> = {};
 
 const RATIO_NAMES: { ratio: Ratio; name: "square" | "portrait" | "landscape" | "story" }[] = [
   { ratio: "1:1", name: "square" },
@@ -68,20 +72,27 @@ export function BrandEditor({
 
   // What the preview shows: each colour as typed, or the saved one while the
   // typed code is not a colour yet.
-  const colors = Object.fromEntries(
-    COLOR_ROLES.map((role) => [role, normalizeHex(colorText[role]) ?? savedColors[role]]),
-  ) as BrandColors;
+  const colors = useMemo(
+    () => Object.fromEntries(COLOR_ROLES.map((role) => [role, normalizeHex(colorText[role]) ?? savedColors[role]])) as BrandColors,
+    [colorText, savedColors],
+  );
   // Every text colour the sample draws, on what it is drawn on.
   const contrasts = [
     { pair: "text", ratio: contrastRatio(colors.text, colors.background) },
     { pair: "secondary", ratio: contrastRatio(colors.secondary, colors.background) },
     { pair: "button", ratio: contrastRatio(bestTextOn(colors.accent, ["#ffffff", colors.text]), colors.accent) },
   ] as const;
-  const scene = brandSampleScene(
-    { colors, fonts, hasLogo: Boolean(logoUrl) },
-    { headline: t("brand.sample.headline"), subhead: t("brand.sample.subhead"), cta: t("brand.sample.cta") },
-    ratio,
+  // Kept between renders: the canvas fits the scene again whenever it changes.
+  const scene = useMemo(
+    () =>
+      brandSampleScene(
+        { colors, fonts, hasLogo: Boolean(logoUrl) },
+        { headline: t("brand.sample.headline"), subhead: t("brand.sample.subhead"), cta: t("brand.sample.cta") },
+        ratio,
+      ),
+    [colors, fonts, logoUrl, t, ratio],
   );
+  const sampleImages = useSceneImages(NO_PHOTOS, logoUrl);
 
   return (
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
@@ -226,9 +237,10 @@ export function BrandEditor({
           ))}
         </div>
         <div className={cn("w-full overflow-hidden rounded-lg border", ratio === "9:16" && "mx-auto max-w-56")}>
-          <SceneView
+          <SceneCanvas
             scene={scene}
-            logoUrl={logoUrl}
+            images={sampleImages.images}
+            loading={sampleImages.loading}
             label={t("brand.preview.label", { headline: t("brand.sample.headline") })}
           />
         </div>
