@@ -658,3 +658,54 @@ opened (it follows the post's photo again) and never blocks a save. The
 canvas is not reachable by keyboard, so everything it offers is also in the
 layer list and properties panel: arrow keys move the selected layer, Alt with
 arrows resizes it, and its position and size can be typed in percent.
+
+## M6. Review workflow
+
+**One function moves posts through review.** `transition_post` checks the
+caller's role, that the move is allowed from where the post is, that the copy
+has been checked and nothing is being rewritten, and that no flag is open
+before approval. Owners and editors submit and take back; owners and
+reviewers approve or ask for changes. "The author" for the self-approval rule
+is whoever submitted the post (the copy is written by a model, so the person
+who put it forward is the one answerable for it): in a workspace with more
+than one member they cannot approve it. A workspace's only member, its owner,
+approves directly, without the submit step. Moves into scheduled, publishing,
+published and failed belong to publishing (M7), never to a person.
+
+**Approval freezes a version.** `post_versions` holds a snapshot of
+everything publishing needs: the copy, the design document, the brand look,
+where the photos and logo are stored, and the facts behind the badge. Its
+content hash is SHA-256 of the snapshot's canonical JSON (pgcrypto in the
+database). Versions are never updated or deleted from the app; editing an
+approved post (`reopen_post`, after the person confirms) returns it to draft,
+and its next approval writes the next version. M7 cancels schedules tied to
+the old version in the same step.
+
+**The approver's browser exports the images.** Right after approval, the
+browser that approved draws every slide of the version, from the snapshot
+rather than the live rows, in each size its channel takes, and uploads them
+through signed upload URLs into the public `renders` bucket at
+`<workspace>/<version>/<slide>-<ratio>.jpg`; `record_render` records each one
+once it is in storage. A storage policy allows those uploads only for a post's
+current approved version, by its owners, editors and reviewers. If the
+browser closes midway, the review page shows how many images exist and an
+"Export images" button that finishes the rest.
+
+**Copy is edited in place and checked again from scratch.** `edit_post`
+validates lengths, the link and the hashtags in SQL, clears the claim and
+limit flags the old copy raised, and queues the deterministic check (and the
+statement check on a ready campaign). A person's edit is never shortened
+automatically: a post too long is flagged instead.
+
+**Notifications are rows, emails are extra.** Submitting notifies every
+owner and reviewer; asking for changes and approval notify whoever submitted;
+a comment notifies the submitter and everyone in the thread; nobody is told
+about their own action. The bell in the header shows the unread count, and
+the notifications page lists them. When `RESEND_API_KEY` is set, review
+requests, changes and approvals are emailed too, with an idempotency key per
+step and person; without it nothing is sent and nothing breaks.
+
+**Previews imitate the channel without its brand.** The frame arranges the
+copy and graphic the way each feed does (Instagram's caption under the image,
+LinkedIn's text above it with "see more", and so on), with no logos or brand
+colours of the platforms.

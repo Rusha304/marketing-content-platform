@@ -115,6 +115,19 @@ zip of every slide in every size, as JPEGs at the pixel sizes in
 `lib/channels/specs.ts`. Text typed into a graphic is checked like the post's
 copy.
 
+## Review and approval
+
+Each post card links to its review page: the post as its channel would show
+it, with switching between languages and channels, the items still to check,
+comments and approved versions. Owners and editors edit the copy in place and
+submit it; owners and reviewers ask for changes or approve. Approval is
+refused while anything is still to check, and in a team nobody approves a post
+they submitted (a workspace's only member approves directly). Approving locks
+a version, with a content hash, and the approver's browser exports its images
+for publishing. Editing an approved post asks first and makes a new version on
+its next approval. The bell in the header shows unread notifications; with
+`RESEND_API_KEY` set, review steps are emailed too.
+
 ## Mock mode
 
 `AI_MOCK=1` and `CHANNELS_MOCK=1` are on by default in `.env.example`. With
