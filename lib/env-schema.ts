@@ -35,6 +35,9 @@ export const envSchema = z.object({
   ),
   CRON_SECRET: z.preprocess(blankToUndefined, z.string().min(32).optional()),
   JOBS_TICK_URL: z.preprocess(blankToUndefined, httpUrl.optional()),
+  // Exact "ip:port" pairs the URL importer may reach locally, for tests only.
+  // Ignored unless APP_URL itself is on localhost.
+  URL_FETCH_ALLOW_LOCAL: optionalString,
   TOKEN_ENCRYPTION_KEY: z.preprocess(
     blankToUndefined,
     base64Bytes(32).optional(),

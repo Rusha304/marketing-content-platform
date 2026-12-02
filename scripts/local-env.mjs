@@ -87,6 +87,8 @@ const localDefaults = {
   CRON_SECRET: () => randomBytes(32).toString("base64"),
   // Where the local database's scheduler reaches the dev server.
   JOBS_TICK_URL: () => "http://host.docker.internal:3000/api/jobs/tick",
+  // The test page server's address, reachable only while the app runs locally.
+  URL_FETCH_ALLOW_LOCAL: () => "127.0.0.1:3999",
 };
 for (const [name, make] of Object.entries(localDefaults)) {
   if (parseEnv(text)[name]) continue;

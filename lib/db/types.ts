@@ -27,14 +27,14 @@ isOneToOne: false
                   ]
                 },"assets": {
                   Row: {
-                    "created_at": string,"description": string | null,"focal_point": Json | null,"height": number | null,"id": string,"kind": Database["public"]['Enums']["asset_kind"],"mime": string | null,"size_bytes": number | null,"source_id": string | null,"storage_path": string,"width": number | null,"workspace_id": string
+                    "bucket": string,"created_at": string,"description": string | null,"focal_point": Json | null,"height": number | null,"id": string,"kind": Database["public"]['Enums']["asset_kind"],"mime": string | null,"size_bytes": number | null,"source_id": string | null,"storage_path": string,"width": number | null,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"description"?: string | null,"focal_point"?: Json | null,"height"?: number | null,"id"?: string,"kind": Database["public"]['Enums']["asset_kind"],"mime"?: string | null,"size_bytes"?: number | null,"source_id"?: string | null,"storage_path": string,"width"?: number | null,"workspace_id": string
+                    "bucket"?: string,"created_at"?: string,"description"?: string | null,"focal_point"?: Json | null,"height"?: number | null,"id"?: string,"kind": Database["public"]['Enums']["asset_kind"],"mime"?: string | null,"size_bytes"?: number | null,"source_id"?: string | null,"storage_path": string,"width"?: number | null,"workspace_id": string
                   }
                   Update: {
-                    "created_at"?: string,"description"?: string | null,"focal_point"?: Json | null,"height"?: number | null,"id"?: string,"kind"?: Database["public"]['Enums']["asset_kind"],"mime"?: string | null,"size_bytes"?: number | null,"source_id"?: string | null,"storage_path"?: string,"width"?: number | null,"workspace_id"?: string
+                    "bucket"?: string,"created_at"?: string,"description"?: string | null,"focal_point"?: Json | null,"height"?: number | null,"id"?: string,"kind"?: Database["public"]['Enums']["asset_kind"],"mime"?: string | null,"size_bytes"?: number | null,"source_id"?: string | null,"storage_path"?: string,"width"?: number | null,"workspace_id"?: string
                   }
                   Relationships: [
                     {
