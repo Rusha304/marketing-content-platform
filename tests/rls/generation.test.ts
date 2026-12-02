@@ -343,7 +343,8 @@ describe("when the model misbehaves", () => {
     await drain(ws);
     const result = await outcome(id);
     const unbacked = result.flags.filter((flag) => flag.kind === "unverified_claim").map((flag) => flag.field);
-    expect(unbacked).toEqual(["$45"]);
+    // "two days left" is a deadline no fact gives, written in words.
+    expect(unbacked.sort()).toEqual(["$45", "two"]);
   });
 
   it("backs a number only with a fact the post cites", async () => {

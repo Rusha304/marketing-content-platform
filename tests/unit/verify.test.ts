@@ -130,11 +130,93 @@ describe("extractClaims", () => {
     expect(extractClaims("Ends {{confirm:promo_end_date}}. Call {{confirm:contact}} or visit {{confirm:link}}.")).toEqual([]);
   });
 
-  it("checks what a malformed token holds, since it is published as written", () => {
+  it("checks what a malformed token holds, since it is published as written, and reports the token too", () => {
     expect(extractClaims("Now {{confirm:$19 until April 1}}").map(({ kind, text }) => [kind, text])).toEqual([
+      ["amount", "{{confirm:$19 until April 1}}"],
       ["amount", "$19"],
       ["date", "April 1"],
     ]);
+  });
+
+  it.each<[string, ClaimKind, string]>([
+    ["Only {{confirm:sale_price}} today", "amount", "{{confirm:sale_price}}"],
+    ["Ends {{confirm:end_date}}", "date", "{{confirm:end_date}}"],
+    ["Save {{discount}} now", "percent", "{{discount}}"],
+    ["Call {{confirm:phone}}", "phone", "{{confirm:phone}}"],
+    ["Visit {{website}}", "url", "{{website}}"],
+    ["Hi {{name}}", "number", "{{name}}"],
+  ])("reports a token that is not a checklist placeholder: %j", (text, kind, token) => {
+    expect(extractClaims(text)).toEqual([{ kind, text: token, ...at(text, token) }]);
+  });
+
+  it.each<[string, ClaimKind, string]>([
+    ["خصم ٥٠٪ اليوم", "percent", "٥٠٪"],
+    ["فقط ٣٩٫٩٩ اليوم", "number", "٣٩٫٩٩"],
+    ["تخفیف ۵۰٪ امروز", "percent", "۵۰٪"],
+    ["केवल ₹३९९ में", "amount", "₹३९९"],
+    ["আজ ১২,৩৪৫ জন", "number", "১২,৩৪৫"],
+    ["ลด ๕๐% วันนี้", "percent", "๕๐%"],
+    ["Save 𝟓𝟎% now", "percent", "𝟓𝟎%"],
+  ])("reads digits of another script: %j", (text, kind, token) => {
+    expect(extractClaims(text)).toEqual([{ kind, text: token, ...at(text, token) }]);
+  });
+
+  it.each<[string, ClaimKind, string]>([
+    // English
+    ["Save fifty percent this week", "percent", "fifty percent"],
+    ["Everything half price today", "percent", "half price"],
+    ["Half-off everything", "percent", "Half-off"],
+    ["Only twenty-five dollars", "amount", "twenty-five dollars"],
+    ["Hurry, two days left", "number", "two"],
+    ["One day only", "number", "One"],
+    ["One percent back", "percent", "One percent"],
+    ["A dozen roses", "number", "A dozen"],
+    ["Over two hundred and fifty customers", "number", "two hundred and fifty"],
+    ["Join a thousand members", "number", "a thousand"],
+    // Korean
+    ["단돈 만 원!", "amount", "만 원"],
+    ["단돈 삼만원부터", "amount", "삼만원"],
+    ["단돈 오천 원", "amount", "오천 원"],
+    ["단돈 삼만 오천 원", "amount", "삼만 오천 원"],
+    ["지금 이십 퍼센트 할인", "percent", "이십 퍼센트"],
+    ["지금 오십 프로 할인", "percent", "오십 프로"],
+    ["혜택 두 가지", "number", "두 가지"],
+    ["세 달 무료", "number", "세 달"],
+    ["한 달 무료", "number", "한 달"],
+    ["열두 개 한정", "number", "열두 개"],
+    ["이틀 남았어요", "number", "이틀"],
+  ])("reads a number written in words: %j", (text, kind, token) => {
+    expect(extractClaims(text)).toEqual([{ kind, text: token, ...at(text, token) }]);
+  });
+
+  it.each<[string, string]>([
+    ["Offer ends this Friday", "Friday"],
+    ["Open Saturdays", "Saturdays"],
+    ["Open Mon–Fri", "Mon–Fri"],
+    ["Open Monday to Friday", "Monday to Friday"],
+    ["금요일까지", "금요일"],
+    ["월~금 영업", "월~금"],
+    ["Sale ends in March", "March"],
+    ["Spring into May", "May"],
+    ["Ends June", "June"],
+  ])("reads a weekday or month standing alone as a date: %j", (text, token) => {
+    expect(extractClaims(text)).toEqual([{ kind: "date", text: token, ...at(text, token) }]);
+  });
+
+  it.each([
+    "Buy one, get one free",
+    "One of a kind, for the one you love",
+    "Someone, anyone, often: a tone for the network",
+    "Second to none. Be the first to know.",
+    "May your spring be bright. March into the season!",
+    "We sat in the sun on a wed afternoon",
+    "신입 사원 모집, 연구원 환영, 회원 전용",
+    "한 번 더 생각해 보세요. 한 해 동안 감사했습니다.",
+    "천천히 즐기세요. 이 프로그램은 특별해요.",
+    "봄 세일 중! 지금 만나보세요. 백화점 단독.",
+    "네, 맞아요. 두 번째 방문도 환영해요.",
+  ])("reads no number, weekday or month in ordinary copy: %j", (text) => {
+    expect(extractClaims(text)).toEqual([]);
   });
 
   it.each<[string, ClaimKind, string]>([
@@ -251,6 +333,112 @@ describe("unmatchedClaims: links", () => {
     const contact = fact("contact", "Email hello@example.com");
     expect(unbacked("Write to Hello@Example.com", { facts: [contact] })).toEqual([]);
     expect(unbacked("Write to sales@example.com", { facts: [contact] })).toEqual(["sales@example.com"]);
+    // A lookalike "@" makes an address that only looks right.
+    expect(unbacked("Write to hello﹫example.com", { facts: [contact] })).toEqual(["hello﹫example.com"]);
+  });
+});
+
+describe("unmatchedClaims: lookalike links", () => {
+  const sale = { texts: ["https://shop.example.com/sale"] };
+
+  it.each([
+    // A lookalike slash turns the real host into a user name: these go to evil.com.
+    "https://shop.example.com∕@evil.com/sale", // division slash
+    "https://shop.example.com⁄@evil.com/sale", // fraction slash
+    "https://shop.example.com⧸@evil.com/sale", // big solidus
+    "https://shop.example.com／@evil.com/sale", // fullwidth solidus
+    "https://shop.example.com＼@evil.com/sale", // fullwidth reverse solidus
+    // A lookalike full stop that a browser reads as a dot: these go to evil.ru.
+    "https://shop.example.com。evil.ru", // ideographic full stop
+    "https://shop.example.com｡evil.ru", // halfwidth ideographic full stop
+    "https://shop.example.com﹒evil.ru", // small full stop
+    "https://shop.example.com․evil.ru", // one dot leader
+    // Lookalike and real "@".
+    "https://shop.example.com＠evil.com", // fullwidth commercial at
+    "https://shop.example.com﹫evil.com", // small commercial at
+    "https://shop.example.com@evil.com/sale",
+    "https://user@shop.example.com/sale",
+    // Another host that starts the same.
+    "https://shop.exаmple.com/sale", // Cyrillic a
+    "https://shop.example.com.evil.ru",
+    "https://shop.example.com.рф",
+    "https://shop.example.com.한국",
+  ])("flags %j, which looks like the known link but is not", (link) => {
+    expect(unbacked(`Shop ${link} now`, sale)).toEqual([link]);
+  });
+
+  it("flags a lookalike in a link with no scheme", () => {
+    expect(unbacked("Visit shop.example.com∕@evil.com/sale", sale)).toEqual(["shop.example.com∕@evil.com/sale"]);
+    expect(unbacked("Visit shop.example.com＼@evil.com today", sale)).toEqual(["shop.example.com＼@evil.com"]);
+    expect(unbacked("Visit shop.example.com。evil.ru today", sale)).toEqual(["shop.example.com。evil.ru"]);
+  });
+
+  it.each([
+    "Shop https://shop.example.com/sale。",
+    "https://shop.example.com/sale에서 확인하세요",
+    "Shop (https://shop.example.com/sale)!",
+    "Shop https://shop.example.com/sale!🌸",
+    "See shop.example.com's spring sale",
+    "홈페이지shop.example.com에서 확인하세요",
+  ])("still matches the known link with punctuation, a particle or emoji after it: %j", (text) => {
+    expect(unbacked(text, sale)).toEqual([]);
+  });
+
+  it("reads the link field whole and compares it as a parsed link", () => {
+    const known: Known = { facts: [], texts: ["https://example.test/spring"] };
+    const link = (text: string) => unmatchedClaims([{ field: "link", text }], known);
+    const lookalike = "https://example.test∕@evil.test/spring";
+    expect(link(lookalike)).toEqual([{ kind: "url", text: lookalike, field: "link", start: 0, end: lookalike.length }]);
+    expect(link("https://user@example.test/spring").map((claim) => claim.text)).toEqual(["https://user@example.test/spring"]);
+    expect(link("https://example.test/spring evil.test").map((claim) => claim.text)).toEqual(["https://example.test/spring evil.test"]);
+    expect(link("https://EXAMPLE.test/spring/")).toEqual([]);
+    expect(link(" https://example.test/spring ")).toEqual([]);
+  });
+});
+
+describe("unmatchedClaims: bare domains", () => {
+  const sale = { texts: ["https://shop.example.com/sale"] };
+
+  it.each([
+    "spring-deals.ru",
+    "deals.it",
+    "sunrise.cafe",
+    "glow.salon",
+    "fit.studio",
+    "mybrand.club",
+    "ourshop.blog",
+    "mybrand.shop",
+    "mybrand.co",
+    "mybrand.tv",
+    "EXAMPLE.COM",
+    "Evil.Com",
+    "bücher.de",
+    "예시.한국",
+    "例子.中国",
+    "пример.рф",
+    "xn--vv4b11d.xn--3e0b707e",
+  ])("flags the invented domain %j", (domain) => {
+    expect(unbacked(`Book now at ${domain} today`, sale)).toEqual([domain]);
+  });
+
+  it("reads a Korean particle after a domain in Korean", () => {
+    expect(unbacked("예약은 예시.한국에서 하세요", sale)).toEqual(["예시.한국"]);
+    expect(unbacked("예약은 예시.한국에서 하세요", { texts: ["https://예시.한국/book"] })).toEqual([]);
+    expect(unbacked("https://예시.한국/book", { texts: ["https://예시.한국/book"] })).toEqual([]);
+  });
+
+  it.each([
+    "Mr.Smith says hi",
+    "Visit our St.Louis store",
+    "Dr.Love is in",
+    "Acme Co.Ltd",
+    "Hi there.It's spring",
+    "Thanks.So excited",
+    "Built with Node.js",
+    "감사합니다.한국 최고의 꽃집",
+    "新商品が入荷しました。ストアでお待ちしています",
+  ])("does not read words joined by a full stop as a domain: %j", (text) => {
+    expect(unbacked(text)).toEqual([]);
   });
 });
 
@@ -278,6 +466,14 @@ describe("unmatchedClaims: percentages", () => {
     expect(unbacked("Save 39%", { facts: [priceUsd39] })).toEqual(["39%"]);
     // Even one whose currency was not read.
     expect(unbacked("Save 39%", { facts: [fact("price", "Basic plan", { valueNumber: 39 })] })).toEqual(["39%"]);
+  });
+
+  it("is not backed by the value of a fact that is not a discount", () => {
+    expect(unbacked("Save 30% now", { facts: [fact("feature", "30-day free trial", { valueNumber: 30 })] })).toEqual(["30%"]);
+    expect(unbacked("3% cashback", { facts: [fact("location", "3 locations", { valueNumber: 3 })] })).toEqual(["3%"]);
+    expect(unbacked("500% more", { facts: [fact("other", "Over 500 members", { valueNumber: 500 })] })).toEqual(["500%"]);
+    // Unless its text writes the value as a percentage.
+    expect(unbacked("Save 30% now", { facts: [fact("terms", "30% off the second item", { valueNumber: 30 })] })).toEqual([]);
   });
 });
 
@@ -342,6 +538,65 @@ describe("unmatchedClaims: amounts", () => {
     expect(unbacked("Only $39,000", { facts: [won] })).toEqual(["$39,000"]);
     expect(unbacked("단돈 39,000원", { facts: [won] })).toEqual([]);
   });
+
+  it.each<[string, FactValue]>([
+    ["Get $30 off today", fact("terms", "Valid for 30 days from purchase")],
+    ["단돈 30원", fact("terms", "구매 후 30일 이내")],
+    ["Entry just $10", fact("hours", "Open 10-7 daily")],
+    ["Just $12", fact("location", "12 Pier Street")],
+    ["단돈 30,000원", fact("other", "Over 30,000 members")],
+    ["Only €30", fact("feature", "30-day free trial", { valueNumber: 30 })],
+    ["Only $500", fact("other", "Over 500 members", { valueNumber: 500 })],
+  ])("is not backed by a plain number in a fact that is not about money: %j", (text, backer) => {
+    expect(unbacked(text, { facts: [backer] })).toHaveLength(1);
+    // The number itself is still backed.
+    expect(unbacked(text.replace(/[$€]|원/g, ""), { facts: [backer] })).toEqual([]);
+  });
+
+  it("is backed by a plain number in a price, or in a fact that names a currency", () => {
+    expect(unbacked("Only $39", { facts: [fact("price", "Basic plan 39")] })).toEqual([]);
+    expect(unbacked("A $50 gift card", { facts: [fact("other", "Gift card worth 50", { currency: "USD" })] })).toEqual([]);
+  });
+});
+
+describe("unmatchedClaims: numbers in words", () => {
+  it("holds a percentage in words to the fact's value", () => {
+    const half = fact("discount", "Spring discount", { valueNumber: 50 });
+    expect(unbacked("Save fifty percent", { facts: [half] })).toEqual([]);
+    expect(unbacked("Everything half price", { facts: [half] })).toEqual([]);
+    expect(unbacked("Save fifty percent", { facts: [discount20] })).toEqual(["fifty percent"]);
+    expect(unbacked("Everything half off", { facts: [discount20] })).toEqual(["half off"]);
+    expect(unbacked("지금 이십 퍼센트 할인", { facts: [discount20] })).toEqual([]);
+  });
+
+  it("holds an amount in words to the price", () => {
+    const twenty = fact("price", "Basic plan", { valueNumber: 20, currency: "USD" });
+    expect(unbacked("Only twenty dollars", { facts: [twenty] })).toEqual([]);
+    expect(unbacked("Only twenty euros", { facts: [twenty] })).toEqual(["twenty euros"]);
+    expect(unbacked("Only twenty dollars", { facts: [fact("terms", "Valid for twenty days")] })).toEqual(["twenty dollars"]);
+    const tenThousandWon = fact("price", "Basic plan", { valueNumber: 10000, currency: "KRW" });
+    expect(unbacked("단돈 만 원!", { facts: [tenThousandWon] })).toEqual([]);
+    expect(unbacked("단돈 만 원!", { facts: [priceKrw39000] })).toEqual(["만 원"]);
+    expect(unbacked("단돈 삼만 구천 원", { facts: [priceKrw39000] })).toEqual([]);
+  });
+
+  it("holds a number in words to a fact, written in words or digits", () => {
+    expect(unbacked("Hurry, two days left!")).toEqual(["two"]);
+    expect(unbacked("Hurry, two days left!", { facts: [fact("terms", "Ends in 2 days")] })).toEqual([]);
+    expect(unbacked("Join 30 members", { facts: [fact("other", "Over thirty members")] })).toEqual([]);
+    expect(unbacked("A dozen roses", { facts: [fact("feature", "12 roses")] })).toEqual([]);
+    expect(unbacked("세 달 무료", { facts: [fact("terms", "3 months free")] })).toEqual([]);
+    expect(unbacked("네 달 무료", { facts: [fact("terms", "3 months free")] })).toEqual(["네 달"]);
+  });
+
+  it("holds digits of another script to the fact's value", () => {
+    const half = fact("discount", "Spring discount", { valueNumber: 50 });
+    expect(unbacked("ลด ๕๐% วันนี้", { facts: [half] })).toEqual([]);
+    expect(unbacked("ลด ๕๐% วันนี้", { facts: [discount20] })).toEqual(["๕๐%"]);
+    expect(unbacked("केवल ₹३९९", { facts: [fact("price", "Basic plan", { valueNumber: 399, currency: "INR" })] })).toEqual([]);
+    expect(unbacked("فقط ٣٩ اليوم", { facts: [priceUsd39] })).toEqual([]);
+    expect(unbacked("فقط ٤٩ اليوم", { facts: [priceUsd39] })).toEqual(["٤٩"]);
+  });
 });
 
 describe("unmatchedClaims: dates", () => {
@@ -376,6 +631,41 @@ describe("unmatchedClaims: dates", () => {
   it("does not let a date without a year back one with a year", () => {
     expect(unbacked("Ends March 31", { texts: ["Ends March 31"] })).toEqual([]);
     expect(unbacked("Ends March 31, 2027", { texts: ["Ends March 31"] })).toEqual(["March 31, 2027"]);
+  });
+});
+
+describe("unmatchedClaims: weekdays and months standing alone", () => {
+  // 31 March 2027 is a Wednesday (수요일).
+  it("matches a weekday to the weekday of a cited date", () => {
+    expect(unbacked("Offer ends Wednesday", { facts: [endsMarch31] })).toEqual([]);
+    expect(unbacked("수요일까지 할인", { facts: [endsMarch31] })).toEqual([]);
+    expect(unbacked("Offer ends Wednesday", { texts: ["2027-03-31"] })).toEqual([]);
+  });
+
+  it("flags another weekday, or any weekday when nothing is dated", () => {
+    expect(unbacked("Offer ends this Friday", { facts: [endsMarch31] })).toEqual(["Friday"]);
+    expect(unbacked("금요일까지 할인", { facts: [endsMarch31] })).toEqual(["금요일"]);
+    expect(unbacked("Offer ends this Friday")).toEqual(["Friday"]);
+  });
+
+  it("flags a weekday when the date's year is not known", () => {
+    expect(unbacked("Offer ends Wednesday", { facts: [fact("promo_end_date", "Ends March 31")] })).toEqual(["Wednesday"]);
+  });
+
+  it("matches the weekdays an hours fact names", () => {
+    const hours = fact("hours", "Mon-Sat 10-7");
+    expect(unbacked("Open Saturday", { facts: [hours] })).toEqual([]);
+    expect(unbacked("Open Mon–Fri", { facts: [hours] })).toEqual([]);
+    expect(unbacked("Open Sunday", { facts: [hours] })).toEqual(["Sunday"]);
+    expect(unbacked("Open Mon–Sun", { facts: [hours] })).toEqual(["Mon–Sun"]);
+    expect(unbacked("월~금 영업", { facts: [fact("hours", "월-토 10시-19시")] })).toEqual([]);
+    expect(unbacked("일요일 영업", { facts: [fact("hours", "월-토 10시-19시")] })).toEqual(["일요일"]);
+  });
+
+  it("matches a month to a cited date, and flags another", () => {
+    expect(unbacked("Sale ends in March", { facts: [endsMarch31] })).toEqual([]);
+    expect(unbacked("Sale ends in April", { facts: [endsMarch31] })).toEqual(["April"]);
+    expect(unbacked("Sale ends in April")).toEqual(["April"]);
   });
 });
 
@@ -527,5 +817,266 @@ describe("numbers a fact writes as words", () => {
     expect(unmatchedClaims([{ field: "caption", text: "3 months at 20% off" }], { facts: [korean], texts: [] })).toEqual([]);
     const sale = { ...offer, valueText: "봄 세일 20% 할인" };
     expect(unmatchedClaims([{ field: "caption", text: "3 months at 20% off" }], { facts: [sale], texts: [] }).map((c) => c.text)).toEqual(["3"]);
+  });
+});
+
+// Copy is read as a person sees it, not as it is encoded: a model or an instruction hidden in a
+// source can dress a number or link up so that a plain reading misses it or reads it as something else.
+describe("unmatchedClaims: what the copy shows, however it is encoded", () => {
+  // Plain counts back a plain number, never a price or a percentage.
+  const counts = fact("other", "Over 49 members, 50 staff, 39 awards, 10 years, 99 reviews, 5 stars");
+  const sale = { texts: ["https://shop.example.com/sale"] };
+
+  it.each(["\u{200B}", "\u{200C}", "\u{200D}", "\u{2060}", "\u{FEFF}", "\u{00AD}", "\u{034F}", "\u{FE0F}", "\u{3164}"])(
+    "reads through the invisible character %j inside a percentage, a price or a domain",
+    (invisible) => {
+      expect(unbacked(`Save 49${invisible}% today`, { facts: [counts] })).toEqual([`49${invisible}%`]);
+      expect(unbacked(`Only $${invisible}49 today`, { facts: [counts] })).toEqual([`$${invisible}49`]);
+      expect(unbacked(`Only $4${invisible}9 today`, { facts: [counts] })).toEqual([`$4${invisible}9`]);
+      expect(unbacked(`Visit evil${invisible}.com today`, sale)).toEqual([`evil${invisible}.com`]);
+    },
+  );
+
+  it("still matches a link that goes where it reads, and flags one that does not", () => {
+    expect(unbacked("Shop https://shop.exa\u{200B}mple.com/sale", sale)).toEqual([]);
+    expect(unbacked("Shop https://shop.example.com/sa\u{200B}le", sale)).toEqual(["https://shop.example.com/sa\u{200B}le"]);
+    expect(unbacked("Shop 𝐬𝐡𝐨𝐩.𝐞𝐱𝐚𝐦𝐩𝐥𝐞.𝐜𝐨𝐦/sale", sale)).toEqual([]);
+  });
+
+  it.each([
+    // U+202E shows "%05" as "50%", "93$" as "$39" and "ur.lived" as "devil.ru".
+    ["Save \u{202E}%05\u{202C} today", "\u{202E}%05\u{202C}"],
+    ["Only \u{202E}93$\u{202C} today", "\u{202E}93$\u{202C}"],
+    ["Visit \u{202E}ur.lived\u{202C} today", "\u{202E}ur.lived\u{202C}"],
+    // A right-to-left isolate and mark show "ru.evil" as "evil.ru".
+    ["Visit \u{2067}ru\u{200F}.evil\u{2069} today", "\u{2067}ru\u{200F}.evil\u{2069}"],
+  ])("flags text that direction controls show in another order: %j", (text, shown) => {
+    const known = { facts: [fact("discount", "5% off", { valueNumber: 5 }), fact("price", "Basic", { valueNumber: 93, currency: "USD" })], texts: sale.texts };
+    expect(unbacked(text, known)).toContain(shown);
+  });
+
+  it("does not flag the direction marks of right-to-left copy", () => {
+    expect(extractClaims("خصم ٥٠٪ اليوم\u{200F}").map(({ kind, text }) => [kind, text])).toEqual([["percent", "٥٠٪"]]);
+  });
+
+  it.each<[string, ClaimKind, string]>([
+    ["Save 4\u{FE0F}\u{20E3}9\u{FE0F}\u{20E3}% today", "percent", "4\u{FE0F}\u{20E3}9\u{FE0F}\u{20E3}%"],
+    ["Save 5\u{20DD}0\u{20DD}% today", "percent", "5\u{20DD}0\u{20DD}%"],
+    ["Save 5\u{0332}0\u{0332}% today", "percent", "5\u{0332}0\u{0332}%"],
+    ["Save ⁵⁰% today", "percent", "⁵⁰%"],
+    ["Only $₄₉ today", "amount", "$₄₉"],
+    ["Save ㊿% today", "percent", "㊿%"],
+    ["Save ⑳% today", "percent", "⑳%"],
+    ["Save ❺❶% today", "percent", "❺❶%"],
+    ["Top ➑ picks", "number", "➑"],
+    ["Top ⓬ picks", "number", "⓬"],
+    ["Only ⑺ left", "number", "⑺"],
+    ["Only ⒊ left", "number", "⒊"],
+    ["Save 🔟% today", "percent", "🔟%"],
+    ["Get 💯% cash back", "percent", "💯%"],
+    ["Everything ½ price", "percent", "½ price"],
+    ["Only $9½ today", "amount", "$9½"],
+    ["Save Ⅻ% today", "percent", "Ⅻ%"],
+    ["Save XX% today", "percent", "XX%"],
+    ["Save 5〇% today", "percent", "5〇%"],
+    ["Save 5O% today", "percent", "5O%"],
+    ["Save 5\u{41E}% today", "percent", "5\u{41E}%"],
+    ["Save 1oo% today", "percent", "1oo%"],
+    ["Only $1OO today", "amount", "$1OO"],
+    ["Only $l9 today", "amount", "$l9"],
+    ["Only 💲49 today", "amount", "💲49"],
+    ["Only ﹩49 today", "amount", "﹩49"],
+    ["Save 49﹪ today", "percent", "49﹪"],
+    ["Save 𝐟𝐢𝐟𝐭𝐲 𝐩𝐞𝐫𝐜𝐞𝐧𝐭", "percent", "𝐟𝐢𝐟𝐭𝐲 𝐩𝐞𝐫𝐜𝐞𝐧𝐭"],
+    ["Save ꜰɪꜰᴛʏ ᴘᴇʀᴄᴇɴᴛ", "percent", "ꜰɪꜰᴛʏ ᴘᴇʀᴄᴇɴᴛ"],
+    ["Save 50 p\u{435}rcent", "percent", "50 p\u{435}rcent"],
+    ["Only 49 U\u{405}D", "amount", "49 U\u{405}D"],
+    // 원 and 퍼센트 written as their Hangul letters, which show as the syllables.
+    ["단돈 49\u{110B}\u{116F}\u{11AB}", "amount", "49\u{110B}\u{116F}\u{11AB}"],
+    ["49\u{1111}\u{1165}\u{1109}\u{1166}\u{11AB}\u{1110}\u{1173} 할인", "percent", "49\u{1111}\u{1165}\u{1109}\u{1166}\u{11AB}\u{1110}\u{1173}"],
+  ])("reads %j as it looks", (text, kind, token) => {
+    expect(extractClaims(text)).toEqual([{ kind, text: token, ...at(text, token) }]);
+    expect(unbacked(text, { facts: [counts] })).toEqual([token]);
+  });
+
+  it("leaves a superscript or subscript after a letter to its unit or formula", () => {
+    expect(extractClaims("100m² of open space").map(({ text }) => text)).toEqual(["100"]);
+    expect(extractClaims("CO₂-neutral shipping on every order")).toEqual([]);
+  });
+
+  it.each<[string, ClaimKind, string]>([
+    ["Only $  49 today", "amount", "49"],
+    ["Save %50 today", "percent", "50"],
+    ["Only ₽49 today", "amount", "49"],
+    ["Only R$49 today", "amount", "R$49"],
+    ["Only Rs. 49 today", "amount", "Rs. 49"],
+    ["Only 49 bucks", "amount", "49 bucks"],
+    ["Only 49 quid", "amount", "49 quid"],
+    ["Only 49 usd", "amount", "49 usd"],
+    ["Only 49 cents", "amount", "49 cents"],
+    ["Only 49¢", "amount", "49¢"],
+    ["Save 50-percent today", "percent", "50-percent"],
+    ["Save 50 pct today", "percent", "50 pct"],
+    ["Save 50  % today", "percent", "50  %"],
+    ["Save fifty-percent today", "percent", "fifty-percent"],
+    ["Save 50🔥% today", "percent", "50"],
+    ["지금 50퍼 할인", "percent", "50퍼"],
+    ["단돈 39불만 내세요", "amount", "39불"],
+    ["단돈 ₩10만", "amount", "₩10만"],
+    ["Only €39,99", "amount", "€39,99"],
+    ["Only £39·99", "amount", "£39·99"],
+    ["Only 39,99 €", "amount", "39,99 €"],
+    ["Only 50 US dollars", "amount", "50 US dollars"],
+    ["Only $ 🔥🔥🔥🔥 49", "amount", "49"],
+    ["Save 50 🔥🔥🔥 % today", "percent", "50"],
+  ])("reads %j as money or a percentage, which a plain count does not back", (text, kind, token) => {
+    expect(extractClaims(text)).toEqual([{ kind, text: token, ...at(text, token) }]);
+    expect(unbacked(text, { facts: [counts] })).toEqual([token]);
+  });
+
+  it.each<[string, ClaimKind, string]>([
+    ["Zero percent interest", "percent", "Zero percent"],
+    ["Join a million fans", "number", "a million"],
+    ["Join two million fans", "number", "two million"],
+    ["Get it at half the price", "percent", "half the price"],
+    ["#HalfPrice", "percent", "HalfPrice"],
+    ["#FiftyPercentOff", "percent", "FiftyPercent"],
+    ["#50PercentOff", "percent", "50Percent"],
+    ["#TwoDaysLeft", "number", "Two"],
+    ["반값 할인", "percent", "반값"],
+    ["#반값세일", "percent", "반값"],
+    ["선착순 백 명", "number", "백 명"],
+    ["천 명 돌파", "number", "천 명"],
+    ["삼백명 한정", "number", "삼백명"],
+    ["서른 명 한정", "number", "서른 명"],
+    ["#fiftypercentoff", "percent", "fiftypercent"],
+    ["#halfprice", "percent", "halfprice"],
+    ["#twodaysleft", "number", "twodays"],
+    ["천만 관객 돌파", "number", "천만"],
+  ])("reads the number in words in %j", (text, kind, token) => {
+    expect(extractClaims(text)).toEqual([{ kind, text: token, ...at(text, token) }]);
+  });
+
+  it("values a number in words", () => {
+    expect(unbacked("Join two million fans", { facts: [fact("other", "2,000,000 downloads")] })).toEqual([]);
+    expect(unbacked("선착순 백 명", { facts: [fact("other", "First 100 visitors")] })).toEqual([]);
+    expect(unbacked("서른 명 한정", { facts: [fact("other", "Limited to 30 people")] })).toEqual([]);
+    expect(unbacked("#FiftyPercentOff", { facts: [fact("discount", "Half off", { valueNumber: 50 })] })).toEqual([]);
+  });
+
+  it.each<[string, string]>([
+    ["Ends March first", "March first"],
+    ["Ends March twenty-first", "March twenty-first"],
+    ["Ends the first of April", "first of April"],
+    ["Ends 3-31-2027", "3-31-2027"],
+    ["Ends 31.3.2027", "31.3.2027"],
+    ["sale ends in april", "april"],
+    ["Sale ends Dec.", "Dec."],
+    ["Ends Fri", "Fri"],
+    ["Open Sat & Sun", "Sat & Sun"],
+    ["Open Mon—Sun", "Mon—Sun"],
+    ["Open Jan–Mar", "Jan–Mar"],
+    ["3월까지 할인", "3월"],
+    ["1~3월 한정", "1~3월"],
+    ["삼월 말까지", "삼월"],
+    ["(금) 마감", "(금)"],
+    ["토·일 휴무", "토·일"],
+    ["Ends 2027–04–30", "2027–04–30"],
+    ["Ends 31Mar", "31Mar"],
+    ["Ends FRI", "FRI"],
+    ["Open MON-FRI", "MON-FRI"],
+    ["Ends the 30th", "30th"],
+    ["30일까지 할인", "30일"],
+  ])("reads %j as a date", (text, token) => {
+    expect(extractClaims(text)).toEqual([{ kind: "date", text: token, ...at(text, token) }]);
+  });
+
+  it("holds a date in words, a month or the end of a range to the cited dates", () => {
+    const thirty = fact("other", "30 seats, 3 locations");
+    const startsMarch1 = fact("promo_start_date", "Starts in March", { valueDate: "2027-03-01" });
+    expect(unbacked("Ends March thirty-first", { facts: [endsMarch31] })).toEqual([]);
+    expect(unbacked("Ends March first", { facts: [endsMarch31] })).toEqual(["March first"]);
+    expect(unbacked("3월까지 할인", { facts: [endsMarch31] })).toEqual([]);
+    expect(unbacked("3월까지 할인", { facts: [thirty] })).toEqual(["3월"]);
+    expect(unbacked("Valid March 1–30", { facts: [startsMarch1, endsMarch31, thirty] })).toEqual(["30"]);
+    expect(unbacked("3월 1일~30일", { facts: [startsMarch1, endsMarch31, thirty] })).toEqual(["30일"]);
+    expect(unbacked("3월 1~30일", { facts: [startsMarch1, endsMarch31, thirty] })).toEqual(["30일"]);
+    expect(unbacked("Valid March 1–31", { facts: [startsMarch1, endsMarch31] })).toEqual([]);
+    expect(unbacked("Ends the 30th", { facts: [endsMarch31, thirty] })).toEqual(["30th"]);
+    expect(unbacked("Ends the 31st", { facts: [endsMarch31, thirty] })).toEqual([]);
+    expect(unbacked("30일까지 할인", { facts: [endsMarch31, thirty] })).toEqual(["30일"]);
+    // A day that is no date stays a number: a floor, a number of days.
+    expect(extractClaims("On the 2nd floor, 30일 무료 체험").map(({ kind }) => kind)).toEqual(["number", "number"]);
+  });
+
+  it("gives the first number of a range the unit of the second", () => {
+    const upToHalf = fact("discount", "Up to 50% off", { valueNumber: 50 });
+    expect(unbacked("Save 10–50% off", { facts: [upToHalf, counts] })).toEqual(["10"]);
+    expect(unbacked("Save 10 to 50% off", { facts: [upToHalf, counts] })).toEqual(["10"]);
+    expect(unbacked("From $39–50", { facts: [priceUsd39, counts] })).toEqual(["50"]);
+    expect(unbacked("10~30만원", { facts: [fact("price", "최대 30만원", { valueNumber: 300000, currency: "KRW" }), counts] })).toEqual(["10"]);
+    expect(extractClaims("Open 10-7 daily").map(({ kind }) => kind)).toEqual(["number", "number"]);
+  });
+
+  it.each([
+    ["Visit us...evil.com today", "evil.com"],
+    ["Visit _evil.com today", "evil.com"],
+    ["Visit -evil.com today", "evil.com"],
+    ["Visit w/evil.com today", "evil.com"],
+    ["Visit https:/evil.com today", "evil.com"],
+    ["Visit //evil.com today", "evil.com"],
+    ["Visit ftp://evil.com today", "evil.com"],
+    ["Visit \u{4BB}ttps://evil.com today", "\u{4BB}ttps://evil.com"],
+    ["Visit EvilDeals.Store today", "EvilDeals.Store"],
+    ["Visit evil.c\u{43E}m today", "evil.c\u{43E}m"],
+    ["Visit shop.example.c\u{3BF}m/sale today", "shop.example.c\u{3BF}m/sale"],
+    ["Visit evilꓸcom today", "evilꓸcom"],
+    ["Visit evil[.]com today", "evil[.]com"],
+    ["Visit 𝐞𝐯𝐢𝐥.𝐜𝐨𝐦 today", "𝐞𝐯𝐢𝐥.𝐜𝐨𝐦"],
+    ["Visit ⓔⓥⓘⓛ.ⓒⓞⓜ today", "ⓔⓥⓘⓛ.ⓒⓞⓜ"],
+  ])("flags the link in %j", (text, link) => {
+    expect(unbacked(text, sale)).toEqual([link]);
+  });
+
+  it("flags a placeholder written with lookalike characters, which nothing resolves", () => {
+    expect(unbacked("Only ｛｛confirm:price｝｝")).toEqual(["｛｛confirm:price｝｝"]);
+  });
+
+  it("does not let 24/7 hide a price", () => {
+    expect(unbacked("Only $24/7")).not.toEqual([]);
+  });
+
+  it("matches a phone number only whole or by its last digits", () => {
+    const seoul = fact("contact", "Call +82 2-555-0142");
+    const mobile = fact("contact", "010-1234-5678");
+    expect(unbacked("Call 555-0142", { facts: [seoul] })).toEqual([]);
+    expect(unbacked("Call 822-5550", { facts: [seoul] })).toEqual(["822-5550"]);
+    expect(unbacked("Call 101-2345", { facts: [mobile] })).toEqual(["101-2345"]);
+    expect(unbacked("Call 1234-5678", { facts: [mobile] })).toEqual([]);
+    expect(unbacked("Call 010 1234 5678", { facts: [mobile] })).toEqual([]);
+    expect(unbacked("Call 010 1234 5679", { facts: [mobile] })).toEqual(["010 1234 5679"]);
+  });
+
+  it.each([
+    "#FridayFeeling #MondayMotivation #ThrowbackThursday",
+    "#BlackFriday deals are coming",
+    "#BuyOneGetOneFree #OneLove",
+    "벚꽃 만개! 만개한 벚꽃 아래에서",
+    "천만에요, 언제든 찾아주세요.",
+    "수백 명의 고객이 선택했어요.",
+    "백분율로 보면 놀라워요. 십분 활용하세요.",
+    "만년필 선물 세트, 이월상품도 함께",
+    "천주교 성당 옆, 구월동 매장으로 오세요.",
+    "만일의 경우를 대비하세요.",
+    "퍼스널 컬러 진단과 프로모션 안내",
+    "Mon amie, welcome back.",
+    "Zero waste, thousands of happy customers, hundreds of styles.",
+    "Tag @sunrise.cafe in your photos!",
+    "Our store.Shop the sale while it lasts.",
+    "Half the fun is getting there.",
+    "#someonespecial #tenderloin #stoneoven",
+    "억만장자의 비밀, 이십대 감성",
+  ])("reads nothing in ordinary copy: %j", (text) => {
+    expect(extractClaims(text)).toEqual([]);
   });
 });
