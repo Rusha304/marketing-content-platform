@@ -8,6 +8,27 @@ export const limits = {
     videoSeconds: 90,
   },
   workspaceStorageBytes: 300 * MB,
+  ingest: {
+    /** Pages or slides read from one document. */
+    maxPages: 300,
+    /** Chunks kept per source, to stay inside the free database. */
+    maxChunks: 400,
+    /** Chunks sent in one fact-extraction call. */
+    factBatchChunks: 6,
+    /** Chunks embedded in one call. */
+    embedBatch: 64,
+    /** Keyframes taken from a video in the browser. */
+    keyframes: 5,
+  },
+  chunk: {
+    targetTokens: 800,
+    overlapTokens: 100,
+  },
+  jobs: {
+    /** A tick stops claiming new jobs after this long. */
+    tickBudgetMs: 200_000,
+    batch: 5,
+  },
 } as const;
 
 export type UploadKind = "document" | "image" | "video";
@@ -21,4 +42,22 @@ export function maxUploadBytes(kind: UploadKind): number {
     case "video":
       return limits.upload.videoBytes;
   }
+}
+
+/** What the library accepts, by MIME type. */
+export const ACCEPTED_TYPES = {
+  "application/pdf": "document",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": "document",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "document",
+  "image/png": "image",
+  "image/jpeg": "image",
+  "image/webp": "image",
+  "video/mp4": "video",
+  "video/quicktime": "video",
+} as const satisfies Record<string, UploadKind>;
+
+export type AcceptedMime = keyof typeof ACCEPTED_TYPES;
+
+export function isAcceptedMime(mime: string): mime is AcceptedMime {
+  return Object.hasOwn(ACCEPTED_TYPES, mime);
 }
