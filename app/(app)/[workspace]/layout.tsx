@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { LanguageSwitcher } from "@/components/app/language-switcher";
+import { NotificationBell } from "@/components/app/notification-bell";
 import { WorkspaceSwitcher } from "@/components/app/workspace-switcher";
 import { Button } from "@/components/ui/button";
 import { signOut } from "@/lib/auth/actions";
+import { unreadCount } from "@/lib/notifications/queries";
 import { getWorkspace, listMyWorkspaces } from "@/lib/workspaces/queries";
 
 export default async function WorkspaceLayout({
@@ -11,10 +13,11 @@ export default async function WorkspaceLayout({
   params,
 }: LayoutProps<"/[workspace]">) {
   const { workspace: id } = await params;
-  const [workspace, workspaces, t] = await Promise.all([
+  const [workspace, workspaces, t, unread] = await Promise.all([
     getWorkspace(id),
     listMyWorkspaces(),
     getTranslations(),
+    unreadCount(id),
   ]);
   const current = { id: workspace.id, name: workspace.name, role: workspace.role };
 
@@ -41,6 +44,7 @@ export default async function WorkspaceLayout({
             </Link>
           </nav>
           <div className="ml-auto flex items-center gap-2">
+            <NotificationBell workspace={workspace.id} unread={unread} />
             <LanguageSwitcher />
             <span className="hidden text-sm text-muted-foreground sm:inline" data-testid="account-email">
               {workspace.userEmail}
