@@ -84,6 +84,24 @@ anyone can search.
 The fonts are installed as packages (see `docs/decisions.md`), so builds need
 no network for fonts.
 
+## Campaigns
+
+Campaigns > New campaign takes a name, audience, objective, desired action,
+link, key message, languages, channels and the fact sources to use. The posts
+are written in the background: the first language, then each further language
+written natively, then checked. A detail the sources do not give (an end date,
+say) shows as a chip in the copy and a flag; supplying it fills every post that
+has the chip, each in its own language, and can save it as a confirmed fact for
+this campaign. Every number, price, date and link must come from a fact the
+post cites, the campaign form, or a value someone supplied, or it is flagged;
+with a real model, statements the facts do not support ("award-winning", say)
+are flagged too. A post that is too long for its channel is shortened once,
+then flagged. A post can be rewritten to an instruction such as "shorter, more
+formal".
+
+With real models, drafting reads `AI_CHAIN_DRAFT` and the statement check
+`AI_CHAIN_VERIFY`; flash-lite first works best (see `docs/decisions.md`).
+
 ## Mock mode
 
 `AI_MOCK=1` and `CHANNELS_MOCK=1` are on by default in `.env.example`. With
@@ -97,6 +115,8 @@ and set the chains, for example:
 AI_CHAIN_EXTRACT=google:gemini-3.5-flash-lite,google:gemini-3.6-flash
 AI_CHAIN_VISION=google:gemini-3.5-flash-lite,google:gemini-3.6-flash
 AI_CHAIN_DOCUMENT=google:gemini-3.5-flash-lite,google:gemini-3.6-flash
+AI_CHAIN_DRAFT=google:gemini-3.5-flash-lite,google:gemini-3.6-flash
+AI_CHAIN_VERIFY=google:gemini-3.5-flash-lite
 EMBEDDING_MODEL=gemini-embedding-2
 EMBEDDING_DIM=768
 ```

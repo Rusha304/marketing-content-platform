@@ -432,3 +432,128 @@ descriptions are normalised to LF before their length is checked.
 colour the sample draws (text on background, secondary on background, button
 text on accent), rounded down so 4.47 never reads as 4.5.
 
+## M4. Campaign generation
+
+**Objective and desired action are fixed lists.** The required-detail
+checklist maps them to the details a campaign needs, so they are enums
+(promotion, launch, event, awareness; buy, book, quote, visit, contact, learn
+more, sign up) with an optional free-text note for the objective. A missing
+detail never stops generation: the copy carries a `{{confirm:<field>}}`
+placeholder and the post gets a `missing_fact` flag.
+
+**Campaign statuses add `needs_model` and `failed`.** The spec lists draft,
+generating, ready and archived. Waiting for AI quota and failing mean the same
+as for sources. A failure is recorded where it happened: campaign-level jobs
+(drafting, writing a language) and a post's check mark the campaign, while a
+rewrite that waits for AI or fails marks only its post ("waiting for AI",
+"rewrite failed") and frees it. Recovery of crashed jobs in `claim_jobs` does
+the same, and never fails a campaign that is already ready, so nothing stays
+"writing" forever.
+
+**Retry depends on why the campaign stopped.** Waiting for AI quota, Retry
+only moves the waiting steps to now; nothing written is thrown away. After a
+failure Retry writes every post again from the start, which would replace
+rewrites and supplied values, so the page asks first. The page refreshes
+itself every 30 seconds while it waits for AI, and every 3 while writing.
+
+**Generation is five job types, each one step.** `generate_campaign`
+(retrieval, checklist, the first language's draft), `transcreate_campaign`
+(one per further language, written from the brief and facts, not translated),
+`check_post` (deterministic only), `rewrite_post` (a person's instruction, or
+the one automatic shortening) and `verify_claims` (a light-model check of
+claims without numbers, per language, only within the daily allowance, never
+holding a campaign back). The campaign is ready once every language has its
+posts, all checked and none being rewritten. The new job types are in their
+own migration, because a value added to an enum cannot be used in the
+transaction that adds it.
+
+**Flags are per post.** A missing detail is flagged on every post, from the
+checklist and from any `{{confirm:...}}` the model wrote (a detail outside the
+checklist included), so a model that leaves one out still produces the flag.
+Supplying a value writes it, in each post's language (dates and money through
+`Intl`; won as "39,000원" in Korean), only where a post has the placeholder,
+and resolves only those posts' flags; a post with no place for it keeps its
+flag until a rewrite adds one or the value is saved as a fact. Posts being
+rewritten or already in review are refused rather than overwritten, and
+supplying with nothing to write and nothing to save is refused rather than
+reported as done. Every post is checked again afterwards.
+
+**A flag reflects the copy, not its history.** Each check works out from the
+copy whether a detail is still missing: a placeholder that a rewrite brings
+back, or a supplied value a rewrite drops, opens the same flag again rather
+than adding a second. Stopping use of a confirmed detail reopens its flags,
+and the value left in the copy no longer backs anything. Limit flags close by
+themselves once the post fits. Messages are composed in the interface from the
+flag's kind, field and numbers, never stored as English.
+
+**Details people confirm belong to their campaign.** `facts.source_id` is now
+optional: a confirmed value is a fact of that campaign only
+(`facts.campaign_id`), listed on the campaign page where it can be dropped. It
+never satisfies another campaign's checklist, which would amount to reusing
+one promotion's end date for the next.
+
+**Model output is untrusted.** The draft schema is built per request so that
+it must contain exactly one post per requested channel; anything else counts
+as invalid output and gets the router's one retry with the problem stated.
+Fact ids, asset ids and sources the model was not offered are dropped,
+unknown templates replaced, carousels the channel cannot take made single, and
+hashtags trimmed to the channel's number.
+
+**Claims are checked deterministically first.** `lib/facts/verify.ts` finds
+every number, amount, percentage, date, weekday, phone number and link in the
+copy (in English and Korean, digits in other scripts, number words, and
+lookalike characters folded first) and requires each to match a fact the post
+cites, a value from the campaign form, or a value a person supplied. A fact in
+the workspace that the post does not cite backs nothing, and a placeholder for
+an unknown field is flagged too. Unmatched ones become `unverified_claim`
+flags; a person can mark one checked.
+
+**Then a light model looks for unsupported statements.** Numbers are not the
+only claims: "award-winning" or "guaranteed results" can be just as wrong.
+Once a campaign is ready, `verify_claims` asks the verify chain, per language,
+to list statements in any post that the facts do not support, whether or not
+the post cited a fact for them. They are flagged as statements a person should
+check. It runs within a daily allowance and never holds a campaign back.
+
+**A job asked for again while it runs runs once more.** Before, queuing a job
+that was already running was dropped, so a post changed during its check could
+stay unchecked. Now the job is marked to run again as soon as the current run
+ends, successful or not.
+
+**Drafting uses the light model first.** Run through the real prompts and
+schemas, `gemini-3.5-flash-lite` drafted four posts in about 6 seconds and the
+Korean versions in about 5, valid first time; `gemini-3.6-flash` did not
+finish a draft within the 45-second call limit. So the suggested draft chain
+is flash-lite first. The first real run also showed Korean posts copying the
+English facts' wording and dropping placeholders; the prompt now requires
+native wording of values, every placeholder in every post, and no link in the
+caption.
+
+**Rate limits are a Postgres counter.** `private.take_rate_limit` counts per
+person per hour: 30 campaign creations or full retries, 60 rewrites, 300
+uploads (files, web pages and processing a source again all count). Old
+windows are deleted daily.
+
+**"Generations left today" is an estimate.** It counts successful draft,
+transcreate and rewrite calls since midnight UTC against 20, the spec's
+assumption for the stronger model; providers enforce the real limit, and when
+every provider is out the job waits.
+
+**Rewrites are never cached.** Asking again for the same post with the same
+instruction should give a new version.
+
+### Channel limits, checked on 1 December 2026
+
+From the platforms' official documentation, each value confirmed by a second
+reviewer against its source (`lib/channels/specs.ts`):
+
+| Channel | Text | Hashtags | Images |
+| --- | --- | --- | --- |
+| Bluesky | 300 graphemes and 3,000 bytes; visible link text and #tags count | No limit; the app uses 3 | Up to 4 per post (embed.images), 2,000,000 bytes each |
+| LinkedIn | 3,000 characters (in-app and the old API; the Posts API does not say) | No limit documented; the app uses 5 | JPG, GIF or PNG (no WebP); 5 MB; ratios 3:1 to 4:5; true carousels are sponsored-only; a post has either a link or images |
+| Instagram | 2,200 characters | The API says 30, the app now allows 5; the app uses 5 | JPEG only, 8 MB, feed ratios 4:5 to 1.91:1; carousels of 2-20 (the API's own error text still says 10, so 10 is used); links in captions are not clickable |
+| Facebook Page | No official limit (63,206 is a 2011 in-app figure); the app uses 5,000 | No limit; the app uses 5 | Under 10 MB |
+
+LinkedIn multi-image posts (2-20 images) and Facebook multi-photo posts are to
+be confirmed against the APIs in M7.
+
