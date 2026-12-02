@@ -258,3 +258,40 @@ describe("ingesting a web page", () => {
     });
   });
 });
+
+describe("abandoned uploads", () => {
+  it("are removed with their files after an hour, while recent ones stay", async () => {
+    const { sweepAbandonedUploads } = await import("@/lib/jobs/sweep");
+    const make = async (name: string) => {
+      const { data, error } = await owner.client.rpc("create_file_source", {
+        ws,
+        source_role: "fact_source",
+        file_name: name,
+        file_mime: "application/pdf",
+        file_size: 10,
+      });
+      if (error) throw error;
+      const { source_id, storage_path } = data[0]!;
+      const signed = await owner.client.storage.from("sources").createSignedUploadUrl(storage_path);
+      await owner.client.storage
+        .from("sources")
+        .uploadToSignedUrl(storage_path, signed.data!.token, new Blob(["%PDF-1.4"], { type: "application/pdf" }));
+      return { source_id, storage_path };
+    };
+    const old = await make("old.pdf");
+    const recent = await make("recent.pdf");
+    await db
+      .from("sources")
+      .update({ created_at: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString() })
+      .eq("id", old.source_id);
+
+    expect(await sweepAbandonedUploads(db)).toBeGreaterThanOrEqual(1);
+
+    const { data: left } = await db.from("sources").select("id").in("id", [old.source_id, recent.source_id]);
+    expect(left).toEqual([{ id: recent.source_id }]);
+    const gone = await db.storage.from("sources").download(old.storage_path);
+    expect(gone.error).not.toBeNull();
+    const kept = await db.storage.from("sources").download(recent.storage_path);
+    expect(kept.error).toBeNull();
+  });
+});

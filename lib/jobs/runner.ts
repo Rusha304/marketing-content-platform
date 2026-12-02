@@ -4,6 +4,7 @@ import { createServiceClient, type ServiceClient } from "@/lib/db/service";
 import type { Database } from "@/lib/db/types";
 import { PermanentJobError, WaitForModelError } from "@/lib/jobs/errors";
 import { handlers } from "@/lib/jobs/handlers";
+import { sweepAbandonedUploads } from "@/lib/jobs/sweep";
 
 export type Job = Database["public"]["Tables"]["jobs"]["Row"];
 
@@ -99,6 +100,12 @@ export async function runDueJobs(
 ): Promise<RunSummary> {
   const summary: RunSummary = { done: 0, retried: 0, failed: 0, waiting: 0 };
   const deadline = Date.now() + budgetMs;
+
+  try {
+    await sweepAbandonedUploads(db);
+  } catch (error) {
+    console.error("Sweeping abandoned uploads failed:", message(error));
+  }
 
   while (Date.now() < deadline) {
     const { data: jobs, error } = await db.rpc("claim_jobs", { batch: limits.jobs.batch });
