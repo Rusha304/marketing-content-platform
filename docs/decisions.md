@@ -898,7 +898,10 @@ written, and every card offered the same small "Review" link. Changes:
   in the approver's browser at approval. If that browser closed early, or the
   post was approved before images existed (as with the demo seed), publishing
   no longer stops at "export first". The button exports what's missing in this
-  browser, then publishes. The server still refuses a post without its images.
+  browser, every size, then publishes. Only the size the channel posts has to
+  be there: if the other sizes (for the export pack) fail, publishing still
+  goes ahead, and the review box offers Export images again. The server still
+  refuses a post without its images.
 - A review of this change found two exports could race: the review box's,
   the publishing box's, or one in another member's browser. When they did,
   the second failed, because storage won't sign an upload for a file that

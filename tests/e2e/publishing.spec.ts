@@ -113,9 +113,13 @@ test("the campaign page leads to publishing, and Publish now makes missing image
   await page.getByRole("button", { name: "Connect Facebook" }).click();
   await expect(page).toHaveURL(/connected=facebook/);
 
-  // Approved, but its images never reached storage (the browser closed, say).
+  // Approved, but the export broke off: the first image reached storage and the
+  // connection dropped before the browser heard back, so it was never recorded.
   const uploads = "**/object/upload/sign/renders/**";
-  await page.route(uploads, (route) => route.abort());
+  await page.route(uploads, async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
   await approve(page, url, "facebook", { images: false });
   await page.unroute(uploads);
 

@@ -148,6 +148,7 @@ export default async function PostReviewPage({ params }: PageProps<"/[workspace]
               approved={publishedOrPending && post.approved_version_id !== null}
               version={post.approved_version_id}
               imagesReady={imagesReady}
+              imagesComplete={approved !== null && approved.rendered >= slides * CHANNEL_IMAGES[post.channel].ratios.length}
               accounts={publishing.accounts}
               schedules={publishing.schedules}
               canPublish={workspace.role !== "reviewer"}

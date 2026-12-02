@@ -65,6 +65,7 @@ export function PublishPanel({
   approved,
   version,
   imagesReady,
+  imagesComplete,
   accounts,
   schedules,
   canPublish,
@@ -79,7 +80,10 @@ export function PublishPanel({
   approved: boolean;
   /** The approved version, whose images are exported first when they are missing. */
   version: string | null;
+  /** The images this channel posts (its first size) are all there. */
   imagesReady: boolean;
+  /** Every image of the version is there, the other sizes (for the export pack) too. */
+  imagesComplete: boolean;
   accounts: { id: string; name: string; active: boolean }[];
   schedules: ScheduleItem[];
   canPublish: boolean;
@@ -93,8 +97,10 @@ export function PublishPanel({
   const format = useFormatter();
   const id = useId();
   const exporter = usePageExporter();
-  // Images just made here count as ready while the page catches up.
-  const ready = imagesReady || (exporter.progress.state === "done" && exporter.progress.version === version);
+  // Images just made here count while the page catches up.
+  const exported = exporter.progress.state === "done" && exporter.progress.version === version;
+  const ready = imagesReady || exported;
+  const complete = imagesComplete || exported;
   const heading = useRef<HTMLHeadingElement>(null);
 
   // Opened from the campaign page's publish link: bring this into view and start keyboard focus here.
@@ -139,8 +145,12 @@ export function PublishPanel({
       return;
     }
     startTransition(async () => {
-      // Images missing (approved elsewhere, or that export stopped): make them here first.
-      if (!ready && (!version || !(await exporter.run(version)))) return;
+      // Images missing (approved elsewhere, or that export stopped): make them all here first.
+      // Only the size this channel posts has to be there; failing on the others doesn't stop it.
+      if (!complete && version) {
+        const made = await exporter.run(version);
+        if (!made && !ready) return;
+      }
       const result = await reach(() => schedulePost({ workspace, campaign, post, account, at: now ? null : at, aiLabel }));
       report(result, now ? t("done.publishing") : t("done.scheduled"));
     });
@@ -208,12 +218,12 @@ export function PublishPanel({
               <p className="text-sm text-muted-foreground tabular-nums" role="status" data-testid="publish-export-progress">
                 {exporting("running", { done: exporter.progress.done, total: exporter.progress.total || "…" })}
               </p>
-            ) : exporter.progress.state === "failed" && !ready ? (
+            ) : exporter.progress.state === "failed" && !complete ? (
               <p className="text-sm text-destructive" role="alert">
                 {exporting("failed")}
               </p>
             ) : (
-              !ready && <p className="text-sm text-muted-foreground">{t("imagesFirst")}</p>
+              !complete && <p className="text-sm text-muted-foreground">{t("imagesFirst")}</p>
             )}
             {issues.length > 0 && (
               <div role="alert" className="text-sm text-destructive">
