@@ -17,6 +17,8 @@ const eslintConfig = defineConfig([
             {
               name: "@/lib/db/service",
               message: "Only the job runner (lib/jobs, app/api/jobs) may use the service-role client.",
+              // Code the runner calls may name the client's type; it is handed the client.
+              allowTypeImports: true,
             },
           ],
         },

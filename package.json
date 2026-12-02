@@ -23,11 +23,15 @@
     "env:local": "node scripts/local-env.mjs"
   },
   "dependencies": {
+    "@ai-sdk/google": "^4.0.129",
+    "@ai-sdk/groq": "^4.0.89",
     "@base-ui/react": "^1.9.0",
     "@formatjs/intl-localematcher": "^0.10.3",
     "@mozilla/readability": "0.6.0",
+    "@openrouter/ai-sdk-provider": "^3.1.0",
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "^2.120.0",
+    "ai": "^7.0.186",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "file-type": "22.3.0",
