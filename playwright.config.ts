@@ -12,6 +12,8 @@ export default defineConfig({
   retries: isCI ? 1 : 0,
   reporter: isCI ? [["list"], ["html", { open: "never" }]] : "list",
   use: { baseURL, trace: "retain-on-failure" },
+  // A dev server compiling while other tests run, or a deployment far away, can take a few seconds to answer.
+  expect: { timeout: 10_000 },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: deployed
     ? undefined

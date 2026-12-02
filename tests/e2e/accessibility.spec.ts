@@ -155,11 +155,15 @@ test("every main page has no serious or critical accessibility violations, in En
   await page.reload();
   await ready(page);
   await page.getByTestId("publish-panel").getByRole("button", { name: "Schedule" }).click();
+  // The success toast stays while the pointer rests on it, so its colours are checked too.
+  const toast = page.locator('[data-sonner-toast][data-type="success"]');
+  await expect(toast).toBeVisible();
+  await toast.hover();
   await expect(page.getByTestId("schedules").locator("li").first()).toHaveAttribute("data-status", "scheduled");
   await ready(page);
-  // The success toast is on screen, so its colours are checked too.
-  await expect(page.locator('[data-sonner-toast][data-type="success"]')).toBeVisible();
+  await expect(toast).toBeVisible();
   findings.push(...(await scan(page, "review (scheduled)")));
+  await page.mouse.move(0, 0);
 
   // The month around today, and the week that holds the scheduled post.
   const month = `/${ws}/calendar?view=month`;
