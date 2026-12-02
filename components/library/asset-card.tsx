@@ -3,7 +3,7 @@
 import { VideoIcon } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { startTransition, useActionState, useId, useRef, useState } from "react";
+import { startTransition, useActionState, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -37,9 +37,18 @@ export function AssetCard({
   const name = asset.sourceTitle || asset.sourceUrl || "";
 
   // Puts keyboard focus back on the card's main control after a control that
-  // had it goes away.
-  const refocus = () =>
-    requestAnimationFrame(() => (editButton.current ?? card.current)?.focus());
+  // had it goes away. Done after React has drawn the change, when the button
+  // exists again.
+  const focusAfter = useRef(false);
+  const refocus = () => {
+    focusAfter.current = true;
+  };
+  useEffect(() => {
+    if (!editing && focusAfter.current) {
+      focusAfter.current = false;
+      (editButton.current ?? card.current)?.focus();
+    }
+  });
 
   const [, saveAction, saving] = useActionState(async (previous: FormResult, formData: FormData) => {
     const result = await reach(() => updateAssetDescription(previous, formData));
