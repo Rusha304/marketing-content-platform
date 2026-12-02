@@ -102,6 +102,19 @@ formal".
 With real models, drafting reads `AI_CHAIN_DRAFT` and the statement check
 `AI_CHAIN_VERIFY`; flash-lite first works best (see `docs/decisions.md`).
 
+## Graphics
+
+Every post has a graphic built from its copy and the brand kit, shown on its
+card in the campaign. Edit graphic opens the editor: pick a template, select a
+layer on the canvas or in the list, drag to move it, use the handles to resize
+it, double-click text to type, change colours within the brand palette, swap
+the photo from the asset library, reorder or hide layers, and undo or redo.
+Each size (square, portrait, landscape, story) keeps its own layout edits;
+text and photo changes apply to every size. Download gives any one size, or a
+zip of every slide in every size, as JPEGs at the pixel sizes in
+`lib/channels/specs.ts`. Text typed into a graphic is checked like the post's
+copy.
+
 ## Mock mode
 
 `AI_MOCK=1` and `CHANNELS_MOCK=1` are on by default in `.env.example`. With

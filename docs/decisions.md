@@ -577,3 +577,74 @@ reviewer against its source (`lib/channels/specs.ts`):
 LinkedIn multi-image posts (2-20 images) and Facebook multi-photo posts are to
 be confirmed against the APIs in M7.
 
+
+## M5. Visual engine
+
+**Konva 10, in client components only.** Konva 10 runs in Next.js without a
+canvas package on the server, and nothing here draws on the server: every
+scene is drawn and exported in the browser, as the spec requires. A spike on
+the production build confirmed the three things the rest depends on: an
+export at pixel ratio 2 from a stage at half the channel's size is exactly the
+`IMAGE_SIZES` pixel size on ordinary and high-density screens; signed Storage
+links send `Access-Control-Allow-Origin: *`, so photos loaded with
+`crossOrigin="anonymous"` export without tainting the canvas; and canvas text
+needs each font face loaded explicitly. `@napi-rs/canvas` appears in the
+lockfile because `unpdf` (M2) lists it as optional; Konva never loads it.
+
+**Fonts are loaded for the exact text before drawing.** The kit's faces are
+self-hosted `@fontsource` files split by unicode-range, and a canvas does not
+ask for missing glyphs the way HTML does. Before a scene is fitted or drawn,
+`document.fonts.load()` runs for each face and weight with the layer's own
+text, so the Hangul slices it needs are fetched; a time-out keeps a slow font
+from blocking forever. Pretendard is not added: every kit font already covers
+Korean, and Noto Sans KR is the default.
+
+**What is stored is the design, not the drawing.** `designs.scene` holds a
+small document: the template, text typed into the graphic, a chosen photo and
+per-frame edits keyed by slide and size. The scene is built when it is drawn,
+from the template, the post's copy and the brand kit. So supplying a missing
+detail, a rewrite, Retry or a new brand colour reaches the graphic with no
+copy kept in two places; slot text follows the post until someone types over
+it. Colours a person picks are stored by palette role. Unknown layer ids,
+deleted photos and documents the app cannot read fall back to the template,
+never to an error.
+
+**Every post gets its design as it is written.** A trigger on `post_variants`
+inserts the design, so drafts, other languages and Retry (which deletes and
+writes posts again) are all covered, and posts from before M5 got theirs in
+the migration.
+
+**Text typed into a graphic is copy.** The claim checker reads it with the
+post's caption and headline, so an unbacked "$45" or a placeholder typed into
+a graphic is flagged like any other, and saving such text checks the post
+again. The badge takes the post's own words for a cited discount or price
+fact, and the subheading the caption's first sentence: both already checked.
+
+**Text is fitted once, at the export size.** The fitter breaks lines itself
+(at spaces; Korean only between words, like `word-break: keep-all`; long words
+by grapheme; Japanese and Chinese between characters) and shrinks the text
+down to its minimum size before cutting it short with "…" and a warning.
+Konva gets the finished lines with wrapping off. Fitting always happens at the
+export's base size (half the channel's pixels), and the thumbnail and editor
+draw that result scaled, so what is seen is what is exported.
+
+**Contrast scrims are added when drawing.** Below 4.5:1 against what is
+behind the text (a shape, the background, or the average colour of the photo
+area), a black or white scrim goes behind the text at the lowest opacity that
+reaches 4.5. When the backdrop is unknown it assumes the worst.
+
+**Exports are JPEG at quality 0.9.** Instagram accepts only JPEG, every
+channel takes it, and graphics have solid backgrounds, so nothing needs
+transparency. A square post is about 50 to 300 KB, far inside each channel's
+limit. "Download all sizes" zips every slide in all four sizes with `fflate`
+(no compression; JPEGs are already compressed). Uploading renders to the
+`renders` bucket and recording `rendered_assets` happen at approval, in M6,
+using the same export function.
+
+**The editor saves on request and refuses stale saves.** Changes collect
+locally with undo and redo (each drag, resize, colour pick or text edit is one
+step) until Save. `save_design` checks role, post status and size in SQL and
+refuses a save made from an older revision rather than overwriting someone
+else's work. The canvas is not reachable by keyboard, so every action it
+offers is also in the layer list and properties panel, and arrow keys move the
+selected layer.
