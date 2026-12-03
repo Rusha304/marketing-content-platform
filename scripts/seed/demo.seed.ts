@@ -158,9 +158,9 @@ it.skipIf(removing)("creates the demo workspace", async () => {
     must(await reviewer.client.rpc("transition_post", { post: id, to_status: "approved" }), "approve a post as the reviewer");
   }
 
-  // 8. Mock accounts for Bluesky and Facebook, connected by the owner.
+  // 8. Mock accounts for Bluesky, Facebook and Instagram, connected by the owner.
   const accounts: Partial<Record<Channel, string>> = {};
-  for (const provider of ["bluesky", "facebook"] as const) {
+  for (const provider of ["bluesky", "facebook", "instagram"] as const) {
     const account = mockAccount(provider, "Harbor Bakery");
     accounts[provider] = must(
       await owner.client.rpc("connect_social_account", {
@@ -189,7 +189,11 @@ it.skipIf(removing)("creates the demo workspace", async () => {
   await schedule(tomorrow, "bluesky", seoulAt(1, 10));
   await schedule(nextWeek, "facebook", seoulAt(7, 10));
 
-  // 10. A flyer that contradicts the menu (25% off, not 20%), read but not reviewed: the
+  // 10. Analytics: the mock Instagram and Facebook accounts' videos, imported with their views.
+  must(await owner.client.rpc("request_analytics_sync", { ws }), "import the accounts' videos");
+  await drain(service, ws);
+
+  // 10b. A flyer that contradicts the menu (25% off, not 20%), read but not reviewed: the
   // checks open a conflict between the two sources for a person to settle on the Facts page.
   const flyer = await factSource(service, ws, {
     title: "Spring bread week flyer",
@@ -251,7 +255,13 @@ it.skipIf(removing)("creates the demo workspace", async () => {
   const byStatus = must(all, "count posts").reduce<Record<string, number>>((count, row) => ({ ...count, [row.status]: (count[row.status] ?? 0) + 1 }), {});
   expect(byStatus).toEqual({ draft: 5, in_review: 1, scheduled: 2 });
   expect(must(flags, "count open flags")).toHaveLength(0);
-  expect(must(connected, "count accounts").map((a) => a.provider).sort()).toEqual(["bluesky", "facebook"]);
+  expect(must(connected, "count accounts").map((a) => a.provider).sort()).toEqual(["bluesky", "facebook", "instagram"]);
+  const imported = must(
+    await service.from("content_items").select("provider").eq("workspace_id", ws).eq("origin", "imported"),
+    "count imported videos",
+  );
+  expect(imported.filter((item) => item.provider === "instagram")).toHaveLength(36);
+  expect(imported.filter((item) => item.provider === "facebook")).toHaveLength(24);
   expect(must(scheduled, "count scheduled posts")).toEqual([{ status: "scheduled" }, { status: "scheduled" }]);
   const [conflict, ...others] = must(conflicts, "count fact conflicts");
   expect(others).toEqual([]);
@@ -280,7 +290,8 @@ it.skipIf(removing)("creates the demo workspace", async () => {
       "  - As the reviewer: the Instagram post (English) waits for approval.",
       `  - Calendar: Bluesky (English) on ${at(seoulAt(1, 10))} and Facebook (Korean) on ${at(seoulAt(7, 10))}, Seoul time.`,
       "    Open each scheduled post and export its images before then, or it fails with \"images missing\".",
-      "  - Settings: brand kit, members, approval rules, and the mock Bluesky and Facebook accounts.",
+      "  - Analytics: 60 imported Instagram and Facebook videos with their views, by content type.",
+      "  - Settings: brand kit, members, approval rules, and the mock Bluesky, Facebook and Instagram accounts.",
       "  - Facts: the flyer says 25% off where the menu says 20%; choose the value to use.",
       "  - Sign in as Mina (Google, demo) or Daniel (Microsoft, demo) from the login page, then set a",
       "    sign-in policy under Security and turn one of them off at the demo provider.",
