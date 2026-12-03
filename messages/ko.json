@@ -723,6 +723,7 @@
         "sources": "고른 자료 중 하나가 더 이상 준비되지 않았습니다.",
         "unexpected": "실험을 시작하지 못했습니다. 다시 시도하세요."
       },
+      "armMatured": "{count}개 집계 완료",
       "armCount": "{needed}개 중 {count}개 집계 완료"
     }
   },

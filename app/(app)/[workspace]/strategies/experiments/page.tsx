@@ -81,7 +81,9 @@ export default async function ExperimentsPage({ params, searchParams }: PageProp
                 {arms.map((arm, index) => (
                   <li key={arm.id} className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm" data-testid="experiment-arm" data-content-type={arm.content_type}>
                     <ContentTypeBadge type={arm.content_type} label={types(`types.${arm.content_type}`)} />
-                    <span className="text-muted-foreground tabular-nums">{t("armCount", { count: Math.min(mature[index]!, READOUT_MIN), needed: READOUT_MIN })}</span>
+                    <span className="text-muted-foreground tabular-nums">{mature[index]! >= READOUT_MIN
+                        ? t("armMatured", { count: mature[index]! })
+                        : t("armCount", { count: mature[index]!, needed: READOUT_MIN })}</span>
                     {arm.campaign_id && (
                       <Link href={`/${workspace.id}/campaigns/${arm.campaign_id}`} className="underline-offset-4 hover:underline">
                         {t("campaign")}

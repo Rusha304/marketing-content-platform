@@ -723,6 +723,7 @@
         "sources": "One of the chosen sources is no longer ready.",
         "unexpected": "The experiment could not be started. Try again."
       },
+      "armMatured": "{count} matured",
       "armCount": "{count} of {needed} matured"
     }
   },
