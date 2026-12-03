@@ -15,7 +15,7 @@ import { placeholdersIn, unknownTokens, withoutPlaceholders, type ChecklistField
 import { extractClaims, unmatchedClaims, type CopyField } from "@/lib/facts/verify";
 import { RetryLaterError } from "@/lib/jobs/errors";
 import type { JobContext } from "@/lib/jobs/runner";
-import { checkUrl, ownDomainsFrom } from "@/lib/security/url-check";
+import { addressToCheck, checkUrl, ownDomainsFrom } from "@/lib/security/url-check";
 import { detectSignals } from "@/lib/review/signals";
 
 type PostRow = Database["public"]["Tables"]["post_variants"]["Row"];
@@ -335,7 +335,7 @@ export async function checkPost({ db, job }: JobContext) {
   for (const part of copy) {
     const links = part.field === "link" ? [part.text.trim()].filter(Boolean) : extractClaims(part.text).filter((claim) => claim.kind === "url").map((claim) => claim.text);
     for (const link of links) {
-      const verdict = checkUrl(/^[a-z][a-z0-9+.-]*:/i.test(link) ? link : `https://${link}`, own);
+      const verdict = checkUrl(addressToCheck(link), own);
       if (verdict.verdict !== "block" || claims.some((claim) => claim.text === link)) continue;
       claims.push({ text: link, detail: { kind: "url", part: part.field, blocked: [...verdict.reasons] } });
     }

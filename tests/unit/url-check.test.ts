@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkUrl, ownDomainsFrom } from "@/lib/security/url-check";
+import { addressToCheck, checkUrl, ownDomainsFrom } from "@/lib/security/url-check";
 
 const own = ["harbor-bakery.com"];
 
@@ -52,5 +52,25 @@ describe("link checks", () => {
       "harbor-bakery.co.kr",
       "harbor-bakery.com",
     ]);
+  });
+});
+
+describe("addresses written in a post", () => {
+  it("check a link as written, assuming https:// when it names no scheme", () => {
+    expect(addressToCheck("https://harbor-bakery.com/spring")).toBe("https://harbor-bakery.com/spring");
+    expect(addressToCheck(" harbor-bakery.com/spring ")).toBe("https://harbor-bakery.com/spring");
+    expect(addressToCheck("javascript:alert(1)")).toBe("javascript:alert(1)");
+  });
+
+  it("check an email address by its domain, so its name@ is not taken for a hidden user name", () => {
+    expect(addressToCheck("hello@harbor-bakery.com")).toBe("https://harbor-bakery.com");
+    expect(addressToCheck("mailto:hello@harbor-bakery.com?subject=Bread")).toBe("https://harbor-bakery.com");
+    expect(checkUrl(addressToCheck("hello@example.test")).verdict).not.toBe("block");
+    // An email at a lookalike of the business's own domain is still caught.
+    expect(checkUrl(addressToCheck("hello@harb0r-bakery.com"), ["harbor-bakery.com"]).reasons).toContain("lookalike");
+  });
+
+  it("keep a user name hidden before a real link's host", () => {
+    expect(checkUrl(addressToCheck("https://harbor-bakery.com@evil.example/login")).reasons).toContain("credentials");
   });
 });

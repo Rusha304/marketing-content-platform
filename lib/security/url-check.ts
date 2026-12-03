@@ -120,6 +120,18 @@ export function checkUrl(raw: string, ownDomains: readonly string[] = []): UrlVe
   return { url, verdict, reasons: list };
 }
 
+/**
+ * What to check for an address written in a post: a link as written (https://
+ * when it names no scheme), and for an email address or a mailto: link, the
+ * site of its domain. An email's "name@" is not a user name hidden in a link.
+ */
+export function addressToCheck(written: string): string {
+  const text = written.trim();
+  const email = /^(?:mailto:)?[^\s@/:?#]+@([^\s@/:?#]+)(?:\?\S*)?$/i.exec(text);
+  if (email) return `https://${email[1]}`;
+  return /^[a-z][a-z0-9+.-]*:/i.test(text) ? text : `https://${text}`;
+}
+
 /** The business's own sites, as hosts, from links it entered itself. */
 export function ownDomainsFrom(urls: readonly (string | null | undefined)[]): string[] {
   const hosts = new Set<string>();
