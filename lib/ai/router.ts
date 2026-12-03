@@ -10,6 +10,7 @@ import { WaitForModelError } from "@/lib/jobs/errors";
 
 export type AiTask =
   | "extract_facts"
+  | "crosscheck_facts"
   | "read_document"
   | "describe_image"
   | "style_profile"
@@ -20,8 +21,12 @@ export type AiTask =
   | "classify_content"
   | "phrase_insights";
 
-const CHAIN_VARIABLE: Record<AiTask, "AI_CHAIN_EXTRACT" | "AI_CHAIN_DOCUMENT" | "AI_CHAIN_VISION" | "AI_CHAIN_DRAFT" | "AI_CHAIN_VERIFY"> = {
+const CHAIN_VARIABLE: Record<
+  AiTask,
+  "AI_CHAIN_EXTRACT" | "AI_CHAIN_CROSSCHECK" | "AI_CHAIN_DOCUMENT" | "AI_CHAIN_VISION" | "AI_CHAIN_DRAFT" | "AI_CHAIN_VERIFY"
+> = {
   extract_facts: "AI_CHAIN_EXTRACT",
+  crosscheck_facts: "AI_CHAIN_CROSSCHECK",
   style_profile: "AI_CHAIN_EXTRACT",
   read_document: "AI_CHAIN_DOCUMENT",
   describe_image: "AI_CHAIN_VISION",

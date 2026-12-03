@@ -1,7 +1,7 @@
 import { ArrowLeftIcon } from "lucide-react";
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { RetryCampaign, StopUsingFact } from "@/components/campaigns/campaign-actions";
+import { RetryCampaign, StopUsingFact, WriteAgain } from "@/components/campaigns/campaign-actions";
 import { CampaignStatus } from "@/components/campaigns/campaign-status";
 import { PostCard } from "@/components/campaigns/post-card";
 import { PostGraphic } from "@/components/design/post-graphic";
@@ -53,6 +53,11 @@ export default async function CampaignPage({ params }: PageProps<"/[workspace]/c
   const approvedPosts = posts.filter((post) => post.status === "approved");
   const underway = posts.some((post) => ["scheduled", "publishing", "published", "failed"].includes(post.status));
   const showNext = campaign.status === "ready" && canEdit && posts.length > 0;
+  // Every post is replaced, so writing again is offered only while every post is still a draft.
+  const canWriteAgain = showNext && posts.every((post) => !post.busy && post.status === "draft");
+  const confirmedSince = flags.some(
+    (flag) => flag.status === "open" && (flag.detail as { reason?: string } | null)?.reason === "confirmed_since",
+  );
 
   return (
     <>
@@ -107,6 +112,8 @@ export default async function CampaignPage({ params }: PageProps<"/[workspace]/c
           </AlertDescription>
         </Alert>
       )}
+
+      {canWriteAgain && <WriteAgain workspace={workspace.id} campaign={campaign.id} emphasis={confirmedSince} />}
 
       {showNext && approvedPosts.length > 0 && (
         <section aria-labelledby="publish-next-title" className="flex flex-col gap-2 rounded-lg border p-4" data-testid="ready-to-publish">
@@ -215,6 +222,7 @@ export default async function CampaignPage({ params }: PageProps<"/[workspace]/c
                   post={post}
                   flags={flags.filter((flag) => flag.post_variant_id === post.id)}
                   canEdit={canEdit}
+                  canWriteAgain={canWriteAgain}
                   timeZone={workspace.timezone}
                   defaultCurrency={defaultCurrency}
                   graphic={

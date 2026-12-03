@@ -11,6 +11,9 @@ export const TEST_PAGE_PORT = Number(process.env.TEST_PAGE_PORT ?? 3999);
 const PAGES: Record<string, string> = {
   "/autumn":
     "<html><head><title>Autumn offer</title></head><body><article><h1>Autumn offer</h1><p>Classes from $25 until 2027-10-31.</p></article></body></html>",
+  // Contradicts brochure.pdf, which gives the spring sale 20% off.
+  "/flyer":
+    "<html><head><title>Spring flyer</title></head><body><article><h1>Spring flyer</h1><p>Spring sale: 25% off for everyone.</p></article></body></html>",
 };
 
 /**

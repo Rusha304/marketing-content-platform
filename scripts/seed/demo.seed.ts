@@ -4,9 +4,10 @@ import { mockEmbedding } from "@/lib/ai/mock";
 import { mockAccount } from "@/lib/accounts/save";
 import { DEFAULT_COLORS } from "@/lib/brand/defaults";
 import type { Database } from "@/lib/db/types";
+import { demoPassword } from "@/lib/auth/mock";
 import { encrypt } from "@/lib/security/crypto";
 import { addMember, createWorkspace, serviceClient, type TestUser } from "@/tests/rls/clients";
-import { check, deleteWorkspaces, drain, ensureUser, must, ownedWorkspaces, seoulAt } from "./demo-helpers";
+import { check, deleteWorkspaces, drain, ensureUser, keepWorkspacesWithRealAccounts, must, ownedWorkspaces, seoulAt } from "./demo-helpers";
 
 // The local demo: pnpm seed:demo (docs/demo.md). It runs as a vitest test so
 // it shares the RLS tests' setup, which loads .env.local, forces mock AI and
@@ -21,6 +22,22 @@ const REVIEWER_EMAIL = "demo-reviewer@example.test";
 // LOCAL DATABASE ONLY. Anyone who reads this file knows it.
 const PASSWORD = "demo-password-123";
 const WORKSPACE = "Harbor Bakery (demo)";
+/**
+ * People who sign in through the demo Google and Microsoft (Login > "Continue
+ * with Google (demo)"). Their passwords come from AUTH_MOCK_SECRET, so only the
+ * demo provider can sign them in.
+ */
+const SSO_PEOPLE = [
+  { name: "Mina Seo", email: "mina@harbor-bakery.example.test", provider: "google", domain: "harbor-bakery.example.test", tenant: null, role: "editor" },
+  {
+    name: "Daniel Kim",
+    email: "daniel@harbor-bakery.example.test",
+    provider: "azure",
+    domain: "harbor-bakery.example.test",
+    tenant: "3f2c1d4e-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
+    role: "reviewer",
+  },
+] as const;
 const TIME_ZONE = "Asia/Seoul";
 
 type Channel = Database["public"]["Enums"]["channel"];
@@ -42,6 +59,12 @@ const FACTS: FactSeed[] = [
   { attribute: "discount", subject: "Spring bread week", value_text: "20% off", value_number: 20 },
   { attribute: "terms", subject: "Spring bread week", value_text: "Pre-orders only, picked up in store" },
   { attribute: "contact", subject: "Harbor Bakery", value_text: "hello@harbor-bakery.example.test" },
+];
+
+// A flyer printed with the wrong discount: the fact check finds it disagrees
+// with the menu, and the Facts page shows the two side by side.
+const FLYER_FACTS: FactSeed[] = [
+  { attribute: "discount", subject: "Spring bread week", value_text: "25% off", value_number: 25 },
 ];
 
 /** What a person types for each missing detail, in each language. */
@@ -66,10 +89,13 @@ const removing = process.env.SEED_REMOVE === "1";
 it.skipIf(removing)("creates the demo workspace", async () => {
   const service = serviceClient();
 
-  // 1. The two accounts, reused when they exist, and a clean slate.
+  // 1. The two accounts, reused when they exist, and a clean slate, except a
+  // workspace holding a real connected account: that one is kept and renamed.
   const owner = await ensureUser(service, OWNER_EMAIL, PASSWORD);
   const reviewer = await ensureUser(service, REVIEWER_EMAIL, PASSWORD);
-  await deleteWorkspaces(service, await ownedWorkspaces(service, [owner.id, reviewer.id]));
+  const previous = await ownedWorkspaces(service, [owner.id, reviewer.id]);
+  const kept = await keepWorkspacesWithRealAccounts(service, previous);
+  await deleteWorkspaces(service, previous.filter((id) => !kept.includes(id)));
 
   // 2. The workspace, its time zone and the reviewer.
   const ws = await createWorkspace(owner, WORKSPACE);
@@ -85,8 +111,14 @@ it.skipIf(removing)("creates the demo workspace", async () => {
     "save the brand kit",
   );
 
-  // 4. A ready fact source: one embedded chunk and its confirmed facts.
-  const source = await factSource(service, ws);
+  // 4. A ready fact source: one embedded chunk and its confirmed facts, checked a second way.
+  const source = await factSource(service, ws, {
+    title: "Harbor Bakery spring menu",
+    url: "https://harbor-bakery.example.test/menu",
+    facts: FACTS,
+    status: "confirmed",
+  });
+  await queueCheck(service, ws, source);
 
   // 5. The campaign, created by the owner and written by the mock models.
   const campaign = must(
@@ -157,10 +189,51 @@ it.skipIf(removing)("creates the demo workspace", async () => {
   await schedule(tomorrow, "bluesky", seoulAt(1, 10));
   await schedule(nextWeek, "facebook", seoulAt(7, 10));
 
-  // 10. Exactly one demo, in the state described in docs/demo.md.
+  // 10. A flyer that contradicts the menu (25% off, not 20%), read but not reviewed: the
+  // checks open a conflict between the two sources for a person to settle on the Facts page.
+  const flyer = await factSource(service, ws, {
+    title: "Spring bread week flyer",
+    url: "https://harbor-bakery.example.test/flyer",
+    facts: FLYER_FACTS,
+    status: "extracted",
+  });
+  await queueCheck(service, ws, flyer);
+  await drain(service, ws);
+
+  // 11. An approval rule, and people who sign in through the demo Google and Microsoft.
+  must(
+    await owner.client.rpc("save_approval_rule", {
+      ws,
+      rule: null as never,
+      rule_name: "Prices and discounts need an owner",
+      rule_enabled: true,
+      conditions: { signals: ["price", "discount"] },
+      roles: ["owner"],
+    }),
+    "save the approval rule",
+  );
+  const secret = process.env.AUTH_MOCK_SECRET;
+  if (!secret) throw new Error("AUTH_MOCK_SECRET is not set. Run pnpm env:local.");
+  for (const person of SSO_PEOPLE) {
+    const user = await ensureUser(service, person.email, demoPassword(secret, person.email));
+    check(
+      await service.from("demo_identities").upsert({
+        email: person.email,
+        provider: person.provider,
+        name: person.name,
+        hosted_domain: person.domain,
+        tenant: person.tenant,
+        disabled: false,
+      }),
+      `add ${person.name} to the demo provider`,
+    );
+    await addMember(owner, ws, user, person.role);
+  }
+
+  // 12. Exactly one demo, in the state described in docs/demo.md.
   const workspaces = await ownedWorkspaces(service, [owner.id, reviewer.id]);
-  expect(workspaces).toEqual([ws]);
-  const [members, kit, sources, campaigns, all, flags, connected, scheduled] = await Promise.all([
+  expect(workspaces.filter((id) => !kept.includes(id))).toEqual([ws]);
+  const [members, kit, sources, campaigns, all, flags, connected, scheduled, conflicts] = await Promise.all([
     service.from("workspace_members").select("user_id, role").eq("workspace_id", ws),
     service.from("brand_kits").select("fonts").eq("workspace_id", ws),
     service.from("sources").select("id").eq("workspace_id", ws),
@@ -169,16 +242,24 @@ it.skipIf(removing)("creates the demo workspace", async () => {
     service.from("flags").select("id").eq("workspace_id", ws).eq("status", "open"),
     service.from("social_accounts").select("provider, status").eq("workspace_id", ws),
     service.from("scheduled_posts").select("status").eq("workspace_id", ws),
+    service.from("fact_conflicts").select("attribute, status, facts!facts_conflict_fkey(value_text)").eq("workspace_id", ws),
   ]);
-  expect(must(members, "count members").map((m) => m.role).sort()).toEqual(["owner", "reviewer"]);
+  expect(must(members, "count members").map((m) => m.role).sort()).toEqual(["editor", "owner", "reviewer", "reviewer"]);
   expect(must(kit, "read the brand kit")).toHaveLength(1);
-  expect(must(sources, "count sources")).toHaveLength(1);
+  expect(must(sources, "count sources")).toHaveLength(2);
   expect(must(campaigns, "count campaigns")).toEqual([{ status: "ready" }]);
   const byStatus = must(all, "count posts").reduce<Record<string, number>>((count, row) => ({ ...count, [row.status]: (count[row.status] ?? 0) + 1 }), {});
   expect(byStatus).toEqual({ draft: 5, in_review: 1, scheduled: 2 });
   expect(must(flags, "count open flags")).toHaveLength(0);
   expect(must(connected, "count accounts").map((a) => a.provider).sort()).toEqual(["bluesky", "facebook"]);
   expect(must(scheduled, "count scheduled posts")).toEqual([{ status: "scheduled" }, { status: "scheduled" }]);
+  const [conflict, ...others] = must(conflicts, "count fact conflicts");
+  expect(others).toEqual([]);
+  expect({ ...conflict, facts: conflict?.facts.map((fact) => fact.value_text).sort() }).toEqual({
+    attribute: "discount",
+    status: "open",
+    facts: ["20% off", "25% off"],
+  });
 
   const app = process.env.APP_URL ?? "http://localhost:3000";
   const at = (date: Date) => date.toLocaleString("en-GB", { timeZone: TIME_ZONE, dateStyle: "medium", timeStyle: "short" });
@@ -199,7 +280,10 @@ it.skipIf(removing)("creates the demo workspace", async () => {
       "  - As the reviewer: the Instagram post (English) waits for approval.",
       `  - Calendar: Bluesky (English) on ${at(seoulAt(1, 10))} and Facebook (Korean) on ${at(seoulAt(7, 10))}, Seoul time.`,
       "    Open each scheduled post and export its images before then, or it fails with \"images missing\".",
-      "  - Settings: brand kit, members, and the mock Bluesky and Facebook accounts.",
+      "  - Settings: brand kit, members, approval rules, and the mock Bluesky and Facebook accounts.",
+      "  - Facts: the flyer says 25% off where the menu says 20%; choose the value to use.",
+      "  - Sign in as Mina (Google, demo) or Daniel (Microsoft, demo) from the login page, then set a",
+      "    sign-in policy under Security and turn one of them off at the demo provider.",
       "",
       "  Run pnpm seed:demo again to reset it; SEED_REMOVE=1 pnpm seed:demo removes it.",
       "",
@@ -210,7 +294,7 @@ it.skipIf(removing)("creates the demo workspace", async () => {
 it.runIf(removing)("removes the demo workspace and accounts", async () => {
   const service = serviceClient();
   const users: { id: string; email: string }[] = [];
-  for (const email of [OWNER_EMAIL, REVIEWER_EMAIL]) {
+  for (const email of [OWNER_EMAIL, REVIEWER_EMAIL, ...SSO_PEOPLE.map((person) => person.email)]) {
     for (let page = 1; ; page++) {
       const { data, error } = await service.auth.admin.listUsers({ page, perPage: 200 });
       if (error) throw new Error(`Could not list users: ${error.message}`);
@@ -219,22 +303,37 @@ it.runIf(removing)("removes the demo workspace and accounts", async () => {
       if (found || data.users.length < 200) break;
     }
   }
-  await deleteWorkspaces(service, await ownedWorkspaces(service, users.map((user) => user.id)));
+  const owned = await ownedWorkspaces(service, users.map((user) => user.id));
+  // Never take a real connected account down with the demo.
+  const real = must(
+    await service.from("social_accounts").select("display_name, provider").in("workspace_id", owned).neq("status", "disconnected").or("meta->>mock.is.null,meta->>mock.neq.true"),
+    "look for real connected accounts",
+  );
+  if (real.length > 0) {
+    throw new Error(
+      `Not removing the demo: it holds a real connected account (${real.map((row) => `${row.provider} ${row.display_name ?? ""}`.trim()).join(", ")}). Disconnect it in Settings > Accounts first.`,
+    );
+  }
+  await deleteWorkspaces(service, owned);
   for (const user of users) {
     const deleted = await service.auth.admin.deleteUser(user.id);
     if (deleted.error) throw new Error(`Could not delete ${user.email}: ${deleted.error.message}`);
   }
-  console.log(users.length ? `Removed ${users.map((user) => user.email).join(" and ")} and their workspaces.` : "No demo accounts to remove.");
+  check(await service.from("demo_identities").delete().in("email", SSO_PEOPLE.map((person) => person.email)), "remove the demo provider's accounts");
+  console.log(users.length ? `Removed ${users.map((user) => user.email).join(", ")} and their workspaces.` : "No demo accounts to remove.");
 });
 
 /** A ready URL source with one chunk (and a mock embedding) holding the facts. */
-async function factSource(service: ReturnType<typeof serviceClient>, ws: string) {
-  const title = "Harbor Bakery spring menu";
-  const text = FACTS.map((fact) => `${fact.subject}: ${fact.value_text}`).join("\n");
+async function factSource(
+  service: ReturnType<typeof serviceClient>,
+  ws: string,
+  { title, url, facts, status }: { title: string; url: string; facts: FactSeed[]; status: "confirmed" | "extracted" },
+) {
+  const text = facts.map((fact) => `${fact.subject}: ${fact.value_text}`).join("\n");
   const source = must(
     await service
       .from("sources")
-      .insert({ workspace_id: ws, kind: "url", role: "fact_source", url: "https://harbor-bakery.example.test/menu", title, status: "ready" })
+      .insert({ workspace_id: ws, kind: "url", role: "fact_source", url, title, status: "ready" })
       .select("id")
       .single(),
     "add the fact source",
@@ -255,11 +354,24 @@ async function factSource(service: ReturnType<typeof serviceClient>, ws: string)
   );
   check(
     await service.from("facts").insert(
-      FACTS.map((fact) => ({ ...fact, workspace_id: ws, source_id: source.id, chunk_id: chunk.id, status: "confirmed" as const, confidence: 1 })),
+      facts.map((fact) => ({ ...fact, workspace_id: ws, source_id: source.id, chunk_id: chunk.id, status, confidence: 1 })),
     ),
     "add the facts",
   );
   return source.id;
+}
+
+/** Queues the second reading of a source's facts, as reading a source does; drain() runs it. */
+async function queueCheck(service: ReturnType<typeof serviceClient>, ws: string, source: string) {
+  check(
+    await service.rpc("enqueue_job", {
+      ws,
+      job: "crosscheck_facts",
+      job_payload: { source, after: -1 },
+      key: `crosscheck_facts:${source}:-1`,
+    }),
+    "queue the fact check",
+  );
 }
 
 /** Fills every open missing detail through resolve_missing_fact, in each post's language. */

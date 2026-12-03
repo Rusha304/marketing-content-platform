@@ -24,9 +24,21 @@ beforeAll(async () => {
 afterAll(deleteCreatedUsers);
 afterEach(() => setGenerationDepsForTests({}));
 
-type Seed = { attribute: string; subject: string; value_text: string; value_number?: number; currency?: string; value_date?: string };
+type Seed = {
+  attribute: string;
+  subject: string;
+  value_text: string;
+  value_number?: number;
+  currency?: string;
+  value_date?: string;
+  status?: "extracted" | "confirmed";
+};
 
-/** A ready fact source with one embedded chunk and the given facts. */
+/**
+ * A ready fact source with one embedded chunk and the given facts, confirmed
+ * by a person unless a seed says otherwise: unreviewed prices, discounts and
+ * dates are not used until someone confirms them.
+ */
 async function factSource(ws: string, facts: Seed[]) {
   const text = facts.map((fact) => `${fact.subject}: ${fact.value_text}`).join("\n");
   const source = await db
@@ -48,7 +60,7 @@ async function factSource(ws: string, facts: Seed[]) {
     .single();
   if (chunk.error) throw chunk.error;
   const inserted = await db.from("facts").insert(
-    facts.map((fact) => ({ workspace_id: ws, source_id: source.data.id, chunk_id: chunk.data.id, ...fact }) as never),
+    facts.map((fact) => ({ workspace_id: ws, source_id: source.data.id, chunk_id: chunk.data.id, status: "confirmed", ...fact }) as never),
   );
   if (inserted.error) throw inserted.error;
   return source.data.id;

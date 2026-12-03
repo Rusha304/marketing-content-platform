@@ -128,6 +128,33 @@ export async function retryCampaign(_previous: CampaignFormState, formData: Form
   return { ok: true };
 }
 
+export interface WriteAgainState {
+  ok?: boolean;
+  error?: "invalid" | "notAllowed" | "rateLimited" | "locked" | "busy" | "unexpected";
+}
+
+/**
+ * Writes every post of a ready campaign again from the facts as they are now
+ * (after a person confirmed what was waiting). Refused once a post is in
+ * review or further along, since every post is replaced.
+ */
+export async function writeCampaignAgain(_previous: WriteAgainState, formData: FormData): Promise<WriteAgainState> {
+  const parsed = campaignRef.safeParse({ workspace: formData.get("workspace"), campaign: formData.get("campaign") });
+  if (!parsed.success) return { error: "invalid" };
+  await requireUser(`/${parsed.data.workspace}/campaigns/${parsed.data.campaign}`);
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("write_campaign_again", { campaign: parsed.data.campaign });
+  if (error) {
+    if (error.message === "rate_limited") return { error: "rateLimited" };
+    if (error.message === "post_locked") return { error: "locked" };
+    if (error.message === "campaign_busy") return { error: "busy" };
+    return { error: databaseFailure(error) === "notAllowed" ? "notAllowed" : "unexpected" };
+  }
+  kickJobRunner();
+  revalidatePath(`/${parsed.data.workspace}/campaigns/${parsed.data.campaign}`, "layout");
+  return { ok: true };
+}
+
 export interface PostActionState {
   ok?: boolean;
   /** Posts a supplied value was written into. */

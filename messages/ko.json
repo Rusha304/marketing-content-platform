@@ -77,6 +77,7 @@
     "sidebarDescription": "이 워크스페이스의 메뉴",
     "toggleSidebar": "사이드바 보이기 또는 숨기기",
     "security": "보안",
+    "facts": "사실 정보",
     "analytics": "분석",
     "strategies": "전략"
   },
@@ -405,7 +406,70 @@
     "confirmFact": "{subject}: {value} 확인",
     "rejectFact": "{subject}: {value} 제외",
     "editFact": "{subject}: {value} 수정",
-    "invalid": "대상과 값을 입력해 주세요."
+    "invalid": "대상과 값을 입력해 주세요.",
+    "checks": {
+      "status": {
+        "agreed": "검증 일치",
+        "disagreed": "다시 읽은 값이 다름",
+        "ungrounded": "자료에서 찾을 수 없음",
+        "conflict": "자료끼리 다름",
+        "unchecked": "아직 검증 전"
+      },
+      "personOnly": "사람만 확인할 수 있음",
+      "readAs": "다시 읽은 값: {value}",
+      "notFoundAgain": "다시 읽을 때 찾지 못함",
+      "inText": "자료에 적힌 곳"
+    },
+    "review": {
+      "description": "자료에서 읽은 모든 사실 정보는 두 번 검증합니다. 가격, 할인, 날짜와 검증 결과가 일치하지 않는 정보는 직접 확인해야 AI가 사용합니다.",
+      "tabsLabel": "남은 작업별 사실 정보",
+      "tabs": {
+        "needs-person": "확인 필요",
+        "in-use": "사용 중",
+        "confirmed": "확인됨",
+        "rejected": "제외됨"
+      },
+      "help": {
+        "needs-person": "하나씩 확인하거나 고치거나 제외하세요. 확인하기 전에는 AI가 사용하지 않습니다.",
+        "in-use": "두 검증이 일치했고 가격, 할인, 날짜가 아니어서 AI가 이미 사용합니다. 필요할 때 검토하세요.",
+        "confirmed": "사람이 확인한 정보입니다. AI가 사용합니다.",
+        "rejected": "AI가 사용하지 않습니다."
+      },
+      "empty": {
+        "needs-person": "확인을 기다리는 정보가 없습니다.",
+        "in-use": "아직 확인 없이 사용 중인 정보가 없습니다.",
+        "confirmed": "아직 확인한 정보가 없습니다.",
+        "rejected": "제외한 정보가 없습니다."
+      },
+      "noSources": "자료실에 자료를 추가하면 사실 정보가 여기에 표시됩니다.",
+      "toLibrary": "자료실로 이동",
+      "source": "자료",
+      "where": "{source} · {where}",
+      "pagination": "사실 정보 페이지",
+      "readOnly": "소유자와 편집자만 사실 정보를 확인하거나 제외할 수 있습니다."
+    },
+    "bulk": {
+      "select": "{subject}: {value} 선택",
+      "selectAgreed": "검증 일치 항목 선택",
+      "clear": "선택 해제",
+      "confirm": "{count, plural, other {#개 확인}}",
+      "done": "{count, plural, =0 {확인할 항목이 없습니다} other {#개를 확인했습니다}}",
+      "help": "두 검증이 일치한 정보만 한꺼번에 확인할 수 있습니다. 나머지는 하나씩 살펴보세요."
+    },
+    "conflicts": {
+      "title": "자료끼리 다른 정보",
+      "description": "같은 대상에 대한 정보인데 값이 다릅니다. 사용할 값을 고르면 나머지는 제외됩니다. 서로 다른 대상이라면 모두 유지하세요.",
+      "heading": "{attribute}: {subject}",
+      "use": "이 값 사용",
+      "useLabel": "이 값 사용: {source}의 {value}",
+      "keep": "모두 유지",
+      "keepLabel": "모두 유지: {subject}의 {attribute} 값은 서로 다른 대상입니다",
+      "chosen": "{value}을(를) 사용합니다. 다른 값은 제외했습니다.",
+      "kept": "모든 값을 유지했습니다",
+      "closed": "이미 다른 사람이 정리했습니다.",
+      "confirmed": "확인됨",
+      "changed": "보고 있는 사이에 이 정보가 바뀌었습니다. 다시 살펴본 뒤 정해 주세요."
+    }
   },
   "brand": {
     "title": "브랜드",
@@ -498,253 +562,6 @@
       "line": "{pair}: {ratio}:1",
       "low": "4.5:1 미만, 읽기 어려움"
     }
-  },
-  "contentTypes": {
-    "label": "콘텐츠 유형",
-    "tone": "어조",
-    "automatic": "작성기에 맡기기",
-    "noTone": "특별히 정하지 않음",
-    "types": {
-      "informative": "정보형",
-      "entertaining": "재미형",
-      "inspirational": "영감형",
-      "promotional": "홍보형",
-      "announcement": "공지형",
-      "behind_the_scenes": "비하인드",
-      "social_proof": "고객 후기형",
-      "interactive": "참여형"
-    },
-    "descriptions": {
-      "informative": "팁, 방법, 설명을 담습니다.",
-      "entertaining": "가볍고 재미있게 씁니다. 사실은 그대로 둡니다.",
-      "inspirational": "독자가 바라는 것을 응원합니다.",
-      "promotional": "혜택과 지금 행동할 이유를 전합니다.",
-      "announcement": "새로운 소식과 시작 시점을 알립니다.",
-      "behind_the_scenes": "사람, 공간, 만드는 과정을 보여 줍니다.",
-      "social_proof": "고객의 목소리를 사실 정보에 있는 내용으로만 전합니다.",
-      "interactive": "댓글을 부르는 질문이나 선택지를 던집니다."
-    },
-    "tones": {
-      "playful": "발랄한",
-      "warm": "따뜻한",
-      "professional": "전문적인",
-      "bold": "대담한"
-    },
-    "sources": {
-      "campaign": "캠페인에서 지정",
-      "classifier": "자동으로 감지",
-      "person": "사람이 선택"
-    },
-    "help": "모든 게시물의 문구 방향을 정합니다. 게시물의 유형은 나중에도 바꿀 수 있습니다.",
-    "automaticHelp": "게시물이 작성되면 유형이 자동으로 붙습니다.",
-    "toneValue": "{tone} 어조",
-    "post": {
-      "title": "콘텐츠 유형",
-      "none": "아직 분류되지 않음",
-      "change": "유형 바꾸기",
-      "saving": "저장하는 중…",
-      "saved": "콘텐츠 유형을 저장했습니다",
-      "help": "분석과 추천은 이 유형별로 결과를 묶습니다.",
-      "errors": {
-        "notAllowed": "콘텐츠 유형은 소유자와 편집자만 바꿀 수 있습니다.",
-        "invalid": "콘텐츠 유형 중 하나를 고르세요."
-      }
-    }
-  },
-  "insights": {
-    "dayparts": {
-      "morning": "오전",
-      "afternoon": "오후",
-      "evening": "저녁",
-      "night": "밤"
-    },
-    "mediaKinds": {
-      "reel": "릴스",
-      "video": "동영상",
-      "image": "이미지",
-      "carousel": "캐러셀",
-      "text": "텍스트"
-    }
-  },
-  "analytics": {
-    "title": "분석",
-    "description": "여기서 게시한 콘텐츠와 연결된 Instagram, Facebook 계정에서 가져온 동영상의 조회수와 반응을 보여 줍니다.",
-    "demo": "데모 데이터입니다. 모의 모드에서는 동영상과 수치를 실제 계정에서 읽지 않고 생성합니다.",
-    "sync": {
-      "button": "지금 동기화",
-      "busy": "시작하는 중…",
-      "queued": "동기화를 시작했습니다. 몇 분 안에 새 수치가 표시됩니다.",
-      "errors": {
-        "notAllowed": "동기화는 소유자와 편집자만 시작할 수 있습니다.",
-        "rateLimited": "지난 한 시간 동안 여러 번 동기화했습니다. 나중에 다시 시도하세요.",
-        "unexpected": "동기화를 시작하지 못했습니다. 다시 시도하세요."
-      }
-    },
-    "accounts": {
-      "title": "연결된 계정",
-      "none": "아직 연결된 계정이 없습니다.",
-      "connect": "계정 연결하기",
-      "items": "항목 {count, plural, other {#개}}",
-      "status": {
-        "idle": "아직 동기화하지 않음",
-        "running": "동기화 중",
-        "ok": "{time}에 동기화함",
-        "failed": "마지막 동기화에 실패했습니다. 자동으로 다시 시도합니다.",
-        "needs_scopes": "분석을 켜려면 다시 연결하세요",
-        "unsupported": "지표를 제공하지 않음"
-      },
-      "turnOn": "분석 켜기"
-    },
-    "filters": {
-      "title": "필터",
-      "range": "기간",
-      "ranges": {
-        "7": "최근 7일",
-        "30": "최근 30일",
-        "90": "최근 90일",
-        "180": "최근 180일"
-      },
-      "account": "계정",
-      "allAccounts": "모든 계정",
-      "type": "콘텐츠 유형",
-      "allTypes": "모든 유형",
-      "language": "언어",
-      "allLanguages": "모든 언어",
-      "kind": "미디어",
-      "allKinds": "모든 미디어",
-      "campaign": "캠페인",
-      "allCampaigns": "모든 캠페인",
-      "apply": "적용",
-      "reset": "필터 지우기"
-    },
-    "kpis": {
-      "title": "기간 합계",
-      "views": "조회수",
-      "engagements": "반응",
-      "rate": "반응률",
-      "items": "게시물과 동영상",
-      "change": "이전 {days}일 대비 {change}",
-      "noEarlier": "비교할 이전 항목이 없습니다",
-      "notCounted": "집계 안 됨",
-      "maturing": "게시한 지 14일이 안 된 항목 {count, plural, other {#개}}는 조회수가 더 늘 수 있어, 이번 기간이 이전보다 낮아 보일 수 있습니다."
-    },
-    "views": {
-      "title": "게시한 주별 조회수",
-      "note": "각 항목의 조회수는 게시한 주에 집계됩니다.",
-      "summary": "이 기간 항목 {count, plural, other {#개}}의 조회수는 {total}회입니다. 가장 많이 본 유형은 {type}입니다.",
-      "summaryNone": "이 기간에 게시한 항목의 조회수가 없습니다.",
-      "tableCaption": "게시한 주와 콘텐츠 유형별 조회수",
-      "week": "주 시작일",
-      "total": "합계"
-    },
-    "byType": {
-      "title": "콘텐츠 유형별 결과",
-      "views": "조회수 중앙값",
-      "rate": "반응률 중앙값",
-      "n": "항목 수",
-      "summary": "{type}의 조회수 중앙값이 {views}회로 가장 높습니다. 게시한 지 14일이 지난 {type} 항목 {count, plural, other {#개}}를 기준으로 했습니다.",
-      "summaryNone": "비교는 게시한 지 14일이 지난 항목으로 하며, 아직 그런 항목이 없습니다.",
-      "maturing": "최근 항목 {count, plural, other {#개}}는 14일이 지날 때까지 비교에서 제외됩니다.",
-      "tableCaption": "콘텐츠 유형별 조회수와 반응률 중앙값"
-    },
-    "heatmap": {
-      "title": "성과가 좋았던 게시 시간",
-      "note": "상승도는 항목의 조회수를 그 계정의 평소 조회수로 나눈 값입니다. 시간은 {timezone} 기준입니다.",
-      "summary": "{day} {block}에 게시한 항목이 평소 조회수의 {lift}로 가장 좋았습니다.",
-      "summaryNone": "게시 시간을 비교할 만큼 14일이 지난 항목이 없습니다.",
-      "tableCaption": "요일과 게시 시간별 상승도 중앙값",
-      "day": "요일",
-      "blocks": {
-        "0": "밤(00–03시)",
-        "1": "새벽(03–06시)",
-        "2": "아침(06–09시)",
-        "3": "오전(09–12시)",
-        "4": "오후(12–15시)",
-        "5": "늦은 오후(15–18시)",
-        "6": "저녁(18–21시)",
-        "7": "늦은 저녁(21–24시)"
-      },
-      "blockShort": {
-        "0": "00",
-        "1": "03",
-        "2": "06",
-        "3": "09",
-        "4": "12",
-        "5": "15",
-        "6": "18",
-        "7": "21"
-      },
-      "cell": "{day}, {block}: {count, plural, =0 {항목 없음} other {항목 #개, 상승도 {lift}}}",
-      "legendLow": "조회수 적음",
-      "legendHigh": "조회수 많음",
-      "empty": "항목 없음"
-    },
-    "table": {
-      "showTable": "표로 보기",
-      "showChart": "차트로 보기"
-    },
-    "leaderboard": {
-      "title": "게시물과 동영상",
-      "description": "조회수가 높은 순서입니다. 소유자와 편집자는 콘텐츠 유형을 고칠 수 있으며, 분석과 추천에 바로 반영됩니다.",
-      "columns": {
-        "item": "게시물 또는 동영상",
-        "type": "콘텐츠 유형",
-        "account": "계정",
-        "published": "게시일",
-        "views": "조회수",
-        "rate": "반응률",
-        "lift": "상승도"
-      },
-      "noCaption": "설명 없음",
-      "origin": {
-        "app_post": "여기서 게시함",
-        "imported": "가져옴"
-      },
-      "maturing": "집계 중",
-      "details": "자세히",
-      "showing": "전체 {total}개 중 상위 {shown}개",
-      "none": "필터에 맞는 항목이 없습니다.",
-      "change": "저장",
-      "typeFor": "{item}의 콘텐츠 유형"
-    },
-    "item": {
-      "title": "게시물 또는 동영상",
-      "close": "닫기",
-      "open": "{provider}에서 열기",
-      "sparkline": "조회수 추이",
-      "sparklineSummary": "{from} {first}회에서 {to} {last}회가 되었습니다.",
-      "sparklineOne": "{date}에 읽은 값 하나뿐입니다: 조회수 {views}회.",
-      "sparklineNone": "아직 읽은 값이 없습니다. 플랫폼이 수치를 알려 주기까지 최대 48시간이 걸릴 수 있습니다.",
-      "metrics": {
-        "views": "조회수",
-        "reach": "도달",
-        "likes": "좋아요",
-        "comments": "댓글",
-        "shares": "공유",
-        "saves": "저장",
-        "avgWatch": "평균 시청 시간",
-        "watchTime": "총 시청 시간"
-      },
-      "seconds": "{value}초",
-      "notReported": "제공되지 않음",
-      "campaign": "캠페인",
-      "language": "언어",
-      "kind": "미디어",
-      "posted": "게시일",
-      "account": "계정",
-      "type": "콘텐츠 유형",
-      "source": "분류",
-      "day": "날짜"
-    },
-    "export": "CSV 내보내기",
-    "empty": {
-      "title": "아직 측정한 항목이 없습니다",
-      "body": "Instagram, Facebook 또는 Bluesky 계정을 연결하세요. 여기서 게시한 콘텐츠를 측정하고, Instagram과 Facebook 동영상은 가져옵니다.",
-      "action": "계정 연결하기"
-    },
-    "unlabelled": "분류 안 됨",
-    "truncated": "가장 최근 항목 {count}개만 표시하고 집계합니다.",
-    "comparisonWindow": "비교는 게시한 지 14일이 지난 항목으로 하므로 최근 {days}일을 기준으로 합니다."
   },
   "strategies": {
     "title": "전략",
@@ -1040,6 +857,13 @@
         "title": "{count, plural, other {게시할 수 있는 게시물 #개}}",
         "help": "승인된 게시물은 각 게시물 페이지에서 게시합니다. 열어서 지금 게시하거나 시간을 정해 예약하세요.",
         "howTo": "게시하려면 ‘검토’로 게시물을 열고 승인을 받으세요. 승인되면 카드에 ‘게시 또는 예약’이 나타납니다."
+      },
+      "writeAgain": "게시물 다시 쓰기",
+      "writeAgainConfirm": "지금의 사실 정보로 모든 게시물을 다시 쓸까요? 고친 내용, 다시 쓴 내용, 게시물에 입력한 값은 바뀝니다. 사실 정보로 저장한 내용은 그대로 남습니다.",
+      "writeAgainHelp": "게시물을 쓴 뒤에 확인된 사실 정보가 있습니다.",
+      "writeAgainErrors": {
+        "locked": "이미 검토 중이거나 그 이후 단계인 게시물이 있어 모든 게시물을 다시 쓸 수 없습니다.",
+        "busy": "아직 게시물을 쓰고 있습니다."
       }
     },
     "post": {
@@ -1127,7 +951,13 @@
       "fitsNow": "이제 길이 제한 안에 들어옵니다",
       "goneFromPost": "게시물에서 빠졌습니다",
       "askEditor": "소유자나 편집자가 입력할 수 있습니다.",
-      "askEditorCheck": "소유자나 편집자가 확인할 수 있습니다."
+      "askEditorCheck": "소유자나 편집자가 확인할 수 있습니다.",
+      "awaiting": "{count, plural, other {자료에 이 내용을 담은 정보가 #개 있지만, 사람이 확인하기를 기다리고 있습니다.}}",
+      "reviewFacts": "사실 정보 검토",
+      "confirmedSince": "게시물을 쓴 뒤에 사실 정보에서 확인되었습니다. 게시물을 다시 써서 반영하거나 여기에 입력하세요.",
+      "awaitingAsk": "소유자나 편집자가 사실 정보에서 확인할 수 있습니다.",
+      "confirmedSinceSupply": "게시물을 쓴 뒤에 사실 정보에서 확인되었습니다. 여기에 입력하면 반영됩니다.",
+      "confirmedSinceAsk": "게시물을 쓴 뒤에 사실 정보에서 확인되었습니다. 소유자나 편집자가 입력하거나 게시물을 다시 쓸 수 있습니다."
     }
   },
   "design": {
@@ -1905,7 +1735,8 @@
       "markReviewed": "확인함으로 표시",
       "system": "앱",
       "formerMember": "이전 멤버",
-      "pagination": "보안 기록 페이지"
+      "pagination": "보안 기록 페이지",
+      "export": "CSV로 내려받기"
     },
     "quarantine": {
       "title": "AI에 전달하지 않은 텍스트",
@@ -1959,6 +1790,41 @@
         "domain_not_allowed": "다른 도메인의 계정",
         "tenant_not_allowed": "다른 Microsoft 테넌트의 계정",
         "not_signed_in": "현재 로그인하지 않음"
+      }
+    },
+    "posture": {
+      "title": "워크스페이스 보호 상태",
+      "summary": "{total}개 중 {passing}개 적용",
+      "fix": "해결하기",
+      "ssoRequired": {
+        "title": "Google 또는 Microsoft 로그인",
+        "ok": "모두에게 필수입니다.",
+        "gap": "누구나 비밀번호로 로그인할 수 있습니다."
+      },
+      "reauth": {
+        "title": "다시 로그인",
+        "ok": "세션이 정해진 시간 후 만료됩니다.",
+        "gap": "세션이 무기한 로그인 상태로 유지될 수 있습니다."
+      },
+      "secondOwner": {
+        "title": "두 번째 소유자",
+        "ok": "활성 소유자 {count}명.",
+        "gap": "활성 소유자가 한 명뿐이라 대신할 사람이 없습니다."
+      },
+      "approvalRules": {
+        "title": "승인 규칙",
+        "ok": "규칙 {count}개 사용 중.",
+        "gap": "검토자가 가격과 날짜를 승인할 수 있습니다."
+      },
+      "quarantine": {
+        "title": "보류된 자료 텍스트",
+        "ok": "확인을 기다리는 항목이 없습니다.",
+        "gap": "AI를 향한 텍스트를 담은 자료 {count}개."
+      },
+      "highAlerts": {
+        "title": "높은 심각도 알림",
+        "ok": "대기 중인 알림이 없습니다.",
+        "gap": "아무도 확인하지 않은 알림 {count}개."
       }
     }
   },
@@ -2056,7 +1922,10 @@
     "everywhereHelp": "이 세션을 포함해 계정의 모든 세션을 종료합니다. 이후 다시 로그인하세요.",
     "back": "돌아가기",
     "link": "내 세션",
-    "signOutFailed": "지금은 다른 세션을 종료하지 못했습니다. 로그아웃된 세션이 없습니다. 다시 시도하세요."
+    "signOutFailed": "지금은 다른 세션을 종료하지 못했습니다. 로그아웃된 세션이 없습니다. 다시 시도하세요.",
+    "via": "{provider}",
+    "viaDemo": "{provider} (데모)",
+    "revoked": "제공자에서 사용 중지됨"
   },
   "providers": {
     "google": "Google",
@@ -2067,7 +1936,6 @@
     "badge": "데모 제공자",
     "description": "이 컴퓨터에서 {provider}를 대신하므로 실제 계정 없이 로그인 정책과 접근 차단을 시험할 수 있습니다. 계정을 선택하세요.",
     "choose": "계정 선택",
-    "continueAs": "{name}(으)로 계속",
     "off": "사용 중지됨",
     "errorDisabled": "이 계정은 {provider}에서 사용 중지되어 로그인할 수 없습니다.",
     "errorUnknown": "데모에 없는 계정입니다.",
@@ -2078,6 +1946,260 @@
     "turnOn": "사용",
     "accountState": "{name}: {state}",
     "on": "사용 중",
-    "back": "로그인으로 돌아가기"
+    "back": "로그인으로 돌아가기",
+    "continueAsPrefix": "다음 계정으로 계속:"
+  },
+  "securityEmail": {
+    "subject": "{workspace}의 보안 알림 {count}건",
+    "intro": "{workspace}에서 소유자가 확인해야 할 항목 {count}건이 있습니다:",
+    "line": "- {kind}: {reason} ({count}회, 마지막 {when} UTC)",
+    "outro": "보안 페이지에서 확인하고 처리하세요: {link}\n{workspace}의 소유자이기 때문에 이 메일을 받았습니다."
+  },
+  "contentTypes": {
+    "label": "콘텐츠 유형",
+    "tone": "어조",
+    "automatic": "작성기에 맡기기",
+    "noTone": "특별히 정하지 않음",
+    "types": {
+      "informative": "정보형",
+      "entertaining": "재미형",
+      "inspirational": "영감형",
+      "promotional": "홍보형",
+      "announcement": "공지형",
+      "behind_the_scenes": "비하인드",
+      "social_proof": "고객 후기형",
+      "interactive": "참여형"
+    },
+    "descriptions": {
+      "informative": "팁, 방법, 설명을 담습니다.",
+      "entertaining": "가볍고 재미있게 씁니다. 사실은 그대로 둡니다.",
+      "inspirational": "독자가 바라는 것을 응원합니다.",
+      "promotional": "혜택과 지금 행동할 이유를 전합니다.",
+      "announcement": "새로운 소식과 시작 시점을 알립니다.",
+      "behind_the_scenes": "사람, 공간, 만드는 과정을 보여 줍니다.",
+      "social_proof": "고객의 목소리를 사실 정보에 있는 내용으로만 전합니다.",
+      "interactive": "댓글을 부르는 질문이나 선택지를 던집니다."
+    },
+    "tones": {
+      "playful": "발랄한",
+      "warm": "따뜻한",
+      "professional": "전문적인",
+      "bold": "대담한"
+    },
+    "sources": {
+      "campaign": "캠페인에서 지정",
+      "classifier": "자동으로 감지",
+      "person": "사람이 선택"
+    },
+    "help": "모든 게시물의 문구 방향을 정합니다. 게시물의 유형은 나중에도 바꿀 수 있습니다.",
+    "automaticHelp": "게시물이 작성되면 유형이 자동으로 붙습니다.",
+    "toneValue": "{tone} 어조",
+    "post": {
+      "title": "콘텐츠 유형",
+      "none": "아직 분류되지 않음",
+      "change": "유형 바꾸기",
+      "saving": "저장하는 중…",
+      "saved": "콘텐츠 유형을 저장했습니다",
+      "help": "분석과 추천은 이 유형별로 결과를 묶습니다.",
+      "errors": {
+        "notAllowed": "콘텐츠 유형은 소유자와 편집자만 바꿀 수 있습니다.",
+        "invalid": "콘텐츠 유형 중 하나를 고르세요."
+      }
+    }
+  },
+  "insights": {
+    "dayparts": {
+      "morning": "오전",
+      "afternoon": "오후",
+      "evening": "저녁",
+      "night": "밤"
+    },
+    "mediaKinds": {
+      "reel": "릴스",
+      "video": "동영상",
+      "image": "이미지",
+      "carousel": "캐러셀",
+      "text": "텍스트"
+    }
+  },
+  "analytics": {
+    "title": "분석",
+    "description": "여기서 게시한 콘텐츠와 연결된 Instagram, Facebook 계정에서 가져온 동영상의 조회수와 반응을 보여 줍니다.",
+    "demo": "데모 데이터입니다. 모의 모드에서는 동영상과 수치를 실제 계정에서 읽지 않고 생성합니다.",
+    "sync": {
+      "button": "지금 동기화",
+      "busy": "시작하는 중…",
+      "queued": "동기화를 시작했습니다. 몇 분 안에 새 수치가 표시됩니다.",
+      "errors": {
+        "notAllowed": "동기화는 소유자와 편집자만 시작할 수 있습니다.",
+        "rateLimited": "지난 한 시간 동안 여러 번 동기화했습니다. 나중에 다시 시도하세요.",
+        "unexpected": "동기화를 시작하지 못했습니다. 다시 시도하세요."
+      }
+    },
+    "accounts": {
+      "title": "연결된 계정",
+      "none": "아직 연결된 계정이 없습니다.",
+      "connect": "계정 연결하기",
+      "items": "항목 {count, plural, other {#개}}",
+      "status": {
+        "idle": "아직 동기화하지 않음",
+        "running": "동기화 중",
+        "ok": "{time}에 동기화함",
+        "failed": "마지막 동기화에 실패했습니다. 자동으로 다시 시도합니다.",
+        "needs_scopes": "분석을 켜려면 다시 연결하세요",
+        "unsupported": "지표를 제공하지 않음"
+      },
+      "turnOn": "분석 켜기"
+    },
+    "filters": {
+      "title": "필터",
+      "range": "기간",
+      "ranges": {
+        "7": "최근 7일",
+        "30": "최근 30일",
+        "90": "최근 90일",
+        "180": "최근 180일"
+      },
+      "account": "계정",
+      "allAccounts": "모든 계정",
+      "type": "콘텐츠 유형",
+      "allTypes": "모든 유형",
+      "language": "언어",
+      "allLanguages": "모든 언어",
+      "kind": "미디어",
+      "allKinds": "모든 미디어",
+      "campaign": "캠페인",
+      "allCampaigns": "모든 캠페인",
+      "apply": "적용",
+      "reset": "필터 지우기"
+    },
+    "kpis": {
+      "title": "기간 합계",
+      "views": "조회수",
+      "engagements": "반응",
+      "rate": "반응률",
+      "items": "게시물과 동영상",
+      "change": "이전 {days}일 대비 {change}",
+      "noEarlier": "비교할 이전 항목이 없습니다",
+      "notCounted": "집계 안 됨",
+      "maturing": "게시한 지 14일이 안 된 항목 {count, plural, other {#개}}는 조회수가 더 늘 수 있어, 이번 기간이 이전보다 낮아 보일 수 있습니다."
+    },
+    "views": {
+      "title": "게시한 주별 조회수",
+      "note": "각 항목의 조회수는 게시한 주에 집계됩니다.",
+      "summary": "이 기간 항목 {count, plural, other {#개}}의 조회수는 {total}회입니다. 가장 많이 본 유형은 {type}입니다.",
+      "summaryNone": "이 기간에 게시한 항목의 조회수가 없습니다.",
+      "tableCaption": "게시한 주와 콘텐츠 유형별 조회수",
+      "week": "주 시작일",
+      "total": "합계"
+    },
+    "byType": {
+      "title": "콘텐츠 유형별 결과",
+      "views": "조회수 중앙값",
+      "rate": "반응률 중앙값",
+      "n": "항목 수",
+      "summary": "{type}의 조회수 중앙값이 {views}회로 가장 높습니다. 게시한 지 14일이 지난 {type} 항목 {count, plural, other {#개}}를 기준으로 했습니다.",
+      "summaryNone": "비교는 게시한 지 14일이 지난 항목으로 하며, 아직 그런 항목이 없습니다.",
+      "maturing": "최근 항목 {count, plural, other {#개}}는 14일이 지날 때까지 비교에서 제외됩니다.",
+      "tableCaption": "콘텐츠 유형별 조회수와 반응률 중앙값"
+    },
+    "heatmap": {
+      "title": "성과가 좋았던 게시 시간",
+      "note": "상승도는 항목의 조회수를 그 계정의 평소 조회수로 나눈 값입니다. 시간은 {timezone} 기준입니다.",
+      "summary": "{day} {block}에 게시한 항목이 평소 조회수의 {lift}로 가장 좋았습니다.",
+      "summaryNone": "게시 시간을 비교할 만큼 14일이 지난 항목이 없습니다.",
+      "tableCaption": "요일과 게시 시간별 상승도 중앙값",
+      "day": "요일",
+      "blocks": {
+        "0": "밤(00–03시)",
+        "1": "새벽(03–06시)",
+        "2": "아침(06–09시)",
+        "3": "오전(09–12시)",
+        "4": "오후(12–15시)",
+        "5": "늦은 오후(15–18시)",
+        "6": "저녁(18–21시)",
+        "7": "늦은 저녁(21–24시)"
+      },
+      "blockShort": {
+        "0": "00",
+        "1": "03",
+        "2": "06",
+        "3": "09",
+        "4": "12",
+        "5": "15",
+        "6": "18",
+        "7": "21"
+      },
+      "cell": "{day}, {block}: {count, plural, =0 {항목 없음} other {항목 #개, 상승도 {lift}}}",
+      "legendLow": "조회수 적음",
+      "legendHigh": "조회수 많음",
+      "empty": "항목 없음"
+    },
+    "table": {
+      "showTable": "표로 보기",
+      "showChart": "차트로 보기"
+    },
+    "leaderboard": {
+      "title": "게시물과 동영상",
+      "description": "조회수가 높은 순서입니다. 소유자와 편집자는 콘텐츠 유형을 고칠 수 있으며, 분석과 추천에 바로 반영됩니다.",
+      "columns": {
+        "item": "게시물 또는 동영상",
+        "type": "콘텐츠 유형",
+        "account": "계정",
+        "published": "게시일",
+        "views": "조회수",
+        "rate": "반응률",
+        "lift": "상승도"
+      },
+      "noCaption": "설명 없음",
+      "origin": {
+        "app_post": "여기서 게시함",
+        "imported": "가져옴"
+      },
+      "maturing": "집계 중",
+      "details": "자세히",
+      "showing": "전체 {total}개 중 상위 {shown}개",
+      "none": "필터에 맞는 항목이 없습니다.",
+      "change": "저장",
+      "typeFor": "{item}의 콘텐츠 유형"
+    },
+    "item": {
+      "title": "게시물 또는 동영상",
+      "close": "닫기",
+      "open": "{provider}에서 열기",
+      "sparkline": "조회수 추이",
+      "sparklineSummary": "{from} {first}회에서 {to} {last}회가 되었습니다.",
+      "sparklineOne": "{date}에 읽은 값 하나뿐입니다: 조회수 {views}회.",
+      "sparklineNone": "아직 읽은 값이 없습니다. 플랫폼이 수치를 알려 주기까지 최대 48시간이 걸릴 수 있습니다.",
+      "metrics": {
+        "views": "조회수",
+        "reach": "도달",
+        "likes": "좋아요",
+        "comments": "댓글",
+        "shares": "공유",
+        "saves": "저장",
+        "avgWatch": "평균 시청 시간",
+        "watchTime": "총 시청 시간"
+      },
+      "seconds": "{value}초",
+      "notReported": "제공되지 않음",
+      "campaign": "캠페인",
+      "language": "언어",
+      "kind": "미디어",
+      "posted": "게시일",
+      "account": "계정",
+      "type": "콘텐츠 유형",
+      "source": "분류",
+      "day": "날짜"
+    },
+    "export": "CSV 내보내기",
+    "empty": {
+      "title": "아직 측정한 항목이 없습니다",
+      "body": "Instagram, Facebook 또는 Bluesky 계정을 연결하세요. 여기서 게시한 콘텐츠를 측정하고, Instagram과 Facebook 동영상은 가져옵니다.",
+      "action": "계정 연결하기"
+    },
+    "unlabelled": "분류 안 됨",
+    "truncated": "가장 최근 항목 {count}개만 표시하고 집계합니다.",
+    "comparisonWindow": "비교는 게시한 지 14일이 지난 항목으로 하므로 최근 {days}일을 기준으로 합니다."
   }
 }

@@ -39,6 +39,13 @@ const BY_ACTION: Record<DesiredAction, Requirement[]> = {
   sign_up: [{ field: "link", anyOf: ["target_link"] }],
 };
 
+/** The fact attributes that can give a required detail ("price" is given by a price or a discount). */
+export function alternatives(objective: Objective, action: DesiredAction, field: ChecklistField): FactAttributeName[] {
+  return (requirements(objective, action).find((requirement) => requirement.field === field)?.anyOf ?? []).filter(
+    (option): option is FactAttributeName => option !== "target_link",
+  );
+}
+
 export function requirements(objective: Objective, action: DesiredAction): Requirement[] {
   const all = [...BY_OBJECTIVE[objective], ...BY_ACTION[action]];
   return all.filter((requirement, i) => all.findIndex((other) => other.field === requirement.field) === i);

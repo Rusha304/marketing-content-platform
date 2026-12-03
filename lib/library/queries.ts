@@ -74,7 +74,7 @@ export async function getSource(workspace: string, id: string) {
       .maybeSingle(),
     supabase
       .from("facts")
-      .select("id, subject, attribute, value_text, page, status, edited, confidence")
+      .select("id, subject, attribute, value_text, page, status, edited, confidence, check_status, second_verdict:checks->second->>verdict")
       .eq("source_id", id)
       .order("page", { ascending: true, nullsFirst: true })
       .order("created_at"),

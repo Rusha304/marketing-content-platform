@@ -77,6 +77,7 @@
     "sidebarDescription": "Sections of this workspace",
     "toggleSidebar": "Show or hide the sidebar",
     "security": "Security",
+    "facts": "Facts",
     "analytics": "Analytics",
     "strategies": "Strategies"
   },
@@ -405,7 +406,70 @@
     "confirmFact": "Confirm {subject}: {value}",
     "rejectFact": "Reject {subject}: {value}",
     "editFact": "Edit {subject}: {value}",
-    "invalid": "Enter what the fact is about and its value."
+    "invalid": "Enter what the fact is about and its value.",
+    "checks": {
+      "status": {
+        "agreed": "Checks agree",
+        "disagreed": "Second reading differs",
+        "ungrounded": "Not in its text",
+        "conflict": "Sources disagree",
+        "unchecked": "Not checked yet"
+      },
+      "personOnly": "Only a person can check",
+      "readAs": "Read again as {value}",
+      "notFoundAgain": "A second reading did not find it",
+      "inText": "Where it is written"
+    },
+    "review": {
+      "description": "Every fact read from your sources is checked twice. Prices, discounts and dates, and anything the checks don't agree on, wait for you before the AI uses them.",
+      "tabsLabel": "Facts by what is left to do",
+      "tabs": {
+        "needs-person": "Needs a person",
+        "in-use": "In use",
+        "confirmed": "Confirmed",
+        "rejected": "Rejected"
+      },
+      "help": {
+        "needs-person": "Confirm, fix or reject each one. The AI uses none of these until you do.",
+        "in-use": "Both checks agreed and these aren't prices, discounts or dates, so the AI already uses them. Review them when you like.",
+        "confirmed": "Confirmed by a person. The AI uses these.",
+        "rejected": "The AI never uses these."
+      },
+      "empty": {
+        "needs-person": "Nothing is waiting for you.",
+        "in-use": "No facts are in use without a person yet.",
+        "confirmed": "No confirmed facts yet.",
+        "rejected": "No rejected facts."
+      },
+      "noSources": "Facts appear here once you add material to the library.",
+      "toLibrary": "Go to the library",
+      "source": "Source",
+      "where": "{source} · {where}",
+      "pagination": "Fact pages",
+      "readOnly": "Only owners and editors can confirm or reject facts."
+    },
+    "bulk": {
+      "select": "Select {subject}: {value}",
+      "selectAgreed": "Select the agreed ones",
+      "clear": "Clear selection",
+      "confirm": "{count, plural, one {Confirm # fact} other {Confirm # facts}}",
+      "done": "{count, plural, =0 {Nothing left to confirm} one {Confirmed # fact} other {Confirmed # facts}}",
+      "help": "Facts both checks agreed on can be confirmed together. Look at the rest one by one."
+    },
+    "conflicts": {
+      "title": "Sources disagree",
+      "description": "These facts are about the same thing but give different values. Choose the one to use and the others are rejected, or keep both if they are about different things.",
+      "heading": "{attribute}: {subject}",
+      "use": "Use this value",
+      "useLabel": "Use this value: {value} from {source}",
+      "keep": "Keep both",
+      "keepLabel": "Keep both: the {attribute} values for {subject} are about different things",
+      "chosen": "Using {value}. The other values are rejected.",
+      "kept": "Kept every value",
+      "closed": "Someone has already settled this.",
+      "confirmed": "Confirmed",
+      "changed": "This conflict changed while you were looking at it. Look at it again before deciding."
+    }
   },
   "brand": {
     "title": "Brand",
@@ -498,253 +562,6 @@
       "line": "{pair}: {ratio}:1",
       "low": "below 4.5:1, hard to read"
     }
-  },
-  "contentTypes": {
-    "label": "Content type",
-    "tone": "Tone",
-    "automatic": "Let the writer choose",
-    "noTone": "No particular tone",
-    "types": {
-      "informative": "Informative",
-      "entertaining": "Entertaining",
-      "inspirational": "Inspirational",
-      "promotional": "Promotional",
-      "announcement": "Announcement",
-      "behind_the_scenes": "Behind the scenes",
-      "social_proof": "Social proof",
-      "interactive": "Interactive"
-    },
-    "descriptions": {
-      "informative": "Tips, how-tos and explanations.",
-      "entertaining": "Light and funny. Facts stay exactly as they are.",
-      "inspirational": "Encouraging, about what readers hope for.",
-      "promotional": "The offer and a reason to act now.",
-      "announcement": "Something new, and when it starts.",
-      "behind_the_scenes": "The people, place or process behind the business.",
-      "social_proof": "What customers say, from your facts only.",
-      "interactive": "A question or choice that invites replies."
-    },
-    "tones": {
-      "playful": "Playful",
-      "warm": "Warm",
-      "professional": "Professional",
-      "bold": "Bold"
-    },
-    "sources": {
-      "campaign": "Set by the campaign",
-      "classifier": "Detected automatically",
-      "person": "Chosen by a person"
-    },
-    "help": "Shapes the wording of every post. A post's type can still be changed later.",
-    "automaticHelp": "Each post is labelled automatically once it is written.",
-    "toneValue": "{tone} tone",
-    "post": {
-      "title": "Content type",
-      "none": "Not labelled yet",
-      "change": "Change type",
-      "saving": "Saving…",
-      "saved": "Content type saved",
-      "help": "Analytics and recommendations group results by this type.",
-      "errors": {
-        "notAllowed": "Only owners and editors can change the content type.",
-        "invalid": "Choose one of the content types."
-      }
-    }
-  },
-  "insights": {
-    "dayparts": {
-      "morning": "Morning",
-      "afternoon": "Afternoon",
-      "evening": "Evening",
-      "night": "Night"
-    },
-    "mediaKinds": {
-      "reel": "Reel",
-      "video": "Video",
-      "image": "Image",
-      "carousel": "Carousel",
-      "text": "Text"
-    }
-  },
-  "analytics": {
-    "title": "Analytics",
-    "description": "Views and engagement for what you published from here, and for the videos imported from your Instagram and Facebook accounts.",
-    "demo": "Demo data. In mock mode these videos and numbers are generated, not read from a real account.",
-    "sync": {
-      "button": "Sync now",
-      "busy": "Starting…",
-      "queued": "Sync started. New numbers appear within a few minutes.",
-      "errors": {
-        "notAllowed": "Only owners and editors can start a sync.",
-        "rateLimited": "This was synced several times in the last hour. Try again later.",
-        "unexpected": "The sync could not be started. Try again."
-      }
-    },
-    "accounts": {
-      "title": "Connected accounts",
-      "none": "No accounts are connected yet.",
-      "connect": "Connect an account",
-      "items": "{count, plural, one {# item} other {# items}}",
-      "status": {
-        "idle": "Not synced yet",
-        "running": "Syncing",
-        "ok": "Synced {time}",
-        "failed": "The last sync failed. It will be tried again.",
-        "needs_scopes": "Reconnect to turn on analytics",
-        "unsupported": "Metrics not available"
-      },
-      "turnOn": "Turn on analytics"
-    },
-    "filters": {
-      "title": "Filters",
-      "range": "Period",
-      "ranges": {
-        "7": "Last 7 days",
-        "30": "Last 30 days",
-        "90": "Last 90 days",
-        "180": "Last 180 days"
-      },
-      "account": "Account",
-      "allAccounts": "All accounts",
-      "type": "Content type",
-      "allTypes": "All types",
-      "language": "Language",
-      "allLanguages": "All languages",
-      "kind": "Media",
-      "allKinds": "All media",
-      "campaign": "Campaign",
-      "allCampaigns": "All campaigns",
-      "apply": "Apply",
-      "reset": "Clear filters"
-    },
-    "kpis": {
-      "title": "Totals for the period",
-      "views": "Views",
-      "engagements": "Engagements",
-      "rate": "Engagement rate",
-      "items": "Posts and videos",
-      "change": "{change} on the previous {days} days",
-      "noEarlier": "Nothing earlier to compare with",
-      "notCounted": "Not counted",
-      "maturing": "{count, plural, one {# item is} other {# items are}} less than 14 days old and may still gain views, so this period can look lower than the last."
-    },
-    "views": {
-      "title": "Views by week posted",
-      "note": "An item's views count in the week it was posted.",
-      "summary": "{total} views from {count, plural, one {# item} other {# items}} in this period. {type} drew the most.",
-      "summaryNone": "No views were recorded for items posted in this period.",
-      "tableCaption": "Views by week posted and content type",
-      "week": "Week of",
-      "total": "Total"
-    },
-    "byType": {
-      "title": "Results by content type",
-      "views": "Median views",
-      "rate": "Median engagement rate",
-      "n": "Items",
-      "summary": "{type} has the highest median views, {views}, over its {count, plural, one {# item} other {# items}} at least 14 days old.",
-      "summaryNone": "Comparisons use items at least 14 days old, and none are yet.",
-      "maturing": "{count, plural, one {# newer item is} other {# newer items are}} left out until {count, plural, one {it is} other {they are}} 14 days old.",
-      "tableCaption": "Median views and engagement rate by content type"
-    },
-    "heatmap": {
-      "title": "When posts did best",
-      "note": "Lift is an item's views divided by its account's usual views. Times are in {timezone}.",
-      "summary": "Posts on {day} in the {block} did best, at {lift} the usual views.",
-      "summaryNone": "Not enough items at least 14 days old to compare posting times.",
-      "tableCaption": "Median lift by day and time posted",
-      "day": "Day",
-      "blocks": {
-        "0": "night (00–03)",
-        "1": "early morning (03–06)",
-        "2": "morning (06–09)",
-        "3": "late morning (09–12)",
-        "4": "afternoon (12–15)",
-        "5": "late afternoon (15–18)",
-        "6": "evening (18–21)",
-        "7": "late evening (21–24)"
-      },
-      "blockShort": {
-        "0": "00",
-        "1": "03",
-        "2": "06",
-        "3": "09",
-        "4": "12",
-        "5": "15",
-        "6": "18",
-        "7": "21"
-      },
-      "cell": "{day}, {block}: {count, plural, =0 {no items} one {# item, lift {lift}} other {# items, median lift {lift}}}",
-      "legendLow": "Fewer views",
-      "legendHigh": "More views",
-      "empty": "No items"
-    },
-    "table": {
-      "showTable": "View as table",
-      "showChart": "View as chart"
-    },
-    "leaderboard": {
-      "title": "Posts and videos",
-      "description": "Highest views first. Owners and editors can correct a content type; analytics and recommendations then use it.",
-      "columns": {
-        "item": "Post or video",
-        "type": "Content type",
-        "account": "Account",
-        "published": "Posted",
-        "views": "Views",
-        "rate": "Engagement rate",
-        "lift": "Lift"
-      },
-      "noCaption": "No caption",
-      "origin": {
-        "app_post": "Published here",
-        "imported": "Imported"
-      },
-      "maturing": "Maturing",
-      "details": "Details",
-      "showing": "Showing the top {shown} of {total}",
-      "none": "No items match these filters.",
-      "change": "Save",
-      "typeFor": "Content type for {item}"
-    },
-    "item": {
-      "title": "Post or video",
-      "close": "Close",
-      "open": "Open on {provider}",
-      "sparkline": "Views over time",
-      "sparklineSummary": "{first} views on {from}, {last} on {to}.",
-      "sparklineOne": "One reading so far: {views} views on {date}.",
-      "sparklineNone": "No readings yet. Platforms can take up to 48 hours to report.",
-      "metrics": {
-        "views": "Views",
-        "reach": "Reach",
-        "likes": "Likes",
-        "comments": "Comments",
-        "shares": "Shares",
-        "saves": "Saves",
-        "avgWatch": "Average watch time",
-        "watchTime": "Total watch time"
-      },
-      "seconds": "{value} s",
-      "notReported": "Not reported",
-      "campaign": "Campaign",
-      "language": "Language",
-      "kind": "Media",
-      "posted": "Posted",
-      "account": "Account",
-      "type": "Content type",
-      "source": "Label",
-      "day": "Day"
-    },
-    "export": "Export CSV",
-    "empty": {
-      "title": "Nothing measured yet",
-      "body": "Connect an Instagram, Facebook or Bluesky account. Posts published from here are measured, and Instagram and Facebook videos are imported.",
-      "action": "Connect an account"
-    },
-    "unlabelled": "Not labelled",
-    "truncated": "Only the newest {count} items are shown and counted.",
-    "comparisonWindow": "Compared over the last {days} days, because comparisons use items at least 14 days old."
   },
   "strategies": {
     "title": "Strategies",
@@ -1040,6 +857,13 @@
         "title": "{count, plural, one {# post ready to publish} other {# posts ready to publish}}",
         "help": "Approved posts go out from their own page. Open one to publish it now or pick a time.",
         "howTo": "To publish a post, open it with Review and get it approved. Then “Publish or schedule” appears on its card."
+      },
+      "writeAgain": "Write the posts again",
+      "writeAgainConfirm": "Write every post again from the facts as they are now? Edits, rewrites and values typed into posts are replaced. Details saved as facts stay.",
+      "writeAgainHelp": "Facts were confirmed after these posts were written.",
+      "writeAgainErrors": {
+        "locked": "A post is already in review or further along, so the posts can't all be written again.",
+        "busy": "The posts are still being written."
       }
     },
     "post": {
@@ -1127,7 +951,13 @@
       "fitsNow": "Now within the limit",
       "goneFromPost": "No longer in the post",
       "askEditor": "An owner or editor can supply it.",
-      "askEditorCheck": "An owner or editor can check it."
+      "askEditorCheck": "An owner or editor can check it.",
+      "awaiting": "{count, plural, one {A fact in your sources gives this, but it waits for a person to confirm it.} other {# facts in your sources give this, but they wait for a person to confirm them.}}",
+      "reviewFacts": "Review facts",
+      "confirmedSince": "Confirmed in Facts after these posts were written. Write the posts again to use it, or supply it here.",
+      "awaitingAsk": "An owner or editor can confirm it in Facts.",
+      "confirmedSinceSupply": "Confirmed in Facts after these posts were written. Supply it here to use it.",
+      "confirmedSinceAsk": "Confirmed in Facts after these posts were written. An owner or editor can supply it or write the posts again."
     }
   },
   "design": {
@@ -1905,7 +1735,8 @@
       "markReviewed": "Mark as reviewed",
       "system": "The app",
       "formerMember": "A former member",
-      "pagination": "Security log pages"
+      "pagination": "Security log pages",
+      "export": "Download as CSV"
     },
     "quarantine": {
       "title": "Held back from the AI",
@@ -1959,6 +1790,41 @@
         "domain_not_allowed": "account from another domain",
         "tenant_not_allowed": "account from another Microsoft tenant",
         "not_signed_in": "not signed in now"
+      }
+    },
+    "posture": {
+      "title": "How well this workspace is protected",
+      "summary": "{passing} of {total} in place",
+      "fix": "Fix this",
+      "ssoRequired": {
+        "title": "Google or Microsoft sign-in",
+        "ok": "Required for everyone.",
+        "gap": "Anyone can sign in with a password."
+      },
+      "reauth": {
+        "title": "Signing in again",
+        "ok": "Sessions expire after a set time.",
+        "gap": "A session can stay signed in indefinitely."
+      },
+      "secondOwner": {
+        "title": "A second owner",
+        "ok": "{count} active owners.",
+        "gap": "Only one active owner: nobody can step in."
+      },
+      "approvalRules": {
+        "title": "Approval rules",
+        "ok": "{count, plural, one {# rule in use.} other {# rules in use.}}",
+        "gap": "Reviewers can approve prices and dates."
+      },
+      "quarantine": {
+        "title": "Held-back source text",
+        "ok": "Nothing waiting for a look.",
+        "gap": "{count, plural, one {# source holds text for the AI.} other {# sources hold text for the AI.}}"
+      },
+      "highAlerts": {
+        "title": "High-severity alerts",
+        "ok": "None waiting.",
+        "gap": "{count, plural, one {# alert nobody has looked at.} other {# alerts nobody has looked at.}}"
       }
     }
   },
@@ -2056,7 +1922,10 @@
     "everywhereHelp": "Ends every session of your account, this one included. You sign in again after.",
     "back": "Back",
     "link": "Your sessions",
-    "signOutFailed": "Your other sessions couldn't be ended just now. Nothing was signed out. Try again."
+    "signOutFailed": "Your other sessions couldn't be ended just now. Nothing was signed out. Try again.",
+    "via": "{provider}",
+    "viaDemo": "{provider} (demo)",
+    "revoked": "Turned off at the provider"
   },
   "providers": {
     "google": "Google",
@@ -2067,7 +1936,6 @@
     "badge": "Demo provider",
     "description": "This stands in for {provider} on this machine, so sign-in policies and cut-offs can be tried without real accounts. Choose an account.",
     "choose": "Choose an account",
-    "continueAs": "Continue as {name}",
     "off": "Turned off",
     "errorDisabled": "This account is turned off at {provider}, so it can't sign in.",
     "errorUnknown": "That account isn't set up in the demo.",
@@ -2078,6 +1946,260 @@
     "turnOn": "Turn on",
     "accountState": "{name}: {state}",
     "on": "Active",
-    "back": "Back to sign in"
+    "back": "Back to sign in",
+    "continueAsPrefix": "Continue as"
+  },
+  "securityEmail": {
+    "subject": "{count, plural, one {A security alert} other {# security alerts}} in {workspace}",
+    "intro": "{count, plural, one {Something in {workspace} needs an owner's look:} other {These need an owner's look in {workspace}:}}",
+    "line": "- {kind}: {reason} ({count, plural, one {# time} other {# times}}, last at {when} UTC)",
+    "outro": "See and acknowledge them in Security: {link}\nYou get this because you are an owner of {workspace}."
+  },
+  "contentTypes": {
+    "label": "Content type",
+    "tone": "Tone",
+    "automatic": "Let the writer choose",
+    "noTone": "No particular tone",
+    "types": {
+      "informative": "Informative",
+      "entertaining": "Entertaining",
+      "inspirational": "Inspirational",
+      "promotional": "Promotional",
+      "announcement": "Announcement",
+      "behind_the_scenes": "Behind the scenes",
+      "social_proof": "Social proof",
+      "interactive": "Interactive"
+    },
+    "descriptions": {
+      "informative": "Tips, how-tos and explanations.",
+      "entertaining": "Light and funny. Facts stay exactly as they are.",
+      "inspirational": "Encouraging, about what readers hope for.",
+      "promotional": "The offer and a reason to act now.",
+      "announcement": "Something new, and when it starts.",
+      "behind_the_scenes": "The people, place or process behind the business.",
+      "social_proof": "What customers say, from your facts only.",
+      "interactive": "A question or choice that invites replies."
+    },
+    "tones": {
+      "playful": "Playful",
+      "warm": "Warm",
+      "professional": "Professional",
+      "bold": "Bold"
+    },
+    "sources": {
+      "campaign": "Set by the campaign",
+      "classifier": "Detected automatically",
+      "person": "Chosen by a person"
+    },
+    "help": "Shapes the wording of every post. A post's type can still be changed later.",
+    "automaticHelp": "Each post is labelled automatically once it is written.",
+    "toneValue": "{tone} tone",
+    "post": {
+      "title": "Content type",
+      "none": "Not labelled yet",
+      "change": "Change type",
+      "saving": "Saving…",
+      "saved": "Content type saved",
+      "help": "Analytics and recommendations group results by this type.",
+      "errors": {
+        "notAllowed": "Only owners and editors can change the content type.",
+        "invalid": "Choose one of the content types."
+      }
+    }
+  },
+  "insights": {
+    "dayparts": {
+      "morning": "Morning",
+      "afternoon": "Afternoon",
+      "evening": "Evening",
+      "night": "Night"
+    },
+    "mediaKinds": {
+      "reel": "Reel",
+      "video": "Video",
+      "image": "Image",
+      "carousel": "Carousel",
+      "text": "Text"
+    }
+  },
+  "analytics": {
+    "title": "Analytics",
+    "description": "Views and engagement for what you published from here, and for the videos imported from your Instagram and Facebook accounts.",
+    "demo": "Demo data. In mock mode these videos and numbers are generated, not read from a real account.",
+    "sync": {
+      "button": "Sync now",
+      "busy": "Starting…",
+      "queued": "Sync started. New numbers appear within a few minutes.",
+      "errors": {
+        "notAllowed": "Only owners and editors can start a sync.",
+        "rateLimited": "This was synced several times in the last hour. Try again later.",
+        "unexpected": "The sync could not be started. Try again."
+      }
+    },
+    "accounts": {
+      "title": "Connected accounts",
+      "none": "No accounts are connected yet.",
+      "connect": "Connect an account",
+      "items": "{count, plural, one {# item} other {# items}}",
+      "status": {
+        "idle": "Not synced yet",
+        "running": "Syncing",
+        "ok": "Synced {time}",
+        "failed": "The last sync failed. It will be tried again.",
+        "needs_scopes": "Reconnect to turn on analytics",
+        "unsupported": "Metrics not available"
+      },
+      "turnOn": "Turn on analytics"
+    },
+    "filters": {
+      "title": "Filters",
+      "range": "Period",
+      "ranges": {
+        "7": "Last 7 days",
+        "30": "Last 30 days",
+        "90": "Last 90 days",
+        "180": "Last 180 days"
+      },
+      "account": "Account",
+      "allAccounts": "All accounts",
+      "type": "Content type",
+      "allTypes": "All types",
+      "language": "Language",
+      "allLanguages": "All languages",
+      "kind": "Media",
+      "allKinds": "All media",
+      "campaign": "Campaign",
+      "allCampaigns": "All campaigns",
+      "apply": "Apply",
+      "reset": "Clear filters"
+    },
+    "kpis": {
+      "title": "Totals for the period",
+      "views": "Views",
+      "engagements": "Engagements",
+      "rate": "Engagement rate",
+      "items": "Posts and videos",
+      "change": "{change} on the previous {days} days",
+      "noEarlier": "Nothing earlier to compare with",
+      "notCounted": "Not counted",
+      "maturing": "{count, plural, one {# item is} other {# items are}} less than 14 days old and may still gain views, so this period can look lower than the last."
+    },
+    "views": {
+      "title": "Views by week posted",
+      "note": "An item's views count in the week it was posted.",
+      "summary": "{total} views from {count, plural, one {# item} other {# items}} in this period. {type} drew the most.",
+      "summaryNone": "No views were recorded for items posted in this period.",
+      "tableCaption": "Views by week posted and content type",
+      "week": "Week of",
+      "total": "Total"
+    },
+    "byType": {
+      "title": "Results by content type",
+      "views": "Median views",
+      "rate": "Median engagement rate",
+      "n": "Items",
+      "summary": "{type} has the highest median views, {views}, over its {count, plural, one {# item} other {# items}} at least 14 days old.",
+      "summaryNone": "Comparisons use items at least 14 days old, and none are yet.",
+      "maturing": "{count, plural, one {# newer item is} other {# newer items are}} left out until {count, plural, one {it is} other {they are}} 14 days old.",
+      "tableCaption": "Median views and engagement rate by content type"
+    },
+    "heatmap": {
+      "title": "When posts did best",
+      "note": "Lift is an item's views divided by its account's usual views. Times are in {timezone}.",
+      "summary": "Posts on {day} in the {block} did best, at {lift} the usual views.",
+      "summaryNone": "Not enough items at least 14 days old to compare posting times.",
+      "tableCaption": "Median lift by day and time posted",
+      "day": "Day",
+      "blocks": {
+        "0": "night (00–03)",
+        "1": "early morning (03–06)",
+        "2": "morning (06–09)",
+        "3": "late morning (09–12)",
+        "4": "afternoon (12–15)",
+        "5": "late afternoon (15–18)",
+        "6": "evening (18–21)",
+        "7": "late evening (21–24)"
+      },
+      "blockShort": {
+        "0": "00",
+        "1": "03",
+        "2": "06",
+        "3": "09",
+        "4": "12",
+        "5": "15",
+        "6": "18",
+        "7": "21"
+      },
+      "cell": "{day}, {block}: {count, plural, =0 {no items} one {# item, lift {lift}} other {# items, median lift {lift}}}",
+      "legendLow": "Fewer views",
+      "legendHigh": "More views",
+      "empty": "No items"
+    },
+    "table": {
+      "showTable": "View as table",
+      "showChart": "View as chart"
+    },
+    "leaderboard": {
+      "title": "Posts and videos",
+      "description": "Highest views first. Owners and editors can correct a content type; analytics and recommendations then use it.",
+      "columns": {
+        "item": "Post or video",
+        "type": "Content type",
+        "account": "Account",
+        "published": "Posted",
+        "views": "Views",
+        "rate": "Engagement rate",
+        "lift": "Lift"
+      },
+      "noCaption": "No caption",
+      "origin": {
+        "app_post": "Published here",
+        "imported": "Imported"
+      },
+      "maturing": "Maturing",
+      "details": "Details",
+      "showing": "Showing the top {shown} of {total}",
+      "none": "No items match these filters.",
+      "change": "Save",
+      "typeFor": "Content type for {item}"
+    },
+    "item": {
+      "title": "Post or video",
+      "close": "Close",
+      "open": "Open on {provider}",
+      "sparkline": "Views over time",
+      "sparklineSummary": "{first} views on {from}, {last} on {to}.",
+      "sparklineOne": "One reading so far: {views} views on {date}.",
+      "sparklineNone": "No readings yet. Platforms can take up to 48 hours to report.",
+      "metrics": {
+        "views": "Views",
+        "reach": "Reach",
+        "likes": "Likes",
+        "comments": "Comments",
+        "shares": "Shares",
+        "saves": "Saves",
+        "avgWatch": "Average watch time",
+        "watchTime": "Total watch time"
+      },
+      "seconds": "{value} s",
+      "notReported": "Not reported",
+      "campaign": "Campaign",
+      "language": "Language",
+      "kind": "Media",
+      "posted": "Posted",
+      "account": "Account",
+      "type": "Content type",
+      "source": "Label",
+      "day": "Day"
+    },
+    "export": "Export CSV",
+    "empty": {
+      "title": "Nothing measured yet",
+      "body": "Connect an Instagram, Facebook or Bluesky account. Posts published from here are measured, and Instagram and Facebook videos are imported.",
+      "action": "Connect an account"
+    },
+    "unlabelled": "Not labelled",
+    "truncated": "Only the newest {count} items are shown and counted.",
+    "comparisonWindow": "Compared over the last {days} days, because comparisons use items at least 14 days old."
   }
 }

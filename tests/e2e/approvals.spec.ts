@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addMember, ready, signUp, uniqueEmail, workspaceId } from "./helpers";
+import { addMember, confirmAgreedFacts, ready, signUp, uniqueEmail, workspaceId } from "./helpers";
 
 const panel = (page: Page) => page.getByTestId("review-panel");
 
@@ -34,6 +34,8 @@ test("an approval rule keeps a reviewer from approving a post with a discount, a
   await ready(page);
   await page.getByTestId("file-input").setInputFiles("tests/fixtures/notes.docx");
   await expect(page.getByTestId("source-row").locator("[data-status]")).toHaveAttribute("data-status", "ready", { timeout: 45_000 });
+  // Prices wait for a person (M13): confirm what the checks agreed on, as the owner would.
+  await confirmAgreedFacts(page, ws);
   await page.goto(`/${ws}/campaigns/new`);
   await ready(page);
   await page.getByLabel("Campaign name").fill("Spring sale");
@@ -43,7 +45,7 @@ test("an approval rule keeps a reviewer from approving a post with a discount, a
   await expect(page).toHaveURL(/\/campaigns\/[0-9a-f-]{36}$/);
   await expect(page.getByText("Posts written", { exact: true })).toBeVisible({ timeout: 60_000 });
   await ready(page);
-  await page.locator('[data-testid="post-card"][data-channel="facebook"][data-language="en"]').getByRole("link", { name: "Review" }).click();
+  await page.locator('[data-testid="post-card"][data-channel="facebook"][data-language="en"]').getByRole("link", { name: "Review", exact: true }).click();
   await expect(page).toHaveURL(/\/posts\/[0-9a-f-]{36}$/);
   await ready(page);
   const url = page.url();

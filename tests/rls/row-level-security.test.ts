@@ -84,7 +84,14 @@ describe("functions", () => {
          order by 1`,
       );
       // Meta's callbacks arrive without a session: they can only leave a request for the job runner to verify.
-      expect(rows).toEqual([{ fn: "receive_meta_revocation(text,text,text)" }, { fn: "schema_ready()" }]);
+      // The local demo sign-in screen lists its accounts and turns them off before anyone signs in; it acts only
+      // on demo identities, which only a local seed or a test creates, so on a hosted database it does nothing.
+      expect(rows).toEqual([
+        { fn: "demo_identity_list()" },
+        { fn: "receive_meta_revocation(text,text,text)" },
+        { fn: "schema_ready()" },
+        { fn: "set_demo_identity_disabled(text,boolean)" },
+      ]);
     }));
 
   it("in the private schema are not exposed through the Data API", () =>

@@ -67,6 +67,17 @@ the background: text is read page by page, embedded, and facts are pulled out
 for review. Facts can be confirmed, rejected or corrected, and show the page
 they came from.
 
+Every fact is then checked again on its own: its value must be written in the
+text it came from, a second reading of that text must agree (a model with
+`AI_CHAIN_CROSSCHECK` set, otherwise a rule-based pass over prices,
+discounts, dates and contacts), and the same subject with another value in
+another source is a conflict. The Facts page lists them by what is left to
+do: **Needs a person** (every price, discount and date, and anything the
+checks did not agree on), **In use** (agreed facts the AI may already use,
+listed for review), **Confirmed** and **Rejected**. Conflicts are shown side
+by side with "Use this value". Generation uses only confirmed facts and
+agreed ones that need no person.
+
 Each workspace has 300 MB of storage. Files count by their real size, checked
 after upload; a refused file is removed and stops counting. Deleting an item
 frees its space at once; its stored files are removed by the job runner a few
@@ -100,7 +111,9 @@ Campaigns > New campaign takes a name, audience, objective, desired action,
 link, key message, languages, channels and the fact sources to use. The posts
 are written in the background: the first language, then each further language
 written natively, then checked. A detail the sources do not give (an end date,
-say) shows as a chip in the copy and a flag; supplying it fills every post that
+say) shows as a chip in the copy and a flag, which says so when the sources do
+give it but a person has not confirmed it yet; once they have, Write the posts
+again uses it; supplying it fills every post that
 has the chip, each in its own language, and can save it as a confirmed fact for
 this campaign. Every number, price, date and link must come from a fact the
 post cites, the campaign form, or a value someone supplied, or it is flagged;
@@ -201,6 +214,7 @@ and set the chains, for example:
 
 ```
 AI_CHAIN_EXTRACT=google:gemini-3.5-flash-lite,google:gemini-3.6-flash
+AI_CHAIN_CROSSCHECK=google:gemini-3.5-flash-lite
 AI_CHAIN_VISION=google:gemini-3.5-flash-lite,google:gemini-3.6-flash
 AI_CHAIN_DOCUMENT=google:gemini-3.5-flash-lite,google:gemini-3.6-flash
 AI_CHAIN_DRAFT=google:gemini-3.5-flash-lite,google:gemini-3.6-flash

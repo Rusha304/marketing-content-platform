@@ -1,3 +1,4 @@
+import { RetryLaterError } from "@/lib/jobs/errors";
 import { handlers } from "@/lib/jobs/handlers";
 import type { Job } from "@/lib/jobs/runner";
 import { anonClient, type Db, type TestUser } from "@/tests/rls/clients";
@@ -87,6 +88,32 @@ async function removeFolder(service: Db, bucket: string, prefix: string) {
 }
 
 /** Deletes workspaces with their rows (by cascade) and their stored files. */
+/**
+ * Of these workspaces, the ones holding a real (not mock) connected account,
+ * such as the owner's own Bluesky. They are never deleted: renamed
+ * "… (previous)" and kept beside the new demo.
+ */
+export async function keepWorkspacesWithRealAccounts(service: Db, ids: string[]): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const real = must(
+    await service
+      .from("social_accounts")
+      .select("workspace_id")
+      .in("workspace_id", ids)
+      .neq("status", "disconnected")
+      .or("meta->>mock.is.null,meta->>mock.neq.true"),
+    "look for real connected accounts",
+  );
+  const kept = [...new Set(real.map((row) => row.workspace_id))];
+  for (const ws of kept) {
+    const row = must(await service.from("workspaces").select("name").eq("id", ws).single(), "read a kept workspace");
+    if (!row.name.endsWith(" (previous)")) {
+      check(await service.from("workspaces").update({ name: `${row.name.slice(0, 60)} (previous)` }).eq("id", ws), "rename a kept workspace");
+    }
+  }
+  return kept;
+}
+
 export async function deleteWorkspaces(service: Db, ids: string[]) {
   for (const ws of ids) {
     for (const bucket of BUCKETS) await removeFolder(service, bucket, ws);
@@ -140,6 +167,14 @@ export async function drain(service: Db, ws: string, timeoutMs = 180_000) {
       try {
         await handlers[mine.type]({ db: service, job: mine as Job });
       } catch (error) {
+        if (error instanceof RetryLaterError) {
+          // Held on purpose (drafting waits for the facts' checks): due again at once here, where nothing else runs.
+          check(
+            await service.from("jobs").update({ status: "queued", locked_at: null, attempts: job.attempts }).eq("id", mine.id),
+            `hold the ${mine.type} job`,
+          );
+          continue;
+        }
         const reason = error instanceof Error ? error.message : String(error);
         await service
           .from("jobs")

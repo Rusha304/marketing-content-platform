@@ -1,8 +1,11 @@
 import type { Database } from "@/lib/db/types";
 import { classifyContent, syncAccountMedia, syncMetrics } from "@/lib/jobs/handlers/analytics";
+import { crosscheckFacts } from "@/lib/jobs/handlers/crosscheck";
 import { ingestEmbed } from "@/lib/jobs/handlers/embed";
 import { ingestExtract } from "@/lib/jobs/handlers/extract";
 import { ingestFacts } from "@/lib/jobs/handlers/facts";
+import { emailSecurityAlerts } from "@/lib/jobs/handlers/alerts";
+import { checkIdpSession } from "@/lib/jobs/handlers/idp";
 import { publishPost, refreshToken } from "@/lib/jobs/handlers/publish";
 import { computeRecommendations } from "@/lib/jobs/handlers/recommendations";
 import { ingestStyle } from "@/lib/jobs/handlers/style";
@@ -24,6 +27,9 @@ export const handlers: Record<JobType, JobHandler> = {
   verify_claims: verifyClaimsJob,
   publish_post: publishPost,
   refresh_token: refreshToken,
+  check_idp_session: checkIdpSession,
+  email_security_alerts: emailSecurityAlerts,
+  crosscheck_facts: crosscheckFacts,
   sync_account_media: syncAccountMedia,
   sync_metrics: syncMetrics,
   classify_content: classifyContent,

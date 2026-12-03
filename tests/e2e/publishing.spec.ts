@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { ready, signUp, uniqueEmail, workspaceId } from "./helpers";
+import { confirmAgreedFacts, ready, signUp, uniqueEmail, workspaceId } from "./helpers";
 
 /** Signs up and writes an English campaign from notes.docx in mock mode, then returns to its page. */
 async function campaign(page: Page) {
@@ -10,6 +10,7 @@ async function campaign(page: Page) {
   await ready(page);
   await page.getByTestId("file-input").setInputFiles("tests/fixtures/notes.docx");
   await expect(page.getByTestId("source-row").locator("[data-status]")).toHaveAttribute("data-status", "ready", { timeout: 45_000 });
+  await confirmAgreedFacts(page, ws);
   await page.goto(`/${ws}/campaigns/new`);
   await ready(page);
   await page.getByLabel("Campaign name").fill("Spring sale");

@@ -29,8 +29,10 @@ export default async function AccessPage({ params }: PageProps<"/access/[workspa
   if (!isBlockedReason(reason)) notFound();
 
   const t = await getTranslations();
-  const providers = (access?.providers ?? ["google", "azure"])
-    .filter((provider): provider is "google" | "azure" => provider === "google" || provider === "azure")
+  // In the order the sign-in page offers them.
+  const accepted = access?.providers ?? ["google", "azure"];
+  const providers = (["google", "azure"] as const)
+    .filter((provider) => accepted.includes(provider))
     .map((provider) => t(`providers.${provider}`))
     .join(t("access.or"));
   // Another workspace can still be open to a suspended member; a session that fails here may reach none.
