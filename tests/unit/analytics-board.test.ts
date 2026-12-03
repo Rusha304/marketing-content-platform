@@ -146,3 +146,17 @@ describe("CSV cells", () => {
     expect(csvCell(value)).toBe(expected);
   });
 });
+
+describe("counts beside a median", () => {
+  it("count only the items that median is of", () => {
+    const measured = measure(
+      [
+        item(1, { daysAgo: 20, contentType: "promotional", views: 400 }),
+        item(2, { daysAgo: 22, contentType: "promotional", provider: "bluesky", primary: "engagements", views: null, engagements: 5 }),
+      ],
+      NOW,
+      "UTC",
+    );
+    expect(byType(measured)).toEqual([expect.objectContaining({ type: "promotional", n: 2, nViews: 1, views: 400 })]);
+  });
+});

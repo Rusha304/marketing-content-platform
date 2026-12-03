@@ -34,7 +34,6 @@ export function ChartFrame({
         variant="ghost"
         size="xs"
         className="self-start text-muted-foreground"
-        aria-pressed={asTable}
         onClick={() => setAsTable((value) => !value)}
       >
         {asTable ? t("showChart") : t("showTable")}

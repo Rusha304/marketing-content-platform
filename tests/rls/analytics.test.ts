@@ -342,3 +342,33 @@ describe("housekeeping", () => {
       expect(old.length).toBeGreaterThan(3);
     }));
 });
+
+describe("what the M16 review found", () => {
+  it("lets a post's second type change reach its items too", async () => {
+    const ws = await workspace("Second change");
+    const account = await connect(ws, "bluesky", "did:plc:second");
+    const { post } = await publishedPost(ws, account, "at://did:plc:second/app.bsky.feed.post/1");
+    await owner.client.rpc("set_post_content_type", { post, new_type: "behind_the_scenes" });
+    await owner.client.rpc("set_post_content_type", { post, new_type: "interactive" });
+    expect((await items(ws, account))[0]).toMatchObject({ content_type: "interactive", content_type_source: "person" });
+  });
+
+  it("never writes imported videos back for an account that was disconnected meanwhile", async () => {
+    const ws = await workspace("Late import");
+    const ig = await connect(ws, "instagram");
+    expect((await owner.client.rpc("disconnect_social_account", { account: ig })).error).toBeNull();
+    const late = await db.from("content_items").insert({ workspace_id: ws, origin: "imported", social_account_id: ig, provider: "instagram", external_id: "late-1", media_kind: "reel", published_at: new Date().toISOString() }).select("id");
+    expect(late.error).toBeNull();
+    expect(late.data).toEqual([]);
+    expect(await items(ws, ig)).toEqual([]);
+  });
+
+  it("does not restart an import already under way", async () => {
+    const ws = await workspace("Under way");
+    const ig = await connect(ws, "instagram");
+    await db.rpc("enqueue_job", { ws, job: "sync_account_media", job_payload: { account: ig, cursor: "25", page: 1 }, key: `sync_account_media:${ig}` });
+    expect((await requestSync(owner, ws)).data).toBe(0);
+    const job = await db.from("jobs").select("payload").eq("dedupe_key", `sync_account_media:${ig}`).single();
+    expect(job.data?.payload).toMatchObject({ cursor: "25", page: 1 });
+  });
+});

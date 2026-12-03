@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { ITEM_COLUMNS, toInputs } from "@/lib/analytics/inputs";
+import { allItems, MAX_ITEMS } from "@/lib/analytics/items";
 import { measure, type Measured } from "@/lib/analytics/measure";
 import type { Tone } from "@/lib/analytics/taxonomy";
 import { analyticsInfo } from "@/lib/channels/analytics/registry";
@@ -9,8 +10,7 @@ import { createClient } from "@/lib/db/server";
 import type { Database } from "@/lib/db/types";
 import { env } from "@/lib/env";
 
-/** A workspace's items for the board and the strategy pages: at most this many, newest first. */
-export const MAX_ITEMS = 5000;
+export { MAX_ITEMS };
 
 const DETAIL_COLUMNS = `${ITEM_COLUMNS}, origin, caption, permalink, content_type_source, latest_reach, latest_watch_time_sec, latest_avg_watch_sec, metrics_at`;
 
@@ -62,15 +62,20 @@ export interface Measurements {
 }
 
 /** Every item of the workspace, measured against its own account, with the accounts and campaign names. */
-export async function measurements(workspace: { id: string; timezone: string }, now = new Date()): Promise<Measurements> {
+export async function measurements(
+  workspace: { id: string; timezone: string },
+  now = new Date(),
+  { details = true }: { details?: boolean } = {},
+): Promise<Measurements> {
   const supabase = await createClient();
   const [items, accounts, syncs] = await Promise.all([
-    supabase.from("content_items").select(DETAIL_COLUMNS).eq("workspace_id", workspace.id).order("published_at", { ascending: false }).limit(MAX_ITEMS + 1),
+    // Summaries (the dashboard) need no captions or links.
+    allItems<ItemRow>(supabase, workspace.id, details ? DETAIL_COLUMNS : ITEM_COLUMNS),
     supabase.from("social_accounts_safe").select("id, provider, display_name, handle, status, scopes, meta").eq("workspace_id", workspace.id).order("created_at"),
     supabase.from("analytics_syncs").select("social_account_id, status, last_synced_at, item_count").eq("workspace_id", workspace.id),
   ]);
-  if (items.error || accounts.error || syncs.error) throw new Error("Could not load analytics");
-  const rows = (items.data as unknown as ItemRow[]).slice(0, MAX_ITEMS);
+  if (accounts.error || syncs.error) throw new Error("Could not load analytics");
+  const rows = items.rows;
   const campaignIds = [...new Set(rows.map((row) => row.campaign_id).filter((id): id is string => id !== null))];
   const campaigns = new Map<string, string>();
   const tones = new Map<string, Tone | null>();
@@ -105,7 +110,7 @@ export async function measurements(workspace: { id: string; timezone: string }, 
         };
       }),
     campaigns,
-    truncated: (items.data?.length ?? 0) > MAX_ITEMS,
+    truncated: items.truncated,
   };
 }
 

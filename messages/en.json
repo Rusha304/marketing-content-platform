@@ -578,8 +578,9 @@
       "rate": "Engagement rate",
       "items": "Posts and videos",
       "change": "{change} on the previous {days} days",
-      "noEarlier": "Nothing in the previous {days} days",
-      "notCounted": "Not counted"
+      "noEarlier": "Nothing earlier to compare with",
+      "notCounted": "Not counted",
+      "maturing": "{count, plural, one {# item is} other {# items are}} less than 14 days old and may still gain views, so this period can look lower than the last."
     },
     "views": {
       "title": "Views by week posted",
@@ -595,7 +596,7 @@
       "views": "Median views",
       "rate": "Median engagement rate",
       "n": "Items",
-      "summary": "{type} has the highest median views, {views}, across {count, plural, one {# item} other {# items}} at least 14 days old.",
+      "summary": "{type} has the highest median views, {views}, over its {count, plural, one {# item} other {# items}} at least 14 days old.",
       "summaryNone": "Comparisons use items at least 14 days old, and none are yet.",
       "maturing": "{count, plural, one {# newer item is} other {# newer items are}} left out until {count, plural, one {it is} other {they are}} 14 days old.",
       "tableCaption": "Median views and engagement rate by content type"
@@ -686,7 +687,8 @@
       "posted": "Posted",
       "account": "Account",
       "type": "Content type",
-      "source": "Label"
+      "source": "Label",
+      "day": "Day"
     },
     "export": "Export CSV",
     "empty": {
@@ -694,7 +696,9 @@
       "body": "Connect an Instagram, Facebook or Bluesky account. Posts published from here are measured, and Instagram and Facebook videos are imported.",
       "action": "Connect an account"
     },
-    "unlabelled": "Not labelled"
+    "unlabelled": "Not labelled",
+    "truncated": "Only the newest {count} items are shown and counted.",
+    "comparisonWindow": "Compared over the last {days} days, because comparisons use items at least 14 days old."
   },
   "assets": {
     "title": "Assets",

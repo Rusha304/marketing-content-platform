@@ -1361,4 +1361,41 @@ permissions.
 - Mock data is labelled "Demo data".
 - The dashboard gains the views of the last 30 days, and Analytics joins the
   Overview group in the sidebar.
-- The board loads at most 5,000 items per workspace, newest first.
+- The board loads at most 5,000 items per workspace, newest first, a page at
+  a time. It says so when there are more.
+
+**What the review changed.** An 8-agent review (finders, then sceptics)
+confirmed 18 findings, all fixed with tests:
+- **Database:**
+  - a post's second type change now reaches its items;
+  - an import that was running when its account was disconnected or wiped can
+    no longer write videos, or its sync state, back. A trigger takes a share
+    lock on the account and refuses inactive or wiped accounts;
+  - "Sync now" and the schedule leave an import already under way alone, so
+    its cursor is kept.
+- **Jobs:**
+  - one media item with no insights no longer turns a metric off for the
+    whole account;
+  - Facebook moves on from Reels to other videos at the import window's
+    start, instead of stopping;
+  - the mock lists newest first, as the platforms do, so a late sync imports
+    everything.
+- **Numbers:**
+  - the Data API returns at most 1,000 rows a request, so items are now read
+    a page at a time;
+  - a note says that newer items are still gaining views, which makes the
+    current period look lower than the last;
+  - the type comparison and heatmap look back at least 90 days, since they
+    use items 14 days old;
+  - counts beside a median count only the items it is of;
+  - strategy comparisons can reach "strong" on their p-value;
+  - a tile with nothing earlier says so, without claiming nothing was
+    posted.
+- **Interface:**
+  - after "Sync now" the board refreshes for one minute, then stops;
+  - the item sheet is wide enough on phones, and its sparkline has its table;
+  - "Reconnect to turn on analytics" goes away once the scopes are granted;
+  - the Korean wording is fixed;
+  - words never get the tight tracking meant for figures.
+- **Refuted, so left as is:** the fallback baseline using later posts. It is
+  the documented rule for an account's first posts.

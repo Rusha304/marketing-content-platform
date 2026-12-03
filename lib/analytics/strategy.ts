@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { DAYPARTS, type Measured } from "@/lib/analytics/measure";
-import { bootstrapInterval, confidenceLabel, iqr, mannWhitney, median, MIN_ITEMS, type Confidence } from "@/lib/analytics/stats";
+import { bootstrapInterval, comparisonLabel, confidenceLabel, iqr, mannWhitney, median, MIN_ITEMS, type Confidence } from "@/lib/analytics/stats";
 import { CONTENT_TYPES, TONES } from "@/lib/analytics/taxonomy";
 import { CHANNELS } from "@/lib/campaigns/model";
 
@@ -79,7 +79,7 @@ export function compareStrategies(definitions: StrategyDefinition[], items: read
       const test = mannWhitney(mine.map(logLift), lifts[0]!.map(logLift));
       const n = Math.min(mine.length, lifts[0]!.length);
       versusFirst = test
-        ? { p: test.p, confidence: confidenceLabel({ n, p: test.p, low: null, high: null }) }
+        ? { p: test.p, confidence: comparisonLabel(n, test.p) }
         : { p: 1, confidence: "not_enough_data" };
     }
     return {

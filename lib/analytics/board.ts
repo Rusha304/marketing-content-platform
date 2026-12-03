@@ -135,7 +135,9 @@ export function weeklyViews(items: readonly Measured[], now: Date, days: number,
 
 export interface TypeRow {
   type: ContentType;
+  /** Mature items of the type, and how many of them have a view count. */
   n: number;
+  nViews: number;
   views: number | null;
   rate: number | null;
 }
@@ -146,7 +148,7 @@ export function byType(items: readonly Measured[]): TypeRow[] {
     const mine = items.filter((item) => item.mature && item.contentType === type);
     const views = mine.map((item) => item.views).filter((value): value is number => value !== null);
     const rates = mine.map((item) => item.engagementRate).filter((value): value is number => value !== null);
-    return { type, n: mine.length, views: median(views), rate: median(rates) };
+    return { type, n: mine.length, nViews: views.length, views: median(views), rate: median(rates) };
   }).filter((row) => row.n > 0);
 }
 

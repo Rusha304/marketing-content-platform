@@ -78,6 +78,8 @@ export interface AnalyticsContext {
   /** When the account was connected: the mock's videos are dated before it. */
   connectedAt: Date;
   now: Date;
+  /** The import window's start: a listing stops paging once it reaches older media. */
+  since: Date;
 }
 
 export interface AnalyticsAdapter {

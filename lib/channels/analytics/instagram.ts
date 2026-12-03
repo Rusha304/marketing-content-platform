@@ -142,18 +142,20 @@ async function itemMetrics(
       return values ? valuesOf(values) : null;
     }
     if (!isInvalidParameter(reply) || attempt > 0) return failureOf(reply, "Instagram");
-    // Which metric was refused is not said: try each alone, once, and drop the ones refused.
+    // Which metric was refused is not said: try each alone, once.
+    const refused: string[] = [];
     for (const metric of metrics) {
       const single = await graphGet(http, url(`${item.externalId}/insights`, { metric, access_token: token }));
-      if (isInvalidParameter(single)) {
-        unsupported.add(key(set, metric));
-        found.push(key(set, metric));
-      } else if (single.kind !== "ok") {
-        return failureOf(single, "Instagram");
-      }
+      if (isInvalidParameter(single)) refused.push(metric);
+      else if (single.kind !== "ok") return failureOf(single, "Instagram");
     }
-    // Every metric refused: the media itself has no insights (inside a carousel, say).
-    if (metrics.every((metric) => unsupported.has(key(set, metric)))) return null;
+    // Every metric refused: this media has no insights (inside a carousel, say).
+    // That says nothing about the account, so nothing is turned off.
+    if (refused.length === metrics.length) return null;
+    for (const metric of refused) {
+      unsupported.add(key(set, metric));
+      found.push(key(set, metric));
+    }
   }
   return null;
 }
@@ -183,8 +185,11 @@ export const instagramAnalytics: AnalyticsAdapter = {
     if (reply.kind !== "ok") return failureOf(reply, "Instagram");
     const paging = isRecord(reply.body.paging) ? reply.body.paging : {};
     const after = isRecord(paging.cursors) && typeof paging.cursors.after === "string" ? paging.cursors.after : null;
-    const next = typeof paging.next === "string" && after ? JSON.stringify({ after, basic }) : null;
-    return { ok: true, items: mediaOf(reply.text, reply.body), next };
+    const items = mediaOf(reply.text, reply.body);
+    // Newest first: once a page reaches past the import window, there is nothing more to read.
+    const past = items.some((item) => item.publishedAt < context.since);
+    const next = typeof paging.next === "string" && after && !past ? JSON.stringify({ after, basic }) : null;
+    return { ok: true, items, next };
   },
 
   async fetchMetrics(account, items, context): Promise<MetricsResult> {

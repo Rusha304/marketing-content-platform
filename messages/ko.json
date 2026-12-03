@@ -578,8 +578,9 @@
       "rate": "반응률",
       "items": "게시물과 동영상",
       "change": "이전 {days}일 대비 {change}",
-      "noEarlier": "이전 {days}일에는 항목이 없습니다",
-      "notCounted": "집계 안 됨"
+      "noEarlier": "비교할 이전 항목이 없습니다",
+      "notCounted": "집계 안 됨",
+      "maturing": "게시한 지 14일이 안 된 항목 {count, plural, other {#개}}는 조회수가 더 늘 수 있어, 이번 기간이 이전보다 낮아 보일 수 있습니다."
     },
     "views": {
       "title": "게시한 주별 조회수",
@@ -595,7 +596,7 @@
       "views": "조회수 중앙값",
       "rate": "반응률 중앙값",
       "n": "항목 수",
-      "summary": "게시한 지 14일이 지난 항목 {count, plural, other {#개}} 중 {type}의 조회수 중앙값이 {views}회로 가장 높습니다.",
+      "summary": "{type}의 조회수 중앙값이 {views}회로 가장 높습니다. 게시한 지 14일이 지난 {type} 항목 {count, plural, other {#개}}를 기준으로 했습니다.",
       "summaryNone": "비교는 게시한 지 14일이 지난 항목으로 하며, 아직 그런 항목이 없습니다.",
       "maturing": "최근 항목 {count, plural, other {#개}}는 14일이 지날 때까지 비교에서 제외됩니다.",
       "tableCaption": "콘텐츠 유형별 조회수와 반응률 중앙값"
@@ -686,7 +687,8 @@
       "posted": "게시일",
       "account": "계정",
       "type": "콘텐츠 유형",
-      "source": "분류"
+      "source": "분류",
+      "day": "날짜"
     },
     "export": "CSV 내보내기",
     "empty": {
@@ -694,7 +696,9 @@
       "body": "Instagram, Facebook 또는 Bluesky 계정을 연결하세요. 여기서 게시한 콘텐츠를 측정하고, Instagram과 Facebook 동영상은 가져옵니다.",
       "action": "계정 연결하기"
     },
-    "unlabelled": "분류 안 됨"
+    "unlabelled": "분류 안 됨",
+    "truncated": "가장 최근 항목 {count}개만 표시하고 집계합니다.",
+    "comparisonWindow": "비교는 게시한 지 14일이 지난 항목으로 하므로 최근 {days}일을 기준으로 합니다."
   },
   "assets": {
     "title": "소재",

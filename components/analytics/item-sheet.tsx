@@ -4,6 +4,7 @@ import { ExternalLinkIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { ChartFrame } from "@/components/analytics/chart-frame";
 import { Sparkline } from "@/components/analytics/sparkline";
 import { ContentTypeBadge } from "@/components/insights/content-type-badge";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -76,16 +77,39 @@ export function ItemSheet({
 
   return (
     <Sheet open onOpenChange={(open) => !open && router.push(closeHref, { scroll: false })}>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-md" data-testid="item-sheet">
+      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-md" data-testid="item-sheet">
         <SheetHeader>
           <SheetTitle>{t("title")}</SheetTitle>
           <SheetDescription className="line-clamp-4 whitespace-pre-line">{item.caption || t("notReported")}</SheetDescription>
         </SheetHeader>
         <div className="flex flex-col gap-5 px-4 pb-6">
-          <section className="flex flex-col gap-2" aria-label={t("sparkline")}>
-            <h3 className="text-sm font-medium">{t("sparkline")}</h3>
-            <Sparkline points={item.history} label={trend} />
-            <p className="text-sm text-muted-foreground">{trend}</p>
+          <section className="flex flex-col gap-2" aria-labelledby={`${item.id}-trend`}>
+            <h3 id={`${item.id}-trend`} className="text-sm font-medium">
+              {t("sparkline")}
+            </h3>
+            <ChartFrame
+              summary={trend}
+              chart={() => <Sparkline points={item.history} label={trend} />}
+              table={
+                <table className="w-full text-sm">
+                  <caption className="sr-only">{t("sparkline")}</caption>
+                  <thead>
+                    <tr className="border-b text-left text-muted-foreground">
+                      <th scope="col" className="py-1.5 pr-3 font-medium">{t("day")}</th>
+                      <th scope="col" className="py-1.5 text-right font-medium">{t("metrics.views")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {item.history.map((point) => (
+                      <tr key={point.day} className="border-b last:border-0">
+                        <th scope="row" className="py-1.5 pr-3 text-left font-normal tabular-nums">{day(point.day)}</th>
+                        <td className="py-1.5 text-right tabular-nums">{format.number(point.views)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              }
+            />
           </section>
           <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1.5 text-sm">
             {rows.map(([label, value]) => (
@@ -100,7 +124,6 @@ export function ItemSheet({
             <dd>
               {item.contentType ? <ContentTypeBadge type={item.contentType} label={types(`types.${item.contentType}`)} /> : types("post.none")}
               {item.contentTypeSource && <span className="block text-muted-foreground">{types(`sources.${item.contentTypeSource}`)}</span>}
-              {typeControl && <div className="mt-2">{typeControl}</div>}
             </dd>
             <dt className="text-muted-foreground">{t("account")}</dt>
             <dd className="min-w-0 truncate">
@@ -127,6 +150,7 @@ export function ItemSheet({
               </>
             )}
           </dl>
+          {typeControl && <div className="-mt-2">{typeControl}</div>}
           {item.permalink && (
             <a href={item.permalink} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 self-start text-sm underline-offset-4 hover:underline">
               {t("open", { provider: item.providerName })}

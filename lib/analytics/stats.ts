@@ -159,3 +159,15 @@ export function confidenceLabel(input: { n: number; p: number | null; low: numbe
   if ((input.p !== null && input.p < 0.1) || clear) return "suggestive";
   return "inconclusive";
 }
+
+/**
+ * How sure a comparison of two groups is, from the smaller group's size and
+ * the Mann–Whitney p-value: strong at 8 items or more and p below 0.01,
+ * suggestive below 0.1, otherwise inconclusive; under 5 items, not enough data.
+ */
+export function comparisonLabel(n: number, p: number | null): Confidence {
+  if (n < MIN_ITEMS || p === null) return "not_enough_data";
+  if (n >= 8 && p < 0.01) return "strong";
+  if (p < 0.1) return "suggestive";
+  return "inconclusive";
+}

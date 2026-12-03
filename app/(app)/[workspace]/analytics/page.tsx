@@ -45,7 +45,11 @@ export default async function AnalyticsPage({ params, searchParams }: PageProps<
   const scoped = data.measured.filter((item) => matchesFilters(item, filters));
   const current = scoped.filter((item) => inPeriod(item, now, filters.days));
   const previous = scoped.filter((item) => inPeriod(item, now, filters.days, 1));
-  const sums = totals(current);
+  // Comparisons use items at least 14 days old, so they look back at least 90 days whatever the period.
+  const comparisonDays = Math.max(filters.days, 90);
+  const compared = scoped.filter((item) => inPeriod(item, now, comparisonDays));
+  // An empty period has no views rather than views nobody reported.
+  const sums = current.length === 0 ? { views: 0, engagements: 0, rate: null, count: 0 } : totals(current);
   const before = totals(previous);
   const languages = [...new Set(data.measured.map((item) => item.language).filter((tag): tag is string => tag !== null))].sort();
   const accountNames = new Map(data.accounts.map((account) => [account.id, account.name]));
@@ -55,7 +59,7 @@ export default async function AnalyticsPage({ params, searchParams }: PageProps<
     { key: "views", value: sums.views, previous: before.views, show: (value: number | null) => (value === null ? t("kpis.notCounted") : format.number(value)) },
     { key: "engagements", value: sums.engagements, previous: before.engagements, show: (value: number | null) => (value === null ? t("kpis.notCounted") : format.number(value)) },
     { key: "rate", value: sums.rate, previous: before.rate, show: percent },
-    { key: "items", value: sums.count, previous: previous.length ? before.count : null, show: (value: number | null) => format.number(value ?? 0) },
+    { key: "items", value: sums.count, previous: before.count, show: (value: number | null) => format.number(value ?? 0) },
   ] as const;
 
   const selected = typeof query.item === "string" ? data.rows.get(query.item) : undefined;
@@ -122,7 +126,8 @@ export default async function AnalyticsPage({ params, searchParams }: PageProps<
         ) : (
           <ul className="flex flex-wrap gap-2" data-testid="analytics-accounts">
             {data.accounts.map((account) => {
-              const status = account.needsScopes ? "needs_scopes" : account.metrics ? (account.sync ?? "idle") : "unsupported";
+              const synced = account.sync === "needs_scopes" ? "idle" : (account.sync ?? "idle");
+              const status = account.needsScopes ? "needs_scopes" : account.metrics ? synced : "unsupported";
               return (
                 <li key={account.id} className="flex min-w-0 flex-col rounded-lg border bg-card px-3 py-2 text-sm" data-sync={status}>
                   <span className="min-w-0 truncate font-medium">
@@ -234,26 +239,38 @@ export default async function AnalyticsPage({ params, searchParams }: PageProps<
             </Link>
           </form>
 
-          <section aria-labelledby="kpi-title">
+          <section aria-labelledby="kpi-title" className="flex flex-col gap-2">
             <h2 id="kpi-title" className="sr-only">
               {t("kpis.title")}
             </h2>
             <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="analytics-kpis">
               {kpis.map((kpi) => {
-                const delta = kpi.key === "items" ? change(kpi.value, kpi.previous) : change(kpi.value, kpi.previous);
+                const delta = change(kpi.value, kpi.previous);
                 return (
                   <li key={kpi.key} className="flex flex-col gap-3 rounded-xl border bg-card p-4" data-kpi={kpi.key}>
                     <span className="text-sm text-muted-foreground">{t(`kpis.${kpi.key}`)}</span>
-                    <span className="text-[1.75rem] leading-none font-medium tracking-tight tabular-nums">{kpi.show(kpi.value)}</span>
-                    <span className="text-xs text-muted-foreground tabular-nums">
-                      {delta === null
-                        ? t("kpis.noEarlier", { days: filters.days })
-                        : t("kpis.change", { change: format.number(delta, { style: "percent", signDisplay: "exceptZero", maximumFractionDigits: 0 }), days: filters.days })}
-                    </span>
+                    {kpi.value === null ? (
+                      <span className="text-sm">{kpi.show(kpi.value)}</span>
+                    ) : (
+                      <span className="text-[1.75rem] leading-none font-medium tracking-tight tabular-nums">{kpi.show(kpi.value)}</span>
+                    )}
+                    {previous.length === 0 ? (
+                      <span className="text-xs text-muted-foreground">{t("kpis.noEarlier")}</span>
+                    ) : (
+                      delta !== null && (
+                        <span className="text-xs text-muted-foreground tabular-nums">
+                          {t("kpis.change", { change: format.number(delta, { style: "percent", signDisplay: "exceptZero", maximumFractionDigits: 0 }), days: filters.days })}
+                        </span>
+                      )
+                    )}
                   </li>
                 );
               })}
             </ul>
+            {current.some((item) => !item.mature) && (
+              <p className="text-xs text-muted-foreground">{t("kpis.maturing", { count: current.filter((item) => !item.mature).length })}</p>
+            )}
+            {data.truncated && <p className="text-xs text-muted-foreground">{t("truncated", { count: data.measured.length })}</p>}
           </section>
 
           <div className="grid gap-6 xl:grid-cols-2">
@@ -270,7 +287,8 @@ export default async function AnalyticsPage({ params, searchParams }: PageProps<
               <h2 id="types-title" className="font-medium">
                 {t("byType.title")}
               </h2>
-              <TypeChart rows={byType(current)} labels={labels} maturing={current.filter((item) => !item.mature).length} />
+              {comparisonDays > filters.days && <p className="text-xs text-muted-foreground">{t("comparisonWindow", { days: comparisonDays })}</p>}
+              <TypeChart rows={byType(compared)} labels={labels} maturing={compared.filter((item) => !item.mature).length} />
             </section>
           </div>
 
@@ -278,7 +296,8 @@ export default async function AnalyticsPage({ params, searchParams }: PageProps<
             <h2 id="heatmap-title" className="font-medium">
               {t("heatmap.title")}
             </h2>
-            <Heatmap cells={heatmap(current)} timeZone={workspace.timezone} />
+            {comparisonDays > filters.days && <p className="text-xs text-muted-foreground">{t("comparisonWindow", { days: comparisonDays })}</p>}
+            <Heatmap cells={heatmap(compared)} timeZone={workspace.timezone} />
           </section>
 
           <section aria-labelledby="list-title" className="flex flex-col gap-3 rounded-xl border bg-card p-5">

@@ -16,9 +16,10 @@ export function TypeChart({ rows, labels, maturing }: { rows: TypeRow[]; labels:
   const withViews = rows.filter((row) => row.views !== null);
   const best = [...withViews].sort((a, b) => b.views! - a.views!)[0];
   const config = { views: { label: t("views"), color: "var(--chart-1)" } } satisfies ChartConfig;
-  const data = withViews.map((row) => ({ type: labels[row.type], key: row.type, views: Math.round(row.views!), n: row.n }));
+  // The count beside a bar is how many items that median is of.
+  const data = withViews.map((row) => ({ type: labels[row.type], key: row.type, views: Math.round(row.views!), n: row.nViews }));
   const percent = (value: number | null) => (value === null ? "–" : format.number(value, { style: "percent", maximumFractionDigits: 1 }));
-  const summary = [best ? t("summary", { type: labels[best.type], views: format.number(Math.round(best.views!)), count: best.n }) : t("summaryNone")];
+  const summary = [best ? t("summary", { type: labels[best.type], views: format.number(Math.round(best.views!)), count: best.nViews }) : t("summaryNone")];
   if (maturing > 0) summary.push(t("maturing", { count: maturing }));
 
   return (
@@ -65,7 +66,7 @@ export function TypeChart({ rows, labels, maturing }: { rows: TypeRow[]; labels:
             {rows.map((row) => (
               <tr key={row.type} className="border-b last:border-0">
                 <th scope="row" className="py-1.5 pr-3 text-left font-normal">{labels[row.type]}</th>
-                <td className="py-1.5 pr-3 text-right tabular-nums">{format.number(row.n)}</td>
+                <td className="py-1.5 pr-3 text-right tabular-nums">{format.number(row.nViews)}</td>
                 <td className="py-1.5 pr-3 text-right tabular-nums">{row.views === null ? "–" : format.number(Math.round(row.views))}</td>
                 <td className="py-1.5 text-right tabular-nums">{percent(row.rate)}</td>
               </tr>

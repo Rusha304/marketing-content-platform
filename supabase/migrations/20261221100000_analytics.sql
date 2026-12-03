@@ -200,7 +200,7 @@ select private.track_published(s) from public.scheduled_posts s
 where s.status = 'published' and s.external_post_id is not null;
 
 -- A post's type, changed by the classifier or a person, follows to its items,
--- unless a person labelled the item itself.
+-- unless a person labelled the item itself to something else.
 create function private.post_type_to_items()
 returns trigger
 language plpgsql
@@ -208,11 +208,16 @@ security definer
 set search_path = ''
 as $$
 begin
+  -- A person's label on the post always reaches its items. Otherwise an item
+  -- follows unless a person labelled it, or it still shows the post's
+  -- previous label.
   update public.content_items i
   set content_type = new.content_type, content_type_source = new.content_type_source,
       content_type_confidence = new.content_type_confidence
   where i.post_variant_id = new.id and i.workspace_id = new.workspace_id
-    and i.content_type_source is distinct from 'person';
+    and (new.content_type_source = 'person'
+      or i.content_type_source is distinct from 'person'
+      or i.content_type is not distinct from old.content_type);
   return new;
 end;
 $$;
@@ -227,6 +232,61 @@ create trigger post_variants_type_to_items after update of content_type, content
 -------------------------------------------------------------------------------
 -- Disconnecting deletes imported data; a Meta deletion request deletes all
 -------------------------------------------------------------------------------
+
+-- An import that was already running when its account was disconnected or
+-- wiped must not write the videos back. The share lock waits for a disconnect
+-- in progress (which holds the account's row) and then sees its outcome; a
+-- disconnect that starts later waits for this insert, then deletes it.
+create function private.guard_import()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  account public.social_accounts;
+begin
+  if new.origin <> 'imported' then
+    return new;
+  end if;
+  select * into account from public.social_accounts a
+  where a.id = new.social_account_id and a.workspace_id = new.workspace_id
+  for share;
+  if account.id is null or account.status <> 'active' or account.external_id like 'removed:%' then
+    return null;
+  end if;
+  return new;
+end;
+$$;
+
+revoke execute on function private.guard_import() from public;
+
+create trigger content_items_guard_import before insert on public.content_items
+  for each row execute function private.guard_import();
+
+-- Nor does a late sync record state for such an account.
+create function private.guard_sync()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform 1 from public.social_accounts a
+  where a.id = new.social_account_id and a.workspace_id = new.workspace_id
+    and a.status = 'active' and a.external_id not like 'removed:%'
+  for share;
+  if not found then
+    return null;
+  end if;
+  return new;
+end;
+$$;
+
+revoke execute on function private.guard_sync() from public;
+
+create trigger analytics_syncs_guard before insert or update on public.analytics_syncs
+  for each row execute function private.guard_sync();
 
 -- A trigger rather than a change to the disconnect and revoke functions, so
 -- every way an account is disconnected or wiped is covered.
@@ -301,8 +361,25 @@ $$;
 revoke execute on function public.set_item_content_type(uuid, public.content_type) from public, anon;
 grant execute on function public.set_item_content_type(uuid, public.content_type) to authenticated;
 
--- "Sync now": queues every connected account of the workspace. Owners and
--- editors, six times an hour each.
+-- Whether an account's import is queued or running: queuing it again would
+-- replace its next-page cursor and start it over.
+create function private.sync_under_way(account uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.jobs j
+    where j.dedupe_key = 'sync_account_media:' || account::text and j.status in ('queued', 'running')
+  );
+$$;
+
+revoke execute on function private.sync_under_way(uuid) from public;
+
+-- "Sync now": queues every connected account of the workspace that is not
+-- already syncing. Owners and editors, six times an hour each.
 create function public.request_analytics_sync(ws uuid)
 returns int
 language plpgsql
@@ -319,6 +396,7 @@ begin
   perform private.take_rate_limit('analytics_sync', 6, interval '1 hour');
   for account in
     select a.id from public.social_accounts a where a.workspace_id = ws and a.status = 'active'
+      and not private.sync_under_way(a.id)
   loop
     perform private.enqueue_job(ws, 'sync_account_media', jsonb_build_object('account', account.id),
       'sync_account_media:' || account.id::text);
@@ -335,7 +413,7 @@ grant execute on function public.request_analytics_sync(uuid) to authenticated;
 -- Schedules
 -------------------------------------------------------------------------------
 
--- Every six hours, every active account is synced.
+-- Every six hours, every active account not already syncing is synced.
 create function private.enqueue_analytics_syncs()
 returns void
 language plpgsql
@@ -347,6 +425,7 @@ declare
 begin
   for account in
     select a.id, a.workspace_id from public.social_accounts a where a.status = 'active'
+      and not private.sync_under_way(a.id)
   loop
     perform private.enqueue_job(account.workspace_id, 'sync_account_media', jsonb_build_object('account', account.id),
       'sync_account_media:' || account.id::text);

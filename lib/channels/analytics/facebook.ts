@@ -166,14 +166,17 @@ async function insights(
     const reply = await graphGet(http, url(path, { metric: wanted.join(","), access_token: token }));
     if (reply.kind === "ok") return insightsOf(reply.body);
     if (!isInvalidParameter(reply) || attempt > 0) return failureOf(reply, "Facebook");
+    const refused: string[] = [];
     for (const metric of wanted) {
       const single = await graphGet(http, url(path, { metric, access_token: token }));
-      if (isInvalidParameter(single)) {
-        unsupported.add(`${set}:${metric}`);
-        found.push(`${set}:${metric}`);
-      } else if (single.kind !== "ok") {
-        return failureOf(single, "Facebook");
-      }
+      if (isInvalidParameter(single)) refused.push(metric);
+      else if (single.kind !== "ok") return failureOf(single, "Facebook");
+    }
+    // Every metric refused: this item has no insights, which says nothing about the account.
+    if (refused.length === wanted.length) return null;
+    for (const metric of refused) {
+      unsupported.add(`${set}:${metric}`);
+      found.push(`${set}:${metric}`);
     }
   }
   return null;
@@ -234,10 +237,13 @@ export const facebookAnalytics: AnalyticsAdapter = {
     if (reply.kind !== "ok") return failureOf(reply, "Facebook");
     const paging = isRecord(reply.body.paging) ? reply.body.paging : {};
     const after = isRecord(paging.cursors) && typeof paging.cursors.after === "string" ? paging.cursors.after : null;
+    const items = videosOf(reply.text, reply.body, state.edge);
+    // Newest first: a page that reaches past the import window ends this edge (Reels go on to /videos).
+    const past = items.some((item) => item.publishedAt < context.since);
     let next: string | null = null;
-    if (typeof paging.next === "string" && after) next = JSON.stringify({ edge: state.edge, after, basic });
+    if (typeof paging.next === "string" && after && !past) next = JSON.stringify({ edge: state.edge, after, basic });
     else if (state.edge === "video_reels") next = JSON.stringify({ edge: "videos", after: null, basic: false });
-    return { ok: true, items: videosOf(reply.text, reply.body, state.edge), next };
+    return { ok: true, items, next };
   },
 
   async fetchMetrics(account, items, context): Promise<MetricsResult> {

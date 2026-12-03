@@ -4,6 +4,7 @@ import { mockMedia, mockMetrics } from "@/lib/analytics/mock";
 import { recommend } from "@/lib/analytics/recommend";
 import {
   bootstrapInterval,
+  comparisonLabel,
   confidenceLabel,
   iqr,
   mannWhitney,
@@ -60,6 +61,13 @@ describe("statistics (golden values)", () => {
   it("shrinks thin groups towards the average more than thick ones", () => {
     expect(shrink([Math.log(3)], 0, 5)).toBeCloseTo(Math.log(3) / 6, 12);
     expect(Math.exp(shrink(Array(20).fill(Math.log(3)), 0, 5))).toBeCloseTo(3 ** (20 / 25), 10);
+  });
+
+  it("lets a comparison between two groups be strong on its p-value", () => {
+    expect(comparisonLabel(9, 0.001)).toBe("strong");
+    expect(comparisonLabel(6, 0.001)).toBe("suggestive");
+    expect(comparisonLabel(9, 0.3)).toBe("inconclusive");
+    expect(comparisonLabel(4, 0.0001)).toBe("not_enough_data");
   });
 
   it("labels confidence plainly and refuses under five items", () => {

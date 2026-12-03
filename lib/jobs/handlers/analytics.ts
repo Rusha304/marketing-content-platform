@@ -106,6 +106,7 @@ function contextFor(row: AccountRow, timeZone: string, unsupported: string[]): A
     timeZone,
     connectedAt: new Date(row.created_at),
     now: now(),
+    since: new Date(now().getTime() - IMPORT_DAYS * DAY_MS),
   };
 }
 
@@ -169,9 +170,9 @@ export async function syncAccountMedia({ db, job }: JobContext) {
         .upsert(recent.map((item) => importRow(row, item)), { onConflict: "workspace_id,provider,external_id", ignoreDuplicates: true });
       if (error) throw new Error(`Could not save imported videos: ${error.message}`);
     }
-    const oldest = Math.min(...result.items.map((item) => item.publishedAt.getTime()));
+    // The adapter stops paging at the window's start (and moves on to its next list, if it has one).
     const page = (payload.page ?? 0) + 1;
-    if (result.next && page < MAX_PAGES && !(result.items.length && oldest < since)) {
+    if (result.next && page < MAX_PAGES) {
       more = true;
       // Queued while this run holds the key, so it runs again with the next cursor once this one ends.
       await enqueue(db, row.workspace_id, "sync_account_media", { account: row.id, cursor: result.next, page }, `sync_account_media:${row.id}`);

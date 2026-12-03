@@ -10,7 +10,7 @@ import { measurements } from "@/lib/analytics/queries";
  */
 export async function DashboardViews({ workspace }: { workspace: { id: string; timezone: string } }) {
   const now = new Date();
-  const [t, format, data] = await Promise.all([getTranslations("dashboard.views"), getFormatter(), measurements(workspace, now)]);
+  const [t, format, data] = await Promise.all([getTranslations("dashboard.views"), getFormatter(), measurements(workspace, now, { details: false })]);
   const current = totals(data.measured.filter((item) => inPeriod(item, now, 30)));
   const before = totals(data.measured.filter((item) => inPeriod(item, now, 30, 1)));
   const delta = change(current.views, before.views);
@@ -20,9 +20,11 @@ export async function DashboardViews({ workspace }: { workspace: { id: string; t
         <EyeIcon aria-hidden className="size-4 shrink-0" />
         <span id="views-kpi-title">{t("title")}</span>
       </span>
-      <span className="text-[1.75rem] leading-none font-medium tracking-tight tabular-nums">
-        {current.views === null ? t("none") : format.number(current.views)}
-      </span>
+      {current.views === null ? (
+        <span className="text-sm">{t("none")}</span>
+      ) : (
+        <span className="text-[1.75rem] leading-none font-medium tracking-tight tabular-nums">{format.number(current.views)}</span>
+      )}
       {delta !== null && (
         <span className="text-sm text-muted-foreground tabular-nums">
           {t("change", { change: format.number(delta, { style: "percent", signDisplay: "exceptZero", maximumFractionDigits: 0 }) })}

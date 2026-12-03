@@ -5,6 +5,7 @@ import { MOCK_COUNTS, mockMedia, mockMetrics, mulberry32, seedFrom } from "@/lib
 import type { SocialAccount } from "@/lib/channels/adapter";
 import type { AnalyticsContext, MetricTarget } from "@/lib/channels/analytics";
 import { blueskyAnalytics } from "@/lib/channels/analytics/bluesky";
+import { mockAnalyticsAdapter } from "@/lib/channels/analytics/mock";
 import { facebookAnalytics } from "@/lib/channels/analytics/facebook";
 import { failureOf } from "@/lib/channels/analytics/graph";
 import { FEED_METRICS, instagramAnalytics, REEL_METRICS } from "@/lib/channels/analytics/instagram";
@@ -38,6 +39,7 @@ const context = (fetcher: typeof fetch, unsupported: string[] = []): AnalyticsCo
   timeZone: "Asia/Seoul",
   connectedAt: new Date("2026-12-01T00:00:00Z"),
   now: new Date("2026-12-02T00:00:00Z"),
+  since: new Date("2026-06-05T00:00:00Z"),
 });
 
 const reel: MetricTarget = { externalId: "18000000000000001", mediaKind: "reel", publishedAt: new Date("2026-11-01T10:00:00Z"), durationSec: 20, contentType: null, language: null };
@@ -267,3 +269,58 @@ describe("the mock data", () => {
     expect([a(), a(), a()]).toEqual([b(), b(), b()]);
   });
 });
+
+describe("what the M16 review found", () => {
+  it("does not turn a metric off for the account when one media refuses them all", async () => {
+    let call = 0;
+    const { fetcher } = http((url) => {
+      call++;
+      // The first media has no insights at all; the second answers normally.
+      if (url.pathname.includes("18000000000000001")) return { status: 400, body: graphError(100) };
+      return { body: insights({ views: 9 }) };
+    });
+    const result = await instagramAnalytics.fetchMetrics(ACCOUNT, [reel, { ...reel, externalId: "18000000000000009" }], context(fetcher));
+    expect(result).toMatchObject({ ok: true, unsupported: [] });
+    if (!result.ok) return;
+    expect(result.values.get(reel.externalId)).toBeNull();
+    expect(result.values.get("18000000000000009")).toMatchObject({ views: 9 });
+    expect(call).toBeGreaterThan(2);
+  });
+
+  it("moves from Facebook Reels to other videos once Reels pass the import window", async () => {
+    const { fetcher } = http((url) =>
+      url.pathname.endsWith("/video_reels")
+        ? { body: { data: [{ id: "901", created_time: "2025-01-05T09:00:00+0000" }], paging: { cursors: { after: "R2" }, next: "https://graph.facebook.com/next" } } }
+        : { body: { data: [] } },
+    );
+    const result = await facebookAnalytics.listMedia(ACCOUNT, null, context(fetcher));
+    expect(result.ok && JSON.parse(result.next!)).toEqual({ edge: "videos", after: null, basic: false });
+  });
+
+  it("stops reading Instagram media once a page passes the import window", async () => {
+    const { fetcher } = http(() => ({
+      body: { data: [{ id: "1", media_type: "VIDEO", timestamp: "2025-01-01T00:00:00+0000" }], paging: { cursors: { after: "A" }, next: "https://graph.instagram.com/next" } },
+    }));
+    const result = await instagramAnalytics.listMedia(ACCOUNT, null, context(fetcher));
+    expect(result).toMatchObject({ ok: true, next: null });
+  });
+
+  it("lists mock media newest first, inside the window, however long after connecting it syncs", async () => {
+    const adapter = mockAnalyticsAdapter("instagram");
+    const later = { ...context(fetch), connectedAt: new Date("2026-11-01T00:00:00Z"), now: new Date("2026-12-02T00:00:00Z"), since: new Date("2026-06-05T00:00:00Z") };
+    const pages: ImportedMediaList = [];
+    let cursor: string | null = null;
+    do {
+      const page = await adapter.listMedia({ ...ACCOUNT, id: "11111111-1111-4111-8111-111111111111" }, cursor, later);
+      if (!page.ok) throw new Error("mock failed");
+      pages.push(...page.items);
+      cursor = page.next;
+    } while (cursor);
+    const times = pages.map((item) => item.publishedAt.getTime());
+    expect(times).toEqual([...times].sort((a, b) => b - a));
+    expect(pages.every((item) => item.publishedAt >= later.since)).toBe(true);
+    expect(pages.length).toBeGreaterThan(25);
+  });
+});
+
+type ImportedMediaList = import("@/lib/channels/analytics").ImportedMedia[];
