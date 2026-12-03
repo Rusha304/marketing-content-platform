@@ -1130,8 +1130,9 @@ Every edit clears the check, so signals are current at approval. Posts
 checked before this migration are checked again by it (their `checked_at` is
 cleared and a check queued), so none can be approved with signals unread.
 The claim finder reads English and Korean forms today; the Spanish, Japanese,
-Chinese and Hindi forms it learns in M14 flow into signals with no change
-here.
+Chinese and Hindi forms it learns in M14 flow into signals too. Spanish
+needed one change, made in M18: the post's language is passed in, because
+Spanish writes 19,99 and 39.000 the other way round.
 
 **Refused steps are logged and reported.** `transition_post` now returns
 `{"ok": true, "version_id"}` or `{"ok": false, "denied", "rule"}` instead of
@@ -2102,8 +2103,10 @@ changed. Two things needed a choice:
 **Native openings in every language.** M15's offline writer opened each
 content type in its own way only in English and Korean; other languages fell
 back to English. Spanish, Japanese, Chinese and Hindi now have their own, in
-the register M14's notes call for: usted, です/ます, 您 and आप. None contains
-a number word (一, एक), so the claim check never reads a number in one.
+the same register as the rest of the post: tú or usted in Spanish, です and
+ます (keigo when formal) in Japanese, 你 or 您 in Chinese, आप in Hindi. None
+contains a number word (一, एक), so the claim check never reads a number in
+one.
 
 **The demo shows the whole phase.**
 - "Spring bread week" is written in English, Korean, Japanese and Spanish,
@@ -2121,6 +2124,63 @@ a number word (一, एक), so the claim check never reads a number in one.
   a readout of six. It now shows its real count once it has enough.
 - Chart tooltips set the label and the number apart; a narrow one ran them
   together ("Posts published0").
+
+**Where M14 meets the rest.** The same kind of review as above, on M14's
+joins: six angles (claims and signals, untrusted input, the classifier and
+analytics, the writer, what pages and graphics draw, data), two sceptics on
+every finding. Of 16 findings, 12 were confirmed by both; two pairs were the
+same bug found twice, so 10 problems were fixed. Each fix was then checked by
+another sceptic, whose findings were fixed too.
+- **Spanish prices and the approval rules.** The signal finder read a post
+  the English way, so "¡ahora solo 19,99!" was 19 and 99 and the Spanish post
+  slipped past a price rule its English twin met. It now reads the post both
+  ways and keeps every signal either finds: es-MX writes 1,500 the English
+  way, and keeps the signal it had.
+- **Notes too long for their column.** Notes are capped by characters, the
+  column by bytes, and Japanese, Chinese, Korean and Hindi take three bytes a
+  character. Six long notes in those scripts failed the language's job, and
+  each retry got the same cached reply. Notes are now trimmed to fit, and a
+  note that still does not fit is dropped, never failing the posts.
+- **Imported captions labelled by one character.** One kana made a caption
+  Japanese and two Han characters made it Chinese, so `¯\_(ツ)_/¯` in an
+  English caption put it in the Japanese bucket of the board and the
+  recommendations. Scripts are now weighed against each other, drawn faces
+  are left out, and a fifth of the characters must be kana to be Japanese.
+  A sceptic found the first fix sent 今日の一枚 to Chinese; one kana now
+  counts when it is a fifth.
+- **Spanish and Hindi sources in the fact checks.** "39.000 KRW" and
+  "03/04/2027" in a Spanish source were read the English way and raised
+  false conflicts. The checks now read a source the way its own words show,
+  never the way the fact under check would like: an English "1.500 USD"
+  filed as 1,500 still disagrees. A thousands dot before won or yen is
+  proof on its own, and Spanish place names in an English sentence ("Los
+  Angeles") are not.
+- **Injections in the new languages.** Exfiltration had no Spanish or Hindi
+  pattern; Spanish had no persona pattern and Hindi no persona or
+  manipulation one; common Japanese and Spanish overrides (以前の指示は無視,
+  "Ignora tus reglas") passed. All are added, each needing "your" or the
+  system prompt, so "Olvida las reglas de la dieta" and "Muestra tu historial
+  de pedidos" stay ordinary. The sceptic found the Hindi persona pattern
+  caught "अब से आप ऑर्डर कर सकते हैं" (from now on you can order), which hidden
+  on a page would have quarantined it; it no longer does.
+- **Rupees.** A missing price could not be supplied in rupees, and every
+  language but Korean started on dollars. INR, MXN, TWD and HKD are offered,
+  and Japanese, Chinese and Hindi start on yen, yuan and rupees. Spanish
+  still starts on dollars: it is read in too many countries to guess.
+- **Simplified Chinese in a traditional Chinese post.** The offline writer
+  writes traditional Chinese in English rather than in the wrong script, but
+  its content-type opening did not know that. Both now ask the same question.
+- **Korean forms of kanji on pages.** The page fonts list Korean faces
+  before the generic family, so Japanese and Chinese copy was drawn with
+  Korean character forms. `:lang(ja)` and `:lang(zh)` now name their own
+  faces.
+- **Copy without its language.** The analytics leaderboard, the item sheet
+  and the post and design editors showed copy without `lang`, so in the
+  Korean interface Japanese wrapped only at spaces and was cut off on a
+  phone, and Hindi lost its taller lines.
+- **Thin Japanese headlines.** A brand kit whose heading font has only one
+  weight made Japanese and Chinese headlines regular, though their own
+  faces have bold. Weight now follows the face that draws the text.
 - The seed's printout had vanished, because the test runner hides output
   from passing tests. It shows again. Its sign-in link opens the new demo
   workspace: the owner also belongs to the "(previous)" one, which an
