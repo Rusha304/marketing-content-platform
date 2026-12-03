@@ -24,6 +24,8 @@ function failure(error: { code?: string; message?: string }): CampaignFormState 
       return { error: "rateLimited" };
     case "invalid_sources":
       return { error: "sources" };
+    case "invalid_recommendation":
+      return { error: "invalid" };
   }
   if (error.code === "23514" || error.code === "22023") return { error: "invalid" };
   return { error: databaseFailure(error) === "notAllowed" ? "notAllowed" : "unexpected" };
@@ -49,6 +51,7 @@ const campaignForm = z.object({
   sources: z.array(z.uuid()).max(MAX_SOURCES),
   contentType: z.union([z.enum(CONTENT_TYPES), z.literal("")]).transform((value) => value || null),
   tone: z.union([z.enum(TONES), z.literal("")]).transform((value) => value || null),
+  recommendation: z.union([z.uuid(), z.literal("")]).transform((value) => value || null),
 });
 
 /** The chosen languages, the first one first, each a canonical BCP 47 tag; null when any is not one. */
@@ -78,6 +81,7 @@ export async function createCampaign(_previous: CampaignFormState, formData: For
     sources: formData.getAll("sources"),
     contentType: formData.get("contentType") ?? "",
     tone: formData.get("tone") ?? "",
+    recommendation: formData.get("recommendation") ?? "",
   });
   if (!parsed.success) {
     return { error: formData.getAll("sources").length > MAX_SOURCES ? "tooManySources" : "invalid" };
@@ -102,6 +106,7 @@ export async function createCampaign(_previous: CampaignFormState, formData: For
     source_ids: form.sources,
     ...(form.contentType ? { campaign_content_type: form.contentType } : {}),
     ...(form.tone ? { campaign_tone: form.tone } : {}),
+    ...(form.recommendation ? { recommendation: form.recommendation } : {}),
   });
   if (error) return failure(error);
   kickJobRunner();

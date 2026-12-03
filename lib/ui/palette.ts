@@ -19,3 +19,13 @@ export const CONTENT_TYPE_COLOR: Record<ContentType, string> = {
 
 /** Colours for series that are not content types (strategies being compared, say), in order. */
 export const SERIES_COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-5)", "var(--chart-4)"] as const;
+
+/**
+ * Colours for 2 to 4 compared series: a series that is one content type keeps
+ * that type's colour; the others take the first series colours not in use.
+ */
+export function seriesColors(fixed: (string | undefined)[]): string[] {
+  const used = new Set(fixed.filter(Boolean));
+  const spare = [...SERIES_COLORS, ...Object.values(CONTENT_TYPE_COLOR)].filter((colour) => !used.has(colour));
+  return fixed.map((colour) => colour ?? spare.shift() ?? SERIES_COLORS[0]);
+}

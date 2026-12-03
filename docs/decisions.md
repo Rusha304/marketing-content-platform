@@ -1458,3 +1458,98 @@ confirmed 18 findings, all fixed with tests:
   - words never get the tight tracking meant for figures.
 - **Refuted, so left as is:** the fallback baseline using later posts. It is
   the documented rule for an account's first posts.
+
+## M17. Strategy comparison, recommendations, experiments
+
+**Measuring** (`lib/analytics/measure.ts`).
+- An item is compared only once it is 14 days old; younger ones show as
+  maturing.
+- Lift is the item's views (engagements on Bluesky) divided by the median of
+  the same account's mature items from the 60 days before it.
+- With fewer than 3 of those, the median of all the account's other mature
+  items is used instead, so the earliest posts still have a lift. With none,
+  there is no lift.
+- Engagement rate is interactions (likes, comments, shares and saves, as
+  reported) divided by views, where views are counted.
+- Times of day are morning (5–11), afternoon (11–17), evening (17–22) and
+  night, in the workspace's zone.
+
+**Statistics** (`lib/analytics/stats.ts`).
+- Median and IQR use R's type 7 quantiles.
+- The 90% bootstrap interval of the median uses 2,000 resamples. Its seed
+  comes from the sorted, rounded values, so row order never changes it.
+- Mann–Whitney on log lift uses the normal approximation with tie and
+  continuity corrections, as R's `wilcox.test(exact = FALSE)`. The golden
+  tests use R's documented examples and hand-worked ties.
+- Labels:
+  - not enough data: under 5 items;
+  - strong: at least 8 items, p below 0.01 and an interval clear of 1;
+  - suggestive: p below 0.1 or an interval clear of 1;
+  - otherwise inconclusive.
+- A comparison between two strategies is labelled on its p-value alone: strong
+  at 8 items or more with p below 0.01.
+- Every page says these are correlations, not causes.
+
+**Recommendations** (`lib/analytics/recommend.ts`).
+- They come from the measured numbers alone. Each dimension is used, and the
+  pairs content type × language and content type × channel. Each group's log
+  lift is shrunk towards the workspace's average as if 5 average items were
+  added (empirical Bayes).
+- Do more needs n ≥ 8 and an interval whose low end is above 1.1. Do less
+  needs n ≥ 5 and a high end below 0.9. Try this is for 2 to 7 items whose
+  median is above 1.25.
+- A pair is shown only when it says more than either half alone.
+- Nothing is recommended from fewer than 10 measured items.
+- Both lift and engagement rate are used.
+- On the mock accounts the engine finds the planted effects:
+  - entertaining in Korean: Do more;
+  - promotional: Do less;
+  - informative: Do more on engagement.
+- The `compute_recommendations` job runs nightly (cron) and after each
+  account's metrics pass, and an owner or editor can ask for it (four times an
+  hour).
+- Each run stores the evidence. A card a person dismissed stays dismissed, and
+  a card the data no longer supports is marked stale, not deleted, because
+  campaigns may point at it.
+
+**Wording.**
+- A model may word a card (task `phrase_insights`, light chain, at most 3 per
+  run, daily allowance 60), in English and Korean.
+- Every number in its text must be one of the evidence's own, checked with the
+  claim finder from `lib/facts/verify`. English number words are refused, and
+  Korean ones, which the finder reports but cannot read, are refused too.
+- Any mismatch throws the wording away, and the card uses its template.
+- The numbers on a card always come from the evidence, never from the
+  model's text. The card's headline figure is the shrunk estimate, labelled
+  "Conservative estimate", so it can sit below the observed interval.
+- Offline, the template is the answer.
+
+**From a card to a campaign.**
+- "Create campaign from this" opens the new-campaign form with the type, the
+  language and channel the card names, and the card's best posting times.
+- `create_campaign` takes the recommendation, checks that it belongs to the
+  workspace, and stores it. It is dropped and recreated, as in M15.
+- Once that campaign's posts are 14 days old, the card shows what they did
+  next to what was expected.
+
+**Strategies.**
+- A strategy is a saved filter over content type, media kind, language,
+  channel or account, weekday, time of day, tone and campaign.
+- The database checks the dimension names and list sizes.
+- The compare page puts 2 to 4 side by side, from saved strategies,
+  "everything posted" or a single type. It shows each one's median lift with
+  its interval and every item as a dot over the middle half of its results.
+  The axis is logarithmic, so 0.5× and 2× sit equally far from usual. A table
+  holds the same numbers, with p against the first.
+- A strategy that is a single content type keeps that type's colour, so the
+  board and the comparison agree.
+
+**Experiments.**
+- `start_experiment` creates one campaign per content type (2 to 4) from one
+  brief, in one transaction, each linked to its arm.
+- Names come from the app in the person's language.
+- The page suggests posting times for the next days: the same hour every day,
+  the arms taking turns, and each round starting with a different arm. The
+  hour is the board's best block, or 18:00.
+- Strategies joins the Overview group in the sidebar, next to Analytics.
+- The readout appears once every arm has 5 items that are 14 days old.

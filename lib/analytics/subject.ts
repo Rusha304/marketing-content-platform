@@ -2,6 +2,7 @@ import en from "@/messages/en.json";
 import ko from "@/messages/ko.json";
 
 const MESSAGES = { en, ko } as const;
+const ORDER = ["content_type", "media_kind", "language", "provider", "weekday", "daypart", "tone"];
 export type UiLocale = keyof typeof MESSAGES;
 
 /**
@@ -12,7 +13,9 @@ export type UiLocale = keyof typeof MESSAGES;
 export function subjectOf(recommendation: { value: Record<string, string> }): Record<UiLocale, string> {
   const label = (locale: UiLocale) => {
     const m = MESSAGES[locale];
+    // The database keeps object keys in its own order: name the dimensions in a fixed one.
     return Object.entries(recommendation.value)
+      .sort(([a], [b]) => ORDER.indexOf(a) - ORDER.indexOf(b))
       .map(([dimension, value]) => {
         switch (dimension) {
           case "content_type":
