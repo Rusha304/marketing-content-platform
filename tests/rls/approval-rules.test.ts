@@ -130,7 +130,7 @@ describe("writing rules", () => {
   it("refuses conditions it would not read, and rules that leave owners out", async () => {
     const ws = await team("Invalid", []);
     for (const conditions of [
-      { content_types: ["promotional"] },
+      { content_types: ["memes"] },
       { signals: [] },
       { signals: ["colour"] },
       { channels: ["myspace"] },
@@ -224,6 +224,27 @@ describe("approving under a rule", () => {
     expect(outcome(await move(reviewer, instagram, "approved"))).toBe("rule_requires_owner");
     expect(outcome(await move(reviewer, bluesky, "approved"))).toBe("ok");
     expect(outcome(await move(reviewer, awareness, "approved"))).toBe("ok");
+  });
+});
+
+describe("content type conditions", () => {
+  it("cover posts of those types, and posts nothing has labelled yet, but not others", async () => {
+    const ws = await team("Content types");
+    await saveRule(owner, ws, "Promotional posts need an owner", { content_types: ["promotional"] });
+    const [promo, info, unlabelled] = (await posts(ws, [{ channel: "instagram" }, { channel: "facebook" }, { channel: "bluesky" }])) as [string, string, string];
+    // A label always says where it came from.
+    const label = async (post: string, type: "promotional" | "informative" | null) => {
+      const { error } = await db.from("post_variants").update({ content_type: type, content_type_source: type ? "person" : null }).eq("id", post);
+      if (error) throw error;
+    };
+    await label(promo, "promotional");
+    await label(info, "informative");
+    await label(unlabelled, null);
+    for (const post of [promo, info, unlabelled]) await move(editor, post, "in_review");
+    expect(outcome(await move(reviewer, promo, "approved"))).toBe("rule_requires_owner");
+    expect(outcome(await move(reviewer, info, "approved"))).toBe("ok");
+    // Unlabelled: the rule still applies, rather than letting the post through unread.
+    expect(outcome(await move(reviewer, unlabelled, "approved"))).toBe("rule_requires_owner");
   });
 });
 

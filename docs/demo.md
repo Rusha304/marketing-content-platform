@@ -31,6 +31,11 @@ they own is deleted, with its stored files, and built again from the start.
 Anything you changed in the demo workspace is lost, and the calendar dates move
 to the new "tomorrow".
 
+One exception: a workspace that holds a real connected account (your own
+Bluesky, say) is never deleted. It is renamed "… (previous)" and the new demo
+is built beside it. Removing the demo (below) refuses until that account is
+disconnected.
+
 ## What it creates
 
 | What | Details |
@@ -46,6 +51,8 @@ to the new "tomorrow".
 | Review | Instagram (English) is in review, submitted by the owner: sign in as the reviewer to approve it. Bluesky (English) and Facebook (Korean) were approved by the reviewer. The other five posts are drafts |
 | Accounts | Mock Bluesky and Facebook accounts named "Harbor Bakery" (tokens encrypted like real ones; nothing leaves your machine) |
 | Calendar | Bluesky (English) tomorrow at 10:00 and Facebook (Korean) a week from today at 10:00, Seoul time |
+| Approval rule | "Prices and discounts need an owner": a reviewer cannot approve a post that states the discount |
+| Demo sign-in people | Mina Seo (editor) signs in with Google (demo) and Daniel Kim (reviewer) with Microsoft (demo), both at harbor-bakery.example.test. Choose "Continue with Google (demo)" or "Continue with Microsoft (demo)" on the sign-in page, then the person. Needs `AUTH_MOCK=1` and `AUTH_MOCK_SECRET` (`pnpm env:local`) |
 
 The two scheduled posts have no exported images yet, because images are
 rendered in the browser. **Before their time, open each one and export its
@@ -62,6 +69,11 @@ the calendar shows a live link.
   Settings, and the calendar.
 - Sign in as the reviewer in another browser profile: the notification and the
   Instagram post waiting for approval.
+- As the owner, under Security, require Google or Microsoft sign-in for
+  harbor-bakery.example.test. The preview names who must sign in again.
+  Sign in as Mina through Google (demo) and she works as usual. On the demo
+  provider's page, turn her off, press Check sign-ins now on the Security
+  page, and her next click is refused.
 
 ## Remove it
 

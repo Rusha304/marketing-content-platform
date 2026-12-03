@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CONTENT_TYPES } from "@/lib/analytics/taxonomy";
 import { CHANNELS } from "@/lib/campaigns/model";
 import { SIGNALS } from "@/lib/review/signals";
 
@@ -11,6 +12,7 @@ export const ruleMatchSchema = z
     channels: z.array(z.enum(CHANNELS)).min(1).max(20).optional(),
     languages: z.array(z.string().regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/)).min(1).max(20).optional(),
     objectives: z.array(z.enum(OBJECTIVES)).min(1).max(20).optional(),
+    content_types: z.array(z.enum(CONTENT_TYPES)).min(1).max(20).optional(),
   })
   .strict();
 
@@ -27,8 +29,9 @@ export interface ApprovalRule {
 }
 
 /** Starting points for the form. */
-export const PRESETS: { key: "money" | "dates" | "meta"; match: RuleMatch }[] = [
+export const PRESETS: { key: "money" | "dates" | "meta" | "promotional"; match: RuleMatch }[] = [
   { key: "money", match: { signals: ["price", "discount"] } },
+  { key: "promotional", match: { content_types: ["promotional"] } },
   { key: "dates", match: { signals: ["date"] } },
   { key: "meta", match: { channels: ["instagram", "facebook"] } },
 ];

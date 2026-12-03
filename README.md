@@ -214,6 +214,38 @@ Set `CHANNELS_MOCK=0` and `TOKEN_ENCRYPTION_KEY` (32 random bytes, base64:
 Until App Review, Meta apps only work for people with a role on the app,
 which is enough to test with your own accounts.
 
+## Security and access
+
+Owners see everything below under **Security**. It starts with a checklist
+of what is in place and links each gap to where to close it.
+- **Files, links and text from sources are checked before anything reads
+  them:**
+  - Office files with macros, OLE objects or remote templates are refused,
+    as are PDFs with scripts, launch actions or embedded files, zip bombs,
+    and images too large to decode safely;
+  - links that imitate the business's own domains, hide a user name or use
+    unsafe schemes are blocked;
+  - text that tries to instruct the AI is held back from every model until
+    an owner releases it.
+- **Every refusal is logged,** whether a file was blocked or someone tried
+  something their role or a rule does not allow. High-severity events
+  notify owners in the app, and by email when Resend is set up (at most one
+  digest every ten minutes). The log downloads as CSV.
+- **Approval rules** (Settings > Approval rules) reserve posts for owners:
+  by what they state (a price, a discount, a date), channel, objective,
+  language or content type.
+- **Access can be taken away at once.** Owners suspend a member, end a
+  member's sessions, or remove them, and choose what happens to the posts
+  they scheduled and the accounts they connected. Anyone can see and end
+  their own sessions under Your sessions, or sign out everywhere. Every
+  membership check needs a live session, so a signed-out device stops at
+  its next request.
+- **Sign-in policy.** A workspace can require Google or Microsoft sign-in,
+  keep it to its domain or Microsoft tenant, ask everyone to sign in again
+  after some hours, and lose anyone the provider cuts off within 15
+  minutes. Setup: `docs/sso.md`. In mock mode, "Google (demo)" and
+  "Microsoft (demo)" stand in for both.
+
 ## Mock mode
 
 `AI_MOCK=1` and `CHANNELS_MOCK=1` are on by default in `.env.example`. With
@@ -313,7 +345,12 @@ Everything below stays on free plans. Do it in this order.
 6. **Auth.** In Authentication > URL Configuration set the Site URL to
    `APP_URL` and add `<APP_URL>/auth/confirm` to the redirect URLs, so
    sign-in and invitation links come back to the app.
-7. **Channels.** Register each channel's redirect URL as described under
+7. **Google and Microsoft sign-in (optional).** Follow `docs/sso.md`: the
+   app registrations, the providers in Supabase Auth, `<APP_URL>/auth/callback`
+   in the redirect URLs, and `GOOGLE_OAUTH_*` / `AZURE_OAUTH_*` in Vercel.
+   The app refuses to start with a client ID but no secret or
+   `TOKEN_ENCRYPTION_KEY`.
+8. **Channels.** Register each channel's redirect URL as described under
    "Connecting channels". For Meta apps, the deauthorize callback is
    `<APP_URL>/api/meta/deauthorize`, the data deletion callback
    `<APP_URL>/api/meta/data-deletion`, and the privacy policy `<APP_URL>/privacy`.

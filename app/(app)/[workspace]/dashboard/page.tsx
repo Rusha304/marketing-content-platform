@@ -4,10 +4,12 @@ import {
   CheckCircle2Icon,
   ClipboardCheckIcon,
   FlagIcon,
+  ListChecksIcon,
   type LucideIcon,
   MegaphoneIcon,
   PlugIcon,
   SendIcon,
+  ShieldAlertIcon,
   SparklesIcon,
   UploadIcon,
 } from "lucide-react";
@@ -21,7 +23,7 @@ import { getWorkspace } from "@/lib/workspaces/queries";
 import { cn } from "cn";
 
 interface Step {
-  key: "addSource" | "firstCampaign" | "review" | "publish" | "flags" | "connect";
+  key: "addSource" | "firstCampaign" | "review" | "publish" | "flags" | "connect" | "facts" | "alerts";
   icon: LucideIcon;
   href: string;
   count?: number;
@@ -37,6 +39,11 @@ function nextSteps(summary: DashboardSummary, role: string, base: string): Step[
   if (approves && summary.inReview > 0) steps.push({ key: "review", icon: ClipboardCheckIcon, href: `${base}/campaigns`, count: summary.inReview });
   if (edits && summary.approved > 0) steps.push({ key: "publish", icon: SendIcon, href: `${base}/campaigns`, count: summary.approved });
   if (edits && summary.openFlags > 0) steps.push({ key: "flags", icon: FlagIcon, href: `${base}/campaigns`, count: summary.openFlags });
+  if (edits && summary.factsToConfirm > 0) steps.push({ key: "facts", icon: ListChecksIcon, href: `${base}/facts`, count: summary.factsToConfirm });
+  if (role === "owner" && summary.highAlerts > 0) {
+    // Serious enough to come first.
+    steps.unshift({ key: "alerts", icon: ShieldAlertIcon, href: `${base}/security?open=1`, count: summary.highAlerts });
+  }
   if (role === "owner" && summary.activeAccounts === 0) steps.push({ key: "connect", icon: PlugIcon, href: `${base}/settings/accounts` });
   return steps;
 }

@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { deleteApprovalRule, saveApprovalRule, type RuleActionResult } from "@/lib/approvals/actions";
+import { CONTENT_TYPES } from "@/lib/analytics/taxonomy";
 import { OBJECTIVES, PRESETS, type ApprovalRule, type RuleMatch } from "@/lib/approvals/model";
 import { CHANNELS } from "@/lib/campaigns/model";
 import { reach } from "@/lib/reach";
@@ -19,6 +20,7 @@ export function ApprovalRules({ workspace, rules, canEdit }: { workspace: string
   const t = useTranslations("approvals");
   const channels = useTranslations("campaigns.channels");
   const objectives = useTranslations("campaigns.form.objectives");
+  const types = useTranslations("contentTypes.types");
   const common = useTranslations("common");
   const [pending, start] = useTransition();
 
@@ -33,6 +35,7 @@ export function ApprovalRules({ workspace, rules, canEdit }: { workspace: string
     if (match.channels) parts.push(t("when.channels", { list: match.channels.map((channel) => channels(channel)).join(", ") }));
     if (match.objectives) parts.push(t("when.objectives", { list: match.objectives.map((objective) => objectives(objective)).join(", ") }));
     if (match.languages) parts.push(t("when.languages", { list: match.languages.join(", ") }));
+    if (match.content_types) parts.push(t("when.contentTypes", { list: match.content_types.map((type) => types(type)).join(", ") }));
     return parts.length ? parts.join(t("and")) : t("when.every");
   };
 
@@ -109,13 +112,14 @@ function RuleForm({
   const t = useTranslations("approvals");
   const channels = useTranslations("campaigns.channels");
   const objectives = useTranslations("campaigns.form.objectives");
+  const types = useTranslations("contentTypes.types");
   const id = useId();
   const [name, setName] = useState("");
   const [match, setMatch] = useState<RuleMatch>({});
   const [languages, setLanguages] = useState("");
   const [ownersOnly, setOwnersOnly] = useState(true);
 
-  const toggle = <K extends "signals" | "channels" | "objectives">(key: K, value: NonNullable<RuleMatch[K]>[number]) =>
+  const toggle = <K extends "signals" | "channels" | "objectives" | "content_types">(key: K, value: NonNullable<RuleMatch[K]>[number]) =>
     setMatch((current) => {
       const list = new Set<string>((current[key] as string[] | undefined) ?? []);
       if (list.has(value)) list.delete(value);
@@ -200,6 +204,17 @@ function RuleForm({
             <label key={objective} className={box}>
               <input type="checkbox" className="accent-primary" checked={match.objectives?.includes(objective) ?? false} onChange={() => toggle("objectives", objective)} />
               {objectives(objective)}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1 text-sm font-medium">{t("form.contentTypes")}</legend>
+        <div className="flex flex-wrap gap-x-5 gap-y-2">
+          {CONTENT_TYPES.map((type) => (
+            <label key={type} className={box}>
+              <input type="checkbox" className="accent-primary" checked={match.content_types?.includes(type) ?? false} onChange={() => toggle("content_types", type)} />
+              {types(type)}
             </label>
           ))}
         </div>

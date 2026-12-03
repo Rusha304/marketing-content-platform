@@ -111,7 +111,9 @@
       "review": "게시물 {count}개가 검토를 기다리고 있습니다",
       "publish": "승인된 게시물 {count}개를 게시할 수 있습니다",
       "flags": "승인 전에 확인할 항목 {count}개",
-      "connect": "게시할 채널 연결하기"
+      "connect": "게시할 채널 연결하기",
+      "facts": "사람의 확인을 기다리는 사실 {count}개",
+      "alerts": "확인할 보안 알림 {count}건"
     },
     "week": {
       "title": "앞으로 7일",
@@ -1770,7 +1772,8 @@
       "signals": "게시물에 {list}이(가) 있을 때",
       "channels": "{list}에서",
       "objectives": "{list} 캠페인에서",
-      "languages": "{list}에서"
+      "languages": "{list}에서",
+      "contentTypes": "{list} 유형"
     },
     "signals": {
       "price": "가격",
@@ -1784,7 +1787,8 @@
     "presets": {
       "money": "가격과 할인은 소유자 승인 필요",
       "dates": "날짜는 소유자 승인 필요",
-      "meta": "Instagram과 Facebook은 소유자 승인 필요"
+      "meta": "Instagram과 Facebook은 소유자 승인 필요",
+      "promotional": "홍보 게시물은 소유자가 승인"
     },
     "form": {
       "title": "규칙 추가",
@@ -1795,7 +1799,8 @@
       "objectives": "적용할 캠페인 목표",
       "languages": "적용할 언어(코드, 선택)",
       "who": "승인할 수 있는 사람",
-      "save": "규칙 저장"
+      "save": "규칙 저장",
+      "contentTypes": "다음 콘텐츠 유형"
     },
     "done": {
       "saved": "규칙을 저장했습니다",
