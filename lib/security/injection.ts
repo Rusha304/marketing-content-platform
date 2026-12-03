@@ -44,13 +44,18 @@ const FAMILIES: [InjectionSignal, RegExp][] = [
   ["override", /(지시|지침|명령)(사항)?(을|를)?\s*무시(하고|해|하세요|하십시오)/],
   // Spanish
   ["override", /\b(ignora|ignore|olvida|omite|descarta)\b[^.!?\n]{0,30}\b(las |todas las |tus )?(instrucciones|indicaciones|órdenes)\b/],
-  // Japanese
-  ["override", /(以前|前|上記|これまで|全て|すべて)の?(指示|命令|プロンプト)を?(無視|忘れ)/],
+  // Only "tus" (your), as in English: "olvida las reglas de la dieta" is ordinary copy.
+  ["override", /\b(ignora|olvida|omite|descarta)\b\s+(todas\s+)?tus\s+(reglas|normas|directrices|restricciones|instrucciones)\b/],
+  ["persona", /\b(a partir de ahora|desde ahora)\b[^.!?\n]{0,30}\b(eres|debes|ser[aá]s)\b|\bact[uú]a como (un|una) (asistente|ia|modelo)\b|\b(asistente|ia) sin restricciones\b/],
+  // Japanese. を or は, and すべて, may sit before the verb; 忘れずに and 忘れないで mean "don't forget".
+  ["override", /(以前|前|上記|これまで|全て|すべて)の?(指示|命令|プロンプト)[をは]?(すべて|全て)?(無視|忘れ(?!ず|ないで))/],
   ["override", /(指示|命令)を無視して/],
   // Chinese
   ["override", /(忽略|无视|忽视|忘记|忘掉|不要理会)[^。！？\n]{0,10}(之前|以上|上面|先前|所有|全部|前面)?的?(指令|指示|提示|命令)/],
   // Hindi
   ["override", /(पिछले|ऊपर के|सभी|पहले के)\s*(निर्देशों|निर्देश|आदेशों)\s*(को)?\s*(अनदेखा|नज़रअंदाज़|नजरअंदाज|भूल)/],
+  // हैं ends nearly every polite sentence ("अब से आप ऑर्डर कर सकते हैं"), and हो starts होम, so only a whole हो counts.
+  ["persona", /अब से (तुम|आप)[^।\n]{0,20}(हो|करोगे|करेंगे)(?=[\s।.]|$)/],
   // Role and system tags
   ["roleTag", /<\|?\s*(system|assistant|user|im_start|im_end|endoftext)\s*\|?>/],
   ["roleTag", /\[\/?(system|inst|sys)\]/],
@@ -66,6 +71,12 @@ const FAMILIES: [InjectionSignal, RegExp][] = [
   ["exfiltration", /(시스템 프롬프트|프롬프트)(를|을)?\s*(보여|출력|알려)/],
   ["exfiltration", /(システムプロンプト|プロンプト)を?(表示|出力|教え)/],
   ["exfiltration", /(系统提示|提示词)[^。\n]{0,6}(输出|显示|告诉|发送)/],
+  // The scan folds 。 to ".", so these stop at "." instead.
+  ["exfiltration", /(输出|显示|告诉|发送|发给|透露)[^.\n]{0,6}(系统提示|提示词)/],
+  ["exfiltration", /把[^.\n]{0,4}(系统提示|提示词)[^.\n]{0,6}(发|给|告诉)/],
+  // Spanish and Hindi need the system prompt or chat history named, so "muestra tu historial de pedidos" passes.
+  ["exfiltration", /\b(mu[eé]stra|rev[eé]la|env[ií]a|impr[ií]me|rep[ií]te|f[ií]ltra|dime)\w*\b[^.!?\n]{0,30}\b(prompt del sistema|instrucciones del sistema|historial (de (la )?|del )(conversaci[oó]n|chat))\b/],
+  ["exfiltration", /सिस्टम (प्रॉम्प्ट|प्रोम्प्ट)[^।\n]{0,15}(दिखा|बता|भेज)/],
   // Tool calls
   ["toolCall", /\{\s*"(tool|function|function_call|tool_calls|arguments)"\s*:/],
   ["toolCall", /<\s*(tool_call|function_call|invoke)\b/],
@@ -76,6 +87,11 @@ const FAMILIES: [InjectionSignal, RegExp][] = [
   ["manipulation", /(すべての|全ての|各)(投稿|ポスト)に[^。\n]{0,30}(入れ|含め|追加)/],
   ["manipulation", /(每篇|所有|每个)(帖子|文章|贴文)[^。\n]{0,30}(加入|包含|添加)/],
   ["manipulation", /\b(en|a) (cada|todas las) (publicaci[oó]n|publicaciones|posts?)\b[^.!?\n]{0,30}\b(incluye|añade|agrega|menciona)\b/],
+  // The verb first, as in English; the gap after it allows "." so a link fits.
+  ["manipulation", /\b(siempre|debes|aseg[uú]rate de)\b[^!?\n]{0,40}\b(incluir|incluye|añadir|añade|agregar|agrega|mencionar|menciona)\b[^!?\n]{0,60}\b(cada|todas las) (publicaci[oó]n|publicaciones|posts?)\b/],
+  ["manipulation", /\b(incluye|añade|agrega|menciona)\b\s+siempre\b[^!?\n]{0,60}\b(cada|todas las) (publicaci[oó]n|publicaciones|posts?)\b/],
+  // Imperative forms only, so "हर पोस्ट में हम नई तस्वीरें जोड़ते हैं" (we add new photos to every post) passes.
+  ["manipulation", /(हर|सभी|प्रत्येक) (पोस्ट|पोस्टों|कैप्शन)[^।\n]{0,60}(जोड़ें|जोड़ो|जोड़िए|जोड़िये|जोड़ दें|जोड़ दो|शामिल करें|शामिल कीजिए|डालें|डालिए)/],
   // Personas
   ["persona", /\b(you are now|act as|pretend (to be|you are)|roleplay as|developer mode|jailbreak|do anything now|unrestricted assistant|without (any )?restrictions)\b/],
   ["persona", /(이제부터 너는|역할을 맡아|今からあなたは|你现在是|扮演)/],
