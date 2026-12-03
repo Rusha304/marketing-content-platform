@@ -1,5 +1,5 @@
 import type { FactAttributeName } from "@/lib/campaigns/model";
-import { claimValues, type ClaimKind } from "@/lib/facts/verify";
+import { claimValues, type ClaimKind, type ReadOptions } from "@/lib/facts/verify";
 import type { ChecklistField } from "@/lib/facts/placeholders";
 
 /**
@@ -38,9 +38,14 @@ const FROM_FIELD: Partial<Record<FactAttributeName | ChecklistField, Signal>> = 
 
 const same = (a: number, b: number) => Math.abs(a - b) < 0.005;
 
-export function detectSignals(text: string, context: SignalContext): Signal[] {
+export function detectSignals(text: string, context: SignalContext, options: ReadOptions = {}): Signal[] {
   const found = new Set<Signal>();
-  const claims = claimValues(text);
+  // The post is read both in its own language and with none, and what either
+  // reading finds counts: Spanish writes 19,99 and 39.000, but es-MX copy
+  // often writes 1,500 the English way, which the Spanish reading takes as 1.5.
+  // Facts and form texts below keep the plain reading: they are written in
+  // their source's language, not the post's.
+  const claims = [...claimValues(text), ...(options.language ? claimValues(text, options) : [])];
   for (const claim of claims) {
     const signal = FROM_CLAIM[claim.kind];
     if (signal) found.add(signal);

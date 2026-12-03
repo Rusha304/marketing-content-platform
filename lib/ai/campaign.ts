@@ -58,18 +58,33 @@ export async function draftCampaign(
 }
 
 /**
+ * The most the stored notes may take, in UTF-8 bytes. The table refuses more
+ * than 4096 bytes of notes as jsonb text, which puts a space after every
+ * colon and comma, a few bytes a note more than JSON.stringify; this leaves
+ * room for that and some to spare.
+ */
+const NOTES_BUDGET = 3800;
+const notesBytes = (notes: Adaptation["notes"]) => Buffer.byteLength(JSON.stringify(notes), "utf8") + 4 * notes.length;
+
+/**
  * A language's adaptation notes as stored. Model output is untrusted: a note
  * that states a number (a price, a date) is dropped, since the copy is where
  * facts are checked, and only the offline writer's own template keys are kept.
+ * The schema counts characters, but Korean, Japanese, Chinese and Hindi take
+ * three bytes each, so six long notes in those can be too big for the table:
+ * notes are dropped from the end until the rest fit.
  */
 export function sanitizeAdaptation(adaptation: Adaptation | undefined): Adaptation | null {
   if (!adaptation) return null;
-  const notes = adaptation.notes.flatMap((note): Adaptation["notes"] => {
-    if (note.template && NOTE_TEMPLATES.has(note.template)) return [{ aspect: note.aspect, template: note.template }];
-    if (note.note && extractClaims(note.note).length === 0) return [{ aspect: note.aspect, note: note.note }];
-    return [];
-  });
-  return { formality: adaptation.formality, notes: notes.slice(0, 6) };
+  const notes = adaptation.notes
+    .flatMap((note): Adaptation["notes"] => {
+      if (note.template && NOTE_TEMPLATES.has(note.template)) return [{ aspect: note.aspect, template: note.template }];
+      if (note.note && extractClaims(note.note).length === 0) return [{ aspect: note.aspect, note: note.note }];
+      return [];
+    })
+    .slice(0, 6);
+  while (notes.length > 0 && notesBytes(notes) > NOTES_BUDGET) notes.pop();
+  return { formality: adaptation.formality, notes };
 }
 
 /** One post per channel written natively in another language, from the brief and the facts. */

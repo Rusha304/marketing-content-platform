@@ -50,6 +50,28 @@ describe("detectSignals", () => {
     expect(detectSignals("Open from 9", { ...none, formTexts: ["We open at 9 every day"] })).toEqual([]);
   });
 
+  it("reads a Spanish post's bare numbers the Spanish way when it repeats a price", () => {
+    const es = { language: "es" };
+    expect(detectSignals("Plan Pro: ¡ahora solo 19,99 al mes!", { ...none, formTexts: ["Pro plan now $19.99 a month"] }, es)).toEqual(["price"]);
+    expect(detectSignals("¡Ahora solo 39.000 al mes!", { ...none, formTexts: ["Pro plan KRW 39,000 per month"] }, es)).toEqual(["price"]);
+    expect(
+      detectSignals("Ahora solo 39.000 por tiempo limitado.", { ...none, facts: [{ attribute: "price", valueText: "39,000원", valueNumber: 39000 }] }, es),
+    ).toEqual(["price"]);
+    expect(
+      detectSignals("Ahora solo 39,90 en todas las tiendas.", { ...none, facts: [{ attribute: "price", valueText: "$39.90", valueNumber: 39.9 }] }, es),
+    ).toEqual(["price"]);
+    expect(detectSignals("Ahora solo 39 mil", { ...none, facts: [{ attribute: "price", valueText: "₩39,000", valueNumber: 39000 }] }, es)).toEqual(["price"]);
+    // A number the form uses for something else is still not a price.
+    expect(detectSignals("Abrimos a las 9", { ...none, formTexts: ["We open at 9 every day"] }, es)).toEqual([]);
+  });
+
+  it("keeps the English reading too, for Spanish written with English-style numbers", () => {
+    // es-MX writes 1,500 the English way; the Spanish reading alone would make it 1.5.
+    expect(detectSignals("Ahora solo 1,500 al mes", { ...none, formTexts: ["Now $1,500 a month"] }, { language: "es-MX" })).toEqual(["price"]);
+    expect(detectSignals("Now only 19.99", { ...none, formTexts: ["Our sourdough is $19.99 this month"] }, { language: "en" })).toEqual(["price"]);
+    expect(detectSignals("Open from 9", { ...none, formTexts: ["We open at 9 every day"] }, { language: "en" })).toEqual([]);
+  });
+
   it("lists each signal once, in a fixed order", () => {
     expect(detectSignals("$5, $6 and $7. 10% then 20%.", { ...none, cited: ["price", "discount"] })).toEqual(["price", "discount"]);
   });

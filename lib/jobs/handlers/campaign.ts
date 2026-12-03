@@ -119,22 +119,32 @@ async function factChecksUnderway(db: ServiceClient, campaign: CampaignRow): Pro
   });
 }
 
+/** Postgres's code for a row a check constraint refuses. */
+const CHECK_VIOLATION = "23514";
+
 /** How one language's posts were adapted, for the language comparison. Replaced when the language is written again. */
-async function saveNotes(db: ServiceClient, campaign: CampaignRow, language: string, adaptation: Adaptation | null) {
+export async function saveNotes(db: ServiceClient, campaign: CampaignRow, language: string, adaptation: Adaptation | null) {
   if (!adaptation) {
     await db.from("campaign_language_notes").delete().eq("campaign_id", campaign.id).eq("language", language);
     return;
   }
-  const { error } = await db.from("campaign_language_notes").upsert(
-    {
-      workspace_id: campaign.workspace_id,
-      campaign_id: campaign.id,
-      language,
-      formality: adaptation.formality,
-      notes: adaptation.notes as unknown as NonNullable<Json>,
-    },
-    { onConflict: "campaign_id,language" },
-  );
+  const row = {
+    workspace_id: campaign.workspace_id,
+    campaign_id: campaign.id,
+    language,
+    formality: adaptation.formality,
+    notes: adaptation.notes as unknown as NonNullable<Json>,
+  };
+  const { error } = await db.from("campaign_language_notes").upsert(row, { onConflict: "campaign_id,language" });
+  if (error?.code === CHECK_VIOLATION) {
+    // The posts are already saved and the notes only explain them. Failing
+    // here would write the posts again on every retry, from the same cached
+    // reply, until the campaign failed; the register is kept without notes.
+    console.warn(`Language notes for ${language} left out: ${error.message}`);
+    const bare = await db.from("campaign_language_notes").upsert({ ...row, notes: [] }, { onConflict: "campaign_id,language" });
+    if (bare.error) throw new Error(`Could not save the language notes: ${bare.error.message}`);
+    return;
+  }
   if (error) throw new Error(`Could not save the language notes: ${error.message}`);
 }
 
@@ -419,15 +429,20 @@ export async function checkPost({ db, job }: JobContext) {
         .limit(500)
     : { data: [], error: null };
   if (money.error) throw new Error(`Could not read the campaign's prices: ${money.error.message}`);
-  const signals = detectSignals(text, {
-    cited: context.facts.filter((fact) => cited.has(fact.id)).map((fact) => fact.attribute),
-    facts: [
-      ...context.facts,
-      ...(money.data ?? []).map((fact) => ({ attribute: fact.attribute as FactAttributeName, valueText: fact.value_text, valueNumber: fact.value_number })),
-    ],
-    formTexts: [campaign.name, campaign.key_message, campaign.objective_details].filter((value): value is string => Boolean(value)),
-    supplied,
-  });
+  const signals = detectSignals(
+    text,
+    {
+      cited: context.facts.filter((fact) => cited.has(fact.id)).map((fact) => fact.attribute),
+      facts: [
+        ...context.facts,
+        ...(money.data ?? []).map((fact) => ({ attribute: fact.attribute as FactAttributeName, valueText: fact.value_text, valueNumber: fact.value_number })),
+      ],
+      formTexts: [campaign.name, campaign.key_message, campaign.objective_details].filter((value): value is string => Boolean(value)),
+      supplied,
+    },
+    // As in the claim check: a Spanish post's 19,99 is one number, not two.
+    { language: row.language },
+  );
   // A change made while this check ran queued it again: that run stamps the
   // post, so signals read from the old copy never count as current.
   const again = await db.from("jobs").select("rerun").eq("id", job.id).maybeSingle();
