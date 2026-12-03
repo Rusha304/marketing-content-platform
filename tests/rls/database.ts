@@ -1,6 +1,7 @@
 import { Client } from "pg";
 
-const LOCAL_URL = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+// SUPABASE_DB_URL points at another local stack when several share this machine.
+const LOCAL_URL = process.env.SUPABASE_DB_URL ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 
 /**
  * Runs `body` in a transaction that is always rolled back, so a test may change

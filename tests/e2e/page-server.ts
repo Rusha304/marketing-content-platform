@@ -2,10 +2,12 @@ import { createServer } from "node:http";
 import type { FullConfig } from "@playwright/test";
 
 /**
- * Serves test web pages at 127.0.0.1:3999, the one address the app's URL
- * importer may reach locally (URL_FETCH_ALLOW_LOCAL). One server for the whole
- * run, so parallel workers do not fight over the port.
+ * Serves test web pages at 127.0.0.1:3999 (or TEST_PAGE_PORT), the one
+ * address the app's URL importer may reach locally (URL_FETCH_ALLOW_LOCAL).
+ * One server for the whole run, so parallel workers do not fight over the port.
  */
+export const TEST_PAGE_PORT = Number(process.env.TEST_PAGE_PORT ?? 3999);
+
 const PAGES: Record<string, string> = {
   "/autumn":
     "<html><head><title>Autumn offer</title></head><body><article><h1>Autumn offer</h1><p>Classes from $25 until 2027-10-31.</p></article></body></html>",
@@ -38,7 +40,7 @@ export default async function startPageServer(config: FullConfig) {
   });
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
-    server.listen(3999, "127.0.0.1", resolve);
+    server.listen(TEST_PAGE_PORT, "127.0.0.1", resolve);
   });
   return async () => {
     server.closeAllConnections();
