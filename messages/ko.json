@@ -1479,7 +1479,8 @@
       "markReviewed": "확인함으로 표시",
       "system": "앱",
       "formerMember": "이전 멤버",
-      "pagination": "보안 기록 페이지"
+      "pagination": "보안 기록 페이지",
+      "export": "CSV로 내려받기"
     },
     "quarantine": {
       "title": "AI에 전달하지 않은 텍스트",
@@ -1691,5 +1692,11 @@
     "on": "사용 중",
     "back": "로그인으로 돌아가기",
     "continueAsPrefix": "다음 계정으로 계속:"
+  },
+  "securityEmail": {
+    "subject": "{workspace}의 보안 알림 {count}건",
+    "intro": "{workspace}에서 소유자가 확인해야 할 항목 {count}건이 있습니다:",
+    "line": "- {kind}: {reason} ({count}회, 마지막 {when} UTC)",
+    "outro": "보안 페이지에서 확인하고 처리하세요: {link}\n{workspace}의 소유자이기 때문에 이 메일을 받았습니다."
   }
 }

@@ -2,6 +2,7 @@ import type { Database } from "@/lib/db/types";
 import { ingestEmbed } from "@/lib/jobs/handlers/embed";
 import { ingestExtract } from "@/lib/jobs/handlers/extract";
 import { ingestFacts } from "@/lib/jobs/handlers/facts";
+import { emailSecurityAlerts } from "@/lib/jobs/handlers/alerts";
 import { checkIdpSession } from "@/lib/jobs/handlers/idp";
 import { publishPost, refreshToken } from "@/lib/jobs/handlers/publish";
 import { ingestStyle } from "@/lib/jobs/handlers/style";
@@ -24,4 +25,5 @@ export const handlers: Record<JobType, JobHandler> = {
   publish_post: publishPost,
   refresh_token: refreshToken,
   check_idp_session: checkIdpSession,
+  email_security_alerts: emailSecurityAlerts,
 };

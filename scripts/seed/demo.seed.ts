@@ -4,6 +4,7 @@ import { mockEmbedding } from "@/lib/ai/mock";
 import { mockAccount } from "@/lib/accounts/save";
 import { DEFAULT_COLORS } from "@/lib/brand/defaults";
 import type { Database } from "@/lib/db/types";
+import { demoPassword } from "@/lib/auth/mock";
 import { encrypt } from "@/lib/security/crypto";
 import { addMember, createWorkspace, serviceClient, type TestUser } from "@/tests/rls/clients";
 import { check, deleteWorkspaces, drain, ensureUser, keepWorkspacesWithRealAccounts, must, ownedWorkspaces, seoulAt } from "./demo-helpers";
@@ -21,6 +22,22 @@ const REVIEWER_EMAIL = "demo-reviewer@example.test";
 // LOCAL DATABASE ONLY. Anyone who reads this file knows it.
 const PASSWORD = "demo-password-123";
 const WORKSPACE = "Harbor Bakery (demo)";
+/**
+ * People who sign in through the demo Google and Microsoft (Login > "Continue
+ * with Google (demo)"). Their passwords come from AUTH_MOCK_SECRET, so only the
+ * demo provider can sign them in.
+ */
+const SSO_PEOPLE = [
+  { name: "Mina Seo", email: "mina@harbor-bakery.example.test", provider: "google", domain: "harbor-bakery.example.test", tenant: null, role: "editor" },
+  {
+    name: "Daniel Kim",
+    email: "daniel@harbor-bakery.example.test",
+    provider: "azure",
+    domain: "harbor-bakery.example.test",
+    tenant: "3f2c1d4e-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
+    role: "reviewer",
+  },
+] as const;
 const TIME_ZONE = "Asia/Seoul";
 
 type Channel = Database["public"]["Enums"]["channel"];
@@ -160,7 +177,37 @@ it.skipIf(removing)("creates the demo workspace", async () => {
   await schedule(tomorrow, "bluesky", seoulAt(1, 10));
   await schedule(nextWeek, "facebook", seoulAt(7, 10));
 
-  // 10. Exactly one demo, in the state described in docs/demo.md.
+  // 10. An approval rule, and people who sign in through the demo Google and Microsoft.
+  must(
+    await owner.client.rpc("save_approval_rule", {
+      ws,
+      rule: null as never,
+      rule_name: "Prices and discounts need an owner",
+      rule_enabled: true,
+      conditions: { signals: ["price", "discount"] },
+      roles: ["owner"],
+    }),
+    "save the approval rule",
+  );
+  const secret = process.env.AUTH_MOCK_SECRET;
+  if (!secret) throw new Error("AUTH_MOCK_SECRET is not set. Run pnpm env:local.");
+  for (const person of SSO_PEOPLE) {
+    const user = await ensureUser(service, person.email, demoPassword(secret, person.email));
+    check(
+      await service.from("demo_identities").upsert({
+        email: person.email,
+        provider: person.provider,
+        name: person.name,
+        hosted_domain: person.domain,
+        tenant: person.tenant,
+        disabled: false,
+      }),
+      `add ${person.name} to the demo provider`,
+    );
+    await addMember(owner, ws, user, person.role);
+  }
+
+  // 11. Exactly one demo, in the state described in docs/demo.md.
   const workspaces = await ownedWorkspaces(service, [owner.id, reviewer.id]);
   expect(workspaces.filter((id) => !kept.includes(id))).toEqual([ws]);
   const [members, kit, sources, campaigns, all, flags, connected, scheduled] = await Promise.all([
@@ -173,7 +220,7 @@ it.skipIf(removing)("creates the demo workspace", async () => {
     service.from("social_accounts").select("provider, status").eq("workspace_id", ws),
     service.from("scheduled_posts").select("status").eq("workspace_id", ws),
   ]);
-  expect(must(members, "count members").map((m) => m.role).sort()).toEqual(["owner", "reviewer"]);
+  expect(must(members, "count members").map((m) => m.role).sort()).toEqual(["editor", "owner", "reviewer", "reviewer"]);
   expect(must(kit, "read the brand kit")).toHaveLength(1);
   expect(must(sources, "count sources")).toHaveLength(1);
   expect(must(campaigns, "count campaigns")).toEqual([{ status: "ready" }]);
@@ -202,7 +249,9 @@ it.skipIf(removing)("creates the demo workspace", async () => {
       "  - As the reviewer: the Instagram post (English) waits for approval.",
       `  - Calendar: Bluesky (English) on ${at(seoulAt(1, 10))} and Facebook (Korean) on ${at(seoulAt(7, 10))}, Seoul time.`,
       "    Open each scheduled post and export its images before then, or it fails with \"images missing\".",
-      "  - Settings: brand kit, members, and the mock Bluesky and Facebook accounts.",
+      "  - Settings: brand kit, members, approval rules, and the mock Bluesky and Facebook accounts.",
+      "  - Sign in as Mina (Google, demo) or Daniel (Microsoft, demo) from the login page, then set a",
+      "    sign-in policy under Security and turn one of them off at the demo provider.",
       "",
       "  Run pnpm seed:demo again to reset it; SEED_REMOVE=1 pnpm seed:demo removes it.",
       "",
@@ -213,7 +262,7 @@ it.skipIf(removing)("creates the demo workspace", async () => {
 it.runIf(removing)("removes the demo workspace and accounts", async () => {
   const service = serviceClient();
   const users: { id: string; email: string }[] = [];
-  for (const email of [OWNER_EMAIL, REVIEWER_EMAIL]) {
+  for (const email of [OWNER_EMAIL, REVIEWER_EMAIL, ...SSO_PEOPLE.map((person) => person.email)]) {
     for (let page = 1; ; page++) {
       const { data, error } = await service.auth.admin.listUsers({ page, perPage: 200 });
       if (error) throw new Error(`Could not list users: ${error.message}`);
@@ -238,7 +287,8 @@ it.runIf(removing)("removes the demo workspace and accounts", async () => {
     const deleted = await service.auth.admin.deleteUser(user.id);
     if (deleted.error) throw new Error(`Could not delete ${user.email}: ${deleted.error.message}`);
   }
-  console.log(users.length ? `Removed ${users.map((user) => user.email).join(" and ")} and their workspaces.` : "No demo accounts to remove.");
+  check(await service.from("demo_identities").delete().in("email", SSO_PEOPLE.map((person) => person.email)), "remove the demo provider's accounts");
+  console.log(users.length ? `Removed ${users.map((user) => user.email).join(", ")} and their workspaces.` : "No demo accounts to remove.");
 });
 
 /** A ready URL source with one chunk (and a mock embedding) holding the facts. */

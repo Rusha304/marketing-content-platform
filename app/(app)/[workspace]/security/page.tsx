@@ -110,9 +110,15 @@ export default async function SecurityPage({ params, searchParams }: PageProps<"
 
       <section aria-labelledby="events-title" className="flex flex-col gap-3">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <h2 id="events-title" className="text-lg font-medium">
-            {t("events.title")}
-          </h2>
+          <div className="flex items-baseline gap-3">
+            <h2 id="events-title" className="text-lg font-medium">
+              {t("events.title")}
+            </h2>
+            {/* A download, not a page: a plain link that skips client navigation. */}
+            <a href={`${base}/export`} download className="text-sm text-brand-strong underline-offset-4 hover:underline" data-testid="security-export">
+              {t("events.export")}
+            </a>
+          </div>
           <form method="get" className="flex flex-wrap items-end gap-2 text-sm">
             <label className="flex flex-col gap-1">
               <span className="text-xs text-muted-foreground">{t("events.filterKind")}</span>

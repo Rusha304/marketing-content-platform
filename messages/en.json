@@ -1479,7 +1479,8 @@
       "markReviewed": "Mark as reviewed",
       "system": "The app",
       "formerMember": "A former member",
-      "pagination": "Security log pages"
+      "pagination": "Security log pages",
+      "export": "Download as CSV"
     },
     "quarantine": {
       "title": "Held back from the AI",
@@ -1691,5 +1692,11 @@
     "on": "Active",
     "back": "Back to sign in",
     "continueAsPrefix": "Continue as"
+  },
+  "securityEmail": {
+    "subject": "{count, plural, one {A security alert} other {# security alerts}} in {workspace}",
+    "intro": "{count, plural, one {Something in {workspace} needs an owner's look:} other {These need an owner's look in {workspace}:}}",
+    "line": "- {kind}: {reason} ({count, plural, one {# time} other {# times}}, last at {when} UTC)",
+    "outro": "See and acknowledge them in Security: {link}\nYou get this because you are an owner of {workspace}."
   }
 }
