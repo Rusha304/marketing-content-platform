@@ -357,7 +357,15 @@ export async function checkPost({ db, job }: JobContext) {
   // here, even when a fact backs it: approval waits for a person to look.
   const own = ownDomainsFrom([campaign.target_url]);
   for (const part of copy) {
-    const links = part.field === "link" ? [part.text.trim()].filter(Boolean) : extractClaims(part.text).filter((claim) => claim.kind === "url").map((claim) => claim.text);
+    // An email address is read as a link-like claim too, but it is no link: as a URL it would read
+    // as a hidden user name. One that hides a link ("example.com@evil.com") is flagged by the claim
+    // check above, since nothing may back it.
+    const links =
+      part.field === "link"
+        ? [part.text.trim()].filter(Boolean)
+        : extractClaims(part.text)
+            .filter((claim) => claim.kind === "url" && !/^[^\s/:@]+@[^\s/:@]+$/.test(claim.text))
+            .map((claim) => claim.text);
     for (const link of links) {
       const verdict = checkUrl(/^[a-z][a-z0-9+.-]*:/i.test(link) ? link : `https://${link}`, own);
       if (verdict.verdict !== "block" || claims.some((claim) => claim.text === link)) continue;
