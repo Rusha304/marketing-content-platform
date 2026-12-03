@@ -4,6 +4,7 @@ import { runTask } from "@/lib/ai/router";
 import { ExtractedFacts } from "@/lib/ai/schemas";
 import { limits } from "@/lib/config";
 import type { JobContext } from "@/lib/jobs/runner";
+import { queueSourceCheck } from "@/lib/jobs/handlers/crosscheck";
 import { CursorPayload, enqueue, loadSource, setSource } from "@/lib/jobs/handlers/shared";
 
 /** Extracts facts from the next batch of chunks after `after`, one batch per job. */
@@ -28,6 +29,8 @@ export async function ingestFacts({ db, job }: JobContext) {
   if (error) throw new Error(`Could not read chunks: ${error.message}`);
   if (chunks.length === 0) {
     await setSource(db, source, { status: "ready" });
+    // Every fact is then checked a second way, apart from the source's own steps.
+    await queueSourceCheck(db, source.workspace_id, source.id);
     return;
   }
 

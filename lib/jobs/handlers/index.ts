@@ -1,4 +1,5 @@
 import type { Database } from "@/lib/db/types";
+import { crosscheckFacts } from "@/lib/jobs/handlers/crosscheck";
 import { ingestEmbed } from "@/lib/jobs/handlers/embed";
 import { ingestExtract } from "@/lib/jobs/handlers/extract";
 import { ingestFacts } from "@/lib/jobs/handlers/facts";
@@ -22,4 +23,5 @@ export const handlers: Record<JobType, JobHandler> = {
   verify_claims: verifyClaimsJob,
   publish_post: publishPost,
   refresh_token: refreshToken,
+  crosscheck_facts: crosscheckFacts,
 };

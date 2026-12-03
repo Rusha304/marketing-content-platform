@@ -1442,3 +1442,98 @@ export function unmatchedClaims(fields: CopyField[], known: Known): FoundClaim[]
   }
   return found;
 }
+
+// ---------------------------------------------------------------- for the fact checks
+
+/** A value read from text, as the claim check reads it. */
+export type ReadValue =
+  | { kind: "amount"; value: number; currencies: readonly string[] | null }
+  | { kind: "percent"; value: number }
+  | { kind: "date"; year: number | null; month: number; day: number }
+  | { kind: "phone"; digits: string; international: boolean }
+  | { kind: "url"; key: string; host: string | null }
+  | { kind: "number"; value: number };
+
+/**
+ * The values a text states, read exactly as copy is read: amounts, percentages,
+ * full dates, phone numbers, links and plain numbers, each with where it is
+ * written. Weekdays, months and days standing alone, unreadable links and
+ * tokens are left out: they say too little to compare.
+ */
+export function readValues(text: string): (ReadValue & { text: string; start: number; end: number })[] {
+  const found: (ReadValue & { text: string; start: number; end: number })[] = [];
+  for (const claim of read(text)) {
+    const at = { text: claim.text, start: claim.start, end: claim.end };
+    switch (claim.kind) {
+      case "amount":
+        found.push({ kind: "amount", value: claim.value, currencies: claim.currencies, ...at });
+        break;
+      case "percent":
+      case "number":
+        found.push({ kind: claim.kind, value: claim.value, ...at });
+        break;
+      case "date":
+        found.push({ kind: "date", year: claim.year, month: claim.month, day: claim.day, ...at });
+        break;
+      case "phone":
+        found.push({ kind: "phone", digits: claim.digits, international: claim.international, ...at });
+        break;
+      case "url":
+        if (claim.key !== null) found.push({ kind: "url", key: claim.key, host: claim.host, ...at });
+        break;
+      default:
+        break;
+    }
+  }
+  return found;
+}
+
+/** Whether two values read from text say the same thing. A year left out matches any; "$" matches any dollar. */
+export function sameValue(a: ReadValue, b: ReadValue): boolean {
+  switch (a.kind) {
+    case "amount":
+      return b.kind === "amount" && same(a.value, b.value) && agree(a.currencies, b.currencies);
+    case "percent":
+    case "number":
+      return b.kind === a.kind && same(a.value, b.value);
+    case "date":
+      return b.kind === "date" && a.month === b.month && a.day === b.day && (a.year === null || b.year === null || a.year === b.year);
+    case "phone":
+      return (
+        b.kind === "phone" &&
+        (a.digits === b.digits || nationalForms(a).some((form) => form.length >= 8 && nationalForms(b).includes(form)))
+      );
+    case "url":
+      return b.kind === "url" && a.key === b.key;
+  }
+}
+
+/**
+ * Text as the claim check reads it (every character as it looks), in lower
+ * case with runs of spaces made one, and where each character came from in
+ * the original. Lets a value be found in its source however it was encoded.
+ */
+export function foldForSearch(original: string): { text: string; from: number[]; to: number[] } {
+  const normal = normalise(original);
+  const folded = { text: "", from: [] as number[], to: [] as number[] };
+  let space = false;
+  for (let index = 0; index < normal.text.length; index++) {
+    const char = normal.text[index]!;
+    if (/\s/.test(char)) {
+      if (space || folded.text === "") continue;
+      space = true;
+      folded.text += " ";
+    } else {
+      space = false;
+      folded.text += char.toLowerCase().length === 1 ? char.toLowerCase() : char;
+    }
+    folded.from.push(normal.from[index]!);
+    folded.to.push(normal.to[index]!);
+  }
+  if (folded.text.endsWith(" ")) {
+    folded.text = folded.text.slice(0, -1);
+    folded.from.pop();
+    folded.to.pop();
+  }
+  return folded;
+}

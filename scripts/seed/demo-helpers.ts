@@ -1,3 +1,4 @@
+import { RetryLaterError } from "@/lib/jobs/errors";
 import { handlers } from "@/lib/jobs/handlers";
 import type { Job } from "@/lib/jobs/runner";
 import { anonClient, type Db, type TestUser } from "@/tests/rls/clients";
@@ -140,6 +141,14 @@ export async function drain(service: Db, ws: string, timeoutMs = 180_000) {
       try {
         await handlers[mine.type]({ db: service, job: mine as Job });
       } catch (error) {
+        if (error instanceof RetryLaterError) {
+          // Held on purpose (drafting waits for the facts' checks): due again at once here, where nothing else runs.
+          check(
+            await service.from("jobs").update({ status: "queued", locked_at: null, attempts: job.attempts }).eq("id", mine.id),
+            `hold the ${mine.type} job`,
+          );
+          continue;
+        }
         const reason = error instanceof Error ? error.message : String(error);
         await service
           .from("jobs")

@@ -34,6 +34,13 @@ export type ExtractedFact = z.infer<typeof ExtractedFact>;
 export const ExtractedFacts = z.object({ facts: z.array(ExtractedFact).max(60) });
 export type ExtractedFacts = z.infer<typeof ExtractedFacts>;
 
+/** The second, independent reading: each fact with the exact words it was read from. */
+export const CrosscheckFact = ExtractedFact.omit({ confidence: true }).extend({
+  evidence: z.string().trim().min(1).max(500),
+});
+export const CrosscheckFacts = z.object({ facts: z.array(CrosscheckFact).max(60) });
+export type CrosscheckFacts = z.infer<typeof CrosscheckFacts>;
+
 export const ImageDescription = z.object({
   description: z.string().trim().min(1).max(1000),
   visibleText: z.string().max(4000),

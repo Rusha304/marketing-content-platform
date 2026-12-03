@@ -39,6 +39,8 @@ export const limits = {
     dailyGenerations: 20,
     /** Model checks of claims per day; skipped beyond this. */
     dailyClaimChecks: 100,
+    /** Second readings of fact sources per day; the rule-based pass stands in beyond this. */
+    dailyFactCrosschecks: 200,
   },
   jobs: {
     /** A tick stops claiming new jobs after this long. */

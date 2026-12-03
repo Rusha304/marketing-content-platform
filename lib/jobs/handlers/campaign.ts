@@ -11,6 +11,7 @@ import type { Database, Json } from "@/lib/db/types";
 import { readDesign } from "@/lib/design/document";
 import { placeholdersIn, unknownTokens, withoutPlaceholders, type ChecklistField } from "@/lib/facts/placeholders";
 import { unmatchedClaims, type CopyField } from "@/lib/facts/verify";
+import { RetryLaterError } from "@/lib/jobs/errors";
 import type { JobContext } from "@/lib/jobs/runner";
 
 type PostRow = Database["public"]["Tables"]["post_variants"]["Row"];
@@ -94,6 +95,26 @@ async function savePosts(db: ServiceClient, campaign: CampaignRow, language: str
   }
 }
 
+/** Whether a fact check for one of the campaign's sources (or the workspace's conflicts) is running or due now. */
+async function factChecksUnderway(db: ServiceClient, campaign: CampaignRow): Promise<boolean> {
+  const sources = await db.from("campaign_sources").select("source_id").eq("campaign_id", campaign.id);
+  if (sources.error) throw new Error(`Could not read the campaign's sources: ${sources.error.message}`);
+  const ids = new Set(sources.data.map((row) => row.source_id));
+  const soon = Date.now() + 30_000;
+  const { data, error } = await db
+    .from("jobs")
+    .select("payload, status, run_at")
+    .eq("workspace_id", campaign.workspace_id)
+    .eq("type", "crosscheck_facts")
+    .in("status", ["queued", "running"]);
+  if (error) throw new Error(`Could not read fact checks: ${error.message}`);
+  return data.some((check) => {
+    const payload = check.payload as { source?: unknown; scope?: unknown };
+    const relevant = payload.scope === "conflicts" || (typeof payload.source === "string" && ids.has(payload.source));
+    return relevant && (check.status === "running" || new Date(check.run_at).getTime() <= soon);
+  });
+}
+
 async function generating(db: ServiceClient, campaign: CampaignRow) {
   if (campaign.status === "needs_model") {
     await db.from("campaigns").update({ status: "generating", error_code: null, error_params: {} }).eq("id", campaign.id);
@@ -109,6 +130,10 @@ export async function generateCampaign({ db, job }: JobContext) {
   const { campaign_id } = CampaignPayload.parse(job.payload);
   const campaign = await loadCampaign(db, job.workspace_id, campaign_id);
   if (!campaign || !["generating", "needs_model"].includes(campaign.status)) return;
+  // A source read moments ago may still be having its facts checked; until
+  // then they all wait for a person. A check that is not about to run is not
+  // waited for: facts it has not reached simply stay gated.
+  if (await factChecksUnderway(db, campaign)) throw new RetryLaterError("Waiting for the sources' facts to be checked", 5);
   await generating(db, campaign);
 
   const { context, snapshot } = await gatherContext(db, campaign);
@@ -215,7 +240,7 @@ export async function checkPost({ db, job }: JobContext) {
   const context = await savedContext(db, campaign);
   const flags = await db
     .from("flags")
-    .select("id, kind, field, status, resolution_value, resolved_at")
+    .select("id, kind, field, status, detail, resolution_value, resolved_at")
     .eq("post_variant_id", row.id)
     .order("created_at", { ascending: false });
   if (flags.error) throw new Error(`Could not read flags: ${flags.error.message}`);
@@ -230,6 +255,8 @@ export async function checkPost({ db, job }: JobContext) {
   for (const field of fields) {
     const mine = flags.data.filter((flag) => flag.kind === "missing_fact" && flag.field === field);
     const shown = supplied.find((value) => value.field === field && text.includes(value.value));
+    // Facts that could give the detail but wait for a person (or were confirmed since), so the flag can say so.
+    const why = (context.waiting?.[field] ?? {}) as NonNullable<Json>;
     if (shown && !tokens.includes(field)) {
       // Supplied and visible in the copy: settled.
       const open = mine.filter((flag) => flag.status === "open").map((flag) => flag.id);
@@ -241,11 +268,14 @@ export async function checkPost({ db, job }: JobContext) {
       if (latest) {
         await db
           .from("flags")
-          .update({ status: "open", resolution_value: null, resolved_by: null, resolved_at: null })
+          .update({ status: "open", resolution_value: null, resolved_by: null, resolved_at: null, detail: why })
           .eq("id", latest.id);
       } else {
-        await openFlag(db, row, "missing_fact", field);
+        await openFlag(db, row, "missing_fact", field, why);
       }
+    } else {
+      const open = mine.filter((flag) => flag.status === "open" && JSON.stringify(flag.detail ?? {}) !== JSON.stringify(why));
+      if (open.length) await db.from("flags").update({ detail: why }).in("id", open.map((flag) => flag.id));
     }
   }
   // Details a fact now supplies (saved by a person, say), with no placeholder left: settled.
