@@ -22,7 +22,7 @@
     "db:reset": "supabase db reset",
     "db:types": "supabase --agent no gen types --lang=typescript --schema public > lib/db/types.ts.tmp && mv lib/db/types.ts.tmp lib/db/types.ts || (rm -f lib/db/types.ts.tmp; exit 1)",
     "env:local": "node scripts/local-env.mjs",
-    "seed:demo": "vitest run --project seed"
+    "seed:demo": "vitest run --project seed --silent=false"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.129",
