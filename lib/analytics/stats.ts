@@ -58,11 +58,27 @@ export function bootstrapInterval(
   const data = ascending(values);
   if (data.length < 2) return null;
   const random = mulberry32(seedOf(data, salt));
+  const n = data.length;
+  // Each resample is kept as how often each (sorted) value was drawn, so its
+  // median is a walk over the counts rather than a sort: the same draws and
+  // the same result as sorting, in linear time.
+  const counts = new Uint32Array(n);
+  const lower = Math.floor((n - 1) / 2);
+  const upper = Math.ceil((n - 1) / 2);
   const medians: number[] = [];
-  const sample = new Array<number>(data.length);
   for (let round = 0; round < rounds; round++) {
-    for (let i = 0; i < data.length; i++) sample[i] = data[Math.floor(random() * data.length)]!;
-    medians.push(median(sample)!);
+    counts.fill(0);
+    for (let i = 0; i < n; i++) counts[Math.floor(random() * n)]!++;
+    let seen = 0;
+    let low = NaN;
+    for (let index = 0; index < n; index++) {
+      seen += counts[index]!;
+      if (Number.isNaN(low) && seen > lower) low = data[index]!;
+      if (seen > upper) {
+        medians.push((low + data[index]!) / 2);
+        break;
+      }
+    }
   }
   const tail = (1 - level) / 2;
   return { low: quantile(medians, tail)!, high: quantile(medians, 1 - tail)! };

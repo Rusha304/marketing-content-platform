@@ -49,11 +49,21 @@ export async function factSource(ws: string, facts: Seed[] = SPRING) {
 
 /** Runs this workspace's due jobs here, in order, until none are left (jobs queued for later are left alone). */
 export async function drain(ws: string, types?: Database["public"]["Enums"]["job_type"][]) {
-  for (let round = 0; round < 60; round++) {
+  // With an app server up, the stack's own job runner may claim a job first:
+  // wait (up to 10 s) for one it is running rather than returning half way through.
+  const waitUntil = Date.now() + 10_000;
+  for (let round = 0; round < 60; ) {
     let query = db.from("jobs").select("*").eq("workspace_id", ws).eq("status", "queued").lte("run_at", new Date().toISOString()).order("created_at");
     if (types) query = query.in("type", types);
     const { data: jobs } = await query;
-    if (!jobs?.length) return;
+    if (!jobs?.length) {
+      let running = db.from("jobs").select("id", { count: "exact", head: true }).eq("workspace_id", ws).eq("status", "running");
+      if (types) running = running.in("type", types);
+      if (!(await running).count || Date.now() > waitUntil) return;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      continue;
+    }
+    round++;
     for (const job of jobs) {
       const claimed = await db
         .from("jobs")

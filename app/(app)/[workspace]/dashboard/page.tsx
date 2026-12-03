@@ -14,8 +14,11 @@ import {
   UploadIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { getFormatter, getTranslations } from "next-intl/server";
+import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import { DashboardViews } from "@/components/analytics/dashboard-views";
+import { RecommendationCard } from "@/components/strategies/recommendation-card";
+import { activeRecommendations } from "@/lib/analytics/recommendation-queries";
+import { subjectOf } from "@/lib/analytics/subject";
 import { PublishChart } from "@/components/dashboard/publish-chart";
 import { buttonVariants } from "@/components/ui/button";
 import { dashboardSummary, type DashboardSummary } from "@/lib/dashboard/queries";
@@ -50,12 +53,17 @@ function nextSteps(summary: DashboardSummary, role: string, base: string): Step[
 
 export default async function DashboardPage({ params }: PageProps<"/[workspace]/dashboard">) {
   const workspace = await getWorkspace((await params).workspace);
-  const [t, summary, format, channels] = await Promise.all([
+  const [t, summary, format, channels, recommendations, locale] = await Promise.all([
     getTranslations(),
     dashboardSummary(workspace.id),
     getFormatter(),
     getTranslations("campaigns.channels"),
+    activeRecommendations(workspace.id),
+    getLocale(),
   ]);
+  // The strongest thing the measured results say to do next.
+  const top = recommendations[0];
+  const ui = locale === "ko" ? "ko" : "en";
   const base = `/${workspace.id}`;
   const steps = nextSteps(summary, workspace.role, base);
   const kpis: { key: "inReview" | "approved" | "dueThisWeek" | "published"; value: number; icon: LucideIcon; href: string }[] = [
@@ -104,6 +112,22 @@ export default async function DashboardPage({ params }: PageProps<"/[workspace]/
       </section>
 
       <DashboardViews workspace={workspace} />
+
+      {top && (
+        <section aria-labelledby="recommended-title" className="flex flex-col gap-3" data-testid="dashboard-recommendation">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="recommended-title" className="text-lg font-medium">
+              {t("dashboard.recommended.title")}
+            </h2>
+            <Link href={`${base}/strategies`} className="text-sm font-medium text-brand-strong underline-offset-4 hover:underline">
+              {t("dashboard.recommended.all", { count: recommendations.length })}
+            </Link>
+          </div>
+          <div className="flex max-w-xl">
+            <RecommendationCard card={top} subject={subjectOf(top)[ui]} locale={ui} workspace={workspace.id} canEdit={workspace.role !== "reviewer"} />
+          </div>
+        </section>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <section aria-labelledby="chart-title" className="flex flex-col gap-3 rounded-xl border bg-card p-5">

@@ -271,8 +271,12 @@ export async function syncMetrics({ db, job }: JobContext) {
   }
   if (result.stopped) return fail(db, row, result.stopped);
 
-  if (!payload.item && items.data.length === adapter.batchSize) {
+  if (payload.item) return;
+  if (items.data.length === adapter.batchSize) {
     await enqueue(db, row.workspace_id, "sync_metrics", { account: row.id, after: items.data.at(-1)!.id }, `sync_metrics:${row.id}`);
+  } else {
+    // The account's pass is complete: the recommendations see the new numbers.
+    await enqueue(db, row.workspace_id, "compute_recommendations", {}, `compute_recommendations:${row.workspace_id}`);
   }
 }
 

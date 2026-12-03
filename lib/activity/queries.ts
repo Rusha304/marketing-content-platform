@@ -36,6 +36,11 @@ const SENTENCE_KEYS = {
   "member.sessions_ended": "member_sessions_ended",
   "post.content_type_set": "post_content_type_set",
   "content.content_type_set": "content_type_set",
+  "experiment.started": "experiment_started",
+  "experiment.ended": "experiment_ended",
+  "strategy.saved": "strategy_saved",
+  "strategy.deleted": "strategy_deleted",
+  "recommendation.dismissed": "recommendation_dismissed",
 } as const;
 
 export type ActivitySentence = (typeof SENTENCE_KEYS)[keyof typeof SENTENCE_KEYS];
