@@ -66,6 +66,21 @@ describe("reading facts", () => {
     ]);
   });
 
+  it("reads a Spanish decimal comma or thousands dot before a currency code, and only Spanish text's dot", () => {
+    expect(read("El plan Pro cuesta 39.000 KRW al mes, con soporte para todo el equipo.")).toEqual([
+      expect.objectContaining({ attribute: "price", valueText: "39.000 KRW", valueNumber: 39000, currency: "KRW" }),
+    ]);
+    expect(read("El plan Pro cuesta 39.000 KRW al mes.")).toEqual([
+      expect.objectContaining({ attribute: "price", valueText: "39.000 KRW", valueNumber: 39000, currency: "KRW" }),
+    ]);
+    expect(read("Plan Básico: 39,99 USD al mes.")).toEqual([
+      expect.objectContaining({ attribute: "price", valueText: "39,99 USD", valueNumber: 39.99, currency: "USD" }),
+    ]);
+    // In English 1.500 USD is a dollar and a half, and 39,000 KRW is thirty-nine thousand.
+    expect(read("The Pro plan costs 1.500 USD a month.")).toEqual([expect.objectContaining({ valueText: "1.500 USD", valueNumber: 1.5 })]);
+    expect(read("The Pro plan costs 39,000 KRW a month.")).toEqual([expect.objectContaining({ valueText: "39,000 KRW", valueNumber: 39000 })]);
+  });
+
   it("tells a start date from an end date by the word right after it", () => {
     const roles = (text: string) => read(text).map((f) => `${f.attribute}:${f.valueDate}`);
     expect(roles("2027年4月1日から2027年4月30日まで。")).toEqual(["promo_start_date:2027-04-01", "promo_end_date:2027-04-30"]);
@@ -75,7 +90,14 @@ describe("reading facts", () => {
   });
 
   it("finds facts the rule-based second reading agrees with", () => {
-    for (const text of ["Primavera: 20 % de descuento hasta el 31 de octubre de 2027.", "春のセール：2割引。", "春季特惠：8折。", "वसंत ऑफ़र: 20% की छूट।"]) {
+    for (const text of [
+      "Primavera: 20 % de descuento hasta el 31 de octubre de 2027.",
+      "El plan Pro cuesta 39.000 KRW al mes, con soporte para todo el equipo.",
+      "Plan Básico: 39,99 USD al mes.",
+      "春のセール：2割引。",
+      "春季特惠：8折。",
+      "वसंत ऑफ़र: 20% की छूट।",
+    ]) {
       for (const found of mockExtractFacts([{ ordinal: 0, content: text }])) {
         const fact = { id: "x", subject: found.subject, attribute: found.attribute, valueText: found.valueText, valueNumber: found.valueNumber, currency: found.currency, valueDate: found.valueDate };
         expect([text, found.valueText, ruleBasedReading(fact, text).verdict]).toEqual([text, found.valueText, "agreed"]);

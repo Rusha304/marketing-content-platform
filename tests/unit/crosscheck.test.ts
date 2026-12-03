@@ -9,7 +9,9 @@ import {
   needsPerson,
   ruleBasedReading,
   sameFactValue,
+  sourceReading,
   statesMoneyOrDate,
+  storedReading,
   subjectSimilarity,
   type CheckedFact,
   type SecondFact,
@@ -273,5 +275,98 @@ describe("after review", () => {
     expect(statesMoneyOrDate(fact({ attribute: "terms", valueText: "Until March 31", valueDate: "2027-03-31" }))).toBe(true);
     expect(statesMoneyOrDate(fact({ attribute: "hours", valueText: "10:00 to 19:00" }))).toBe(false);
     expect(statesMoneyOrDate(fact({ attribute: "contact", valueText: "+82 2 1234 5678" }))).toBe(false);
+  });
+});
+
+describe("sources that write numbers and dates another way", () => {
+  const SPANISH = "El plan Pro cuesta 39.000 KRW al mes, con soporte para todo el equipo.";
+  const DATES = "Oferta del 25/03/2027 al 03/04/2027.";
+  const HINDI = "ऑफ़र 25/03/2027 से 03/04/2027 तक।";
+
+  it("are read as their own words show, and the English way when they do not", () => {
+    expect(sourceReading(SPANISH)).toEqual({ language: "es" });
+    expect(sourceReading("Plan Pro: 39,99 USD al mes.")).toEqual({ language: "es" });
+    expect(sourceReading(DATES)).toEqual({ language: "en-GB" });
+    expect(sourceReading(HINDI)).toEqual({ language: "hi" });
+    // One Spanish-looking word, a 24/7, or numeric dates both ways round prove nothing.
+    expect(sourceReading("La Jolla plan: 1.500 USD")).toEqual({});
+    expect(sourceReading("The Pro plan costs 1.500 USD a month.")).toEqual({});
+    expect(sourceReading("Open 24/7. Booked 25/03/2027, paid 03/25/2027.")).toEqual({});
+    expect(sourceReading("ISO dates: 2027/03/25 and 2027-03-25.")).toEqual({});
+    // Korean short dates put the year first; 3/4 there is still the 4th of March.
+    expect(sourceReading("기간: 27.03.25 ~ 27.04.03, 3/4까지")).toEqual({});
+    expect(sourceReading("Offer runs 25.03.27 to 03.04.27.")).toEqual({});
+  });
+
+  it("agree with correct Spanish and Hindi amounts and end dates", () => {
+    expect(ruleBasedReading(fact({ attribute: "price", valueText: "39.000 KRW", valueNumber: 39000, currency: "KRW" }), SPANISH).verdict).toBe("agreed");
+    expect(ruleBasedReading(fact({ attribute: "price", valueText: "39,99 USD", valueNumber: 39.99, currency: "USD" }), "Plan Pro: 39,99 USD al mes.").verdict).toBe(
+      "agreed",
+    );
+    const end = fact({ attribute: "promo_end_date", valueText: "03/04/2027", valueDate: "2027-04-03" });
+    expect(ruleBasedReading(end, DATES).verdict).toBe("agreed");
+    expect(ruleBasedReading(end, HINDI).verdict).toBe("agreed");
+    // A value the model wrote the English way is still found in the Spanish words.
+    expect(ground(fact({ attribute: "price", valueText: "KRW 39,000", valueNumber: 39000, currency: "KRW" }), SPANISH).ok).toBe(true);
+  });
+
+  it("never let the filed value decide how its own words are read", () => {
+    const filed = fact({ attribute: "price", valueText: "1.500 USD", valueNumber: 1500, currency: "USD" });
+    expect(ruleBasedReading(filed, "The Pro plan costs 1.500 USD a month.").verdict).toBe("disagreed");
+    expect(ruleBasedReading(filed, "La Jolla plan: 1.500 USD").verdict).toBe("disagreed");
+    // Spanish names in an English sentence are names, not Spanish.
+    const names = "Visit La Casa de las Flores in Los Angeles. Pro plan 1.500 USD.";
+    expect(sourceReading(names)).toEqual({});
+    expect(ruleBasedReading(filed, names).verdict).toBe("disagreed");
+  });
+
+  it("read a one-line Spanish price as Spanish from the amount alone", () => {
+    const line = "El plan Pro cuesta 39.000 KRW al mes.";
+    expect(sourceReading(line)).toEqual({ language: "es" });
+    expect(ruleBasedReading(fact({ attribute: "price", valueText: "39.000 KRW", valueNumber: 39000, currency: "KRW" }), line).verdict).toBe("agreed");
+    expect(ground(fact({ attribute: "price", valueText: "KRW 39,000", valueNumber: 39000, currency: "KRW" }), line).ok).toBe(true);
+  });
+
+  it("compare a model's second reading the same way", () => {
+    const mine = fact({ subject: "Plan Pro", attribute: "price", valueText: "39.000 KRW", valueNumber: 39000, currency: "KRW" });
+    const second: SecondFact = {
+      subject: "Plan Pro",
+      attribute: "price",
+      valueText: "KRW 39,000",
+      valueNumber: 39000,
+      currency: "KRW",
+      valueDate: null,
+      evidence: "cuesta 39.000 KRW al mes",
+    };
+    expect(compareSecondReading(mine, [second], SPANISH).verdict).toBe("agreed");
+  });
+
+  it("do not conflict with the same value from an English source", () => {
+    const es = { language: "es" };
+    const pairs: [CheckedFact, CheckedFact][] = [
+      [
+        { ...from("s1", { subject: "Pro plan", attribute: "price", valueText: "39.000 KRW", valueNumber: 39000, currency: "KRW" }), reading: es },
+        from("s2", { subject: "Pro plan", attribute: "price", valueText: "KRW 39,000", valueNumber: 39000, currency: "KRW" }),
+      ],
+      [
+        { ...from("s1", { subject: "Pro plan", attribute: "price", valueText: "39,99 USD", valueNumber: 39.99, currency: "USD" }), reading: es },
+        from("s2", { subject: "Pro plan", attribute: "price", valueText: "$39.99", valueNumber: 39.99, currency: "USD" }),
+      ],
+      [
+        { ...from("s1", { attribute: "promo_end_date", valueText: "03/04/2027", valueDate: "2027-04-03" }), reading: { language: "en-GB" } },
+        from("s2", { attribute: "promo_end_date", valueText: "April 3, 2027", valueDate: "2027-04-03" }),
+      ],
+    ];
+    for (const pair of pairs) expect(findConflicts(pair)).toEqual([]);
+    // Without a reading (checked before it was kept, or a value a person changed since), the English way, as before.
+    for (const [spanish, english] of pairs) expect(findConflicts([{ ...spanish, reading: undefined }, english])).toHaveLength(1);
+  });
+
+  it("keep only the readings the checks give", () => {
+    expect(storedReading({ reading: { language: "es" } })).toEqual({ language: "es" });
+    expect(storedReading({ reading: { language: "en-GB" } })).toEqual({ language: "en-GB" });
+    expect(storedReading({ reading: { language: "fr" } })).toBeUndefined();
+    expect(storedReading({})).toBeUndefined();
+    expect(storedReading(null)).toBeUndefined();
   });
 });

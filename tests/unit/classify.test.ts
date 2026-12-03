@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyText } from "@/lib/analytics/classify";
+import { classifyText, detectLanguage } from "@/lib/analytics/classify";
 import { CONTENT_TYPES } from "@/lib/analytics/taxonomy";
 import { LABELLED } from "@/tests/fixtures/content-types/labelled";
 
@@ -125,5 +125,58 @@ describe("more cases the review found", () => {
   it("reads parenthesised list numbers and euros written out", () => {
     expect(classifyText("(1) Weigh the beans\n(2) Heat the water").scores.informative).toBe(3);
     expect(classifyText("Only 20 euros this week").scores.promotional).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("the language of an imported caption", () => {
+  it("is not Japanese for a drawn face, nor another language for a word or two of it", () => {
+    expect(detectLanguage(String.raw`Monday mood ¯\_(ツ)_/¯ new drop this week, link in bio`)).toBe("en");
+    expect(detectLanguage(String.raw`오늘 신상 오픈! 다들 와주세요 ¯\_(ツ)_/¯`)).toBe("ko");
+    expect(detectLanguage(String.raw`Comenta cuál prefieres para la próxima semana ¯\_(ツ)_/¯`)).toBe("es");
+    expect(detectLanguage("lol (ノ°▽°)ノ彡┻━┻ mondays are like that for the whole team")).toBe("en");
+    expect(detectLanguage("Our matcha latte 抹茶 is back today for the whole season, come and try it with your friends")).toBe("en");
+    expect(detectLanguage("Our new store in 東京 opens this weekend, come and say hello")).toBe("en");
+    expect(detectLanguage("Thanks to everyone who came to the opening night, 감사합니다!")).toBe("en");
+    expect(detectLanguage("Namaste from the whole team in Delhi, नमस्ते and see you soon")).toBe("en");
+  });
+
+  it("keeps Chinese with a stray の Chinese", () => {
+    expect(detectLanguage("今天新品上市，欢迎来店里看看の小物")).toBe("zh-Hans");
+  });
+
+  it("keeps short Japanese captions with a single kana Japanese", () => {
+    for (const caption of ["今日の一枚", "春の新作", "東京の夜", "今日は", "本日の営業", "週末の朝 #cafe #tokyo", "今日の一枚 #photography #camera #japan"]) {
+      expect(detectLanguage(caption), caption).toBe("ja");
+    }
+  });
+
+  it("leaves out a whole drawn face, short caption or not", () => {
+    expect(detectLanguage("ugh (ノ°▽°)ノ彡┻━┻")).toBeNull();
+    expect(detectLanguage("lol (ノಠ益ಠ)ノ彡┻━┻")).toBeNull();
+    expect(detectLanguage("(東京)の新作です")).toBe("ja");
+  });
+
+  it("reads a caption of tags alone from its tags in another script", () => {
+    expect(detectLanguage("#東京 #カフェ #抹茶 #coffee #latte #cafehopping")).toBe("ja");
+  });
+
+  it("keeps captions in other scripts with Latin brand names, hashtags and links in them", () => {
+    expect(detectLanguage("新しいiPhone 16 Proケースが入荷しました！ #iphone #apple #newarrival")).toBe("ja");
+    expect(detectLanguage("本日限定！全品半額セール開催中 https://shop.example.test/sale")).toBe("ja");
+    expect(detectLanguage("星巴克 Starbucks Reserve 新品上市，欢迎品尝 #coffee #starbucks")).toBe("zh-Hans");
+    expect(detectLanguage("오늘 Starbucks Reserve 신메뉴 출시 @starbuckskorea")).toBe("ko");
+    expect(detectLanguage("हमारा नया Summer Collection आ गया है #fashion #summer")).toBe("hi");
+    // A caption of nothing but tags is read from its tags.
+    expect(detectLanguage("#抹茶 #カフェ #東京")).toBe("ja");
+  });
+
+  it("still labels the hand-labelled set, or says it cannot tell", () => {
+    const wrong = LABELLED.map((item) => [item.language, detectLanguage(item.text), item.text]).filter(([want, got]) => got !== want);
+    expect(wrong.filter(([, got]) => got !== null)).toEqual([]);
+    expect(wrong.length).toBeLessThanOrEqual(3);
+  });
+
+  it("gives a Spanish caption with a face the Spanish word list", () => {
+    expect(classifyText(String.raw`Comenta cuál prefieres para la próxima semana ¯\_(ツ)_/¯`).type).toBe("interactive");
   });
 });

@@ -14,6 +14,8 @@ import {
   findConflicts,
   ground,
   ruleBasedReading,
+  sourceReading,
+  storedReading,
   type CheckedFact,
   type FactChecks,
   type SecondFact,
@@ -66,6 +68,7 @@ const asFact = (row: FactRow): CheckedFact => ({
   valueNumber: row.value_number === null ? null : Number(row.value_number),
   currency: row.currency,
   valueDate: row.value_date,
+  reading: storedReading(row.checks as FactChecks | null),
 });
 
 async function enqueue(db: ServiceClient, workspaceId: string, payload: NonNullable<Json>, key: string) {
@@ -163,14 +166,19 @@ async function checkSource(db: ServiceClient, workspaceId: string, sourceId: str
   if (facts.data.length > 0) {
     const readings = await secondReadings(db, workspaceId, chunks.data, facts.data);
     const content = new Map(chunks.data.map((chunk) => [chunk.id, chunk.content]));
+    // How each chunk writes numbers and dates. It is kept with the checks because the
+    // conflict step reads facts without their text and must read them the same way.
+    const writing = new Map(chunks.data.map((chunk) => [chunk.id, sourceReading(chunk.content)]));
     const open = await openConflictIds(db, workspaceId);
     const checkedAt = new Date().toISOString();
     const noLongerAgreed: string[] = [];
     for (const fact of facts.data) {
+      const reading = writing.get(fact.chunk_id!)!;
       const checks: FactChecks = {
-        grounding: ground(asFact(fact), content.get(fact.chunk_id!)!),
+        grounding: ground(asFact(fact), content.get(fact.chunk_id!)!, reading),
         second: readings.get(fact.id),
         checkedAt,
+        ...(reading.language ? { reading } : {}),
       };
       // A conflict between sources is the conflict step's to set and to lift.
       const status = checkStatus(checks, fact.conflict_id !== null && open.has(fact.conflict_id));

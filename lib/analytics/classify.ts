@@ -250,27 +250,79 @@ export function classifyText(raw: string, language?: string | null): Classificat
 const SPANISH = /\b(?:el|la|los|las|que|para|con|una|nuestro|nuestra|ahora|hoy|también|cómo|qué)\b|[ñ¿¡]/giu;
 const ENGLISH = /\b(?:the|and|you|your|our|for|with|this|that|now|today|what|how)\b/giu;
 
+const LINKS = /https?:\/\/\S+|www\.\S+/gu;
+const TAGS = /[#@][\p{L}\p{M}\p{N}_]+/gu;
+
+/**
+ * How many common Spanish and English words a text has outside its links and
+ * tags: the evidence detectLanguage weighs for Latin text. With `names: false`,
+ * a capitalised word inside a sentence is taken for part of a name ("La Casa
+ * de las Flores", "Los Angeles") and not counted.
+ */
+export function latinWordCounts(raw: string, { names = true }: { names?: boolean } = {}): { spanish: number; english: number } {
+  const text = raw.normalize("NFKC").replace(LINKS, " ").replace(TAGS, " ");
+  const counted = (pattern: RegExp) =>
+    [...text.matchAll(pattern)].filter((match) => {
+      if (names || !/^\p{Lu}/u.test(match[0])) return true;
+      return /(?:^|[.!?¡¿:;\n])\s*$/u.test(text.slice(0, match.index));
+    }).length;
+  return { spanish: counted(SPANISH), english: counted(ENGLISH) };
+}
+
+const KANA_CHAR = String.raw`[\p{Script=Hiragana}\p{Script=Katakana}]`;
+/**
+ * Kana written as Japanese: beside another kana or a kanji, and the long-vowel
+ * mark after a kana (セール). A kana with neither beside it is part of a drawn
+ * face such as ¯\_(ツ)_/¯ or (ノ°▽°), not Japanese.
+ */
+const WRITTEN_KANA = new RegExp(
+  String.raw`(?<=${KANA_CHAR}|[\p{Script=Han}ー])${KANA_CHAR}|${KANA_CHAR}(?=${KANA_CHAR}|[\p{Script=Han}ー])|(?<=${KANA_CHAR})ー`,
+  "gu",
+);
+/**
+ * Letters of Latin text each script's letters stand for, roughly per word: a
+ * Chinese word is one or two characters, a Korean one two or three syllables,
+ * an English one about five letters. Without this, a Japanese caption with a
+ * brand name in it would count as English.
+ */
+const WEIGHT = { cjk: 3, hangul: 3, devanagari: 2 };
+/**
+ * Drawn faces: a bracketed run with a face's marks in it, and what a face
+ * throws after it ((ノ°▽°)ノ彡┻━┻). Their kana and Han (ノ, 彡, 益) draw
+ * rather than write. Matched before NFKC, which would put spaces into ´ and ¯.
+ */
+const FACES = /[(（][^\s()（）]{0,12}[°▽ಠ益ω´｀^;≧≦∀Д□︶•‿◕ᴗ][^\s()（）]{0,12}[)）][ノﾉ]?彡?[┻━┳┸]*|[ノﾉ]?彡[┻━┳┸]+/gu;
+
 /**
  * The language of an imported caption, from its script (and, for Latin text,
  * common words), or null when it cannot tell. Only for labelling imports:
  * the app's own posts know their language.
  */
 export function detectLanguage(raw: string): string | null {
-  const text = raw.normalize("NFKC");
+  // Links, hashtags and mentions are names, not the language of the caption,
+  // unless they are all it has.
+  const linkless = raw.replace(FACES, " ").normalize("NFKC").replace(LINKS, " ");
+  const stripped = linkless.replace(TAGS, " ");
+  const tagsOnly = !/\p{L}/u.test(stripped);
+  const text = tagsOnly ? linkless.replace(/[#@]/g, " ") : stripped;
   const count = (pattern: RegExp) => text.match(pattern)?.length ?? 0;
-  const scripts: [string, number][] = [
-    ["ko", count(/\p{Script=Hangul}/gu)],
-    ["ja", count(/[\p{Script=Hiragana}\p{Script=Katakana}]/gu)],
-    ["zh-Hans", count(/\p{Script=Han}/gu)],
-    ["hi", count(/\p{Script=Devanagari}/gu)],
+  // In a caption of tags alone, tags in another script say more than English ones (#東京 #coffee).
+  const latin = tagsOnly ? 0 : count(/\p{Script=Latin}/gu);
+  const kana = count(WRITTEN_KANA);
+  const han = count(/\p{Script=Han}/gu);
+  // Japanese mixes kanji with kana, and a short caption may have only one (今日の一枚).
+  // Chinese has none, apart from a stylish の now and then, so one kana among
+  // many characters is still Chinese: it takes a fifth of them to be Japanese.
+  const cjk: [string, number, number] = [kana >= 1 && kana * 5 >= kana + han ? "ja" : "zh-Hans", kana + han, WEIGHT.cjk];
+  const scripts: [string, number, number][] = [
+    ["ko", count(/\p{Script=Hangul}/gu), WEIGHT.hangul],
+    cjk,
+    ["hi", count(/\p{Script=Devanagari}/gu), WEIGHT.devanagari],
   ];
-  const kana = scripts[1]![1];
-  // Japanese mixes kanji with kana; Chinese has no kana.
-  if (kana > 0) return "ja";
-  const [best, found] = scripts.reduce((a, b) => (b[1] > a[1] ? b : a));
-  if (found >= 2) return best;
-  const spanish = count(SPANISH);
-  const english = count(ENGLISH);
+  const [best, found, weight] = scripts.reduce((a, b) => (b[1] * b[2] > a[1] * a[2] ? b : a));
+  // A word or two in another script ("our 抹茶 latte") leaves an English caption English.
+  if (found >= 2 && found * weight >= latin) return best;
+  const { spanish, english } = latinWordCounts(text);
   if (spanish === 0 && english === 0) return null;
   return spanish > english ? "es" : "en";
 }

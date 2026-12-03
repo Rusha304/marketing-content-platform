@@ -5,6 +5,7 @@ import type {
   ImageDescription,
   StyleProfile,
 } from "@/lib/ai/schemas";
+import { sourceReading } from "@/lib/facts/crosscheck";
 
 /**
  * Offline stand-ins for the AI tasks, used when AI_MOCK=1. They are rule-based
@@ -83,17 +84,23 @@ function findDates(text: string): Found[] {
 const CURRENCY_SYMBOLS: Record<string, string> = { "₩": "KRW", $: "USD", "€": "EUR", "£": "GBP", "¥": "JPY", "₹": "INR" };
 const CURRENCY_WORDS: Record<string, string> = { 원: "KRW", 円: "JPY", 元: "CNY", रुपये: "INR", रुपए: "INR" };
 
-function findPrices(text: string): { index: number; text: string; amount: number; currency: string }[] {
+function findPrices(text: string, spanish: boolean): { index: number; text: string; amount: number; currency: string }[] {
   const out: { index: number; text: string; amount: number; currency: string }[] = [];
   const amount = (raw: string) => Number(raw.replace(/,/g, ""));
+  const decimalComma = (raw: string) => Number(raw.replace(/\./g, "").replace(",", "."));
   for (const m of text.matchAll(/([₩$€£¥₹])\s?(\d[\d,]*(?:\.\d+)?)/g)) {
     out.push({ index: m.index, text: m[0], amount: amount(m[2]!), currency: CURRENCY_SYMBOLS[m[1]!]! });
   }
-  for (const m of text.matchAll(/(\d[\d,]*(?:\.\d+)?)\s?(원|KRW|USD|EUR)(?![A-Za-z])/g)) {
+  // A code after the number. A comma before one or two digits (39,99 USD) is always a decimal comma;
+  // a dot between thousands (39.000 KRW) only in Spanish text, as the checks read it: elsewhere
+  // 1.500 USD is a dollar and a half.
+  for (const m of text.matchAll(/(?<![\d.,])(\d(?:[\d,.]*\d)?)\s?(원|KRW|USD|EUR)(?![A-Za-z])/g)) {
+    const written = m[1]!;
+    const comma = /^(?:\d+|\d{1,3}(?:\.\d{3})+),\d{1,2}$/.test(written) || (spanish && /^\d{1,3}(?:\.\d{3})+$/.test(written));
     out.push({
       index: m.index,
       text: m[0],
-      amount: amount(m[1]!),
+      amount: comma ? decimalComma(written) : amount(written),
       currency: m[2] === "원" ? "KRW" : m[2]!,
     });
   }
@@ -128,7 +135,7 @@ export function mockExtractFacts(chunks: { ordinal: number; content: string }[])
   for (const { ordinal, content } of chunks) {
     const base = { chunkOrdinal: ordinal, valueNumber: null, currency: null, valueDate: null };
 
-    for (const price of findPrices(content)) {
+    for (const price of findPrices(content, sourceReading(content).language === "es")) {
       facts.push({
         ...base,
         subject: subjectBefore(content, price.index),

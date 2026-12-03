@@ -1,5 +1,6 @@
+import { detectLanguage, latinWordCounts } from "@/lib/analytics/classify";
 import type { FactAttributeName, FactValue } from "@/lib/campaigns/model";
-import { foldForSearch, readValues, sameValue, type ReadValue } from "@/lib/facts/verify";
+import { foldForSearch, readValues, sameValue, type ReadOptions, type ReadValue } from "@/lib/facts/verify";
 
 /**
  * Independent checks on an extracted fact, all deterministic so they can be
@@ -45,10 +46,70 @@ export interface FactChecks {
   grounding?: Grounding;
   second?: SecondReading;
   checkedAt?: string;
+  /** How the source's text was read (see sourceReading), for the conflict step, which has no text to judge. */
+  reading?: ReadOptions;
 }
 
-/** A fact as the checks see it. `sourceId` is null for details a person supplied to a campaign. */
-export type CheckedFact = FactValue & { sourceId: string | null };
+/**
+ * A fact as the checks see it. `sourceId` is null for details a person
+ * supplied to a campaign; `reading` is how its source writes numbers and
+ * dates, when the checks found that out.
+ */
+export type CheckedFact = FactValue & { sourceId: string | null; reading?: ReadOptions };
+
+// ---------------------------------------------------------------- how the source writes
+
+/**
+ * A numeric date with its year, as the claim check reads one: 25.03.2027, 25-03-2027, 25/03/2027 or
+ * 25/03/27. Without the year "24/7" would count, and 27.03.25 is as often the year first.
+ */
+const NUMERIC_DATE = /(?<!\d)(?<!\d[./-])(\d{1,2})(?:([.-])(\d{1,2})\2\d{4}|\/(\d{1,2})\/(?:\d{4}|\d{2}))(?!\d|[./-]\d)/g;
+/**
+ * Amounts only a decimal comma explains: 1.299,99, and 39,99 USD, 39,99 € or 12,5 %;
+ * and a dot between thousands before a currency with no cents (39.000 KRW), which
+ * cannot be 39 won in any language.
+ */
+const DECIMAL_COMMA =
+  /(?<![\d.,])(?:\d{1,3}(?:\.\d{3})+,\d{1,2}|\d+,\d{1,2}(?=\s?(?:[A-Z]{3}(?![A-Za-z])|€|%))|\d{1,3}(?:\.\d{3})+(?=\s?(?:KRW|JPY|CLP|PYG|VND|IDR|COP)(?![A-Za-z])))(?![\d.,]?\d)/u;
+/** The tags sourceReading gives, the only ones read back from a stored check. */
+const READINGS = new Set(["es", "hi", "en-GB"]);
+
+/**
+ * How the source writes numbers and numeric dates, judged from its own words
+ * and never from the fact being checked: a fact may not decide how its own
+ * text is read, or an English "1.500 USD" filed as 1500 would vouch for itself.
+ * Spanish writes 39.000 KRW, 39,99 USD and 03/04/2027 for the 3rd of April,
+ * and Hindi puts the day first too. A numeric date that can only be day first
+ * (25/03/2027) shows the source's other dates are, whatever its language
+ * ("en-GB" stands for that: English numbers, the day first). Anything less
+ * clear is read the English way.
+ */
+export function sourceReading(text: string): ReadOptions {
+  const language = detectLanguage(text);
+  if (language === "hi") return { language };
+  // Korean, Japanese and Chinese write the month first, and their short dates put the year first (27.03.25).
+  if (language === "ko" || language === "ja" || language === "zh-Hans") return {};
+  if (language === "es" || language === null) {
+    // One "la" may be a place name in English ("La Jolla"); Spanish text has more than one such word,
+    // and capitalised ones inside a sentence are names ("Los Angeles"), so they do not count.
+    const { spanish, english } = latinWordCounts(text, { names: false });
+    if ((language === "es" && spanish >= english + 2) || DECIMAL_COMMA.test(text)) return { language: "es" };
+  }
+  let dayFirst = false;
+  let monthFirst = false;
+  for (const match of text.matchAll(NUMERIC_DATE)) {
+    const [first, second] = [Number(match[1]), Number(match[3] ?? match[4])];
+    if (first > 12 && first <= 31 && second >= 1 && second <= 12) dayFirst = true;
+    if (second > 12 && second <= 31 && first >= 1 && first <= 12) monthFirst = true;
+  }
+  return dayFirst && !monthFirst ? { language: "en-GB" } : {};
+}
+
+/** The reading a stored check recorded, if it is one sourceReading gives. */
+export function storedReading(checks: FactChecks | null | undefined): ReadOptions | undefined {
+  const language = checks?.reading?.language;
+  return typeof language === "string" && READINGS.has(language) ? { language } : undefined;
+}
 
 // ---------------------------------------------------------------- reading
 
@@ -67,10 +128,14 @@ const VALUE_KIND: Partial<Record<FactAttributeName, ReadValue["kind"][]>> = {
  * €39 beside a written "$39", or a filed 2027-03-31 beside "March 31"), so a
  * check of the words alone cannot vouch for a filed value they do not give.
  * A written date without a year takes the filed year, so the year is compared too.
+ * `reading` is how the fact's source writes (sourceReading); English when unknown.
  */
-export function factValues(fact: Pick<FactValue, "attribute" | "valueText" | "valueNumber" | "currency" | "valueDate">): ReadValue[] {
+export function factValues(
+  fact: Pick<FactValue, "attribute" | "valueText" | "valueNumber" | "currency" | "valueDate">,
+  reading: ReadOptions = {},
+): ReadValue[] {
   // Where each value is written does not matter here; ReadValue leaves it out.
-  const values: ReadValue[] = [...readValues(fact.valueText)];
+  const values: ReadValue[] = [...readValues(fact.valueText, reading)];
   if (fact.valueNumber !== null && Number.isFinite(fact.valueNumber)) {
     const n = fact.valueNumber;
     const filed: ReadValue =
@@ -101,8 +166,11 @@ export function statesMoneyOrDate(fact: Pick<FactValue, "attribute" | "valueText
 }
 
 /** The values that decide whether two facts agree: those of the attribute's kind when it has one, else all. */
-function decisive(fact: Pick<FactValue, "attribute" | "valueText" | "valueNumber" | "currency" | "valueDate">): ReadValue[] {
-  const all = factValues(fact);
+function decisive(
+  fact: Pick<FactValue, "attribute" | "valueText" | "valueNumber" | "currency" | "valueDate">,
+  reading: ReadOptions = {},
+): ReadValue[] {
+  const all = factValues(fact, reading);
   const kinds = fact.valueDate ? ["date"] : VALUE_KIND[fact.attribute];
   if (!kinds) return all;
   const typed = all.filter((value) => kinds.includes(value.kind));
@@ -169,13 +237,15 @@ export const SAME_SUBJECT = 0.8;
 /**
  * Whether two facts state the same value. Facts whose values the claim check
  * can read are compared by those values, so wording does not matter; plain
- * wording ("Hand-made in Seoul") must read alike.
+ * wording ("Hand-made in Seoul") must read alike. `reading` is how the text
+ * both were read from writes, when they share one.
  */
 export function sameFactValue(
   a: Pick<FactValue, "attribute" | "valueText" | "valueNumber" | "currency" | "valueDate">,
   b: Pick<FactValue, "attribute" | "valueText" | "valueNumber" | "currency" | "valueDate">,
+  reading: ReadOptions = {},
 ): boolean {
-  return sameValues(decisive(a), decisive(b), a.valueText, b.valueText, isWording(a) || isWording(b));
+  return sameValues(decisive(a, reading), decisive(b, reading), a.valueText, b.valueText, isWording(a) || isWording(b));
 }
 
 /** A feature, terms, hours, a location or anything else that is said in words rather than as one value. */
@@ -208,8 +278,11 @@ function sameValues(left: ReadValue[], right: ReadValue[], leftText: string, rig
 }
 
 /** Whether the fact has a value that can be compared exactly (an amount, a date, a phone number...). */
-export function hasComparableValue(fact: Pick<FactValue, "attribute" | "valueText" | "valueNumber" | "currency" | "valueDate">): boolean {
-  return decisive(fact).length > 0;
+export function hasComparableValue(
+  fact: Pick<FactValue, "attribute" | "valueText" | "valueNumber" | "currency" | "valueDate">,
+  reading: ReadOptions = {},
+): boolean {
+  return decisive(fact, reading).length > 0;
 }
 
 // ---------------------------------------------------------------- 1. grounding
@@ -226,14 +299,19 @@ export function locate(needle: string, text: string): Span | null {
 
 /**
  * The fact's value is in the text it was read from: written as is, or every
- * value it states (an amount, a date...) is written there.
+ * value it states (an amount, a date...) is written there. Both are read the
+ * way the text writes numbers and dates.
  */
-export function ground(fact: Pick<FactValue, "attribute" | "valueText" | "valueNumber" | "currency" | "valueDate">, text: string): Grounding {
+export function ground(
+  fact: Pick<FactValue, "attribute" | "valueText" | "valueNumber" | "currency" | "valueDate">,
+  text: string,
+  reading: ReadOptions = sourceReading(text),
+): Grounding {
   const written = locate(fact.valueText, text);
   if (written) return { ok: true, ...written };
-  const mine = readValues(fact.valueText);
+  const mine = readValues(fact.valueText, reading);
   if (mine.length === 0) return { ok: false };
-  const there = readValues(text);
+  const there = readValues(text, reading);
   const matches = mine.map((value) => there.find((other) => sameValue(value, other)));
   if (matches.some((match) => !match)) return { ok: false };
   const first = matches[0]!;
@@ -260,7 +338,8 @@ export interface SecondFact {
  * attribute and the same value.
  */
 export function compareSecondReading(fact: FactValue, second: SecondFact[], text: string): SecondReading {
-  const honest = second.filter((other) => locate(other.evidence, text) && ground(other, text).ok);
+  const reading = sourceReading(text);
+  const honest = second.filter((other) => locate(other.evidence, text) && ground(other, text, reading).ok);
   const scored = honest
     .filter((other) => other.attribute === fact.attribute)
     .map((other) => ({ other, score: subjectSimilarity(other.subject, fact.subject) }))
@@ -269,7 +348,7 @@ export function compareSecondReading(fact: FactValue, second: SecondFact[], text
   // "Pro plan for teams") that happens to agree must not outvote the closest one.
   const best = Math.max(...scored.map(({ score }) => score));
   const candidates = scored.filter(({ score }) => score >= best - 1e-9).map(({ other }) => other);
-  const agreeing = candidates.find((other) => sameFactValue(fact, other));
+  const agreeing = candidates.find((other) => sameFactValue(fact, other, reading));
   if (agreeing) return { by: "model", verdict: "agreed", evidence: agreeing.evidence.slice(0, 300) };
   const differing = candidates[0];
   if (differing) {
@@ -308,14 +387,16 @@ const sameKind = (kinds: ReadValue["kind"][]) => (value: ReadValue) => kinds.inc
 export function ruleBasedReading(fact: FactValue, text: string): SecondReading {
   const kinds = fact.valueDate ? (["date"] as ReadValue["kind"][]) : VALUE_KIND[fact.attribute];
   if (!kinds) return { by: "rules", verdict: "skipped" };
-  const mine = factValues(fact).filter(sameKind(kinds));
+  // Judged from the whole text: one sentence may hold too few words to tell.
+  const reading = sourceReading(text);
+  const mine = factValues(fact, reading).filter(sameKind(kinds));
   if (mine.length === 0) return { by: "rules", verdict: "skipped" };
-  const where = ground(fact, text);
+  const where = ground(fact, text, reading);
   if (!where.ok || where.start === undefined || where.end === undefined) return { by: "rules", verdict: "missing" };
   const sentence = sentenceAround(text, { start: where.start, end: where.end });
   const words = text.slice(sentence.start, sentence.end).trim();
   const evidence = words.slice(0, 300);
-  const stated = readValues(text.slice(sentence.start, sentence.end)).filter(sameKind(kinds));
+  const stated = readValues(text.slice(sentence.start, sentence.end), reading).filter(sameKind(kinds));
   if (stated.length === 0) return { by: "rules", verdict: "missing" };
 
   if (kinds.includes("date")) {
@@ -384,19 +465,21 @@ export interface ConflictGroup {
  * (subjects at least 0.8 alike) that state different values. Only facts whose
  * value can be compared exactly take part: two wordings of a feature are not
  * a conflict. A group is a conflict when two of its facts from different
- * sources disagree; every fact in it is listed.
+ * sources disagree; every fact in it is listed. Each fact is read the way
+ * its own source writes, so "39.000 KRW" from a Spanish page and "KRW 39,000"
+ * from an English one agree.
  */
 export function findConflicts(facts: CheckedFact[]): ConflictGroup[] {
   const groups: ConflictGroup[] = [];
   const byAttribute = new Map<FactAttributeName, CheckedFact[]>();
   for (const fact of facts) {
-    if (!fact.sourceId || !hasComparableValue(fact)) continue;
+    if (!fact.sourceId || !hasComparableValue(fact, fact.reading)) continue;
     byAttribute.set(fact.attribute, [...(byAttribute.get(fact.attribute) ?? []), fact]);
   }
   for (const [attribute, list] of byAttribute) {
     // Read once: folding and reading values are the slow part.
     const subjects = list.map((fact) => plain(fact.subject));
-    const values = list.map((fact) => decisive(fact));
+    const values = list.map((fact) => decisive(fact, fact.reading));
     const parent = list.map((_, i) => i);
     const root = (i: number): number => (parent[i] === i ? i : (parent[i] = root(parent[i]!)));
     for (let i = 0; i < list.length; i++) {
