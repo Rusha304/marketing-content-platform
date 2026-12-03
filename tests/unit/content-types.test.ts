@@ -131,9 +131,19 @@ describe("the offline writer's opening per content type", () => {
 
   it("keeps the usual opening for other languages and for no type", () => {
     expect(contentTypeHook("entertaining", "fr", "Soldes", false)).toBeNull();
+    // The writer writes traditional-script Chinese in English, so there is no simplified Chinese opening for it.
+    expect(contentTypeHook("entertaining", "zh-Hant", "Spring Sale", false)).toBeNull();
+    expect(contentTypeHook("entertaining", "zh-TW", "Spring Sale", false)).toBeNull();
     expect(contentTypeHook(null, "en", "Spring Sale", false)).toBeNull();
     const plain = mockDraftCampaign(input("en", null));
     expect(plain.posts[0]!.caption).not.toContain("POV");
+  });
+
+  it.each(["zh-Hant", "zh-TW"])("writes no simplified Chinese opening into a %s post", (language) => {
+    const simplified = contentTypeHook("promotional", "zh-Hans", "Spring Sale", false)!;
+    for (const post of mockDraftCampaign(input(language, "promotional")).posts) {
+      expect(post.caption).not.toContain(simplified);
+    }
   });
 });
 

@@ -11,6 +11,7 @@ import { PostPreview } from "@/components/review/post-preview";
 import { PostContentType } from "@/components/insights/post-content-type";
 import { ReviewPanel } from "@/components/review/review-panel";
 import { requireUser } from "@/lib/auth/session";
+import { defaultCurrencyFor } from "@/lib/campaigns/format";
 import { composeText } from "@/lib/channels/limits";
 import { CHANNEL_IMAGES } from "@/lib/channels/specs";
 import { frameKinds } from "@/lib/design/compose";
@@ -191,7 +192,7 @@ export default async function PostReviewPage({ params }: PageProps<"/[workspace]
                     campaign={campaign.id}
                     flag={flag}
                     canEdit={editsCopy && unlocked}
-                    defaultCurrency={post.language.split("-")[0] === "ko" ? "KRW" : "USD"}
+                    defaultCurrency={defaultCurrencyFor(post.language)}
                   />
                 ))}
               </ul>

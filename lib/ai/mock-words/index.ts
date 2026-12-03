@@ -11,16 +11,27 @@ export type { Style, Words } from "@/lib/ai/mock-words/types";
 const BY_LANGUAGE: Record<string, Words> = { en: EN, ko: KO, es: ES, ja: JA, zh: ZH, hi: HI };
 
 /**
- * The words for a BCP 47 tag, by its primary language. Chinese is written in
- * simplified characters, so a traditional-script tag (zh-Hant, zh-TW, zh-HK)
- * gets English text rather than the wrong script; so does any language the
- * offline writer has no words for, with amounts and dates still formatted
+ * The language the offline writer writes a BCP 47 tag in natively, by its
+ * primary language, or null when it has no words for it. Chinese is written
+ * in simplified characters, so a traditional-script tag (zh-Hant, zh-TW,
+ * zh-HK) is null too. The hooks in lib/ai/content-types.ts use the same rule,
+ * so a post never opens in one script and goes on in another.
+ */
+export function nativeLanguage(language: string): string | null {
+  const [primary = "", ...rest] = language.trim().toLowerCase().split(/[-_]/);
+  if (primary === "zh" && rest.some((part) => ["hant", "tw", "hk", "mo"].includes(part))) return null;
+  return Object.hasOwn(BY_LANGUAGE, primary) ? primary : null;
+}
+
+/**
+ * The words for a BCP 47 tag. A tag with no native language (traditional
+ * Chinese, or any language the offline writer has no words for) gets English
+ * text rather than the wrong script, with amounts and dates still formatted
  * for the tag.
  */
 export function wordsFor(language: string): Words {
-  const [primary = "", ...rest] = language.trim().toLowerCase().split(/[-_]/);
-  if (primary === "zh" && rest.some((part) => ["hant", "tw", "hk", "mo"].includes(part))) return EN;
-  return BY_LANGUAGE[primary] ?? EN;
+  const native = nativeLanguage(language);
+  return native ? BY_LANGUAGE[native]! : EN;
 }
 
 /** The languages the offline writer writes natively. */

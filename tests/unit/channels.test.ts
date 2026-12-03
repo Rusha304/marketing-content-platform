@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asFact, formatValue } from "@/lib/campaigns/format";
+import { asFact, defaultCurrencyFor, formatValue } from "@/lib/campaigns/format";
 import { checkLimits, composeText, measure } from "@/lib/channels/limits";
 import { CHANNEL_IMAGES, CHANNEL_LIMITS, IMAGE_SIZES } from "@/lib/channels/specs";
 
@@ -80,6 +80,27 @@ describe("writing a supplied value in each language", () => {
     expect(formatValue({ kind: "amount", amount: 39, currency: "USD" }, "en")).toBe("$39");
     expect(formatValue({ kind: "amount", amount: 39.5, currency: "USD" }, "en")).toBe("$39.50");
     expect(formatValue({ kind: "amount", amount: 39000, currency: "KRW" }, "en")).toBe("₩39,000");
+    expect(formatValue({ kind: "amount", amount: 129999, currency: "INR" }, "hi")).toBe("₹1,29,999");
+  });
+
+  // Spanish and traditional Chinese readers pay in more than one currency, so they start on dollars.
+  it.each([
+    ["ko", "KRW"],
+    ["ko-KR", "KRW"],
+    ["ja", "JPY"],
+    ["zh", "CNY"],
+    ["zh-Hans", "CNY"],
+    ["zh-Hant", "USD"],
+    ["zh_TW", "USD"],
+    ["hi-IN", "INR"],
+    ["es", "USD"],
+    ["es-MX", "USD"],
+    ["en", "USD"],
+    ["fr", "USD"],
+    ["constructor", "USD"],
+    [undefined, "USD"],
+  ])("starts a missing price for %s on %s", (language, currency) => {
+    expect(defaultCurrencyFor(language)).toBe(currency);
   });
 
   it("writes percentages, links and text as given", () => {

@@ -19,7 +19,8 @@ import { CHANNEL_IMAGES, CHANNEL_LIMITS } from "@/lib/channels/specs";
 import { CHECKLIST_FIELDS, valueKind, type ChecklistField } from "@/lib/facts/placeholders";
 import { reach } from "@/lib/reach";
 
-const CURRENCIES = ["KRW", "USD", "EUR", "JPY", "GBP", "CNY", "AUD", "CAD", "SGD"];
+// INR so a Hindi post can be given a price in rupees, MXN for Spanish posts read in Mexico.
+const CURRENCIES = ["KRW", "USD", "EUR", "JPY", "GBP", "CNY", "INR", "MXN", "TWD", "HKD", "AUD", "CAD", "SGD"];
 
 /** What the card's link offers, by the post's status; an approved post's says how it goes out. */
 const ACTION = {

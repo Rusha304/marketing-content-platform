@@ -9,6 +9,29 @@ export type TypedValue =
   | { kind: "link"; url: string }
   | { kind: "text"; text: string };
 
+/**
+ * The currency the form for a missing price starts on, for a post or campaign
+ * in `language`: the one its readers most likely pay in. Spanish is read in
+ * Spain, Mexico and across Latin America, and traditional Chinese in Taiwan
+ * and Hong Kong, so those start on US dollars like any other language, and
+ * the editor picks the right one.
+ */
+export function defaultCurrencyFor(language: string | null | undefined): string {
+  const [primary = "", ...rest] = (language ?? "").trim().toLowerCase().split(/[-_]/);
+  switch (primary) {
+    case "ko":
+      return "KRW";
+    case "ja":
+      return "JPY";
+    case "hi":
+      return "INR";
+    case "zh":
+      return rest.some((part) => ["hant", "tw", "hk", "mo"].includes(part)) ? "USD" : "CNY";
+    default:
+      return "USD";
+  }
+}
+
 export function formatValue(value: TypedValue, language: string): string {
   switch (value.kind) {
     case "date":

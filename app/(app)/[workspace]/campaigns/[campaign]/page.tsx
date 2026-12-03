@@ -10,6 +10,7 @@ import { ContentTypeBadge } from "@/components/insights/content-type-badge";
 import { AutoRefresh } from "@/components/library/auto-refresh";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
+import { defaultCurrencyFor } from "@/lib/campaigns/format";
 import { generationQuota, getCampaign } from "@/lib/campaigns/queries";
 import { campaignDesigns } from "@/lib/design/queries";
 import { getWorkspace } from "@/lib/workspaces/queries";
@@ -49,7 +50,7 @@ export default async function CampaignPage({ params }: PageProps<"/[workspace]/c
     campaign.status === "generating" || posts.some((post) => (post.busy && !post.waiting_for_model) || !post.checked_at);
   // Waiting for AI quota can take minutes; look less often then.
   const waiting = campaign.status === "needs_model" || posts.some((post) => post.waiting_for_model);
-  const defaultCurrency = campaign.languages[0]?.split("-")[0] === "ko" ? "KRW" : "USD";
+  const defaultCurrency = defaultCurrencyFor(campaign.languages[0]);
   // What to do next once the posts are written: publish the approved ones, or how to get one approved.
   const approvedPosts = posts.filter((post) => post.status === "approved");
   const underway = posts.some((post) => ["scheduled", "publishing", "published", "failed"].includes(post.status));

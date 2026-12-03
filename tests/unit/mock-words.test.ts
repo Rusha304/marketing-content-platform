@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mockDraftCampaign, mockRewrite, type ChannelLimits, type DraftInput } from "@/lib/ai/mock-campaign";
-import { wordsFor } from "@/lib/ai/mock-words";
+import { nativeLanguage, wordsFor } from "@/lib/ai/mock-words";
 import { mockAdaptation } from "@/lib/ai/mock-words/notes";
 import { zhe } from "@/lib/ai/mock-words/zh";
 import { CampaignDraft } from "@/lib/ai/schemas";
@@ -139,6 +139,20 @@ describe("each language's own forms", () => {
     expect(wordsFor("zh-TW")).toBe(wordsFor("en"));
     expect(wordsFor("zh")).toBe(wordsFor("zh-Hans"));
     expect(wordsFor("fr")).toBe(wordsFor("en"));
+  });
+
+  it("names the native language by the same rule", () => {
+    expect(nativeLanguage("zh")).toBe("zh");
+    expect(nativeLanguage("zh-Hans")).toBe("zh");
+    expect(nativeLanguage("ZH-hans-CN")).toBe("zh");
+    expect(nativeLanguage("zh-Hant")).toBeNull();
+    expect(nativeLanguage("zh_TW")).toBeNull();
+    expect(nativeLanguage("zh-HK")).toBeNull();
+    expect(nativeLanguage("ko-KR")).toBe("ko");
+    expect(nativeLanguage(" hi ")).toBe("hi");
+    expect(nativeLanguage("fr")).toBeNull();
+    expect(nativeLanguage("constructor")).toBeNull();
+    expect(wordsFor("constructor")).toBe(wordsFor("en"));
   });
 });
 

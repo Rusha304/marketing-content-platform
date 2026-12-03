@@ -1,3 +1,4 @@
+import { nativeLanguage } from "@/lib/ai/mock-words";
 import type { ContentType, Tone } from "@/lib/analytics/taxonomy";
 
 /**
@@ -191,7 +192,9 @@ export function contentTypeHook(
   formal: boolean,
 ): string | null {
   if (!type) return null;
-  const primary = language.trim().toLowerCase().split(/[-_]/)[0] ?? "";
-  const hooks = HOOKS[primary];
+  // Same language rule as the writer's words, so a zh-Hant or zh-TW post,
+  // which the writer writes in English, does not open in simplified Chinese.
+  const native = nativeLanguage(language);
+  const hooks = native ? HOOKS[native] : undefined;
   return hooks ? hooks[type](name, formal) : null;
 }
