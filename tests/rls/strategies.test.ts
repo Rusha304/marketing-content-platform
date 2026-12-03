@@ -121,10 +121,15 @@ describe("recommendations", () => {
     const [rec] = await recommendations(ws);
     expect((await reviewer.client.rpc("dismiss_recommendation", { recommendation: rec!.id })).error?.code).toBe("42501");
     expect((await editor.client.rpc("dismiss_recommendation", { recommendation: rec!.id })).error).toBeNull();
+    const before = await db.from("recommendations").select("computed_at").eq("id", rec!.id).single();
     expect((await owner.client.rpc("refresh_recommendations", { ws })).error).toBeNull();
     await drain(ws);
-    const again = await db.from("recommendations").select("status").eq("id", rec!.id).single();
-    expect(again.data?.status).toBe("dismissed");
+    // Left as it was: a dismissed card is not recomputed, and does not take one of the eight places.
+    const again = await db.from("recommendations").select("status, computed_at").eq("id", rec!.id).single();
+    expect(again.data).toEqual({ status: "dismissed", computed_at: before.data!.computed_at });
+    const active = (await recommendations(ws)).filter((row) => row.status === "active");
+    expect(active.length).toBeGreaterThan(0);
+    expect(active.length).toBeLessThanOrEqual(8);
   });
 
   it("can be refreshed by owners and editors only, a few times an hour", async () => {
@@ -170,22 +175,31 @@ describe("model wording", () => {
     expect(phrased.length).toBeLessThanOrEqual(3);
   });
 
-  it("falls back to the template when a number does not match", async () => {
+  it("falls back to the template when a number does not match, asking the model only a few times a run", async () => {
+    let calls = 0;
     const model = new MockLanguageModelV4({
-      doGenerate: reply({
-        en: { headline: "Huge win", body: "These posts drew 7.5x the usual views." },
-        ko: { headline: "큰 성과", body: "평소보다 7.5배 많은 조회수예요." },
-      }),
+      doGenerate: async () => {
+        calls++;
+        return reply({
+          en: { headline: "Huge win", body: "These posts drew 7.5x the usual views." },
+          ko: { headline: "큰 성과", body: "평소보다 7.5배 많은 조회수예요." },
+        });
+      },
     });
     const recs = await recomputeWith(model, ws);
-    expect(recs.length).toBeGreaterThan(0);
+    expect(recs.length).toBeGreaterThan(3);
     expect(recs.every((rec) => rec.phrased_by === "template" && JSON.stringify(rec.phrasing) === "{}")).toBe(true);
+    expect(calls).toBeGreaterThan(0);
+    expect(calls).toBeLessThanOrEqual(3);
   });
 
   it("allows only the evidence's own numbers", () => {
     const evidence: Evidence = { metric: "views", n: 11, maturing: 1, median: 2.34, low: 1.8, high: 3.1, shrunk: 2.0, p: 0.001, confidence: "strong", itemIds: [], slots: [{ weekday: 5, hour: 19 }], from: "", to: "" };
     const { numbers, percents } = allowedNumbers(evidence);
-    expect(numbers).toEqual(expect.arrayContaining([11, 2.3, 2.34, 1.8, 3.1, 19, 7]));
+    expect(numbers).toEqual(expect.arrayContaining([11, 1, 2.3, 2.34, 1.8, 3.1]));
+    // Only what the model is given: not the slot hours, nor the 14- and 60-day windows.
+    expect(numbers).not.toEqual(expect.arrayContaining([19]));
+    expect(numbers).not.toContain(14);
     expect(percents).toEqual(expect.arrayContaining([134, 80, 234]));
   });
 });
@@ -203,6 +217,13 @@ describe("a campaign started from a recommendation", () => {
     expect(posts.data!.length).toBeGreaterThan(0);
     expect(posts.data!.every((post) => post.content_type === type && post.content_type_source === "campaign")).toBe(true);
 
+    // The first run after the campaign starts keeps the card's estimate as the prediction.
+    await db.rpc("enqueue_job", { ws, job: "compute_recommendations", job_payload: {}, key: `compute_recommendations:${ws}` });
+    await drain(ws, ["compute_recommendations"]);
+    const first = await db.from("recommendations").select("actual, evidence").eq("id", rec.id).single();
+    const predicted = (first.data!.evidence as unknown as Evidence).shrunk;
+    expect(first.data?.actual).toMatchObject({ n: 0, campaigns: 1, predicted });
+
     // Its posts, published three weeks ago, have matured.
     const [account] = (await db.from("social_accounts").select("id").eq("workspace_id", ws).eq("provider", "instagram")).data!;
     const published = new Date(Date.now() - 21 * 86_400_000).toISOString();
@@ -213,7 +234,8 @@ describe("a campaign started from a recommendation", () => {
     await db.rpc("enqueue_job", { ws, job: "compute_recommendations", job_payload: {}, key: `compute_recommendations:${ws}` });
     await drain(ws, ["compute_recommendations"]);
     const after = await db.from("recommendations").select("actual").eq("id", rec.id).single();
-    expect(after.data?.actual).toMatchObject({ n: 2, campaigns: 1 });
+    // The card's estimate now takes in these results; the prediction does not move with it.
+    expect(after.data?.actual).toMatchObject({ n: 2, campaigns: 1, predicted });
   });
 
   it("refuses another workspace's recommendation", async () => {

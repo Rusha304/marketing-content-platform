@@ -14,7 +14,31 @@ export interface CardData {
   evidence: Evidence;
   phrasing: { en?: { headline: string; body: string }; ko?: { headline: string; body: string } };
   phrasedBy: "model" | "template";
-  actual: { n: number; median: number | null; maturing: number; campaigns: number } | null;
+  actual: Actual | null;
+}
+
+/** What campaigns started from a card did, and the card's estimate when the first one was recorded. */
+export interface Actual {
+  n: number;
+  median: number | null;
+  maturing: number;
+  campaigns: number;
+  predicted?: number | null;
+}
+
+/** "Campaigns from this: 1.8× against 2.1× predicted, across 6 mature items", or that results are still to come. */
+export async function ActualResult({ actual }: { actual: Actual }) {
+  const t = await getTranslations("strategies.recommendations");
+  const format = await getFormatter();
+  const times = (value: number) => `${format.number(value, { maximumFractionDigits: 1, minimumFractionDigits: 1 })}×`;
+  if (actual.n === 0 || actual.median === null) return <>{t("actualWaiting")}</>;
+  return (
+    <>
+      {actual.predicted != null
+        ? t("actualAgainst", { lift: times(actual.median), predicted: times(actual.predicted), count: actual.n })
+        : t("actual", { lift: times(actual.median), count: actual.n })}
+    </>
+  );
 }
 
 /**
@@ -75,7 +99,7 @@ export async function RecommendationCard({
       </p>
       {card.actual && (
         <p className={cn("text-sm", card.actual.n === 0 && "text-muted-foreground")} data-testid="recommendation-actual">
-          {card.actual.n > 0 ? t("actual", { lift: times(card.actual.median), count: card.actual.n }) : t("actualWaiting")}
+          <ActualResult actual={card.actual} />
         </p>
       )}
       {card.phrasedBy === "model" && worded && <p className="text-xs text-muted-foreground">{t("wordedBy")}</p>}

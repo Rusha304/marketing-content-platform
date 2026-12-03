@@ -11,7 +11,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { endExperiment, startExperiment, type ExperimentFormState } from "@/lib/analytics/strategy-actions";
 import { CONTENT_TYPES, TONES } from "@/lib/analytics/taxonomy";
-import { CHANNELS, DESIRED_ACTIONS, OBJECTIVES } from "@/lib/campaigns/model";
+import { CHANNELS, DESIRED_ACTIONS, MAX_SOURCES, OBJECTIVES } from "@/lib/campaigns/model";
 import { reach } from "@/lib/reach";
 import { CONTENT_TYPE_COLOR } from "@/lib/ui/palette";
 
@@ -150,6 +150,7 @@ export function ExperimentForm({ workspace, sources, defaultLanguage }: { worksp
         </fieldset>
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-1 text-sm font-medium">{campaigns("form.sources")}</legend>
+          {sources.length > MAX_SOURCES && <p className="text-xs text-muted-foreground">{campaigns("form.sourcesLimit")}</p>}
           {sources.length === 0 ? (
             <p className="text-sm text-muted-foreground">{campaigns("form.noSources")}</p>
           ) : (
@@ -157,7 +158,7 @@ export function ExperimentForm({ workspace, sources, defaultLanguage }: { worksp
               {sources.map((source) => (
                 <li key={source.id}>
                   <label className="flex items-center gap-3 px-3 py-2 text-sm">
-                    <input type="checkbox" name="sources" value={source.id} defaultChecked className="accent-primary" />
+                    <input type="checkbox" name="sources" value={source.id} defaultChecked={sources.length <= MAX_SOURCES} className="accent-primary" />
                     <span className="min-w-0 flex-1 truncate" title={source.title || source.url || ""}>
                       {source.title || source.url}
                     </span>

@@ -82,8 +82,7 @@ export default async function ComparePage({ params, searchParams }: PageProps<"/
                   <th scope="col" className="py-2 pr-3 text-right font-medium">{t("compare.columns.lift")}</th>
                   <th scope="col" className="hidden py-2 pr-3 text-right font-medium md:table-cell">{t("compare.columns.spread")}</th>
                   <th scope="col" className="hidden py-2 pr-3 text-right font-medium md:table-cell">{t("compare.columns.rate")}</th>
-                  <th scope="col" className="hidden py-2 pr-3 text-right font-medium lg:table-cell">{t("compare.columns.versus")}</th>
-                  <th scope="col" className="py-2 font-medium">{t("compare.columns.confidence")}</th>
+                  <th scope="col" className="py-2 text-right font-medium">{t("compare.columns.versus")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -98,10 +97,18 @@ export default async function ComparePage({ params, searchParams }: PageProps<"/
                     </td>
                     <td className="hidden py-2 pr-3 text-right tabular-nums md:table-cell">{result.spread ? `${times(result.spread.q1)}–${times(result.spread.q3)}` : "–"}</td>
                     <td className="hidden py-2 pr-3 text-right tabular-nums md:table-cell">{percent(result.engagementRate)}</td>
-                    <td className="hidden py-2 pr-3 text-right tabular-nums lg:table-cell">
-                      {result.versusFirst ? t("compare.versus", { p: format.number(result.versusFirst.p, { maximumSignificantDigits: 2 }) }) : t("compare.first")}
+                    <td className="py-2 text-right tabular-nums">
+                      {result.versusFirst ? (
+                        <>
+                          {t(`recommendations.confidence.${result.versusFirst.confidence}`)}
+                          <span className="block text-xs text-muted-foreground">
+                            {t("compare.versus", { p: format.number(result.versusFirst.p, { maximumSignificantDigits: 2 }) })}
+                          </span>
+                        </>
+                      ) : (
+                        t("compare.first")
+                      )}
                     </td>
-                    <td className="py-2">{t(`recommendations.confidence.${index === 0 ? result.confidence : (result.versusFirst?.confidence ?? result.confidence)}`)}</td>
                   </tr>
                 ))}
               </tbody>

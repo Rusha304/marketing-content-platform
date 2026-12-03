@@ -803,7 +803,12 @@
         "rateLimited": "지난 한 시간 동안 여러 번 새로 계산했습니다. 나중에 다시 시도하세요.",
         "unexpected": "처리하지 못했습니다. 다시 시도하세요."
       },
-      "predictedLabel": "보수적 추정치"
+      "predictedLabel": "보수적 추정치",
+      "actualAgainst": "이 추천으로 만든 캠페인: 집계가 끝난 항목 {count, plural, other {#개}}에서 {lift}, 예측은 {predicted}",
+      "earlier": {
+        "title": "캠페인을 만든 이전 추천",
+        "help": "더 이상 카드로 표시되지 않지만 이 추천으로 캠페인을 만들었습니다. 결과는 계속 측정됩니다."
+      }
     },
     "compare": {
       "title": "전략 비교",
@@ -826,10 +831,12 @@
         "spread": "가운데 절반",
         "rate": "반응률",
         "versus": "첫 전략 대비",
-        "confidence": "신뢰도"
+        "confidence": "신뢰도",
+        "againstUsual": "평소 대비"
       },
       "versus": "p = {p}",
-      "first": "기준"
+      "first": "기준",
+      "noInterval": "구간을 계산하기에는 항목이 적음"
     },
     "saved": {
       "title": "저장한 전략",
@@ -889,7 +896,7 @@
         "invalidArms": "서로 다른 콘텐츠 유형을 2~4개 고르세요.",
         "rateLimited": "지난 한 시간 동안 캠페인을 너무 많이 시작했습니다. 나중에 다시 시도하세요.",
         "languages": "언어는 다섯 개까지 고를 수 있습니다.",
-        "invalid": "표시된 항목을 확인하세요.",
+        "invalid": "실험 이름, 대상, 링크를 확인하세요.",
         "sources": "고른 자료 중 하나가 더 이상 준비되지 않았습니다.",
         "unexpected": "실험을 시작하지 못했습니다. 다시 시도하세요."
       },
@@ -1004,7 +1011,7 @@
         "tooManySources": "자료는 50개까지 고를 수 있습니다."
       },
       "sourcesLimit": "준비된 자료가 50개보다 많습니다. 50개까지 골라 주세요.",
-      "fromRecommendation": "추천에서 시작한 캠페인입니다: {subject}. 콘텐츠 유형, 어조, 언어, 채널을 추천에 맞춰 채웠으며 자유롭게 바꿀 수 있습니다.",
+      "fromRecommendation": "추천에서 시작한 캠페인입니다: {subject}. 추천이 가리키는 항목을 아래에 채웠으며 자유롭게 바꿀 수 있습니다.",
       "suggestedSlots": "이 유형의 성과가 좋았던 시간: {times}."
     },
     "page": {
@@ -1680,7 +1687,11 @@
       "member_sessions_ended": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} 이 워크스페이스에서 {targetKnown, select, yes {{target}} other {구성원}}의 세션을 종료했습니다",
       "post_content_type_set": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} 게시물의 콘텐츠 유형을 바꿨습니다",
       "content_type_set": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} 분석 항목의 콘텐츠 유형을 바꿨습니다",
-      "experiment_started": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} 실험을 시작했습니다"
+      "experiment_started": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} 실험을 시작했습니다",
+      "experiment_ended": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} 실험을 종료했습니다",
+      "strategy_saved": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} 전략을 저장했습니다",
+      "strategy_deleted": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} 전략을 삭제했습니다",
+      "recommendation_dismissed": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} 추천을 닫았습니다"
     }
   },
   "theme": {

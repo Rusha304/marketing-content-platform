@@ -803,7 +803,12 @@
         "rateLimited": "Refreshed several times in the last hour. Try again later.",
         "unexpected": "That did not work. Try again."
       },
-      "predictedLabel": "Conservative estimate"
+      "predictedLabel": "Conservative estimate",
+      "actualAgainst": "Campaigns from this: {lift} against {predicted} predicted, across {count, plural, one {# mature item} other {# mature items}}",
+      "earlier": {
+        "title": "Earlier recommendations you acted on",
+        "help": "These no longer show as cards, but campaigns were started from them. Their results are still measured."
+      }
     },
     "compare": {
       "title": "Compare strategies",
@@ -826,10 +831,12 @@
         "spread": "Middle half",
         "rate": "Engagement rate",
         "versus": "Against the first",
-        "confidence": "Confidence"
+        "confidence": "Confidence",
+        "againstUsual": "Against usual"
       },
       "versus": "p = {p}",
-      "first": "Baseline"
+      "first": "Baseline",
+      "noInterval": "too few items for an interval"
     },
     "saved": {
       "title": "Saved strategies",
@@ -889,7 +896,7 @@
         "invalidArms": "Choose 2 to 4 different content types.",
         "rateLimited": "Too many campaigns were started in the last hour. Try again later.",
         "languages": "Choose up to five languages.",
-        "invalid": "Check the highlighted fields.",
+        "invalid": "Check the experiment name, the audience and the link.",
         "sources": "One of the chosen sources is no longer ready.",
         "unexpected": "The experiment could not be started. Try again."
       },
@@ -1004,7 +1011,7 @@
         "tooManySources": "Choose at most 50 sources."
       },
       "sourcesLimit": "You have more than 50 ready sources; choose up to 50.",
-      "fromRecommendation": "Started from a recommendation: {subject}. The content type, tone, languages and channels are filled in from it; change anything you like.",
+      "fromRecommendation": "Started from a recommendation: {subject}. What it names is filled in below; change anything you like.",
       "suggestedSlots": "Times that did best for this: {times}."
     },
     "page": {
@@ -1680,7 +1687,11 @@
       "member_sessions_ended": "{actorKind, select, member {{actor}} former {A former member} other {The system}} ended the sessions of {targetKnown, select, yes {{target}} other {a member}} in this workspace",
       "post_content_type_set": "{actorKind, select, member {{actor}} former {A former member} other {The system}} changed the content type of a post",
       "content_type_set": "{actorKind, select, member {{actor}} former {A former member} other {The system}} changed the content type of an item in analytics",
-      "experiment_started": "{actorKind, select, member {{actor}} former {A former member} other {The system}} started an experiment"
+      "experiment_started": "{actorKind, select, member {{actor}} former {A former member} other {The system}} started an experiment",
+      "experiment_ended": "{actorKind, select, member {{actor}} former {A former member} other {The system}} ended an experiment",
+      "strategy_saved": "{actorKind, select, member {{actor}} former {A former member} other {The system}} saved a strategy",
+      "strategy_deleted": "{actorKind, select, member {{actor}} former {A former member} other {The system}} deleted a strategy",
+      "recommendation_dismissed": "{actorKind, select, member {{actor}} former {A former member} other {The system}} dismissed a recommendation"
     }
   },
   "theme": {

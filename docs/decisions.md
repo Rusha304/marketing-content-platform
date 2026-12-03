@@ -1513,11 +1513,11 @@ confirmed 18 findings, all fixed with tests:
   campaigns may point at it.
 
 **Wording.**
-- A model may word a card (task `phrase_insights`, light chain, at most 3 per
-  run, daily allowance 60), in English and Korean.
+- A model may word a card (task `phrase_insights`, light chain, at most 3
+  calls per run, daily allowance 60), in English and Korean.
 - Every number in its text must be one of the evidence's own, checked with the
-  claim finder from `lib/facts/verify`. English number words are refused, and
-  Korean ones, which the finder reports but cannot read, are refused too.
+  claim finder from `lib/facts/verify`. Numbers written as words are refused
+  in English and Korean (see the review notes below for which ones).
 - Any mismatch throws the wording away, and the card uses its template.
 - The numbers on a card always come from the evidence, never from the
   model's text. The card's headline figure is the shrunk estimate, labelled
@@ -1553,3 +1553,58 @@ confirmed 18 findings, all fixed with tests:
   hour is the board's best block, or 18:00.
 - Strategies joins the Overview group in the sidebar, next to Analytics.
 - The readout appears once every arm has 5 items that are 14 days old.
+
+**What the M17 review changed.** Four finders (database, engine, pages,
+interface), each followed by a sceptic. Two findings were refuted: the
+database check on strategy definitions is looser than the app's own check,
+but nothing writes around the app; and non-type series using type colours
+keeps one colour per type.
+- The job never writes a card's status from what it read earlier. New cards
+  are inserted only if missing, changed cards are updated without their
+  status, and a stale card is revived only while it is still stale. A
+  dismissal made during a run therefore stands.
+- A dismissed card no longer takes one of the eight places, so the next
+  strongest card is shown in its place. It is not recomputed either.
+- Kept model wording is checked again on every run against the new
+  evidence. If any number in it no longer matches, it is worded again or
+  falls back to the template. A change of kind, confidence or n also means
+  new wording. Comparing the raw evidence instead would re-word every card on
+  every sync, because the lifts move a little each time and the database
+  returns object keys in its own order.
+- The number check is stricter:
+  - Only numbers the model is given are allowed: n, maturing, the ratios as
+    printed, and the 90 of the interval. Slot hours and the 14- and 60-day
+    windows are not, since the model never sees them.
+  - A count can no longer pass as a multiplier ("11x", "19배"). After x, ×,
+    times or 배, only the measured ratios count.
+  - Numbers written as words fail whether or not the claim finder reports
+    them:
+    - English number words, -fold, and doubled, tripled, quadrupled, halved;
+    - Korean native numerals and their tens before a counter ("열다섯 건");
+    - Sino-Korean numerals before 배, a percent or a post counter ("십오 건");
+    - 절반.
+    A lone 이 or 일 before 건 or 편 is allowed, because it is nearly always
+    "this" or "one".
+  - A claim with no ASCII digit fails rather than reading as 0.
+- At most 3 model calls a run, accepted or not, and none started after 30
+  seconds. A model that keeps failing the check costs no more than one that
+  passes.
+- Predicted against actual: the prediction is the card's conservative
+  estimate when its first campaign is recorded, and it is kept from then on.
+  The card's own estimate later takes in that campaign's results and would
+  drift towards them. Cards that are no longer active but had campaigns
+  started from them are listed under "Earlier recommendations you acted on",
+  so the result does not disappear when a card goes stale.
+- Below 10 items that are 14 days old, the page says recommendations need
+  more data, not "nothing stands out".
+- Pages:
+  - The experiment form ticks sources by default only when there are 50 or
+    fewer.
+  - Recommendation languages outside en and ko are kept in the prefill.
+  - Refresh polling stops after a minute and on leaving the page.
+  - Long experiment names truncate instead of widening the page.
+  - The compare page has one confidence column, against the first strategy;
+    the chart's table calls its own column "Against usual".
+  - The prefill notice no longer claims fields the recommendation did not
+    name.
+  - The four new audit actions have activity sentences.

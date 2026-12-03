@@ -49,17 +49,19 @@ export default async function ExperimentsPage({ params, searchParams }: PageProp
       {experiments.data.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t("none")}</p>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
-          <nav aria-label={t("title")}>
+        <div className="grid min-w-0 gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
+          <nav aria-label={t("title")} className="min-w-0">
             <ul className="flex flex-col gap-1" data-testid="experiments">
               {experiments.data.map((row) => (
                 <li key={row.id}>
                   <Link
                     href={`/${workspace.id}/strategies/experiments?experiment=${row.id}`}
                     aria-current={row.id === chosen?.id ? "page" : undefined}
-                    className={cn("flex flex-col rounded-lg px-3 py-2 text-sm", row.id === chosen?.id ? "bg-secondary" : "hover:bg-muted")}
+                    className={cn("flex min-w-0 flex-col rounded-lg px-3 py-2 text-sm", row.id === chosen?.id ? "bg-secondary" : "hover:bg-muted")}
                   >
-                    <span className="truncate font-medium">{row.name}</span>
+                    <span className="block truncate font-medium" title={row.name}>
+                      {row.name}
+                    </span>
                     <span className="text-xs text-muted-foreground">{t(`status.${row.status}`)}</span>
                   </Link>
                 </li>

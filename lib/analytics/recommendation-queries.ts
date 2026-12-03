@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { MATURE_DAYS } from "@/lib/analytics/measure";
 import type { Evidence } from "@/lib/analytics/recommend";
 import { isContentType, isTone, type ContentType, type Tone } from "@/lib/analytics/taxonomy";
 import { CHANNELS, canonicalLanguage, type Channel } from "@/lib/campaigns/model";
@@ -13,6 +14,21 @@ export interface RecommendationPrefill {
   languages: string[] | null;
   channels: Channel[] | null;
   slots: Evidence["slots"];
+}
+
+/**
+ * How many of the workspace's items are old enough to count: below
+ * MIN_UNIVERSE the page says "not enough data yet" rather than "nothing stands out".
+ */
+export async function matureItemCount(workspace: string): Promise<number> {
+  const supabase = await createClient();
+  const { count, error } = await supabase
+    .from("content_items")
+    .select("id", { count: "exact", head: true })
+    .eq("workspace_id", workspace)
+    .lte("published_at", new Date(Date.now() - MATURE_DAYS * 86_400_000).toISOString());
+  if (error) throw new Error("Could not count items");
+  return count ?? 0;
 }
 
 /** What "Create campaign from this" fills in, from one of the workspace's own recommendations. */

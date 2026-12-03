@@ -27,39 +27,63 @@ export const PHRASE_INSTRUCTIONS = [
   "Plain language, sentence case, no exclamation marks, no emoji.",
 ].join("\n");
 
-/** The numbers a card may state, and the forms people write them in. */
-export function allowedNumbers(evidence: Evidence): { numbers: number[]; percents: number[] } {
-  const ratios = [evidence.median, evidence.low, evidence.high, evidence.shrunk].filter((value): value is number => value !== null);
-  const numbers = new Set<number>([evidence.n, evidence.maturing, 90, 14, 60]);
+/**
+ * The numbers a card may state: only what the model is given (n, maturing,
+ * the ratios as printed, and the 90% of the interval), in the forms people
+ * write them. `ratios` are the only values a multiplier ("2.3x", "1.8 times",
+ * "2.3배") may take, so a count never passes as a lift.
+ */
+export function allowedNumbers(evidence: Evidence): { numbers: number[]; ratios: number[]; percents: number[] } {
+  const measuredRatios = [evidence.median, evidence.low, evidence.high, evidence.shrunk].filter((value): value is number => value !== null);
+  const ratios = new Set<number>();
+  const numbers = new Set<number>([evidence.n, evidence.maturing]);
   const percents = new Set<number>([90]);
-  for (const ratio of ratios) {
-    numbers.add(Math.round(ratio * 10) / 10);
-    numbers.add(Math.round(ratio * 100) / 100);
+  for (const ratio of measuredRatios) {
+    ratios.add(Math.round(ratio * 10) / 10);
+    ratios.add(Math.round(ratio * 100) / 100);
     percents.add(Math.round(Math.abs(ratio - 1) * 100));
     percents.add(Math.round(ratio * 100));
   }
-  for (const slot of evidence.slots) {
-    numbers.add(slot.hour);
-    numbers.add(slot.hour % 12 || 12);
-  }
-  return { numbers: [...numbers], percents: [...percents] };
+  for (const ratio of ratios) numbers.add(ratio);
+  return { numbers: [...numbers], ratios: [...ratios], percents: [...percents] };
 }
 
-const NUMBER_WORDS =
-  /\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|hundred|thousand|dozen|twice|double|triple|half|quarter)\b/i;
+/**
+ * Numbers written as words, which cannot be checked. The claim finder reports
+ * some of these and not others ("fourteen", "doubled", "삼 배", "열다섯 건"),
+ * so they are refused here first: English number words and multiplier verbs,
+ * Korean native numerals (with their tens) before a counter, Sino-Korean ones
+ * before a multiplier, a percent or a post counter, and 절반. A lone 이 or 일
+ * before 건, 편 or 회 is left alone: it is "this" or "one" far more often
+ * than a count ("이 건", "이번").
+ */
+const NUMBER_WORDS = [
+  /\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|dozen|twice|thrice|half|third|quarter)\b/i,
+  /\b(?:doubl|tripl|quadrupl|halv)\w*/i,
+  /\b(?:two|three|four|five|six|seven|eight|nine|ten|\d+(?:\.\d+)?)-?fold\b/i,
+  /(?:^|[^가-힣])(?:(?:열|스물|서른|마흔|쉰)?(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉)|열|스물|스무|서른|마흔|쉰)\s*(?:배|개|건|번|편|가지|달|주|시간|명|회)/,
+  /(?:^|[^가-힣])[일이삼사오육칠팔구십백천]+\s*(?:배|퍼센트|프로|개월)/,
+  /(?:^|[^가-힣])(?:[일이삼사오육칠팔구십백천]{2,}|[삼사오육칠팔구십백천])\s*(?:건|편)/,
+  /절반/,
+];
+
+/** What follows a number that makes it a multiplier. */
+const MULTIPLIER = /^\s*(?:x|×|times\b|배)/i;
 
 /** Whether every number in `text` is one of the evidence's. */
 export function numbersMatch(text: string, evidence: Evidence): boolean {
-  if (NUMBER_WORDS.test(text)) return false;
-  const { numbers, percents } = allowedNumbers(evidence);
+  if (NUMBER_WORDS.some((pattern) => pattern.test(text))) return false;
+  const { numbers, ratios, percents } = allowedNumbers(evidence);
   for (const claim of extractClaims(text)) {
+    // A claim with no digit in it is a number word ("fifty percent", "열 배"): it cannot be checked.
+    if (!/\d/.test(claim.text)) return false;
     if (claim.kind === "percent") {
       const value = Number(claim.text.replace(/[^\d.]/g, ""));
       if (!Number.isFinite(value) || !percents.some((allowed) => Math.abs(allowed - value) < 0.5)) return false;
     } else if (claim.kind === "number") {
       const value = Number(claim.text.replace(/,/g, ""));
-      // Korean and other number words ("세 배") cannot be checked, so they fail.
-      if (!Number.isFinite(value) || !numbers.some((allowed) => Math.abs(allowed - value) < 0.005)) return false;
+      const allowed = MULTIPLIER.test(text.slice(claim.end)) ? ratios : numbers;
+      if (!Number.isFinite(value) || !allowed.some((known) => Math.abs(known - value) < 0.005)) return false;
     } else {
       return false;
     }

@@ -3,18 +3,28 @@
 import { RefreshCwIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { dismissRecommendation, refreshRecommendations } from "@/lib/analytics/strategy-actions";
 import { reach } from "@/lib/reach";
 
-/** Works the recommendations out again now; the page follows for a minute. */
+/** Works the recommendations out again now; the page follows for a minute, then stops. */
 export function RefreshRecommendations({ workspace }: { workspace: string }) {
   const t = useTranslations("strategies.recommendations");
   const network = useTranslations("library.fileErrors");
   const router = useRouter();
   const [pending, start] = useTransition();
+  const [started, setStarted] = useState<number | null>(null);
+  useEffect(() => {
+    if (started === null) return;
+    const timer = setInterval(() => router.refresh(), 5_000);
+    const stop = setTimeout(() => clearInterval(timer), 60_000);
+    return () => {
+      clearInterval(timer);
+      clearTimeout(stop);
+    };
+  }, [started, router]);
   return (
     <Button
       type="button"
@@ -27,11 +37,7 @@ export function RefreshRecommendations({ workspace }: { workspace: string }) {
           if (!result) return void toast.error(network("network"));
           if (result.error) return void toast.error(t(`errors.${result.error === "rateLimited" ? "rateLimited" : result.error === "notAllowed" ? "notAllowed" : "unexpected"}`));
           toast.success(t("queued"));
-          let left = 12;
-          const timer = setInterval(() => {
-            router.refresh();
-            if (--left === 0) clearInterval(timer);
-          }, 5000);
+          setStarted(Date.now());
         })
       }
     >

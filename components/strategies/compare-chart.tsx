@@ -45,7 +45,7 @@ export function CompareChart({ names, colors, results }: { names: string[]; colo
                   <span aria-hidden className="mr-1.5 inline-block size-2 rounded-full align-middle" style={{ backgroundColor: color }} />
                   {names[index]}
                 </span>
-                <div className="relative h-10" role="img" aria-label={`${names[index]}: ${times(result.lift)} (${result.low !== null ? `${times(result.low)}–${times(result.high)}` : t("columns.interval")}), n = ${result.n}`}>
+                <div className="relative h-10" role="img" aria-label={`${names[index]}: ${times(result.lift)} (${result.low !== null ? `${t("columns.interval")} ${times(result.low)}–${times(result.high)}` : t("noInterval")}), n = ${result.n}`}>
                   {/* The usual: a lift of 1. */}
                   <span aria-hidden className="absolute inset-y-0 w-px bg-border" style={{ left: axis.x(1) }} />
                   {result.spread && (
@@ -95,7 +95,7 @@ export function CompareChart({ names, colors, results }: { names: string[]; colo
               <th scope="col" className="py-1.5 pr-3 text-right font-medium">{t("columns.n")}</th>
               <th scope="col" className="py-1.5 pr-3 text-right font-medium">{t("columns.lift")}</th>
               <th scope="col" className="py-1.5 pr-3 text-right font-medium">{t("columns.interval")}</th>
-              <th scope="col" className="py-1.5 pr-3 font-medium">{t("columns.confidence")}</th>
+              <th scope="col" className="py-1.5 pr-3 font-medium">{t("columns.againstUsual")}</th>
             </tr>
           </thead>
           <tbody>

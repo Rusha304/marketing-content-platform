@@ -52,13 +52,14 @@ export function CampaignForm({
   const locale = useLocale();
   const id = useId();
   const [chosen, setChosen] = useState<string[]>(
-    prefill?.languages?.some((tag) => BUILT_IN.includes(tag))
+    prefill?.languages
       ? prefill.languages.filter((tag) => BUILT_IN.includes(tag))
       : BUILT_IN.includes(defaultLanguage)
         ? [defaultLanguage]
         : ["en"],
   );
-  const [others, setOthers] = useState("");
+  // A recommendation's language that is not a built-in choice goes in the field for other languages.
+  const [others, setOthers] = useState(prefill?.languages?.filter((tag) => !BUILT_IN.includes(tag)).join(", ") ?? "");
   const [first, setFirst] = useState(chosen[0]!);
   const names = useMemo(() => new Intl.DisplayNames([locale], { type: "language" }), [locale]);
   const nameOf = (tag: string) => {
