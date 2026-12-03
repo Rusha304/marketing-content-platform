@@ -166,6 +166,50 @@ images) for posting by hand anywhere.
 What each channel needs from its owner, and the redirect URLs to register,
 are listed under "Connecting channels" below.
 
+## Content types
+
+A campaign can ask for one kind of post: informative, entertaining,
+inspirational, promotional, announcement, behind the scenes, social proof or
+interactive, with an optional tone. The writer follows that kind's guidance
+in every language; a funny post still keeps every fact exactly. Every post,
+and every imported video, is also labelled by a classifier (rules per
+language in mock mode). Owners and editors can correct a label, and a
+person's choice is never overwritten. Approval rules can name content types.
+
+## Analytics
+
+The Analytics page shows views and engagement for what was published from
+here, and for the videos imported from connected Instagram and Facebook
+accounts. Filter by dates, account, content type, language, media kind and
+campaign. It shows:
+- totals against the previous period;
+- views over time by content type;
+- typical results per type, with how many items each rests on;
+- the best day and hour;
+- a leaderboard.
+
+Every chart has a sentence saying what it shows and a table view, and the
+page downloads as CSV. Accounts sync every six hours, after each post goes
+out (an hour, a day and a week later), and on "Sync now". Bluesky has no view
+counts, so its posts are measured by engagements; LinkedIn shows "Metrics not
+available". In mock mode, each mock account gets a fixed set of demo videos
+(36 on Instagram, 24 on Facebook) with planted differences to find.
+
+## Strategies
+
+The Strategies page has three tabs:
+- **Recommendations:** "do more", "do less" and "try this", worked out
+  nightly from items at least 14 days old. Each card shows its numbers and
+  how sure they are, and opens a new campaign set up to follow it.
+- **Compare:** two to four approaches side by side, by content type, media
+  kind, language, channel, weekday, time of day, tone or campaign.
+- **Experiments:** one campaign per content type from the same brief, read
+  out once each has enough results.
+
+Results are compared with the account's own usual views. Fewer than five
+items give "Not enough data", and every comparison says it shows what went
+with better results, not what caused them.
+
 ## Connecting channels
 
 Set `CHANNELS_MOCK=0` and `TOKEN_ENCRYPTION_KEY` (32 random bytes, base64:
@@ -202,6 +246,10 @@ Set `CHANNELS_MOCK=0` and `TOKEN_ENCRYPTION_KEY` (32 random bytes, base64:
 
 Until App Review, Meta apps only work for people with a role on the app,
 which is enough to test with your own accounts.
+
+For analytics, also add `instagram_business_manage_insights` (Instagram) and
+`read_insights` (Facebook Page), then press "Turn on analytics" on the
+accounts page. Accounts connected without them still publish.
 
 ## Security and access
 
