@@ -1,3 +1,4 @@
+import { contentTypeGuidance } from "@/lib/ai/content-types";
 import { untrusted } from "@/lib/ai/prompts";
 import type { CampaignDraft, PostDraft } from "@/lib/ai/schemas";
 import { TEMPLATE_KEYS, type Channel } from "@/lib/campaigns/model";
@@ -124,6 +125,8 @@ function requirementLines(context: GenerationContext, language?: string): string
       )}`,
     );
   }
+  const guidance = contentTypeGuidance(context.campaign.contentType, context.campaign.tone);
+  if (guidance) lines.push(guidance);
   lines.push(`Template keys: ${TEMPLATE_KEYS.join(", ")} (carousel posts use "carousel").`);
   return lines.join("\n\n");
 }

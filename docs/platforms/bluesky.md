@@ -115,3 +115,19 @@ SOURCE TAGS
 - There is no sandbox. Test with a dedicated real account. Posts are public at once; delete them with com.atproto.repo.deleteRecord (POST with {repo, collection, rkey}; body not re-verified).
 - Users create the app password in the Bluesky app's settings under App passwords; the exact menu path is UNVERIFIED.
 - Data to persist per account: did, handle, pdsUrl, sessionHost, accessJwt, refreshJwt, and the app password, encrypted and only if you want silent re-login.
+
+## Analytics (M16)
+
+Checked on 2 December 2026 against the lexicons
+(https://github.com/bluesky-social/bsky/blob/main/lexicons/app/bsky/feed/getPosts.json
+and defs.json).
+- The app's own posts are read with `app.bsky.feed.getPosts` on
+  `https://public.api.bsky.app`: at most 25 at-uris a call, no sign-in. It goes
+  through `publicFetch`.
+- `likeCount`, `replyCount`, `repostCount` + `quoteCount` (as shares) and
+  `bookmarkCount` (as saves) are stored.
+- `viewCount` exists but is returned only to the post's author when signed
+  in, and is left out below 100. The public host never shows it, so Bluesky's
+  primary metric is engagements, and its lift is measured on engagements.
+- Nothing is imported from Bluesky. Only posts published from the app are
+  measured.

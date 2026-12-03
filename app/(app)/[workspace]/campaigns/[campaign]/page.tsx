@@ -6,6 +6,7 @@ import { CampaignStatus } from "@/components/campaigns/campaign-status";
 import { CampaignViews } from "@/components/campaigns/campaign-views";
 import { PostCard } from "@/components/campaigns/post-card";
 import { PostGraphic } from "@/components/design/post-graphic";
+import { ContentTypeBadge } from "@/components/insights/content-type-badge";
 import { AutoRefresh } from "@/components/library/auto-refresh";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
@@ -31,6 +32,7 @@ export default async function CampaignPage({ params }: PageProps<"/[workspace]/c
     getLocale(),
     campaignDesigns(workspace.id, campaignId),
   ]);
+  const types = await getTranslations("contentTypes");
   const designByPost = new Map(designs.entries.map((entry) => [entry.post.id, entry]));
   const canEdit = workspace.role !== "reviewer";
   const names = new Intl.DisplayNames([locale], { type: "language" });
@@ -78,6 +80,13 @@ export default async function CampaignPage({ params }: PageProps<"/[workspace]/c
         <p className="text-sm text-muted-foreground">
           {campaign.languages.map(languageName).join(", ")} · {campaign.channels.map((channel) => t(`channels.${channel}`)).join(", ")}
         </p>
+        {(campaign.content_type || campaign.tone) && (
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground" data-testid="campaign-content-type">
+            {campaign.content_type && <ContentTypeBadge type={campaign.content_type} label={types(`types.${campaign.content_type}`)} className="text-foreground" />}
+            {campaign.content_type && campaign.tone && <span aria-hidden>·</span>}
+            {campaign.tone && <span>{types("toneValue", { tone: types(`tones.${campaign.tone}`) })}</span>}
+          </p>
+        )}
         <p className="text-sm text-muted-foreground tabular-nums" data-testid="quota">
           {t("quota", { left: quota.left, limit: quota.limit })}
         </p>

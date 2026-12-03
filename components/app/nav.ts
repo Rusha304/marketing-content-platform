@@ -1,4 +1,5 @@
 import {
+  BarChart3Icon,
   CalendarDaysIcon,
   LayoutDashboardIcon,
   LibraryBigIcon,
@@ -12,7 +13,7 @@ import {
 import type { Role } from "@/lib/validation";
 
 /** Label keys in `messages/*.json` under `nav` and `nav.groups`. */
-export type NavKey = "dashboard" | "campaigns" | "library" | "facts" | "brand" | "calendar" | "settings" | "security";
+export type NavKey = "dashboard" | "analytics" | "campaigns" | "library" | "facts" | "brand" | "calendar" | "settings" | "security";
 export type NavGroupKey = "overview" | "create" | "publish" | "workspace";
 
 /** One place in the app: its path under the workspace, its label key in `nav` and its icon. */
@@ -31,7 +32,13 @@ export interface NavGroup {
 
 /** The sidebar, the command palette and the breadcrumb all read this. */
 export const NAV: NavGroup[] = [
-  { key: "overview", items: [{ key: "dashboard", segment: "dashboard", icon: LayoutDashboardIcon }] },
+  {
+    key: "overview",
+    items: [
+      { key: "dashboard", segment: "dashboard", icon: LayoutDashboardIcon },
+      { key: "analytics", segment: "analytics", icon: BarChart3Icon },
+    ],
+  },
   {
     key: "create",
     items: [

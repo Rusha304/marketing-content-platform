@@ -5,11 +5,16 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CHANNELS, type Channel } from "@/lib/campaigns/model";
+import { hasScopes } from "@/lib/channels/analytics";
+import { FACEBOOK_ANALYTICS_SCOPES, INSTAGRAM_ANALYTICS_SCOPES } from "@/lib/channels/analytics/graph";
 import { isOAuthChannel, OAUTH, oauthCredentials } from "@/lib/channels/oauth";
 import { createClient } from "@/lib/db/server";
 import { env } from "@/lib/env";
 import { hasEncryptionKey } from "@/lib/security/crypto";
 import { getWorkspace } from "@/lib/workspaces/queries";
+
+/** Permissions analytics needs, asked for only by "Turn on analytics". */
+const analyticsScopes: Partial<Record<Channel, string[]>> = { instagram: INSTAGRAM_ANALYTICS_SCOPES, facebook: FACEBOOK_ANALYTICS_SCOPES };
 
 const ERRORS = ["notAllowed", "notConfigured", "denied", "noPages", "notProfessional", "expired", "failed"] as const;
 
@@ -21,7 +26,7 @@ export default async function AccountsPage({ params, searchParams }: PageProps<"
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("social_accounts_safe")
-    .select("id, provider, display_name, handle, status, created_at, expires_at")
+    .select("id, provider, display_name, handle, status, created_at, expires_at, scopes")
     .eq("workspace_id", workspace.id)
     .order("created_at");
   if (error) throw new Error(`Could not load accounts: ${error.message}`);
@@ -109,14 +114,26 @@ export default async function AccountsPage({ params, searchParams }: PageProps<"
                     {accounts.some((account) => account.status === "needs_reconnect") ? t("reconnect", { provider: channels(channel) }) : t("connect", { provider: channels(channel) })}
                   </Button>
                 </form>
-              ) : (
+              ) : null)}
+            {owner && keyReady && configured && !mock && analyticsScopes[channel] && accounts.some((account) => account.status === "active" && !hasScopes(account.scopes ?? [], analyticsScopes[channel]!)) && (
+              // Asks again with the insights permissions; plain connecting never asks for them.
+              <form method="post" action={`/api/oauth/${channel}/start`} className="flex flex-col gap-1 self-start">
+                <input type="hidden" name="workspace" value={workspace.id} />
+                <input type="hidden" name="analytics" value="1" />
+                <Button type="submit" variant="outline" size="sm" className="self-start">
+                  {t("analytics.turnOn")}
+                </Button>
+                <span className="text-xs text-muted-foreground">{t("analytics.help")}</span>
+              </form>
+            )}
+            {owner && keyReady && channel !== "bluesky" && !configured && (
                 <p className="text-xs text-muted-foreground">
                   {t("notConfigured", {
                     id: isOAuthChannel(channel) ? OAUTH[channel].credentials.id : "",
                     secret: isOAuthChannel(channel) ? OAUTH[channel].credentials.secret : "",
                   })}
                 </p>
-              ))}
+            )}
           </section>
         );
       })}

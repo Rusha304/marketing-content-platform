@@ -24,3 +24,22 @@ export async function generationsToday(
   if (error) throw new Error(`Could not count AI calls: ${error.message}`);
   return count ?? 0;
 }
+
+/**
+ * Model calls a workspace may make per day for tasks that have a rule-based
+ * twin (the classifier, insight phrasing). Beyond it the twin answers, so the
+ * allowance never blocks anything.
+ */
+export const DAILY_TASK_ALLOWANCE = {
+  classify_content: 300,
+  phrase_insights: 60,
+} as const satisfies Partial<Record<AiTask, number>>;
+
+/** Whether the workspace may still call a model for `task` today. */
+export async function withinAllowance(
+  db: SupabaseClient<Database>,
+  workspaceId: string,
+  task: keyof typeof DAILY_TASK_ALLOWANCE,
+): Promise<boolean> {
+  return (await generationsToday(db, workspaceId, [task])) < DAILY_TASK_ALLOWANCE[task];
+}

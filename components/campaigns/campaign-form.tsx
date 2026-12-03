@@ -3,6 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { startTransition, useActionState, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { ContentTypeFields } from "@/components/campaigns/content-type-fields";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -131,6 +132,8 @@ export function CampaignForm({ workspace, sources, defaultLanguage }: { workspac
         <Label htmlFor={`${id}-message`}>{t("form.keyMessage")}</Label>
         <Textarea id={`${id}-message`} name="keyMessage" maxLength={500} rows={2} />
       </div>
+
+      <ContentTypeFields />
 
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1 text-sm font-medium">{t("form.channels")}</legend>

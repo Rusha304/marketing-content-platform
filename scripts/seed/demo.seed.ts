@@ -189,7 +189,18 @@ it.skipIf(removing)("creates the demo workspace", async () => {
   await schedule(tomorrow, "bluesky", seoulAt(1, 10));
   await schedule(nextWeek, "facebook", seoulAt(7, 10));
 
-  // 10. An approval rule, and people who sign in through the demo Google and Microsoft.
+  // 10. A flyer that contradicts the menu (25% off, not 20%), read but not reviewed: the
+  // checks open a conflict between the two sources for a person to settle on the Facts page.
+  const flyer = await factSource(service, ws, {
+    title: "Spring bread week flyer",
+    url: "https://harbor-bakery.example.test/flyer",
+    facts: FLYER_FACTS,
+    status: "extracted",
+  });
+  await queueCheck(service, ws, flyer);
+  await drain(service, ws);
+
+  // 11. An approval rule, and people who sign in through the demo Google and Microsoft.
   must(
     await owner.client.rpc("save_approval_rule", {
       ws,
@@ -218,17 +229,6 @@ it.skipIf(removing)("creates the demo workspace", async () => {
     );
     await addMember(owner, ws, user, person.role);
   }
-
-  // 11. A flyer that contradicts the menu (25% off, not 20%), read but not reviewed: the
-  // checks open a conflict between the two sources for a person to settle on the Facts page.
-  const flyer = await factSource(service, ws, {
-    title: "Spring bread week flyer",
-    url: "https://harbor-bakery.example.test/flyer",
-    facts: FLYER_FACTS,
-    status: "extracted",
-  });
-  await queueCheck(service, ws, flyer);
-  await drain(service, ws);
 
   // 12. Exactly one demo, in the state described in docs/demo.md.
   const workspaces = await ownedWorkspaces(service, [owner.id, reviewer.id]);
@@ -281,9 +281,9 @@ it.skipIf(removing)("creates the demo workspace", async () => {
       `  - Calendar: Bluesky (English) on ${at(seoulAt(1, 10))} and Facebook (Korean) on ${at(seoulAt(7, 10))}, Seoul time.`,
       "    Open each scheduled post and export its images before then, or it fails with \"images missing\".",
       "  - Settings: brand kit, members, approval rules, and the mock Bluesky and Facebook accounts.",
+      "  - Facts: the flyer says 25% off where the menu says 20%; choose the value to use.",
       "  - Sign in as Mina (Google, demo) or Daniel (Microsoft, demo) from the login page, then set a",
       "    sign-in policy under Security and turn one of them off at the demo provider.",
-      "  - Facts: the flyer says 25% off where the menu says 20%; choose the value to use.",
       "",
       "  Run pnpm seed:demo again to reset it; SEED_REMOVE=1 pnpm seed:demo removes it.",
       "",
