@@ -1,13 +1,23 @@
 import { ArrowLeftIcon } from "lucide-react";
 import Link from "next/link";
-import { getTranslations } from "next-intl/server";
+import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import { CampaignForm } from "@/components/campaigns/campaign-form";
+import { recommendationPrefill } from "@/lib/analytics/recommendation-queries";
+import { subjectOf } from "@/lib/analytics/subject";
 import { factSources, generationQuota } from "@/lib/campaigns/queries";
 import { getWorkspace } from "@/lib/workspaces/queries";
 
-export default async function NewCampaignPage({ params }: PageProps<"/[workspace]/campaigns/new">) {
+export default async function NewCampaignPage({ params, searchParams }: PageProps<"/[workspace]/campaigns/new">) {
   const workspace = await getWorkspace((await params).workspace);
-  const [sources, quota, t] = await Promise.all([factSources(workspace.id), generationQuota(workspace.id), getTranslations("campaigns")]);
+  const query = await searchParams;
+  const [sources, quota, t, locale, format, prefill] = await Promise.all([
+    factSources(workspace.id),
+    generationQuota(workspace.id),
+    getTranslations("campaigns"),
+    getLocale(),
+    getFormatter(),
+    recommendationPrefill(workspace.id, typeof query.recommendation === "string" ? query.recommendation : null),
+  ]);
   return (
     <>
       <Link
@@ -29,6 +39,19 @@ export default async function NewCampaignPage({ params }: PageProps<"/[workspace
         <CampaignForm
           workspace={workspace.id}
           defaultLanguage={workspace.defaultLanguage}
+          prefill={
+            prefill && {
+              ...prefill,
+              subject: subjectOf(prefill)[locale === "ko" ? "ko" : "en"],
+              slots: prefill.slots.length
+                ? format.list(
+                    prefill.slots.map((slot) =>
+                      format.dateTime(new Date(Date.UTC(2023, 0, 1 + slot.weekday, slot.hour)), { weekday: "short", hour: "numeric", timeZone: "UTC" }),
+                    ),
+                  )
+                : null,
+            }
+          }
           sources={sources.map((source) => ({ id: source.id, title: source.title, url: source.url, factCount: source.factCount }))}
         />
       )}

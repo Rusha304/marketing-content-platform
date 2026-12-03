@@ -1690,6 +1690,159 @@ confirmed 18 findings, all fixed with tests:
 - **Refuted, so left as is:** the fallback baseline using later posts. It is
   the documented rule for an account's first posts.
 
+## M17. Strategy comparison, recommendations, experiments
+
+**Measuring** (`lib/analytics/measure.ts`).
+- An item is compared only once it is 14 days old; younger ones show as
+  maturing.
+- Lift is the item's views (engagements on Bluesky) divided by the median of
+  the same account's mature items from the 60 days before it.
+- With fewer than 3 of those, the median of all the account's other mature
+  items is used instead, so the earliest posts still have a lift. With none,
+  there is no lift.
+- Engagement rate is interactions (likes, comments, shares and saves, as
+  reported) divided by views, where views are counted.
+- Times of day are morning (5–11), afternoon (11–17), evening (17–22) and
+  night, in the workspace's zone.
+
+**Statistics** (`lib/analytics/stats.ts`).
+- Median and IQR use R's type 7 quantiles.
+- The 90% bootstrap interval of the median uses 2,000 resamples. Its seed
+  comes from the sorted, rounded values, so row order never changes it.
+- Mann–Whitney on log lift uses the normal approximation with tie and
+  continuity corrections, as R's `wilcox.test(exact = FALSE)`. The golden
+  tests use R's documented examples and hand-worked ties.
+- Labels:
+  - not enough data: under 5 items;
+  - strong: at least 8 items, p below 0.01 and an interval clear of 1;
+  - suggestive: p below 0.1 or an interval clear of 1;
+  - otherwise inconclusive.
+- A comparison between two strategies is labelled on its p-value alone: strong
+  at 8 items or more with p below 0.01.
+- Every page says these are correlations, not causes.
+
+**Recommendations** (`lib/analytics/recommend.ts`).
+- They come from the measured numbers alone. Each dimension is used, and the
+  pairs content type × language and content type × channel. Each group's log
+  lift is shrunk towards the workspace's average as if 5 average items were
+  added (empirical Bayes).
+- Do more needs n ≥ 8 and an interval whose low end is above 1.1. Do less
+  needs n ≥ 5 and a high end below 0.9. Try this is for 2 to 7 items whose
+  median is above 1.25.
+- A pair is shown only when it says more than either half alone.
+- Nothing is recommended from fewer than 10 measured items.
+- Both lift and engagement rate are used.
+- On the mock accounts the engine finds the planted effects:
+  - entertaining in Korean: Do more;
+  - promotional: Do less;
+  - informative: Do more on engagement.
+- The `compute_recommendations` job runs nightly (cron) and after each
+  account's metrics pass, and an owner or editor can ask for it (four times an
+  hour).
+- Each run stores the evidence. A card a person dismissed stays dismissed, and
+  a card the data no longer supports is marked stale, not deleted, because
+  campaigns may point at it.
+
+**Wording.**
+- A model may word a card (task `phrase_insights`, light chain, at most 3
+  calls per run, daily allowance 60), in English and Korean.
+- Every number in its text must be one of the evidence's own, checked with the
+  claim finder from `lib/facts/verify`. Numbers written as words are refused
+  in English and Korean (see the review notes below for which ones).
+- Any mismatch throws the wording away, and the card uses its template.
+- The numbers on a card always come from the evidence, never from the
+  model's text. The card's headline figure is the shrunk estimate, labelled
+  "Conservative estimate", so it can sit below the observed interval.
+- Offline, the template is the answer.
+
+**From a card to a campaign.**
+- "Create campaign from this" opens the new-campaign form with the type, the
+  language and channel the card names, and the card's best posting times.
+- `create_campaign` takes the recommendation, checks that it belongs to the
+  workspace, and stores it. It is dropped and recreated, as in M15.
+- Once that campaign's posts are 14 days old, the card shows what they did
+  next to what was expected.
+
+**Strategies.**
+- A strategy is a saved filter over content type, media kind, language,
+  channel or account, weekday, time of day, tone and campaign.
+- The database checks the dimension names and list sizes.
+- The compare page puts 2 to 4 side by side, from saved strategies,
+  "everything posted" or a single type. It shows each one's median lift with
+  its interval and every item as a dot over the middle half of its results.
+  The axis is logarithmic, so 0.5× and 2× sit equally far from usual. A table
+  holds the same numbers, with p against the first.
+- A strategy that is a single content type keeps that type's colour, so the
+  board and the comparison agree.
+
+**Experiments.**
+- `start_experiment` creates one campaign per content type (2 to 4) from one
+  brief, in one transaction, each linked to its arm.
+- Names come from the app in the person's language.
+- The page suggests posting times for the next days: the same hour every day,
+  the arms taking turns, and each round starting with a different arm. The
+  hour is the board's best block, or 18:00.
+- Strategies joins the Overview group in the sidebar, next to Analytics.
+- The readout appears once every arm has 5 items that are 14 days old.
+
+**What the M17 review changed.** Four finders (database, engine, pages,
+interface), each followed by a sceptic: 20 of 23 findings confirmed. Three
+were refuted:
+- the database check on strategy definitions is looser than the app's own
+  check, but nothing writes around the app;
+- non-type series using type colours still keeps one colour per type;
+- the engine taking minutes on 5,000 items had already been fixed by the
+  linear-time bootstrap.
+- The job never writes a card's status from what it read earlier. New cards
+  are inserted only if missing, changed cards are updated without their
+  status, and a stale card is revived only while it is still stale. A
+  dismissal made during a run therefore stands.
+- A dismissed card no longer takes one of the eight places, so the next
+  strongest card is shown in its place. It is not recomputed either.
+- Kept model wording is checked again on every run against the new
+  evidence. If any number in it no longer matches, it is worded again or
+  falls back to the template. A change of kind, confidence or n also means
+  new wording. Comparing the raw evidence instead would re-word every card on
+  every sync, because the lifts move a little each time and the database
+  returns object keys in its own order.
+- The number check is stricter:
+  - Only numbers the model is given are allowed: n, maturing, the ratios as
+    printed, and the 90 of the interval. Slot hours and the 14- and 60-day
+    windows are not, since the model never sees them.
+  - A count can no longer pass as a multiplier ("11x", "19배"). After x, ×,
+    times or 배, only the measured ratios count.
+  - Numbers written as words fail whether or not the claim finder reports
+    them:
+    - English number words, -fold, and doubled, tripled, quadrupled, halved;
+    - Korean native numerals and their tens before a counter ("열다섯 건");
+    - Sino-Korean numerals before 배, a percent or a post counter ("십오 건");
+    - 절반.
+    A lone 이 or 일 before 건 or 편 is allowed, because it is nearly always
+    "this" or "one".
+  - A claim with no ASCII digit fails rather than reading as 0.
+- At most 3 model calls a run, accepted or not, and none started after 30
+  seconds. A model that keeps failing the check costs no more than one that
+  passes.
+- Predicted against actual: the prediction is the card's conservative
+  estimate when its first campaign is recorded, and it is kept from then on.
+  The card's own estimate later takes in that campaign's results and would
+  drift towards them. Cards that are no longer active but had campaigns
+  started from them are listed under "Earlier recommendations you acted on",
+  so the result does not disappear when a card goes stale.
+- Below 10 items that are 14 days old, the page says recommendations need
+  more data, not "nothing stands out".
+- Pages:
+  - The experiment form ticks sources by default only when there are 50 or
+    fewer.
+  - Recommendation languages outside en and ko are kept in the prefill.
+  - Refresh polling stops after a minute and on leaving the page.
+  - Long experiment names truncate instead of widening the page.
+  - The compare page has one confidence column, against the first strategy;
+    the chart's table calls its own column "Against usual".
+  - The prefill notice no longer claims fields the recommendation did not
+    name.
+  - The four new audit actions have activity sentences.
+
 ## M18. Security center, final dashboard, demo seed, release
 
 M18 pulls the phase together on `main` once the tracks' milestones land. It

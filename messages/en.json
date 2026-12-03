@@ -78,7 +78,8 @@
     "toggleSidebar": "Show or hide the sidebar",
     "security": "Security",
     "facts": "Facts",
-    "analytics": "Analytics"
+    "analytics": "Analytics",
+    "strategies": "Strategies"
   },
   "dashboard": {
     "title": "Dashboard",
@@ -564,6 +565,163 @@
       "low": "below 4.5:1, hard to read"
     }
   },
+  "strategies": {
+    "title": "Strategies",
+    "description": "What your measured results suggest doing next, side-by-side comparisons of approaches, and experiments that test one content type against another.",
+    "correlation": "These compare what was posted. They show what went with better results, not what caused them.",
+    "tabs": {
+      "recommendations": "Recommendations",
+      "compare": "Compare",
+      "experiments": "Experiments",
+      "label": "Strategy pages"
+    },
+    "recommendations": {
+      "title": "Recommendations",
+      "refresh": "Refresh",
+      "refreshing": "Refreshing…",
+      "queued": "Recommendations are being worked out again. This takes a minute.",
+      "none": "No recommendations yet. They need at least 10 items that are 14 days old or more.",
+      "noneActive": "Nothing stands out in the measured results right now.",
+      "kinds": {
+        "do_more": "Do more",
+        "do_less": "Do less",
+        "try": "Try this"
+      },
+      "metrics": {
+        "views": "Views",
+        "engagement": "Engagement rate"
+      },
+      "headline": {
+        "do_more": "{subject} did better than usual",
+        "do_less": "{subject} did worse than usual",
+        "try": "{subject} looks promising"
+      },
+      "body": {
+        "views": "Across {count, plural, one {# item} other {# items}}, these drew {lift} the account's usual views.",
+        "engagement": "Across {count, plural, one {# item} other {# items}}, these earned {lift} the account's usual engagement rate."
+      },
+      "interval": "90% interval {low} to {high}",
+      "noInterval": "Too few items for an interval",
+      "maturing": "{count, plural, one {# more is} other {# more are}} still maturing",
+      "confidence": {
+        "strong": "Strong",
+        "suggestive": "Suggestive",
+        "inconclusive": "Inconclusive",
+        "not_enough_data": "Not enough data"
+      },
+      "slots": "Best times: {times}",
+      "create": "Create campaign from this",
+      "dismiss": "Dismiss",
+      "dismissed": "Recommendation dismissed",
+      "predicted": "Predicted {lift}",
+      "actual": "Campaigns from this: {lift} across {count, plural, one {# mature item} other {# mature items}}",
+      "actualWaiting": "Campaigns from this: results appear once their posts are 14 days old",
+      "wordedBy": "Worded by AI from the numbers shown",
+      "errors": {
+        "notAllowed": "Only owners and editors can do this.",
+        "rateLimited": "Refreshed several times in the last hour. Try again later.",
+        "unexpected": "That did not work. Try again."
+      },
+      "predictedLabel": "Conservative estimate",
+      "actualAgainst": "Campaigns from this: {lift} against {predicted} predicted, across {count, plural, one {# mature item} other {# mature items}}",
+      "earlier": {
+        "title": "Earlier recommendations you acted on",
+        "help": "These no longer show as cards, but campaigns were started from them. Their results are still measured."
+      }
+    },
+    "compare": {
+      "title": "Compare strategies",
+      "choose": "Choose 2 to 4 strategies",
+      "everything": "Everything posted",
+      "apply": "Compare",
+      "needTwo": "Choose at least two strategies to compare.",
+      "chart": "Lift by strategy",
+      "summary": "{best} did best, at a median of {lift} the usual views ({count, plural, one {# item} other {# items}}).",
+      "summaryNone": "None of these has enough items at least 14 days old to compare.",
+      "spread": "Spread of results",
+      "spreadSummary": "Each dot is one item; the band holds the middle half of the results.",
+      "tableCaption": "Strategies compared",
+      "columns": {
+        "strategy": "Strategy",
+        "n": "Items",
+        "maturing": "Maturing",
+        "lift": "Median lift",
+        "interval": "90% interval",
+        "spread": "Middle half",
+        "rate": "Engagement rate",
+        "versus": "Against the first",
+        "confidence": "Confidence",
+        "againstUsual": "Against usual"
+      },
+      "versus": "p = {p}",
+      "first": "Baseline",
+      "noInterval": "too few items for an interval"
+    },
+    "saved": {
+      "title": "Saved strategies",
+      "none": "No saved strategies yet.",
+      "new": "New strategy",
+      "name": "Name",
+      "save": "Save strategy",
+      "saving": "Saving…",
+      "saved": "Strategy saved",
+      "delete": "Delete",
+      "deleteConfirm": "Delete the strategy {name}?",
+      "deleted": "Strategy deleted",
+      "anything": "Any",
+      "dimensions": {
+        "contentTypes": "Content types",
+        "mediaKinds": "Media",
+        "languages": "Languages",
+        "providers": "Channels",
+        "weekdays": "Days",
+        "dayparts": "Times of day",
+        "tones": "Tones"
+      },
+      "describeAll": "Everything posted",
+      "errors": {
+        "notAllowed": "Only owners and editors can save strategies.",
+        "invalid": "Give the strategy a name of up to 80 characters.",
+        "tooMany": "A workspace can keep 50 strategies.",
+        "unexpected": "The strategy could not be saved. Try again."
+      }
+    },
+    "experiments": {
+      "title": "Experiments",
+      "description": "An experiment writes one campaign per content type from the same brief. Post them at the same times of day, and the readout compares them once each has at least 5 items 14 days old.",
+      "none": "No experiments yet.",
+      "new": "Run as experiment",
+      "name": "Experiment name",
+      "arms": "Content types to test",
+      "armsHelp": "Choose 2 to 4. Each becomes its own campaign.",
+      "start": "Start the experiment",
+      "starting": "Starting…",
+      "armName": "{name}: {type}",
+      "status": {
+        "running": "Running",
+        "complete": "Ended",
+        "cancelled": "Cancelled"
+      },
+      "end": "End experiment",
+      "ended": "Experiment ended",
+      "readout": "Readout",
+      "readoutWaiting": "The readout appears once every arm has at least 5 items 14 days old. So far: {progress}.",
+      "armProgress": "{type} {count} of 5",
+      "slots": "Suggested posting times",
+      "slotsHelp": "Each arm posts at the same times of day, in turn, so time of day does not decide the result.",
+      "campaign": "Open the campaign",
+      "errors": {
+        "notAllowed": "Only owners and editors can run experiments.",
+        "invalidArms": "Choose 2 to 4 different content types.",
+        "rateLimited": "Too many campaigns were started in the last hour. Try again later.",
+        "languages": "Choose up to five languages.",
+        "invalid": "Check the experiment name, the audience and the link.",
+        "sources": "One of the chosen sources is no longer ready.",
+        "unexpected": "The experiment could not be started. Try again."
+      },
+      "armCount": "{count} of {needed} matured"
+    }
+  },
   "assets": {
     "title": "Assets",
     "description": "Images and video from your library, for use in designs. Designs pick images by their description, so describe what matters.",
@@ -671,7 +829,9 @@
         "sources": "Choose ready fact sources from this workspace.",
         "tooManySources": "Choose at most 50 sources."
       },
-      "sourcesLimit": "You have more than 50 ready sources; choose up to 50."
+      "sourcesLimit": "You have more than 50 ready sources; choose up to 50.",
+      "fromRecommendation": "Started from a recommendation: {subject}. What it names is filled in below; change anything you like.",
+      "suggestedSlots": "Times that did best for this: {times}."
     },
     "page": {
       "back": "All campaigns",
@@ -1358,7 +1518,12 @@
       "member_reinstated": "{actorKind, select, member {{actor}} former {A former member} other {The system}} reinstated {targetKnown, select, yes {{target}} other {a member}}",
       "member_sessions_ended": "{actorKind, select, member {{actor}} former {A former member} other {The system}} ended the sessions of {targetKnown, select, yes {{target}} other {a member}} in this workspace",
       "post_content_type_set": "{actorKind, select, member {{actor}} former {A former member} other {The system}} changed the content type of a post",
-      "content_type_set": "{actorKind, select, member {{actor}} former {A former member} other {The system}} changed the content type of an item in analytics"
+      "content_type_set": "{actorKind, select, member {{actor}} former {A former member} other {The system}} changed the content type of an item in analytics",
+      "experiment_started": "{actorKind, select, member {{actor}} former {A former member} other {The system}} started an experiment",
+      "experiment_ended": "{actorKind, select, member {{actor}} former {A former member} other {The system}} ended an experiment",
+      "strategy_saved": "{actorKind, select, member {{actor}} former {A former member} other {The system}} saved a strategy",
+      "strategy_deleted": "{actorKind, select, member {{actor}} former {A former member} other {The system}} deleted a strategy",
+      "recommendation_dismissed": "{actorKind, select, member {{actor}} former {A former member} other {The system}} dismissed a recommendation"
     }
   },
   "theme": {

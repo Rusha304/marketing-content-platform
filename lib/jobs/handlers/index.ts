@@ -7,6 +7,7 @@ import { ingestFacts } from "@/lib/jobs/handlers/facts";
 import { emailSecurityAlerts } from "@/lib/jobs/handlers/alerts";
 import { checkIdpSession } from "@/lib/jobs/handlers/idp";
 import { publishPost, refreshToken } from "@/lib/jobs/handlers/publish";
+import { computeRecommendations } from "@/lib/jobs/handlers/recommendations";
 import { ingestStyle } from "@/lib/jobs/handlers/style";
 import { checkPost, generateCampaign, rewritePostJob, transcreateCampaignJob, verifyClaimsJob } from "@/lib/jobs/handlers/campaign";
 import type { JobContext } from "@/lib/jobs/runner";
@@ -32,4 +33,5 @@ export const handlers: Record<JobType, JobHandler> = {
   sync_account_media: syncAccountMedia,
   sync_metrics: syncMetrics,
   classify_content: classifyContent,
+  compute_recommendations: computeRecommendations,
 };

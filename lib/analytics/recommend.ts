@@ -32,7 +32,7 @@ const DO_LESS_HIGH = 0.9;
 const TRY_MEDIAN = 1.25;
 /** Below this many measured items in all, nothing is recommended. */
 export const MIN_UNIVERSE = 10;
-const MAX_RECOMMENDATIONS = 8;
+export const MAX_RECOMMENDATIONS = 8;
 
 export interface Evidence {
   metric: InsightMetric;
@@ -177,8 +177,11 @@ function assess(group: Group, universe: Measured[], all: Measured[], metric: Ins
   };
 }
 
-/** Every recommendation the measured items support, strongest first. Pure and deterministic. */
-export function recommend(all: readonly Measured[]): Recommendation[] {
+/**
+ * Every recommendation the measured items support, strongest first, at most
+ * `limit` of them. Pure and deterministic.
+ */
+export function recommend(all: readonly Measured[], limit = MAX_RECOMMENDATIONS): Recommendation[] {
   const found: Recommendation[] = [];
   for (const metric of METRICS) {
     const universe = all.filter((item) => item.mature && metricOf(item, metric) !== null);
@@ -208,7 +211,7 @@ export function recommend(all: readonly Measured[]): Recommendation[] {
   const order: Record<RecommendationKind, number> = { do_more: 0, do_less: 1, try: 2 };
   return found
     .sort((a, b) => order[a.kind] - order[b.kind] || b.score - a.score || a.key.localeCompare(b.key))
-    .slice(0, MAX_RECOMMENDATIONS);
+    .slice(0, limit);
 }
 
 function toRecommendation(assessed: Assessed, metric: InsightMetric): Recommendation {

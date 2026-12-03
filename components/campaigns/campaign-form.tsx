@@ -11,7 +11,8 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { createCampaign, type CampaignFormState } from "@/lib/campaigns/actions";
-import { canonicalLanguage, CHANNELS, DESIRED_ACTIONS, MAX_LANGUAGES, MAX_SOURCES, OBJECTIVES } from "@/lib/campaigns/model";
+import type { ContentType, Tone } from "@/lib/analytics/taxonomy";
+import { canonicalLanguage, CHANNELS, DESIRED_ACTIONS, MAX_LANGUAGES, MAX_SOURCES, OBJECTIVES, type Channel } from "@/lib/campaigns/model";
 import { reach } from "@/lib/reach";
 
 export interface SourceOption {
@@ -23,14 +24,42 @@ export interface SourceOption {
 
 const BUILT_IN = ["en", "ko"];
 
-export function CampaignForm({ workspace, sources, defaultLanguage }: { workspace: string; sources: SourceOption[]; defaultLanguage: string }) {
+/** What a recommendation fills in: the person can change all of it. */
+export interface CampaignPrefill {
+  recommendation: string;
+  subject: string;
+  contentType: ContentType | null;
+  tone: Tone | null;
+  languages: string[] | null;
+  channels: Channel[] | null;
+  slots: string | null;
+}
+
+export function CampaignForm({
+  workspace,
+  sources,
+  defaultLanguage,
+  prefill = null,
+}: {
+  workspace: string;
+  sources: SourceOption[];
+  defaultLanguage: string;
+  prefill?: CampaignPrefill | null;
+}) {
   const t = useTranslations("campaigns");
   const common = useTranslations("common");
   const network = useTranslations("library.fileErrors");
   const locale = useLocale();
   const id = useId();
-  const [chosen, setChosen] = useState<string[]>(BUILT_IN.includes(defaultLanguage) ? [defaultLanguage] : ["en"]);
-  const [others, setOthers] = useState("");
+  const [chosen, setChosen] = useState<string[]>(
+    prefill?.languages
+      ? prefill.languages.filter((tag) => BUILT_IN.includes(tag))
+      : BUILT_IN.includes(defaultLanguage)
+        ? [defaultLanguage]
+        : ["en"],
+  );
+  // A recommendation's language that is not a built-in choice goes in the field for other languages.
+  const [others, setOthers] = useState(prefill?.languages?.filter((tag) => !BUILT_IN.includes(tag)).join(", ") ?? "");
   const [first, setFirst] = useState(chosen[0]!);
   const names = useMemo(() => new Intl.DisplayNames([locale], { type: "language" }), [locale]);
   const nameOf = (tag: string) => {
@@ -70,6 +99,15 @@ export function CampaignForm({ workspace, sources, defaultLanguage }: { workspac
       className="flex max-w-2xl flex-col gap-6"
     >
       <input type="hidden" name="workspace" value={workspace} />
+      {prefill && (
+        <Alert data-testid="from-recommendation">
+          <AlertDescription>
+            {t("form.fromRecommendation", { subject: prefill.subject })}
+            {prefill.slots && ` ${t("form.suggestedSlots", { times: prefill.slots })}`}
+          </AlertDescription>
+          <input type="hidden" name="recommendation" value={prefill.recommendation} />
+        </Alert>
+      )}
       <div className="flex flex-col gap-2">
         <Label htmlFor={`${id}-name`}>{t("form.name")}</Label>
         <Input id={`${id}-name`} name="name" required maxLength={120} />
@@ -132,14 +170,14 @@ export function CampaignForm({ workspace, sources, defaultLanguage }: { workspac
         <Textarea id={`${id}-message`} name="keyMessage" maxLength={500} rows={2} />
       </div>
 
-      <ContentTypeFields />
+      <ContentTypeFields defaultType={prefill?.contentType ?? null} defaultTone={prefill?.tone ?? null} />
 
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1 text-sm font-medium">{t("form.channels")}</legend>
         <div className="flex flex-wrap gap-x-5 gap-y-2">
           {CHANNELS.map((channel) => (
             <label key={channel} className="flex items-center gap-2 text-sm">
-              <input type="checkbox" name="channels" value={channel} defaultChecked className="accent-primary" />
+              <input type="checkbox" name="channels" value={channel} defaultChecked={prefill?.channels ? prefill.channels.includes(channel) : true} className="accent-primary" />
               {t(`channels.${channel}`)}
             </label>
           ))}
