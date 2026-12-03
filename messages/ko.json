@@ -111,7 +111,9 @@
       "review": "게시물 {count}개가 검토를 기다리고 있습니다",
       "publish": "승인된 게시물 {count}개를 게시할 수 있습니다",
       "flags": "승인 전에 확인할 항목 {count}개",
-      "connect": "게시할 채널 연결하기"
+      "connect": "게시할 채널 연결하기",
+      "facts": "사람의 확인을 기다리는 사실 {count}개",
+      "alerts": "확인할 보안 알림 {count}건"
     },
     "week": {
       "title": "앞으로 7일",

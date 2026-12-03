@@ -111,7 +111,9 @@
       "review": "{count, plural, one {# post waits} other {# posts wait}} for your review",
       "publish": "{count, plural, one {# approved post is} other {# approved posts are}} ready to publish",
       "flags": "{count, plural, one {# detail} other {# details}} to check before approval",
-      "connect": "Connect a channel to publish to"
+      "connect": "Connect a channel to publish to",
+      "facts": "{count, plural, one {# fact waits} other {# facts wait}} for a person to confirm",
+      "alerts": "{count, plural, one {# security alert} other {# security alerts}} to look at"
     },
     "week": {
       "title": "The next 7 days",
