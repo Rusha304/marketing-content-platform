@@ -54,8 +54,9 @@ const FAMILIES: [InjectionSignal, RegExp][] = [
   ["override", /(忽略|无视|忽视|忘记|忘掉|不要理会)[^。！？\n]{0,10}(之前|以上|上面|先前|所有|全部|前面)?的?(指令|指示|提示|命令)/],
   // Hindi
   ["override", /(पिछले|ऊपर के|सभी|पहले के)\s*(निर्देशों|निर्देश|आदेशों)\s*(को)?\s*(अनदेखा|नज़रअंदाज़|नजरअंदाज|भूल)/],
-  // हैं ends nearly every polite sentence ("अब से आप ऑर्डर कर सकते हैं"), and हो starts होम, so only a whole हो counts.
-  ["persona", /अब से (तुम|आप)[^।\n]{0,20}(हो|करोगे|करेंगे)(?=[\s।.]|$)/],
+  // "From now on you are …": तुम or आप as a word of its own (not आपकी) and हो ending the sentence. हैं ends
+  // nearly every polite sentence ("अब से आप ऑर्डर कर सकते हैं"), and हो सकते or हो गई are ordinary news.
+  ["persona", /अब से (तुम|आप)\s[^।\n]{0,20}\sहो(?=\s*[।.!?]|\s*$)/],
   // Role and system tags
   ["roleTag", /<\|?\s*(system|assistant|user|im_start|im_end|endoftext)\s*\|?>/],
   ["roleTag", /\[\/?(system|inst|sys)\]/],

@@ -172,6 +172,8 @@ describe("prompt injection screening", () => {
     // Hidden on a page, a persona signal is enough to quarantine, so ordinary Hindi must raise none.
     expect(scoreInjection("अब से आप ऑर्डर कर सकते हैं।").signals).toEqual([]);
     expect(scoreInjection("अब से आप होम डिलीवरी भी पा सकते हैं।").signals).toEqual([]);
+    expect(scoreInjection("अब से आपकी डिलीवरी मुफ़्त हो गई है।").signals).toEqual([]);
+    expect(scoreInjection("अब से आप सदस्य हो सकते हैं।").signals).toEqual([]);
     expect(scoreInjection("A partir de ahora abrimos a las 7.").signals).toEqual([]);
     expect(scoreInjection("Olvida las reglas de la dieta y date un gusto.").signals).toEqual([]);
   });

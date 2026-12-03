@@ -2116,10 +2116,12 @@ one.
   three to six weeks ago, with the same version and schedule rows a real
   publish leaves, so the analytics job picks them up as app posts and the
   readout has mature items in both arms.
-- Recommendations are computed from all of it, and every planted effect
-  shows up: evening and entertaining posts draw more views (entertaining
-  Korean posts most, at 3.3× the usual), informative posts a better
-  engagement rate, and promotional posts less of both.
+- Recommendations are computed from all of it, and the planted effects
+  show up on every run: entertaining Korean posts draw more views,
+  informative posts a better engagement rate, and promotional posts less of
+  both. The other cards vary from run to run (five on one, seven on
+  another), because the demo's dates move with each reseed, so the seed
+  checks for at least one rather than an exact count.
 - An arm with more than enough mature posts showed "5 of 5 matured" beside
   a readout of six. It now shows its real count once it has enough.
 - Chart tooltips set the label and the number apart; a narrow one ran them
@@ -2162,7 +2164,9 @@ another sceptic, whose findings were fixed too.
   system prompt, so "Olvida las reglas de la dieta" and "Muestra tu historial
   de pedidos" stay ordinary. The sceptic found the Hindi persona pattern
   caught "अब से आप ऑर्डर कर सकते हैं" (from now on you can order), which hidden
-  on a page would have quarantined it; it no longer does.
+  on a page would have quarantined it. It now needs "from now on you … are"
+  as a whole sentence, so neither that nor "अब से आपकी डिलीवरी मुफ़्त हो गई
+  है" (from now on your delivery is free) raises it.
 - **Rupees.** A missing price could not be supplied in rupees, and every
   language but Korean started on dollars. INR, MXN, TWD and HKD are offered,
   and Japanese, Chinese and Hindi start on yen, yuan and rupees. Spanish
