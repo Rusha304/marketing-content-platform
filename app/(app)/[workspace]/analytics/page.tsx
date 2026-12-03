@@ -326,14 +326,18 @@ export default async function AnalyticsPage({ params, searchParams }: PageProps<
                   <tbody>
                     {list.slice(0, SHOWN).map((item) => {
                       const row = data.rows.get(item.id)!;
-                      const name = row.caption.trim().split("\n")[0]?.slice(0, 120) || t("leaderboard.noCaption");
+                      const caption = row.caption.trim().split("\n")[0]?.slice(0, 120);
+                      const name = caption || t("leaderboard.noCaption");
                       return (
                         <tr key={item.id} className="border-b align-top last:border-0" data-testid="leaderboard-row" data-item={item.id} data-content-type={item.contentType ?? ""}>
                           <td className="max-w-0 py-2 pr-3">
                             <Link
                               href={`${base}${filterQuery(filters, { item: item.id })}`}
                               scroll={false}
-                              className="line-clamp-2 underline-offset-4 hover:underline"
+                              // The caption in its own language, so a Korean page's keep-all does not hold
+                              // unspaced Japanese or Chinese on one line wider than the cell.
+                              lang={caption ? (item.language ?? undefined) : undefined}
+                              className="line-clamp-2 underline-offset-4 [overflow-wrap:anywhere] hover:underline"
                               title={row.caption}
                             >
                               {name}

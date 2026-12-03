@@ -58,8 +58,15 @@ export function fontStack(key: FontKey, text = "", language?: string): string {
   return `${families.join(", ")}, ${GENERIC[font.category]}`;
 }
 
-/** The heaviest weight the font ships that does not exceed `wanted`. */
-export function fontWeight(key: FontKey, wanted: 400 | 700): number {
+/**
+ * The weight to draw `text` at: the heaviest the kit's font ships that does
+ * not exceed `wanted`. Japanese and Chinese text is drawn in Noto Sans JP or
+ * SC instead (see `scriptFallback`), which ship 400 and 700, so it keeps the
+ * weight asked for even when the kit's font has only 400. Pass the same text
+ * and language as to `fontStack`, so measuring, loading and drawing agree.
+ */
+export function fontWeight(key: FontKey, wanted: 400 | 700, text = "", language?: string): number {
+  if (scriptFallback(text, language)?.first) return wanted;
   const weights: readonly number[] = brandFont(key).weights;
   return weights.includes(wanted) ? wanted : (weights[0] ?? 400);
 }

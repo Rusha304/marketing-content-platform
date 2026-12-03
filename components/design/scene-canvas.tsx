@@ -33,7 +33,7 @@ export function fitSummary(prepared: PreparedScene) {
             lines: fit.lines,
             size: Math.round(fit.size * 100) / 100,
             truncated: fit.truncated,
-            font: `${fontWeight(layer.style.font, layer.style.weight)} ${fit.size}px ${fontStack(layer.style.font, layer.text, prepared.scene.language)}`,
+            font: `${fontWeight(layer.style.font, layer.style.weight, layer.text, prepared.scene.language)} ${fit.size}px ${fontStack(layer.style.font, layer.text, prepared.scene.language)}`,
             boxWidth: layer.width * prepared.width,
             boxHeight: layer.height * prepared.height,
             height: fit.height,

@@ -44,7 +44,7 @@ export function prepareScene(scene: Scene, measure: Measure, sample?: SampleImag
       { width: layer.width * width, height: layer.height * height },
       {
         family: fontStack(layer.style.font, layer.text, scene.language),
-        weight: fontWeight(layer.style.font, layer.style.weight),
+        weight: fontWeight(layer.style.font, layer.style.weight, layer.text, scene.language),
         size: layer.style.size * width,
         minSize: Math.min(layer.style.minSize, layer.style.size) * width,
         lineHeight: layer.style.lineHeight,
@@ -73,7 +73,7 @@ function hugText(scene: Scene, fits: Record<string, FitResult>, measure: Measure
     const text = texts.get(layer.scrimFor);
     const fit = text ? fits[text.id] : undefined;
     if (!text || !fit || fit.lines.length === 0) return layer;
-    const font = { family: fontStack(text.style.font, text.text, scene.language), weight: fontWeight(text.style.font, text.style.weight), size: fit.size };
+    const font = { family: fontStack(text.style.font, text.text, scene.language), weight: fontWeight(text.style.font, text.style.weight, text.text, scene.language), size: fit.size };
     const widest = Math.min(text.width * width, Math.max(...fit.lines.map((line) => measure(line, font))));
     const boxX = text.x * width;
     const boxW = text.width * width;
@@ -193,7 +193,7 @@ function textSpec(layer: TextLayer, fit: FitResult, area: Box, language?: string
       width: area.width,
       text: fit.lines.join("\n"),
       fontFamily: fontStack(layer.style.font, layer.text, language),
-      fontStyle: String(fontWeight(layer.style.font, layer.style.weight)),
+      fontStyle: String(fontWeight(layer.style.font, layer.style.weight, layer.text, language)),
       fontSize: fit.size,
       lineHeight: layer.style.lineHeight,
       fill: layer.style.color,

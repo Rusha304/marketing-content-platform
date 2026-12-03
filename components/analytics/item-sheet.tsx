@@ -80,7 +80,9 @@ export function ItemSheet({
       <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-md" data-testid="item-sheet">
         <SheetHeader>
           <SheetTitle>{t("title")}</SheetTitle>
-          <SheetDescription className="line-clamp-4 whitespace-pre-line">{item.caption || t("notReported")}</SheetDescription>
+          <SheetDescription lang={item.caption ? (item.language ?? undefined) : undefined} className="line-clamp-4 whitespace-pre-line">
+            {item.caption || t("notReported")}
+          </SheetDescription>
         </SheetHeader>
         <div className="flex flex-col gap-5 px-4 pb-6">
           <section className="flex flex-col gap-2" aria-labelledby={`${item.id}-trend`}>

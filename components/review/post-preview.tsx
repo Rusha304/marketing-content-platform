@@ -75,7 +75,7 @@ export function PostPreview({
       />
       {editable ? (
         editing ? (
-          <CopyEditor workspace={workspace} campaign={campaign} post={post.id} copy={copy} onClose={() => setEditing(false)} />
+          <CopyEditor workspace={workspace} campaign={campaign} post={post.id} language={post.copy.language} copy={copy} onClose={() => setEditing(false)} />
         ) : (
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" size="sm" onClick={() => setEditing(true)}>

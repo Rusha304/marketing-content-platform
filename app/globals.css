@@ -254,6 +254,15 @@
     word-break: normal;
     line-break: strict;
   }
+  /* --font-sans lists Korean faces before the generic family, and their kanji and kana have
+     Korean forms, so Japanese and Chinese copy names its own faces and skips them. Set on each
+     marked element, so it holds inside a Korean page too, where font-family would inherit. */
+  :lang(ja) {
+    font-family: var(--font-geist-sans), "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", Meiryo, "Noto Sans JP", sans-serif;
+  }
+  :lang(zh) {
+    font-family: var(--font-geist-sans), "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  }
   :lang(ja) :where(h1, h2, h3),
   :lang(zh) :where(h1, h2, h3),
   :lang(hi) :where(h1, h2, h3) {

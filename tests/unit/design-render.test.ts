@@ -62,6 +62,29 @@ describe("drawing a scene", () => {
     expect(scrim!.width).toBeLessThan(0.3);
   });
 
+  it("measures, sizes the scrim for and draws a Japanese headline bold, though the kit's display font has only 400", () => {
+    const weights = new Set<number>();
+    const recording: Measure = (value, font) => {
+      weights.add(font.weight);
+      return measure(value, font);
+    };
+    // White on white, so a scrim is fitted to the measured lines too.
+    const style = { ...text().style, font: "black-han-sans" as const, weight: 700 as const, color: "#ffffff" };
+    const headline = (scene: Scene) => nodeSpecs(prepareScene(scene, recording), { photos: {}, logo: null }).find((node) => node.id === "headline");
+
+    const japanese: Scene = { ratio: "1:1", background: "#ffffff", language: "ja", layers: [text({ text: "期間限定セール", style })] };
+    const drawn = headline(japanese);
+    expect(drawn?.kind === "text" && drawn.attrs.fontFamily).toMatch(/^"Noto Sans JP"/);
+    expect(drawn?.kind === "text" && drawn.attrs.fontStyle).toBe("700");
+    expect([...weights]).toEqual([700]);
+
+    // Korean is drawn in the kit's font, which has no bold to ask for.
+    weights.clear();
+    const korean = headline({ ...japanese, language: "ko", layers: [text({ text: "봄맞이 세일", style })] });
+    expect(korean?.kind === "text" && korean.attrs.fontStyle).toBe("400");
+    expect([...weights]).toEqual([400]);
+  });
+
   it("crops a photo to fill its box around the focus point, and contains a logo", () => {
     expect(coverCrop({ width: 2000, height: 1000 }, { width: 100, height: 100 }, { x: 0.5, y: 0.5 })).toEqual({ x: 500, y: 0, width: 1000, height: 1000 });
     expect(coverCrop({ width: 2000, height: 1000 }, { width: 100, height: 100 }, { x: 0, y: 0.5 }).x).toBe(0);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { breakLines, fitText, type FitFont, type Measure } from "@/lib/design/fit";
-import { fontStack, scriptFallback } from "@/lib/design/fonts";
+import { fontStack, fontWeight, scriptFallback } from "@/lib/design/fonts";
 
 // Text fitting and fonts for Japanese, Chinese and Hindi graphics.
 
@@ -101,5 +101,15 @@ describe("fonts for each script", () => {
     expect(fontStack("noto-sans-kr", "Oferta de primavera")).toBe('"Noto Sans KR", sans-serif');
     expect(fontStack("noto-sans-kr", "봄 세일 大잔치")).toBe('"Noto Sans KR", sans-serif');
     expect(fontStack("noto-sans-kr")).toBe('"Noto Sans KR", sans-serif');
+  });
+
+  it("keeps Japanese and Chinese headlines bold when the kit's font has only one weight", () => {
+    // Noto Sans JP and SC draw this text, and they ship 700.
+    expect(fontWeight("black-han-sans", 700, "期間限定セール", "ja")).toBe(700);
+    expect(fontWeight("gowun-dodum", 700, "春季特惠", "zh-Hans")).toBe(700);
+    expect(fontWeight("black-han-sans", 400, "期間限定セール", "ja")).toBe(400);
+    // The kit's font draws Korean and Devanagari, so its weights still apply.
+    expect(fontWeight("black-han-sans", 700, "세일")).toBe(400);
+    expect(fontWeight("gowun-dodum", 700, "वसंत ऑफ़र", "hi")).toBe(400);
   });
 });

@@ -463,6 +463,7 @@ export function DesignEditor({
                   <InlineText
                     key={`${editing.id}-${current}-${ratio}`}
                     box={editing.box}
+                    lang={post.copy.language}
                     label={t("editText")}
                     initial={written[editing.slot] ?? ""}
                     onDone={(text) => {
@@ -609,6 +610,7 @@ export function DesignEditor({
                 {selectedSlot && (
                   <TextField
                     id={`${id}-text`}
+                    lang={post.copy.language}
                     label={t("text")}
                     help={t("textHelp")}
                     value={written[selectedSlot] ?? ""}
@@ -694,6 +696,7 @@ export function DesignEditor({
 /** Text for one slot, as written (placeholders included); each run of typing is one undo step. */
 function TextField({
   id,
+  lang,
   label,
   help,
   value,
@@ -706,6 +709,8 @@ function TextField({
   onBlur,
 }: {
   id: string;
+  /** The post's language, which the text is written in. */
+  lang: string;
   label: string;
   help: string;
   value: string;
@@ -722,6 +727,7 @@ function TextField({
       <Label htmlFor={id}>{label}</Label>
       <Textarea
         id={id}
+        lang={lang}
         value={value}
         rows={3}
         maxLength={500}
@@ -795,11 +801,14 @@ function PlaceFields({
 /** Typing over the text on the canvas: Enter with Shift adds a line, Enter alone or leaving saves, Escape cancels. */
 function InlineText({
   box,
+  lang,
   label,
   initial,
   onDone,
 }: {
   box: Geometry & { fontSize: number; fontFamily: string };
+  /** The post's language, so the field wraps like the canvas behind it, not like the page around it. */
+  lang: string;
   label: string;
   initial: string;
   onDone: (text: string | null) => void;
@@ -819,6 +828,7 @@ function InlineText({
   return (
     <textarea
       ref={field}
+      lang={lang}
       aria-label={label}
       data-testid="inline-text"
       value={text}

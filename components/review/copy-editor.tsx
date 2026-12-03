@@ -24,12 +24,15 @@ export function CopyEditor({
   workspace,
   campaign,
   post,
+  language,
   copy,
   onClose,
 }: {
   workspace: string;
   campaign: string;
   post: string;
+  /** The post's language: its fields carry it, so they break lines, pick fonts and read aloud as that language. */
+  language: string;
   copy: EditableCopy;
   onClose: () => void;
 }) {
@@ -71,7 +74,7 @@ export function CopyEditor({
   const field = (name: "headline" | "cta", label: string, max: number) => (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={`${id}-${name}`}>{label}</Label>
-      <Input id={`${id}-${name}`} value={draft[name]} maxLength={max} onChange={(event) => setDraft((value) => ({ ...value, [name]: event.target.value }))} />
+      <Input id={`${id}-${name}`} lang={language} value={draft[name]} maxLength={max} onChange={(event) => setDraft((value) => ({ ...value, [name]: event.target.value }))} />
     </div>
   );
 
@@ -89,6 +92,7 @@ export function CopyEditor({
         <Label htmlFor={`${id}-caption`}>{t("caption")}</Label>
         <Textarea
           id={`${id}-caption`}
+          lang={language}
           value={draft.caption}
           rows={8}
           maxLength={5000}
@@ -111,6 +115,7 @@ export function CopyEditor({
         <Label htmlFor={`${id}-tags`}>{t("hashtags")}</Label>
         <Input
           id={`${id}-tags`}
+          lang={language}
           value={draft.hashtags}
           aria-describedby={`${id}-tags-help`}
           onChange={(event) => setDraft((value) => ({ ...value, hashtags: event.target.value }))}
@@ -127,6 +132,7 @@ export function CopyEditor({
           </Label>
           <Input
             id={`${id}-slide-${index}-headline`}
+            lang={language}
             value={slide.headline ?? ""}
             maxLength={300}
             onChange={(event) =>
@@ -138,6 +144,7 @@ export function CopyEditor({
           </Label>
           <Textarea
             id={`${id}-slide-${index}-body`}
+            lang={language}
             value={slide.body ?? ""}
             rows={2}
             maxLength={1000}
