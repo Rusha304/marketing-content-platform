@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { checkStatements, draftCampaign, rewritePost, transcreateCampaign } from "@/lib/ai/campaign";
 import type { RouterDeps } from "@/lib/ai/router";
-import type { PostDraft } from "@/lib/ai/schemas";
+import type { Adaptation, PostDraft } from "@/lib/ai/schemas";
 import { generationsToday } from "@/lib/ai/quota";
 import { gatherContext, savedContext, type CampaignRow, type GenerationContext } from "@/lib/campaigns/context";
 import { checkLimits } from "@/lib/channels/limits";
@@ -115,6 +115,25 @@ async function factChecksUnderway(db: ServiceClient, campaign: CampaignRow): Pro
   });
 }
 
+/** How one language's posts were adapted, for the language comparison. Replaced when the language is written again. */
+async function saveNotes(db: ServiceClient, campaign: CampaignRow, language: string, adaptation: Adaptation | null) {
+  if (!adaptation) {
+    await db.from("campaign_language_notes").delete().eq("campaign_id", campaign.id).eq("language", language);
+    return;
+  }
+  const { error } = await db.from("campaign_language_notes").upsert(
+    {
+      workspace_id: campaign.workspace_id,
+      campaign_id: campaign.id,
+      language,
+      formality: adaptation.formality,
+      notes: adaptation.notes as unknown as NonNullable<Json>,
+    },
+    { onConflict: "campaign_id,language" },
+  );
+  if (error) throw new Error(`Could not save the language notes: ${error.message}`);
+}
+
 async function generating(db: ServiceClient, campaign: CampaignRow) {
   if (campaign.status === "needs_model") {
     await db.from("campaigns").update({ status: "generating", error_code: null, error_params: {} }).eq("id", campaign.id);
@@ -152,9 +171,11 @@ export async function generateCampaign({ db, job }: JobContext) {
   const saved = await db.from("campaigns").update({ context: snapshot as unknown as NonNullable<Json> }).eq("id", campaign.id);
   if (saved.error) throw new Error(`Could not save the campaign's grounding: ${saved.error.message}`);
 
-  // A fresh start: earlier posts of every language go.
+  // A fresh start: earlier posts and notes of every language go.
   await db.from("post_variants").delete().eq("campaign_id", campaign.id);
+  await db.from("campaign_language_notes").delete().eq("campaign_id", campaign.id);
   await savePosts(db, campaign, primary!, draft.posts);
+  await saveNotes(db, campaign, primary!, draft.adaptation);
   for (const language of others) {
     await enqueue(db, campaign.workspace_id, "transcreate_campaign", { campaign_id: campaign.id, language }, `transcreate_campaign:${campaign.id}:${language}`);
   }
@@ -169,8 +190,9 @@ export async function transcreateCampaignJob({ db, job }: JobContext) {
   const context = await savedContext(db, campaign);
   const brief = await db.from("briefs").select("content").eq("campaign_id", campaign.id).order("version", { ascending: false }).limit(1).single();
   if (brief.error) throw new Error(`Could not read the brief: ${brief.error.message}`);
-  const posts = await transcreateCampaign(context, brief.data.content as never, language, { db, ...testDeps });
+  const { posts, adaptation } = await transcreateCampaign(context, brief.data.content as never, language, { db, ...testDeps });
   await savePosts(db, campaign, language, posts);
+  await saveNotes(db, campaign, language, adaptation);
 }
 
 /** What the post's copy says, part by part, for the claim check. */

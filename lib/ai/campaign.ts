@@ -10,10 +10,12 @@ import {
   verifyClaimsPrompt,
 } from "@/lib/ai/campaign-prompts";
 import { mockDraftCampaign, mockRewrite, mockTranscreate, type DraftInput } from "@/lib/ai/mock-campaign";
+import { NOTE_TEMPLATES } from "@/lib/ai/mock-words/notes";
 import { runTask, type RouterDeps } from "@/lib/ai/router";
-import { CampaignDraft, ClaimCheck, onePostPerChannel, Rewrite, Transcreation, type PostDraft } from "@/lib/ai/schemas";
+import { CampaignDraft, ClaimCheck, onePostPerChannel, Rewrite, Transcreation, type Adaptation, type PostDraft } from "@/lib/ai/schemas";
 import type { GenerationContext } from "@/lib/campaigns/context";
 import { sanitizeBrief, sanitizePost } from "@/lib/campaigns/sanitize";
+import { extractClaims } from "@/lib/facts/verify";
 
 function mockInput(context: GenerationContext, language: string): DraftInput {
   return {
@@ -28,7 +30,11 @@ function mockInput(context: GenerationContext, language: string): DraftInput {
 }
 
 /** The brief and one post per channel, in the campaign's first language. */
-export async function draftCampaign(context: GenerationContext, language: string, deps: RouterDeps): Promise<CampaignDraft> {
+export async function draftCampaign(
+  context: GenerationContext,
+  language: string,
+  deps: RouterDeps,
+): Promise<Omit<CampaignDraft, "adaptation"> & { adaptation: Adaptation | null }> {
   const prompt = draftPrompt(context, language);
   const draft = await runTask(
     {
@@ -47,7 +53,23 @@ export async function draftCampaign(context: GenerationContext, language: string
     ...draft,
     brief: sanitizeBrief(draft.brief, context),
     posts: draft.posts.map((post) => sanitizePost(post, context, language)),
+    adaptation: sanitizeAdaptation(draft.adaptation),
   };
+}
+
+/**
+ * A language's adaptation notes as stored. Model output is untrusted: a note
+ * that states a number (a price, a date) is dropped, since the copy is where
+ * facts are checked, and only the offline writer's own template keys are kept.
+ */
+export function sanitizeAdaptation(adaptation: Adaptation | undefined): Adaptation | null {
+  if (!adaptation) return null;
+  const notes = adaptation.notes.flatMap((note): Adaptation["notes"] => {
+    if (note.template && NOTE_TEMPLATES.has(note.template)) return [{ aspect: note.aspect, template: note.template }];
+    if (note.note && extractClaims(note.note).length === 0) return [{ aspect: note.aspect, note: note.note }];
+    return [];
+  });
+  return { formality: adaptation.formality, notes: notes.slice(0, 6) };
 }
 
 /** One post per channel written natively in another language, from the brief and the facts. */
@@ -56,7 +78,7 @@ export async function transcreateCampaign(
   brief: CampaignDraft["brief"],
   language: string,
   deps: RouterDeps,
-): Promise<PostDraft[]> {
+): Promise<{ posts: PostDraft[]; adaptation: Adaptation | null }> {
   const prompt = transcreatePrompt(context, brief, language);
   const result = await runTask(
     {
@@ -71,7 +93,7 @@ export async function transcreateCampaign(
     },
     deps,
   );
-  return result.posts.map((post) => sanitizePost(post, context, language));
+  return { posts: result.posts.map((post) => sanitizePost(post, context, language)), adaptation: sanitizeAdaptation(result.adaptation) };
 }
 
 /** One post written again to an instruction. Never answered from the cache: asking again should give a new version. */

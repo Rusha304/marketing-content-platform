@@ -103,6 +103,28 @@ export const PostDraft = z.object({
 });
 export type PostDraft = z.infer<typeof PostDraft>;
 
+/** What a language's posts were adapted for: a register and up to six notes on what changed and why. */
+export const ADAPTATION_ASPECTS = ["tone", "formality", "cta", "numbers_dates", "imagery", "humor", "holidays", "length", "hashtags"] as const;
+export type AdaptationAspect = (typeof ADAPTATION_ASPECTS)[number];
+export const FORMALITY_LEVELS = ["casual", "neutral", "polite", "formal"] as const;
+export type Formality = (typeof FORMALITY_LEVELS)[number];
+
+export const Adaptation = z.object({
+  formality: z.enum(FORMALITY_LEVELS),
+  notes: z
+    .array(
+      z.object({
+        aspect: z.enum(ADAPTATION_ASPECTS),
+        /** A model's note, in English. */
+        note: z.string().trim().min(1).max(300).optional(),
+        /** The offline writer's note: a message key the interface words in the reader's language. */
+        template: z.string().regex(/^[a-z]{2}(?:-[A-Za-z]+)?\.[a-zA-Z]+$/).optional(),
+      }),
+    )
+    .max(6),
+});
+export type Adaptation = z.infer<typeof Adaptation>;
+
 export const CampaignDraft = z.object({
   brief: z.object({
     audience: z.string().trim().max(1000),
@@ -113,11 +135,13 @@ export const CampaignDraft = z.object({
   }),
   posts: z.array(PostDraft).min(1).max(CHANNELS.length),
   missing: z.array(z.object({ field: z.string().max(60), reason: z.string().max(500) })).max(20),
+  /** How the first language's posts were adapted to its readers. Optional, so a model that leaves it out is not refused. */
+  adaptation: Adaptation.optional(),
 });
 export type CampaignDraft = z.infer<typeof CampaignDraft>;
 
 /** Posts written natively in one more language, from the brief and the facts. */
-export const Transcreation = z.object({ posts: z.array(PostDraft).min(1).max(CHANNELS.length) });
+export const Transcreation = z.object({ posts: z.array(PostDraft).min(1).max(CHANNELS.length), adaptation: Adaptation.optional() });
 export type Transcreation = z.infer<typeof Transcreation>;
 
 /** One post written again, to an instruction ("shorter, more formal"). */

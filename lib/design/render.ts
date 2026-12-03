@@ -43,7 +43,7 @@ export function prepareScene(scene: Scene, measure: Measure, sample?: SampleImag
       layer.text,
       { width: layer.width * width, height: layer.height * height },
       {
-        family: fontStack(layer.style.font),
+        family: fontStack(layer.style.font, layer.text),
         weight: fontWeight(layer.style.font, layer.style.weight),
         size: layer.style.size * width,
         minSize: Math.min(layer.style.minSize, layer.style.size) * width,
@@ -73,7 +73,7 @@ function hugText(scene: Scene, fits: Record<string, FitResult>, measure: Measure
     const text = texts.get(layer.scrimFor);
     const fit = text ? fits[text.id] : undefined;
     if (!text || !fit || fit.lines.length === 0) return layer;
-    const font = { family: fontStack(text.style.font), weight: fontWeight(text.style.font, text.style.weight), size: fit.size };
+    const font = { family: fontStack(text.style.font, text.text), weight: fontWeight(text.style.font, text.style.weight), size: fit.size };
     const widest = Math.min(text.width * width, Math.max(...fit.lines.map((line) => measure(line, font))));
     const boxX = text.x * width;
     const boxW = text.width * width;
@@ -192,7 +192,7 @@ function textSpec(layer: TextLayer, fit: FitResult, area: Box): NodeSpec {
       // No height: Konva would drop a last line that rounding puts a hair outside it.
       width: area.width,
       text: fit.lines.join("\n"),
-      fontFamily: fontStack(layer.style.font),
+      fontFamily: fontStack(layer.style.font, layer.text),
       fontStyle: String(fontWeight(layer.style.font, layer.style.weight)),
       fontSize: fit.size,
       lineHeight: layer.style.lineHeight,

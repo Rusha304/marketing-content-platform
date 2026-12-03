@@ -12,6 +12,7 @@ import {
 import { requirements } from "@/lib/facts/checklist";
 import { placeholder, placeholdersIn, valueKind, type ChecklistField } from "@/lib/facts/placeholders";
 import { wordsFor, type Style, type Words } from "@/lib/ai/mock-words";
+import { mockAdaptation } from "@/lib/ai/mock-words/notes";
 
 /**
  * The offline campaign writer used when AI_MOCK=1, so drafting, transcreation
@@ -167,6 +168,7 @@ export function mockDraftCampaign(input: DraftInput): CampaignDraft {
     brief: briefFor(context),
     posts: draftPosts(context),
     missing: unique(input.missing).map((field) => ({ field, reason: context.words.reason[field] })),
+    adaptation: mockAdaptation(input.language),
   };
 }
 
@@ -177,7 +179,7 @@ export function mockDraftCampaign(input: DraftInput): CampaignDraft {
  * writer has nothing to take from it.
  */
 export function mockTranscreate(input: DraftInput & { brief: CampaignDraft["brief"] }): Transcreation {
-  return { posts: draftPosts(contextFor(input)) };
+  return { posts: draftPosts(contextFor(input)), adaptation: mockAdaptation(input.language) };
 }
 
 /**
