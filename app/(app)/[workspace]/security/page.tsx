@@ -3,9 +3,11 @@ import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { Pager } from "@/components/app/pager";
 import { AcknowledgeButton } from "@/components/security/security-buttons";
+import { Posture } from "@/components/security/posture";
+import { SignInPolicy } from "@/components/security/sign-in-policy";
 import { buttonVariants } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
-import { listQuarantined, listSecurityEvents, SECURITY_PAGE_SIZE, type SecurityEventKind } from "@/lib/security/queries";
+import { listQuarantined, listSecurityEvents, SECURITY_PAGE_SIZE, securityPosture, signInPolicy, type SecurityEventKind } from "@/lib/security/queries";
 import { getWorkspace } from "@/lib/workspaces/queries";
 import { cn } from "cn";
 
@@ -41,9 +43,10 @@ export default async function SecurityPage({ params, searchParams }: PageProps<"
   const kind = KINDS.find((value) => value === query.kind);
   const open = query.open === "1";
   const page = Math.max(1, Math.floor(Number(query.page ?? 1)) || 1);
-  const [events, quarantined, format] = await Promise.all([
+  const [events, quarantined, policy, format] = await Promise.all([
     listSecurityEvents(workspace.id, { kind, open, page }),
     listQuarantined(workspace.id),
+    signInPolicy(workspace.id),
     getFormatter(),
   ]);
   const base = `/${workspace.id}/security`;
@@ -64,6 +67,18 @@ export default async function SecurityPage({ params, searchParams }: PageProps<"
         <h1 className="text-2xl font-medium tracking-tight">{t("title")}</h1>
         <p className="max-w-2xl text-sm text-muted-foreground">{t("description")}</p>
       </div>
+
+      <Posture workspace={workspace.id} posture={await securityPosture(workspace.id, quarantined.length)} />
+
+      <section aria-labelledby="policy-title" className="flex flex-col gap-3">
+        <div className="flex flex-col gap-1">
+          <h2 id="policy-title" className="text-lg font-medium">
+            {t("policy.title")}
+          </h2>
+          <p className="max-w-2xl text-sm text-muted-foreground">{t("policy.description")}</p>
+        </div>
+        <SignInPolicy workspace={workspace.id} policy={policy} />
+      </section>
 
       <section aria-labelledby="quarantine-title" className="flex flex-col gap-3">
         <h2 id="quarantine-title" className="text-lg font-medium">

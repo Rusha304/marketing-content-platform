@@ -6,7 +6,7 @@ import { DEFAULT_COLORS } from "@/lib/brand/defaults";
 import type { Database } from "@/lib/db/types";
 import { encrypt } from "@/lib/security/crypto";
 import { addMember, createWorkspace, serviceClient, type TestUser } from "@/tests/rls/clients";
-import { check, deleteWorkspaces, drain, ensureUser, must, ownedWorkspaces, seoulAt } from "./demo-helpers";
+import { check, deleteWorkspaces, drain, ensureUser, keepWorkspacesWithRealAccounts, must, ownedWorkspaces, seoulAt } from "./demo-helpers";
 
 // The local demo: pnpm seed:demo (docs/demo.md). It runs as a vitest test so
 // it shares the RLS tests' setup, which loads .env.local, forces mock AI and
@@ -66,10 +66,13 @@ const removing = process.env.SEED_REMOVE === "1";
 it.skipIf(removing)("creates the demo workspace", async () => {
   const service = serviceClient();
 
-  // 1. The two accounts, reused when they exist, and a clean slate.
+  // 1. The two accounts, reused when they exist, and a clean slate, except a
+  // workspace holding a real connected account: that one is kept and renamed.
   const owner = await ensureUser(service, OWNER_EMAIL, PASSWORD);
   const reviewer = await ensureUser(service, REVIEWER_EMAIL, PASSWORD);
-  await deleteWorkspaces(service, await ownedWorkspaces(service, [owner.id, reviewer.id]));
+  const previous = await ownedWorkspaces(service, [owner.id, reviewer.id]);
+  const kept = await keepWorkspacesWithRealAccounts(service, previous);
+  await deleteWorkspaces(service, previous.filter((id) => !kept.includes(id)));
 
   // 2. The workspace, its time zone and the reviewer.
   const ws = await createWorkspace(owner, WORKSPACE);
@@ -159,7 +162,7 @@ it.skipIf(removing)("creates the demo workspace", async () => {
 
   // 10. Exactly one demo, in the state described in docs/demo.md.
   const workspaces = await ownedWorkspaces(service, [owner.id, reviewer.id]);
-  expect(workspaces).toEqual([ws]);
+  expect(workspaces.filter((id) => !kept.includes(id))).toEqual([ws]);
   const [members, kit, sources, campaigns, all, flags, connected, scheduled] = await Promise.all([
     service.from("workspace_members").select("user_id, role").eq("workspace_id", ws),
     service.from("brand_kits").select("fonts").eq("workspace_id", ws),
@@ -219,7 +222,18 @@ it.runIf(removing)("removes the demo workspace and accounts", async () => {
       if (found || data.users.length < 200) break;
     }
   }
-  await deleteWorkspaces(service, await ownedWorkspaces(service, users.map((user) => user.id)));
+  const owned = await ownedWorkspaces(service, users.map((user) => user.id));
+  // Never take a real connected account down with the demo.
+  const real = must(
+    await service.from("social_accounts").select("display_name, provider").in("workspace_id", owned).neq("status", "disconnected").or("meta->>mock.is.null,meta->>mock.neq.true"),
+    "look for real connected accounts",
+  );
+  if (real.length > 0) {
+    throw new Error(
+      `Not removing the demo: it holds a real connected account (${real.map((row) => `${row.provider} ${row.display_name ?? ""}`.trim()).join(", ")}). Disconnect it in Settings > Accounts first.`,
+    );
+  }
+  await deleteWorkspaces(service, owned);
   for (const user of users) {
     const deleted = await service.auth.admin.deleteUser(user.id);
     if (deleted.error) throw new Error(`Could not delete ${user.email}: ${deleted.error.message}`);

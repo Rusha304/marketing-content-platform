@@ -24,6 +24,7 @@ export function SessionList({ sessions }: { sessions: AccountSession[] }) {
 
 function SessionItem({ session }: { session: AccountSession }) {
   const t = useTranslations("sessions");
+  const providers = useTranslations("providers");
   const format = useFormatter();
   const [pending, start] = useTransition();
   const agent = describeAgent(session.userAgent);
@@ -39,6 +40,14 @@ function SessionItem({ session }: { session: AccountSession }) {
         <span className="flex items-center gap-2">
           <span className="truncate font-medium">{device}</span>
           {session.current && <Badge variant="secondary">{t("current")}</Badge>}
+          {session.provider && (
+            <Badge variant="outline">{t(session.demo ? "viaDemo" : "via", { provider: providers(session.provider) })}</Badge>
+          )}
+          {session.revoked && (
+            <Badge variant="outline" className="border-destructive/40 text-destructive">
+              {t("revoked")}
+            </Badge>
+          )}
         </span>
         <span className="text-xs text-muted-foreground tabular-nums">
           {t("started", { date: started })}

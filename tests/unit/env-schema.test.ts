@@ -92,6 +92,13 @@ describe("parseEnv", () => {
     }
   });
 
+  it("refuses Google or Microsoft sign-in without its secret and the key that keeps refresh tokens", () => {
+    const keyValue = Buffer.alloc(32, 7).toString("base64");
+    expect(() => parseEnv({ ...minimal, GOOGLE_OAUTH_CLIENT_ID: "id", TOKEN_ENCRYPTION_KEY: keyValue })).toThrow("GOOGLE_OAUTH_CLIENT_SECRET");
+    expect(() => parseEnv({ ...minimal, AZURE_OAUTH_CLIENT_ID: "id", AZURE_OAUTH_CLIENT_SECRET: "secret" })).toThrow("TOKEN_ENCRYPTION_KEY");
+    expect(parseEnv({ ...minimal, GOOGLE_OAUTH_CLIENT_ID: "id", GOOGLE_OAUTH_CLIENT_SECRET: "secret", TOKEN_ENCRYPTION_KEY: keyValue }).GOOGLE_OAUTH_CLIENT_ID).toBe("id");
+  });
+
   it("never repeats a rejected value in the error", () => {
     const secret = "short-but-secret";
     let message = "";

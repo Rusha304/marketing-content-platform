@@ -58,6 +58,20 @@ export const envSchema = z.object({
   ),
   AI_MOCK: flag,
   CHANNELS_MOCK: flag,
+  // A local stand-in for Google and Microsoft sign-in, for demos and tests.
+  // Ignored unless APP_URL is on this machine (lib/auth/mock.ts).
+  AUTH_MOCK: flag,
+  AUTH_MOCK_SECRET: z.preprocess(blankToUndefined, z.string().min(32).optional()),
+
+  // Sign-in with Google and Microsoft. Supabase Auth holds the same values
+  // (supabase/config.jsonc); the app needs them to ask the provider whether
+  // a sign-in still stands.
+  GOOGLE_OAUTH_CLIENT_ID: optionalString,
+  GOOGLE_OAUTH_CLIENT_SECRET: optionalString,
+  AZURE_OAUTH_CLIENT_ID: optionalString,
+  AZURE_OAUTH_CLIENT_SECRET: optionalString,
+  // A tenant id limits Microsoft sign-in to one organisation.
+  AZURE_OAUTH_TENANT: optionalString,
 
   LINKEDIN_CLIENT_ID: optionalString,
   LINKEDIN_CLIENT_SECRET: optionalString,
@@ -73,10 +87,26 @@ export const envSchema = z.object({
   ),
 });
 
+/**
+ * Google or Microsoft sign-in needs its secret, and the encryption key that
+ * keeps the provider's refresh tokens: without them nobody could be cut off
+ * later, so starting without them is refused.
+ */
+const checkedSchema = envSchema.superRefine((value, context) => {
+  for (const [id, secret] of [
+    ["GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET"],
+    ["AZURE_OAUTH_CLIENT_ID", "AZURE_OAUTH_CLIENT_SECRET"],
+  ] as const) {
+    if (!value[id]) continue;
+    if (!value[secret]) context.addIssue({ code: "custom", path: [secret], message: `is required when ${id} is set` });
+    if (!value.TOKEN_ENCRYPTION_KEY) context.addIssue({ code: "custom", path: ["TOKEN_ENCRYPTION_KEY"], message: `is required when ${id} is set` });
+  }
+});
+
 export type Env = z.infer<typeof envSchema>;
 
 export function parseEnv(source: Record<string, string | undefined>): Env {
-  const result = envSchema.safeParse(source);
+  const result = checkedSchema.safeParse(source);
   if (result.success) return result.data;
 
   // Name the variable and the rule, never the value: it may be a secret.

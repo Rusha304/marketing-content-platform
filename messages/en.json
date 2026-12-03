@@ -1534,6 +1534,41 @@
         "tenant_not_allowed": "account from another Microsoft tenant",
         "not_signed_in": "not signed in now"
       }
+    },
+    "posture": {
+      "title": "How well this workspace is protected",
+      "summary": "{passing} of {total} in place",
+      "fix": "Fix this",
+      "ssoRequired": {
+        "title": "Google or Microsoft sign-in",
+        "ok": "Required for everyone.",
+        "gap": "Anyone can sign in with a password."
+      },
+      "reauth": {
+        "title": "Signing in again",
+        "ok": "Sessions expire after a set time.",
+        "gap": "A session can stay signed in indefinitely."
+      },
+      "secondOwner": {
+        "title": "A second owner",
+        "ok": "{count} active owners.",
+        "gap": "Only one active owner: nobody can step in."
+      },
+      "approvalRules": {
+        "title": "Approval rules",
+        "ok": "{count, plural, one {# rule in use.} other {# rules in use.}}",
+        "gap": "Reviewers can approve prices and dates."
+      },
+      "quarantine": {
+        "title": "Held-back source text",
+        "ok": "Nothing waiting for a look.",
+        "gap": "{count, plural, one {# source holds text for the AI.} other {# sources hold text for the AI.}}"
+      },
+      "highAlerts": {
+        "title": "High-severity alerts",
+        "ok": "None waiting.",
+        "gap": "{count, plural, one {# alert nobody has looked at.} other {# alerts nobody has looked at.}}"
+      }
     }
   },
   "approvals": {
@@ -1630,7 +1665,10 @@
     "everywhereHelp": "Ends every session of your account, this one included. You sign in again after.",
     "back": "Back",
     "link": "Your sessions",
-    "signOutFailed": "Your other sessions couldn't be ended just now. Nothing was signed out. Try again."
+    "signOutFailed": "Your other sessions couldn't be ended just now. Nothing was signed out. Try again.",
+    "via": "{provider}",
+    "viaDemo": "{provider} (demo)",
+    "revoked": "Turned off at the provider"
   },
   "providers": {
     "google": "Google",
@@ -1641,7 +1679,6 @@
     "badge": "Demo provider",
     "description": "This stands in for {provider} on this machine, so sign-in policies and cut-offs can be tried without real accounts. Choose an account.",
     "choose": "Choose an account",
-    "continueAs": "Continue as {name}",
     "off": "Turned off",
     "errorDisabled": "This account is turned off at {provider}, so it can't sign in.",
     "errorUnknown": "That account isn't set up in the demo.",
@@ -1652,6 +1689,7 @@
     "turnOn": "Turn on",
     "accountState": "{name}: {state}",
     "on": "Active",
-    "back": "Back to sign in"
+    "back": "Back to sign in",
+    "continueAsPrefix": "Continue as"
   }
 }

@@ -6,8 +6,12 @@ export interface AccountSession {
   createdAt: string;
   lastActiveAt: string;
   userAgent: string | null;
-  ip: string | null;
   current: boolean;
+  /** How it was signed in, when with Google or Microsoft (real or demo). */
+  provider: "google" | "azure" | null;
+  demo: boolean;
+  /** Turned off at the provider: it reaches nothing. */
+  revoked: boolean;
 }
 
 /** This account's signed-in sessions, newest first. */
@@ -20,7 +24,9 @@ export async function mySessions(): Promise<AccountSession[]> {
     createdAt: row.created_at,
     lastActiveAt: row.last_active_at,
     userAgent: row.user_agent,
-    ip: row.ip,
     current: row.current,
+    provider: row.provider === "google" || row.provider === "azure" ? row.provider : null,
+    demo: row.demo,
+    revoked: row.revoked,
   }));
 }
