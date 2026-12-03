@@ -1680,7 +1680,8 @@
       "signals": "게시물에 {list}이(가) 있을 때",
       "channels": "{list}에서",
       "objectives": "{list} 캠페인에서",
-      "languages": "{list}에서"
+      "languages": "{list}에서",
+      "contentTypes": "{list} 유형"
     },
     "signals": {
       "price": "가격",
@@ -1694,7 +1695,8 @@
     "presets": {
       "money": "가격과 할인은 소유자 승인 필요",
       "dates": "날짜는 소유자 승인 필요",
-      "meta": "Instagram과 Facebook은 소유자 승인 필요"
+      "meta": "Instagram과 Facebook은 소유자 승인 필요",
+      "promotional": "홍보 게시물은 소유자가 승인"
     },
     "form": {
       "title": "규칙 추가",
@@ -1705,7 +1707,8 @@
       "objectives": "적용할 캠페인 목표",
       "languages": "적용할 언어(코드, 선택)",
       "who": "승인할 수 있는 사람",
-      "save": "규칙 저장"
+      "save": "규칙 저장",
+      "contentTypes": "다음 콘텐츠 유형"
     },
     "done": {
       "saved": "규칙을 저장했습니다",
