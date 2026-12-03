@@ -1171,6 +1171,134 @@ A review of the milestone confirmed these, all fixed with tests:
 - Review emails went to every reviewer; they now follow the rules, like the
   in-app notification.
 
+## M12. Access that can be taken away
+
+M12 comes in two parts. The first, here, makes access revocable at all: a
+member can be suspended, sessions can be ended, and every check needs a live
+session. The second adds Google and Microsoft sign-in with policies that act
+like a university's single sign-on.
+
+**One gate for every membership check.** The four RLS helpers
+(`my_workspace_ids`, `my_workspace_ids_with_role`, `is_member`, `has_role`)
+now go through `private.my_memberships()`. A membership counts only when:
+- it is active, not suspended;
+- the access token's `session_id` names a session that still exists in
+  `auth.sessions`, belongs to the same user and is not past `not_after`;
+- that session started after the member's `sessions_valid_after` cut-off.
+
+Every policy and function built on the helpers follows, storage included.
+- **Signing out or ending a session works at once.** Access tokens stay valid
+  for up to an hour, so checking the token alone would leave a signed-out
+  device working until then. A token whose session is gone, or a token with
+  no session at all, reaches nothing.
+- **Cost.** EXPLAIN shows the gate as one hashed subplan per statement, not a
+  lookup per row.
+
+**Suspension.** An owner can suspend a member, giving an optional reason that
+only owners see.
+- The member keeps their place but reaches nothing in the workspace from
+  their next request. Their sessions there end too, so reinstating them means
+  they sign in again.
+- An owner can also end a member's sessions in one workspace without
+  suspending them; their other workspaces are untouched.
+- **Suspended members count for nothing:** not as the workspace's only member
+  (which lets an owner approve directly), not as approvers, not as owners in
+  the last-owner checks, and they receive no alerts or review emails.
+
+**What a member leaves behind.** Suspending or removing someone shows the
+posts they scheduled and the accounts they connected. The owner chooses
+whether those posts are cancelled and those accounts disconnected. A post
+already going out finishes. An account with a post going out stays connected
+and is named in the result. Removing a member used to leave both running.
+
+**Refusals are logged.** Changing roles, suspending, reinstating, ending
+sessions and removing now return a logged refusal to anyone but an owner.
+Each re-checks the caller's ownership after taking the workspace lock, so an
+owner demoted meanwhile cannot finish.
+
+**People told why.** A suspended member, or one whose sessions were ended,
+lands on a page that says so instead of a 404. Their attempt is logged for
+the owners. A session ended elsewhere is asked to sign in again.
+
+**Your sessions.** Account › Your sessions lists the browsers and devices
+signed in, with when each started and was last active. Any but the current
+one can be ended, and "Sign out everywhere" ends them all.
+- Sign-in runs on the server, so the server passes the person's user agent
+  to Supabase; otherwise every session would name the server.
+- IP addresses are not shown, because they are the server's too.
+
+**Signed links last 10 minutes,** down from an hour. Taking access away
+cannot reach a link already handed out, so its life is kept short.
+
+### Part two: Google and Microsoft sign-in
+
+The setup guide for owners is in `docs/sso.md`.
+
+**Supabase Auth does the sign-in; the database records how.** Login offers
+"Continue with Google / Microsoft" once the app has that provider's client ID.
+After the provider sends the person back, `/auth/callback` exchanges the code
+for a session and calls `register_session`.
+- **The provider comes from the session's own records.** The token's `amr`
+  must show an OAuth sign-in within five minutes, and the identity is the
+  person's one Google or Microsoft identity.
+- **Supabase's source was read to settle this.** It does not move
+  `auth.identities.last_sign_in_at` on later sign-ins, so that column cannot
+  tell which provider signed in. When someone has both linked and nothing
+  settles it, the session is not recorded, and a workspace requiring SSO
+  refuses it.
+- **Google's domain is the hosted-domain claim (`hd`).** A personal Gmail
+  account has none, even with an email at your domain.
+- **Microsoft's tenant** comes from the `tid` claim or the issuer address.
+
+**Policies join the access gate.** `public.workspace_security` holds:
+- whether SSO is required, and which providers;
+- organisation domains and Microsoft tenants;
+- a re-sign-in age in hours.
+
+`private.policy_refusal` gives the reason a session fails it, and
+`my_memberships` (the gate from part one) now requires none. Re-sign-in age is
+measured from the session's start, which a token refresh does not move.
+- **The refusal reasons:** `sso_required`, `provider_not_allowed`,
+  `domain_not_allowed`, `tenant_not_allowed`, `reauth_required` and
+  `idp_revoked`.
+- **Each refusal is logged**, and the person sees a page that says which
+  sign-in is needed.
+- **Saving is checked.** Owners preview who a policy would shut out. Saving
+  refuses a policy the owner's own session fails, so nobody can lock
+  themselves out.
+
+**The university-style cut-off.** At sign-in the app keeps the provider's
+refresh token, encrypted with the same key as connected accounts.
+- **Every 15 minutes,** a job refreshes it at Google or Microsoft. Owners can
+  also press "Check sign-ins now".
+- **Only `invalid_grant` counts as a cut-off.** It means disabled, deleted,
+  revoked or expired. The session is then cut off everywhere at once, and the
+  owners of every workspace the person is in get a high-severity alert.
+- **Anything else changes nothing,** since it proves nothing: an outage, a
+  misconfigured app, or Microsoft asking for MFA. The session is left alone
+  and checked again.
+- **Microsoft's rotated refresh token is kept.**
+
+**A demo provider, because the real ones need the owner's accounts.** With
+`AUTH_MOCK=1` and the app on localhost, "Google (demo)" and "Microsoft (demo)"
+lead to a stand-in account chooser. It signs in with a password derived from
+`AUTH_MOCK_SECRET`, then records the session as that provider's, with the demo
+account's domain and tenant. The same page has a "provider admin" that turns
+an account off, so the whole cut-off can be shown without real accounts.
+- **Why it cannot be a backdoor:**
+  - the app refuses it unless `APP_URL` is localhost;
+  - only a local seed or a test creates demo accounts, so a hosted database
+    has none;
+  - its two functions open to signed-out visitors act only on demo accounts.
+- **What it does not prove:** the real Google and Microsoft round trip. That
+  is covered only by unit tests against recorded provider answers, and is
+  listed in the closing report for the owner to try with real accounts.
+
+**Not built: step-up for single actions.** The plan also had "sign in again
+before approving or publishing" (step-up). The workspace-wide re-sign-in age
+covers the main risk, a long-lived session; a per-action step-up is left for
+later.
+
 ## M13. Independent fact checks
 
 **Three checks, one status.** Every fact read from a source is checked in

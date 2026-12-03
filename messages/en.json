@@ -46,7 +46,14 @@
       "weakPassword": "Choose a password of at least {min} characters.",
       "invalidEmail": "Enter a valid email address.",
       "rateLimited": "Too many attempts. Wait a few minutes and try again.",
-      "linkInvalid": "This sign-in link is invalid or has expired. Request a new one."
+      "linkInvalid": "This sign-in link is invalid or has expired. Request a new one.",
+      "signInFailed": "Signing in with the provider didn't finish. Try again."
+    },
+    "sso": {
+      "continueWith": "Continue with {provider}",
+      "continueWithDemo": "Continue with {provider} (demo)",
+      "demoNote": "Demo sign-in stands in for Google and Microsoft on this machine only.",
+      "or": "or"
     }
   },
   "nav": {
@@ -166,8 +173,46 @@
       "lastOwner": "A workspace needs at least one owner. Make someone else an owner first.",
       "alreadyMember": "That person is already a member.",
       "notAllowed": "Only owners can do that.",
-      "invalidEmail": "Enter a valid email address."
-    }
+      "invalidEmail": "Enter a valid email address.",
+      "ownMembership": "You can't do that to your own membership. To sign out of every device, go to your sessions."
+    },
+    "suspendedBadge": "Suspended",
+    "lastSignIn": "Last signed in {date}",
+    "neverSignedIn": "Not signed in yet",
+    "suspendedSince": "Suspended {date}",
+    "suspendedWhy": "Reason: {reason}",
+    "actions": "More actions for {email}",
+    "endSessions": "End sessions",
+    "suspend": "Suspend",
+    "reinstate": "Reinstate",
+    "endSessionsTitle": "End the sessions of {email}?",
+    "endSessionsBody": "They are signed out of this workspace at their next click and sign in again to come back. Their other workspaces are not affected.",
+    "endSessionsDone": "Ended the sessions of {email}",
+    "suspendTitle": "Suspend {email}?",
+    "suspendBody": "They keep their place but can't open anything in this workspace until an owner reinstates them. It takes effect at their next click, and the attempt is logged.",
+    "reason": "Reason (optional, only owners see it)",
+    "suspendDone": "Suspended {email}",
+    "reinstateDone": "Reinstated {email}. They sign in again to come back.",
+    "removeTitle": "Remove {email}?",
+    "removeBody": "They lose access to this workspace at once. What they made stays.",
+    "removeDone": "Removed {email}",
+    "loadingFootprint": "Checking what they leave behind…",
+    "footprintFailed": "Couldn't check what they leave behind. Try again.",
+    "scheduled": "{count, plural, =0 {No posts they scheduled are waiting to go out.} one {# post they scheduled is waiting to go out:} other {# posts they scheduled are waiting to go out:}}",
+    "scheduledItem": "{channel} · {campaign} · {date}",
+    "keepScheduled": "Let them go out",
+    "cancelScheduled": "Cancel them",
+    "accounts": "{count, plural, =0 {They connected no accounts.} one {They connected # account:} other {They connected # accounts:}}",
+    "keepAccounts": "Keep connected",
+    "disconnectAccounts": "Disconnect",
+    "scheduledChoice": "Their scheduled posts",
+    "accountsChoice": "The accounts they connected",
+    "woundDown": "{cancelled, plural, =0 {} one {# scheduled post cancelled. } other {# scheduled posts cancelled. }}{disconnected, plural, =0 {} one {# account disconnected.} other {# accounts disconnected.}}",
+    "busyAccounts": "Still connected because a post is going out on it now: {names}. Disconnect it in Accounts once that's done.",
+    "cancel": "Cancel",
+    "disconnectCancels": "{count, plural, one {Disconnecting also cancels # post waiting on these accounts, including any scheduled by other members.} other {Disconnecting also cancels # posts waiting on these accounts, including any scheduled by other members.}}",
+    "invitationsPending": "{count, plural, one {Their # pending invitation is withdrawn.} other {Their # pending invitations are withdrawn.}}",
+    "invitationsWithdrawn": "{count, plural, one {# invitation withdrawn.} other {# invitations withdrawn.}}"
   },
   "invite": {
     "title": "Join {workspace}",
@@ -1294,7 +1339,10 @@
       "post_self_approved": "{actorKind, select, member {{actor}} former {A former member} other {The system}} approved their own post, as no one else could",
       "approval_rule_saved": "{actorKind, select, member {{actor}} former {A former member} other {The system}} saved the approval rule “{name}”",
       "approval_rule_deleted": "{actorKind, select, member {{actor}} former {A former member} other {The system}} deleted the approval rule “{name}”",
-      "source_quarantine_released": "{actorKind, select, member {{actor}} former {A former member} other {The system}} let the AI use text that was held back from a source"
+      "source_quarantine_released": "{actorKind, select, member {{actor}} former {A former member} other {The system}} let the AI use text that was held back from a source",
+      "member_suspended": "{actorKind, select, member {{actor}} former {A former member} other {The system}} suspended {targetKnown, select, yes {{target}} other {a member}}",
+      "member_reinstated": "{actorKind, select, member {{actor}} former {A former member} other {The system}} reinstated {targetKnown, select, yes {{target}} other {a member}}",
+      "member_sessions_ended": "{actorKind, select, member {{actor}} former {A former member} other {The system}} ended the sessions of {targetKnown, select, yes {{target}} other {a member}} in this workspace"
     }
   },
   "theme": {
@@ -1508,7 +1556,8 @@
       "markReviewed": "Mark as reviewed",
       "system": "The app",
       "formerMember": "A former member",
-      "pagination": "Security log pages"
+      "pagination": "Security log pages",
+      "export": "Download as CSV"
     },
     "quarantine": {
       "title": "Held back from the AI",
@@ -1528,6 +1577,76 @@
       "askOwner": "An owner can review it and let the AI use it.",
       "hidden": "This page hides text from visitors that gives instructions to an AI. That text was not used.",
       "linksBlocked": "{count, plural, one {# link in it was} other {# links in it were}} blocked:"
+    },
+    "policy": {
+      "title": "Sign-in policy",
+      "description": "Like a university's single sign-on: require Google or Microsoft accounts, keep them to your organisation, and have everyone sign in again now and then. Anyone the provider cuts off loses access here within 15 minutes.",
+      "require": "Require Google or Microsoft sign-in",
+      "requireHelp": "Members who signed in with a password or an email link are asked to sign in again the required way.",
+      "providers": "Accepted providers",
+      "domains": "Organisation domains (optional)",
+      "domainsHelp": "For Google, the Workspace domain; personal Gmail accounts have none. For Microsoft, the email's domain.",
+      "tenants": "Microsoft tenant IDs (optional)",
+      "tenantsHelp": "Keeps Microsoft sign-in to your organisation's directory. Find it in Entra ID › Overview.",
+      "reauth": "Ask everyone to sign in again after",
+      "reauthNever": "Never",
+      "reauthHours": "{hours, plural, one {# hour} other {# hours}}",
+      "previewLoading": "Checking who this would affect…",
+      "previewNone": "Everyone can keep working under this policy.",
+      "previewSome": "{count, plural, one {# member would have to sign in again:} other {# members would have to sign in again:}}",
+      "invalid": "Check the domains and tenant IDs: one isn't valid.",
+      "save": "Save policy",
+      "saved": "Sign-in policy saved",
+      "locksYouOut": "This policy would shut you out too ({reason}). Sign in the required way first, then save it.",
+      "notAllowed": "Only owners can change the sign-in policy. The attempt was logged.",
+      "checkNow": "Check sign-ins now",
+      "checkHelp": "Asks Google, Microsoft or the demo provider whether each member's sign-in still stands.",
+      "checking": "{count, plural, =0 {No sign-ins to check right now.} one {Checking # sign-in.} other {Checking # sign-ins.}}",
+      "checkLimited": "Checked a few times already this hour. The automatic check runs every 15 minutes.",
+      "reasons": {
+        "idp_revoked": "turned off at the provider",
+        "reauth_required": "signed in too long ago",
+        "sso_required": "didn't sign in with Google or Microsoft",
+        "provider_not_allowed": "signed in with another provider",
+        "domain_not_allowed": "account from another domain",
+        "tenant_not_allowed": "account from another Microsoft tenant",
+        "not_signed_in": "not signed in now"
+      }
+    },
+    "posture": {
+      "title": "How well this workspace is protected",
+      "summary": "{passing} of {total} in place",
+      "fix": "Fix this",
+      "ssoRequired": {
+        "title": "Google or Microsoft sign-in",
+        "ok": "Required for everyone.",
+        "gap": "Anyone can sign in with a password."
+      },
+      "reauth": {
+        "title": "Signing in again",
+        "ok": "Sessions expire after a set time.",
+        "gap": "A session can stay signed in indefinitely."
+      },
+      "secondOwner": {
+        "title": "A second owner",
+        "ok": "{count} active owners.",
+        "gap": "Only one active owner: nobody can step in."
+      },
+      "approvalRules": {
+        "title": "Approval rules",
+        "ok": "{count, plural, one {# rule in use.} other {# rules in use.}}",
+        "gap": "Reviewers can approve prices and dates."
+      },
+      "quarantine": {
+        "title": "Held-back source text",
+        "ok": "Nothing waiting for a look.",
+        "gap": "{count, plural, one {# source holds text for the AI.} other {# sources hold text for the AI.}}"
+      },
+      "highAlerts": {
+        "title": "High-severity alerts",
+        "ok": "None waiting.",
+        "gap": "{count, plural, one {# alert nobody has looked at.} other {# alerts nobody has looked at.}}"
+      }
     }
   },
   "approvals": {
@@ -1586,5 +1705,75 @@
       "gone": "Someone deleted this rule meanwhile. The list is up to date now.",
       "language": "Use language codes like es, ja or pt-BR."
     }
+  },
+  "access": {
+    "suspendedTitle": "Your access is suspended",
+    "suspendedBody": "An owner of this workspace suspended your access, so nothing in it is open to you. Ask an owner to reinstate you.",
+    "endedTitle": "Sign in again to continue",
+    "endedBody": "An owner ended your sessions in this workspace. Signing in again brings you back.",
+    "missingTitle": "Your session has ended",
+    "missingBody": "You signed out on another device, or this session was ended. Sign in again to continue.",
+    "signInAgain": "Sign in again",
+    "otherWorkspaces": "Your other workspaces",
+    "newWorkspace": "Create a workspace",
+    "revokedTitle": "Your sign-in was turned off",
+    "revokedBody": "Your organisation's account no longer signs you in here, so nothing in this workspace is open to you. If that's a mistake, ask your IT team or an owner of the workspace.",
+    "reauthTitle": "Sign in again to continue",
+    "reauthBody": "This workspace asks everyone to sign in again after a set number of hours.",
+    "ssoTitle": "Sign in with {providers}",
+    "ssoBody": "This workspace only accepts sign-in with {providers}. Sign in again that way to continue.",
+    "domainTitle": "Use your organisation's account",
+    "domainBody": "This workspace only accepts accounts from its own organisation. Sign in again with your organisation's {providers} account.",
+    "or": " or "
+  },
+  "sessions": {
+    "title": "Your sessions",
+    "description": "Browsers and devices signed in to your account. End any you don't recognise: it is signed out at its next request.",
+    "current": "This device",
+    "started": "Signed in {date}",
+    "lastActive": "Last active {date}",
+    "device": "{browser} on {os}",
+    "unknownBrowser": "A browser",
+    "unknownOs": "an unknown system",
+    "end": "End",
+    "endLabel": "End the session on {device}, signed in {date}",
+    "ended": "Session ended",
+    "endFailed": "That session couldn't be ended. It may have ended already.",
+    "everywhere": "Sign out everywhere",
+    "everywhereHelp": "Ends every session of your account, this one included. You sign in again after.",
+    "back": "Back",
+    "link": "Your sessions",
+    "signOutFailed": "Your other sessions couldn't be ended just now. Nothing was signed out. Try again.",
+    "via": "{provider}",
+    "viaDemo": "{provider} (demo)",
+    "revoked": "Turned off at the provider"
+  },
+  "providers": {
+    "google": "Google",
+    "azure": "Microsoft"
+  },
+  "demoIdp": {
+    "title": "Sign in with {provider}",
+    "badge": "Demo provider",
+    "description": "This stands in for {provider} on this machine, so sign-in policies and cut-offs can be tried without real accounts. Choose an account.",
+    "choose": "Choose an account",
+    "off": "Turned off",
+    "errorDisabled": "This account is turned off at {provider}, so it can't sign in.",
+    "errorUnknown": "That account isn't set up in the demo.",
+    "empty": "No demo accounts for {provider} yet. Run pnpm seed:demo to add some.",
+    "adminTitle": "Provider admin",
+    "adminHelp": "What a university's IT would do. An account turned off here is cut off at the app's next sign-in check, within 15 minutes, or at once when an owner checks.",
+    "turnOff": "Turn off",
+    "turnOn": "Turn on",
+    "accountState": "{name}: {state}",
+    "on": "Active",
+    "back": "Back to sign in",
+    "continueAsPrefix": "Continue as"
+  },
+  "securityEmail": {
+    "subject": "{count, plural, one {A security alert} other {# security alerts}} in {workspace}",
+    "intro": "{count, plural, one {Something in {workspace} needs an owner's look:} other {These need an owner's look in {workspace}:}}",
+    "line": "- {kind}: {reason} ({count, plural, one {# time} other {# times}}, last at {when} UTC)",
+    "outro": "See and acknowledge them in Security: {link}\nYou get this because you are an owner of {workspace}."
   }
 }

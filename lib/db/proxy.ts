@@ -24,10 +24,13 @@ export async function updateSession(request: NextRequest, extraHeaders?: Record<
   };
   let response = forward();
 
+  const agent = request.headers.get("user-agent")?.slice(0, 512);
   const supabase = createServerClient<Database>(
     env.NEXT_PUBLIC_SUPABASE_URL,
     env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
     {
+      // Refreshing a session rewrites its device name: keep it the person's browser, not this server.
+      ...(agent ? { global: { headers: { "User-Agent": agent } } } : {}),
       cookies: {
         getAll() {
           return request.cookies.getAll();

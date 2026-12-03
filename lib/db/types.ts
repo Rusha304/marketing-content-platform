@@ -195,6 +195,20 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"demo_identities": {
+                  Row: {
+                    "created_at": string,"disabled": boolean,"email": string,"hosted_domain": string | null,"name": string,"provider": string,"tenant": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"disabled"?: boolean,"email": string,"hosted_domain"?: string | null,"name": string,"provider": string,"tenant"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"disabled"?: boolean,"email"?: string,"hosted_domain"?: string | null,"name"?: string,"provider"?: string,"tenant"?: string | null
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"designs": {
                   Row: {
                     "created_at": string,"id": string,"post_variant_id": string,"revision": number,"scene": NonNullable<Json>,"template_key": string,"updated_at": string,"updated_by": string | null,"workspace_id": string
@@ -565,14 +579,14 @@ isOneToOne: false
                   ]
                 },"security_events": {
                   Row: {
-                    "acknowledged_at": string | null,"acknowledged_by": string | null,"action": string,"actor_id": string | null,"count": number,"data": NonNullable<Json>,"entity_id": string | null,"entity_type": string | null,"first_seen": string,"id": string,"kind": Database["public"]['Enums']["security_event_kind"],"last_seen": string,"minute": string,"reason": string,"severity": Database["public"]['Enums']["security_severity"],"workspace_id": string
+                    "acknowledged_at": string | null,"acknowledged_by": string | null,"action": string,"actor_id": string | null,"alerted_at": string | null,"count": number,"data": NonNullable<Json>,"entity_id": string | null,"entity_type": string | null,"first_seen": string,"id": string,"kind": Database["public"]['Enums']["security_event_kind"],"last_seen": string,"minute": string,"reason": string,"severity": Database["public"]['Enums']["security_severity"],"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "acknowledged_at"?: string | null,"acknowledged_by"?: string | null,"action": string,"actor_id"?: string | null,"count"?: number,"data"?: NonNullable<Json>,"entity_id"?: string | null,"entity_type"?: string | null,"first_seen"?: string,"id"?: string,"kind": Database["public"]['Enums']["security_event_kind"],"last_seen"?: string,"minute"?: string,"reason": string,"severity": Database["public"]['Enums']["security_severity"],"workspace_id": string
+                    "acknowledged_at"?: string | null,"acknowledged_by"?: string | null,"action": string,"actor_id"?: string | null,"alerted_at"?: string | null,"count"?: number,"data"?: NonNullable<Json>,"entity_id"?: string | null,"entity_type"?: string | null,"first_seen"?: string,"id"?: string,"kind": Database["public"]['Enums']["security_event_kind"],"last_seen"?: string,"minute"?: string,"reason": string,"severity": Database["public"]['Enums']["security_severity"],"workspace_id": string
                   }
                   Update: {
-                    "acknowledged_at"?: string | null,"acknowledged_by"?: string | null,"action"?: string,"actor_id"?: string | null,"count"?: number,"data"?: NonNullable<Json>,"entity_id"?: string | null,"entity_type"?: string | null,"first_seen"?: string,"id"?: string,"kind"?: Database["public"]['Enums']["security_event_kind"],"last_seen"?: string,"minute"?: string,"reason"?: string,"severity"?: Database["public"]['Enums']["security_severity"],"workspace_id"?: string
+                    "acknowledged_at"?: string | null,"acknowledged_by"?: string | null,"action"?: string,"actor_id"?: string | null,"alerted_at"?: string | null,"count"?: number,"data"?: NonNullable<Json>,"entity_id"?: string | null,"entity_type"?: string | null,"first_seen"?: string,"id"?: string,"kind"?: Database["public"]['Enums']["security_event_kind"],"last_seen"?: string,"minute"?: string,"reason"?: string,"severity"?: Database["public"]['Enums']["security_severity"],"workspace_id"?: string
                   }
                   Relationships: [
                     {
@@ -582,6 +596,20 @@ isOneToOne: false
       referencedRelation: "workspaces"
       referencedColumns: ["id"]
     }
+                  ]
+                },"session_logins": {
+                  Row: {
+                    "demo": boolean,"email": string | null,"hosted_domain": string | null,"idp_checked_at": string | null,"idp_error": string | null,"idp_revoked_at": string | null,"provider": string,"refresh_enc": string | null,"session_id": string,"signed_in_at": string,"tenant": string | null,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "demo"?: boolean,"email"?: string | null,"hosted_domain"?: string | null,"idp_checked_at"?: string | null,"idp_error"?: string | null,"idp_revoked_at"?: string | null,"provider": string,"refresh_enc"?: string | null,"session_id": string,"signed_in_at"?: string,"tenant"?: string | null,"user_id": string
+                  }
+                  Update: {
+                    "demo"?: boolean,"email"?: string | null,"hosted_domain"?: string | null,"idp_checked_at"?: string | null,"idp_error"?: string | null,"idp_revoked_at"?: string | null,"provider"?: string,"refresh_enc"?: string | null,"session_id"?: string,"signed_in_at"?: string,"tenant"?: string | null,"user_id"?: string
+                  }
+                  Relationships: [
+                    
                   ]
                 },"social_accounts": {
                   Row: {
@@ -691,20 +719,40 @@ isOneToOne: false
                   ]
                 },"workspace_members": {
                   Row: {
-                    "created_at": string,"id": string,"role": Database["public"]['Enums']["workspace_role"],"user_id": string,"workspace_id": string
+                    "created_at": string,"id": string,"role": Database["public"]['Enums']["workspace_role"],"sessions_valid_after": string | null,"status": Database["public"]['Enums']["member_status"],"suspended_at": string | null,"suspended_by": string | null,"suspended_reason": string | null,"user_id": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id"?: string,"role": Database["public"]['Enums']["workspace_role"],"user_id": string,"workspace_id": string
+                    "created_at"?: string,"id"?: string,"role": Database["public"]['Enums']["workspace_role"],"sessions_valid_after"?: string | null,"status"?: Database["public"]['Enums']["member_status"],"suspended_at"?: string | null,"suspended_by"?: string | null,"suspended_reason"?: string | null,"user_id": string,"workspace_id": string
                   }
                   Update: {
-                    "created_at"?: string,"id"?: string,"role"?: Database["public"]['Enums']["workspace_role"],"user_id"?: string,"workspace_id"?: string
+                    "created_at"?: string,"id"?: string,"role"?: Database["public"]['Enums']["workspace_role"],"sessions_valid_after"?: string | null,"status"?: Database["public"]['Enums']["member_status"],"suspended_at"?: string | null,"suspended_by"?: string | null,"suspended_reason"?: string | null,"user_id"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
       foreignKeyName: "workspace_members_workspace_id_fkey"
       columns: ["workspace_id"]
 isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"workspace_security": {
+                  Row: {
+                    "allowed_domains": (string)[],"allowed_providers": (string)[],"azure_tenants": (string)[],"reauth_hours": number | null,"sso_required": boolean,"updated_at": string,"updated_by": string | null,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "allowed_domains"?: (string)[],"allowed_providers"?: (string)[],"azure_tenants"?: (string)[],"reauth_hours"?: number | null,"sso_required"?: boolean,"updated_at"?: string,"updated_by"?: string | null,"workspace_id": string
+                  }
+                  Update: {
+                    "allowed_domains"?: (string)[],"allowed_providers"?: (string)[],"azure_tenants"?: (string)[],"reauth_hours"?: number | null,"sso_required"?: boolean,"updated_at"?: string,"updated_by"?: string | null,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "workspace_security_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: true
       referencedRelation: "workspaces"
       referencedColumns: ["id"]
     }
@@ -801,7 +849,7 @@ isOneToOne: false
 { Args: { "scheduled": string }; Returns: undefined
                            },
 "change_member_role":
-{ Args: { "member": string,"new_role": Database["public"]['Enums']["workspace_role"] }; Returns: undefined
+{ Args: { "member": string,"new_role": Database["public"]['Enums']["workspace_role"] }; Returns: Json
                            },
 "claim_jobs":
 { Args: { "batch": number }; Returns: {
@@ -850,11 +898,22 @@ isOneToOne: false
 "delete_approval_rule":
 { Args: { "rule": string,"ws": string }; Returns: Json
                            },
+"demo_identity_list":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "disabled": boolean,"email": string,"hosted_domain": string,"name": string,"provider": string
+            }[]
+                           },
 "disconnect_social_account":
 { Args: { "account": string }; Returns: undefined
                            },
 "edit_post":
 { Args: { "new_caption": string,"new_cta": string,"new_hashtags": (string)[],"new_headline": string,"new_link": string,"new_slides": Json,"post": string }; Returns: undefined
+                           },
+"end_member_sessions":
+{ Args: { "member": string }; Returns: Json
+                           },
+"end_my_session":
+{ Args: { "session": string }; Returns: boolean
                            },
 "enqueue_job":
 { Args: { "at"?: string,"job": Database["public"]['Enums']["job_type"],"job_payload": Json,"key": string,"ws": string }; Returns: undefined
@@ -867,6 +926,9 @@ isOneToOne: false
                            },
 "finish_upload":
 { Args: { "source": string }; Returns: undefined
+                           },
+"first_membership":
+{ Args: Record<PropertyKey, never>; Returns: string
                            },
 "get_invitation":
 { Args: { "invite_token": string }; Returns: {
@@ -883,7 +945,7 @@ isOneToOne: false
                            },
 "list_workspace_members":
 { Args: { "ws": string }; Returns: {
-              "created_at": string,"email": string,"id": string,"role": Database["public"]['Enums']["workspace_role"],"user_id": string
+              "created_at": string,"email": string,"id": string,"last_sign_in_at": string,"role": Database["public"]['Enums']["workspace_role"],"status": Database["public"]['Enums']["member_status"],"suspended_at": string,"suspended_reason": string,"user_id": string
             }[]
                            },
 "mark_notifications_read":
@@ -899,13 +961,32 @@ isOneToOne: false
               "email": string,"user_id": string
             }[]
                            },
+"member_footprint":
+{ Args: { "member": string }; Returns: Json
+                           },
+"my_access":
+{ Args: { "quiet"?: boolean,"ws": string }; Returns: Json
+                           },
+"my_sessions":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "created_at": string,"current": boolean,"demo": boolean,"id": string,"last_active_at": string,"provider": string,"revoked": boolean,"user_agent": string
+            }[]
+                           },
 "orphaned_files":
 { Args: { "max_rows": number,"older_than": string }; Returns: {
               "bucket": string,"name": string
             }[]
                            },
+"preview_workspace_security":
+{ Args: { "domains": (string)[],"providers": (string)[],"reauth": number,"sso": boolean,"tenants": (string)[],"ws": string }; Returns: {
+              "email": string,"reason": string
+            }[]
+                           },
 "receive_meta_revocation":
 { Args: { "key": string,"request_kind"?: string,"signed": string }; Returns: boolean
+                           },
+"record_idp_check":
+{ Args: { "detail"?: string,"new_refresh_enc"?: string,"outcome": string,"session": string }; Returns: undefined
                            },
 "record_render":
 { Args: { "image_ratio": string,"rendered_version": string,"slide_number": number }; Returns: undefined
@@ -913,14 +994,26 @@ isOneToOne: false
 "record_security_event":
 { Args: { "action_name": string,"details"?: Json,"entity"?: string,"entity_kind"?: string,"level": Database["public"]['Enums']["security_severity"],"what": Database["public"]['Enums']["security_event_kind"],"why": string,"ws": string }; Returns: string
                            },
+"register_demo_session":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"register_session":
+{ Args: { "refresh_enc": string }; Returns: Json
+                           },
+"reinstate_member":
+{ Args: { "member": string }; Returns: Json
+                           },
 "release_quarantine":
 { Args: { "source": string }; Returns: number
                            },
 "remove_member":
-{ Args: { "member": string }; Returns: undefined
+{ Args: { "accounts": string,"member": string,"scheduled": string }; Returns: Json
                            },
 "reopen_post":
 { Args: { "post": string }; Returns: undefined
+                           },
+"request_idp_check":
+{ Args: { "ws": string }; Returns: Json
                            },
 "requeue_if_rerun":
 { Args: { "job": string }; Returns: boolean
@@ -970,6 +1063,9 @@ isOneToOne: false
 "save_design":
 { Args: { "base_revision": number,"design": Json,"post": string }; Returns: number
                            },
+"save_workspace_security":
+{ Args: { "domains": (string)[],"providers": (string)[],"reauth": number,"sso": boolean,"tenants": (string)[],"ws": string }; Returns: Json
+                           },
 "schedule_post":
 { Args: { "account": string,"ai_label": boolean,"post": string,"publish_at": string }; Returns: string
                            },
@@ -984,14 +1080,25 @@ isOneToOne: false
 "set_brand_logo":
 { Args: { "default_colors": Json,"default_fonts": Json,"logo": string,"ws": string }; Returns: undefined
                            },
+"set_demo_identity_disabled":
+{ Args: { "identity_email": string,"off": boolean }; Returns: boolean
+                           },
 "stop_using_fact":
 { Args: { "fact": string }; Returns: undefined
+                           },
+"suspend_member":
+{ Args: { "accounts": string,"member": string,"reason": string,"scheduled": string }; Returns: Json
                            },
 "sync_post_status":
 { Args: { "post": string }; Returns: undefined
                            },
 "transition_post":
 { Args: { "post": string,"to_status": Database["public"]['Enums']["post_status"] }; Returns: Json
+                           },
+"workspace_owner_emails":
+{ Args: { "ws": string }; Returns: {
+              "email": string
+            }[]
                            },
 "workspace_storage_bytes":
 { Args: { "ws": string }; Returns: number
@@ -1001,7 +1108,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "account_status": "active"|"needs_reconnect"|"disconnected","asset_kind": "image"|"video"|"logo","campaign_objective": "promotion"|"launch"|"event"|"awareness","campaign_status": "draft"|"generating"|"needs_model"|"ready"|"failed"|"archived","channel": "bluesky"|"linkedin"|"instagram"|"facebook","desired_action": "buy"|"book"|"quote"|"visit"|"contact"|"learn_more"|"sign_up","fact_attribute": "price"|"discount"|"promo_start_date"|"promo_end_date"|"feature"|"terms"|"contact"|"location"|"hours"|"other","fact_check_status": "unchecked"|"agreed"|"disagreed"|"ungrounded"|"conflict","fact_conflict_status": "open"|"resolved","fact_status": "extracted"|"confirmed"|"rejected","flag_kind": "missing_fact"|"unverified_claim"|"over_limit","flag_status": "open"|"resolved","job_status": "queued"|"running"|"done"|"failed","job_type": "ingest_extract"|"ingest_embed"|"ingest_facts"|"ingest_style"|"generate_campaign"|"transcreate_campaign"|"check_post"|"rewrite_post"|"verify_claims"|"publish_post"|"refresh_token"|"crosscheck_facts","notification_kind": "review_requested"|"changes_requested"|"approved"|"comment"|"published"|"publish_failed"|"needs_attention"|"account_needs_reconnect"|"security_alert","post_format": "single"|"carousel","post_status": "draft"|"in_review"|"changes_requested"|"approved"|"scheduled"|"publishing"|"published"|"failed","schedule_status": "scheduled"|"publishing"|"published"|"failed"|"cancelled"|"needs_attention","security_event_kind": "permission_denied"|"approval_rule_denied"|"sso_denied"|"reauth_required"|"session_ended"|"member_suspended"|"idp_revoked"|"file_blocked"|"url_blocked"|"injection_suspected"|"rate_limited","security_severity": "low"|"medium"|"high","source_kind": "file"|"url","source_role": "fact_source"|"style_reference"|"asset_only","source_status": "uploading"|"pending"|"processing"|"ready"|"failed"|"needs_model","workspace_role": "owner"|"editor"|"reviewer"
+            "account_status": "active"|"needs_reconnect"|"disconnected","asset_kind": "image"|"video"|"logo","campaign_objective": "promotion"|"launch"|"event"|"awareness","campaign_status": "draft"|"generating"|"needs_model"|"ready"|"failed"|"archived","channel": "bluesky"|"linkedin"|"instagram"|"facebook","desired_action": "buy"|"book"|"quote"|"visit"|"contact"|"learn_more"|"sign_up","fact_attribute": "price"|"discount"|"promo_start_date"|"promo_end_date"|"feature"|"terms"|"contact"|"location"|"hours"|"other","fact_check_status": "unchecked"|"agreed"|"disagreed"|"ungrounded"|"conflict","fact_conflict_status": "open"|"resolved","fact_status": "extracted"|"confirmed"|"rejected","flag_kind": "missing_fact"|"unverified_claim"|"over_limit","flag_status": "open"|"resolved","job_status": "queued"|"running"|"done"|"failed","job_type": "ingest_extract"|"ingest_embed"|"ingest_facts"|"ingest_style"|"generate_campaign"|"transcreate_campaign"|"check_post"|"rewrite_post"|"verify_claims"|"publish_post"|"refresh_token"|"crosscheck_facts"|"check_idp_session"|"email_security_alerts","member_status": "active"|"suspended","notification_kind": "review_requested"|"changes_requested"|"approved"|"comment"|"published"|"publish_failed"|"needs_attention"|"account_needs_reconnect"|"security_alert","post_format": "single"|"carousel","post_status": "draft"|"in_review"|"changes_requested"|"approved"|"scheduled"|"publishing"|"published"|"failed","schedule_status": "scheduled"|"publishing"|"published"|"failed"|"cancelled"|"needs_attention","security_event_kind": "permission_denied"|"approval_rule_denied"|"sso_denied"|"reauth_required"|"session_ended"|"member_suspended"|"idp_revoked"|"file_blocked"|"url_blocked"|"injection_suspected"|"rate_limited","security_severity": "low"|"medium"|"high","source_kind": "file"|"url","source_role": "fact_source"|"style_reference"|"asset_only","source_status": "uploading"|"pending"|"processing"|"ready"|"failed"|"needs_model","workspace_role": "owner"|"editor"|"reviewer"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -1117,7 +1224,7 @@ export type CompositeTypes<
 export const Constants = {
   "public": {
           Enums: {
-            "account_status": ["active", "needs_reconnect", "disconnected"],"asset_kind": ["image", "video", "logo"],"campaign_objective": ["promotion", "launch", "event", "awareness"],"campaign_status": ["draft", "generating", "needs_model", "ready", "failed", "archived"],"channel": ["bluesky", "linkedin", "instagram", "facebook"],"desired_action": ["buy", "book", "quote", "visit", "contact", "learn_more", "sign_up"],"fact_attribute": ["price", "discount", "promo_start_date", "promo_end_date", "feature", "terms", "contact", "location", "hours", "other"],"fact_check_status": ["unchecked", "agreed", "disagreed", "ungrounded", "conflict"],"fact_conflict_status": ["open", "resolved"],"fact_status": ["extracted", "confirmed", "rejected"],"flag_kind": ["missing_fact", "unverified_claim", "over_limit"],"flag_status": ["open", "resolved"],"job_status": ["queued", "running", "done", "failed"],"job_type": ["ingest_extract", "ingest_embed", "ingest_facts", "ingest_style", "generate_campaign", "transcreate_campaign", "check_post", "rewrite_post", "verify_claims", "publish_post", "refresh_token", "crosscheck_facts"],"notification_kind": ["review_requested", "changes_requested", "approved", "comment", "published", "publish_failed", "needs_attention", "account_needs_reconnect", "security_alert"],"post_format": ["single", "carousel"],"post_status": ["draft", "in_review", "changes_requested", "approved", "scheduled", "publishing", "published", "failed"],"schedule_status": ["scheduled", "publishing", "published", "failed", "cancelled", "needs_attention"],"security_event_kind": ["permission_denied", "approval_rule_denied", "sso_denied", "reauth_required", "session_ended", "member_suspended", "idp_revoked", "file_blocked", "url_blocked", "injection_suspected", "rate_limited"],"security_severity": ["low", "medium", "high"],"source_kind": ["file", "url"],"source_role": ["fact_source", "style_reference", "asset_only"],"source_status": ["uploading", "pending", "processing", "ready", "failed", "needs_model"],"workspace_role": ["owner", "editor", "reviewer"]
+            "account_status": ["active", "needs_reconnect", "disconnected"],"asset_kind": ["image", "video", "logo"],"campaign_objective": ["promotion", "launch", "event", "awareness"],"campaign_status": ["draft", "generating", "needs_model", "ready", "failed", "archived"],"channel": ["bluesky", "linkedin", "instagram", "facebook"],"desired_action": ["buy", "book", "quote", "visit", "contact", "learn_more", "sign_up"],"fact_attribute": ["price", "discount", "promo_start_date", "promo_end_date", "feature", "terms", "contact", "location", "hours", "other"],"fact_check_status": ["unchecked", "agreed", "disagreed", "ungrounded", "conflict"],"fact_conflict_status": ["open", "resolved"],"fact_status": ["extracted", "confirmed", "rejected"],"flag_kind": ["missing_fact", "unverified_claim", "over_limit"],"flag_status": ["open", "resolved"],"job_status": ["queued", "running", "done", "failed"],"job_type": ["ingest_extract", "ingest_embed", "ingest_facts", "ingest_style", "generate_campaign", "transcreate_campaign", "check_post", "rewrite_post", "verify_claims", "publish_post", "refresh_token", "crosscheck_facts", "check_idp_session", "email_security_alerts"],"member_status": ["active", "suspended"],"notification_kind": ["review_requested", "changes_requested", "approved", "comment", "published", "publish_failed", "needs_attention", "account_needs_reconnect", "security_alert"],"post_format": ["single", "carousel"],"post_status": ["draft", "in_review", "changes_requested", "approved", "scheduled", "publishing", "published", "failed"],"schedule_status": ["scheduled", "publishing", "published", "failed", "cancelled", "needs_attention"],"security_event_kind": ["permission_denied", "approval_rule_denied", "sso_denied", "reauth_required", "session_ended", "member_suspended", "idp_revoked", "file_blocked", "url_blocked", "injection_suspected", "rate_limited"],"security_severity": ["low", "medium", "high"],"source_kind": ["file", "url"],"source_role": ["fact_source", "style_reference", "asset_only"],"source_status": ["uploading", "pending", "processing", "ready", "failed", "needs_model"],"workspace_role": ["owner", "editor", "reviewer"]
           }
         }
 } as const

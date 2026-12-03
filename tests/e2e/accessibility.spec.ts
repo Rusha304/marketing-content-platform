@@ -78,6 +78,7 @@ test("every main page has no serious or critical accessibility violations, in En
   // Signed out.
   findings.push(...(await visit(page, "/login", "login")));
   findings.push(...(await visit(page, "/signup", "signup")));
+  findings.push(...(await visit(page, "/auth/demo?provider=google", "demo sign-in")));
   findings.push(...(await visit(page, "/", "landing")));
   // Following a dark device: no cookie, the media query does it.
   await page.emulateMedia({ colorScheme: "dark" });
@@ -196,6 +197,7 @@ test("every main page has no serious or critical accessibility violations, in En
   await expect(page.getByTestId("approval-rule-row")).toHaveCount(1);
   findings.push(...(await scan(page, "approval rules")));
   findings.push(...(await visit(page, `/${ws}/notifications`, "notifications")));
+  findings.push(...(await visit(page, "/account/sessions", "sessions")));
   findings.push(...(await visit(page, `/${ws}/security`, "security")));
 
   // Korean, chosen with the language switcher.

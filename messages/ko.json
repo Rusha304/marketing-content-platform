@@ -46,7 +46,14 @@
       "weakPassword": "비밀번호는 {min}자 이상이어야 합니다.",
       "invalidEmail": "올바른 이메일 주소를 입력해 주세요.",
       "rateLimited": "시도 횟수가 너무 많습니다. 몇 분 후에 다시 시도해 주세요.",
-      "linkInvalid": "로그인 링크가 유효하지 않거나 만료되었습니다. 새 링크를 요청해 주세요."
+      "linkInvalid": "로그인 링크가 유효하지 않거나 만료되었습니다. 새 링크를 요청해 주세요.",
+      "signInFailed": "제공자 로그인이 완료되지 않았습니다. 다시 시도하세요."
+    },
+    "sso": {
+      "continueWith": "{provider}(으)로 계속",
+      "continueWithDemo": "{provider}(으)로 계속 (데모)",
+      "demoNote": "데모 로그인은 이 컴퓨터에서만 Google과 Microsoft를 대신합니다.",
+      "or": "또는"
     }
   },
   "nav": {
@@ -166,8 +173,46 @@
       "lastOwner": "워크스페이스에는 소유자가 한 명 이상 있어야 합니다. 먼저 다른 사람을 소유자로 지정해 주세요.",
       "alreadyMember": "이미 멤버인 사람입니다.",
       "notAllowed": "소유자만 할 수 있는 작업입니다.",
-      "invalidEmail": "올바른 이메일 주소를 입력해 주세요."
-    }
+      "invalidEmail": "올바른 이메일 주소를 입력해 주세요.",
+      "ownMembership": "자신의 구성원 자격에는 할 수 없는 작업입니다. 모든 기기에서 로그아웃하려면 세션 페이지를 이용하세요."
+    },
+    "suspendedBadge": "정지됨",
+    "lastSignIn": "마지막 로그인 {date}",
+    "neverSignedIn": "아직 로그인하지 않음",
+    "suspendedSince": "{date}에 정지됨",
+    "suspendedWhy": "사유: {reason}",
+    "actions": "{email} 추가 작업",
+    "endSessions": "세션 종료",
+    "suspend": "정지",
+    "reinstate": "복구",
+    "endSessionsTitle": "{email}의 세션을 종료할까요?",
+    "endSessionsBody": "다음 클릭부터 이 워크스페이스에서 로그아웃되며, 다시 로그인해야 돌아올 수 있습니다. 다른 워크스페이스에는 영향이 없습니다.",
+    "endSessionsDone": "{email}의 세션을 종료했습니다",
+    "suspendTitle": "{email}의 접근을 정지할까요?",
+    "suspendBody": "구성원 자격은 유지되지만 소유자가 복구할 때까지 이 워크스페이스의 어떤 것도 열 수 없습니다. 다음 클릭부터 적용되며 시도는 기록됩니다.",
+    "reason": "사유(선택, 소유자만 볼 수 있음)",
+    "suspendDone": "{email}의 접근을 정지했습니다",
+    "reinstateDone": "{email}의 접근을 복구했습니다. 다시 로그인하면 돌아올 수 있습니다.",
+    "removeTitle": "{email}을(를) 내보낼까요?",
+    "removeBody": "즉시 이 워크스페이스에 접근할 수 없게 됩니다. 만든 콘텐츠는 그대로 남습니다.",
+    "removeDone": "{email}을(를) 내보냈습니다",
+    "loadingFootprint": "남기고 가는 항목을 확인하는 중…",
+    "footprintFailed": "남기고 가는 항목을 확인하지 못했습니다. 다시 시도하세요.",
+    "scheduled": "{count, plural, =0 {이 구성원이 예약한 게시물 중 대기 중인 것이 없습니다.} other {이 구성원이 예약한 게시물 #개가 게시를 기다리고 있습니다:}}",
+    "scheduledItem": "{channel} · {campaign} · {date}",
+    "keepScheduled": "예정대로 게시",
+    "cancelScheduled": "취소",
+    "accounts": "{count, plural, =0 {이 구성원이 연결한 계정이 없습니다.} other {이 구성원이 연결한 계정 #개:}}",
+    "keepAccounts": "연결 유지",
+    "disconnectAccounts": "연결 해제",
+    "scheduledChoice": "예약한 게시물",
+    "accountsChoice": "연결한 계정",
+    "woundDown": "{cancelled, plural, =0 {} other {예약 게시물 #개를 취소했습니다. }}{disconnected, plural, =0 {} other {계정 #개의 연결을 해제했습니다.}}",
+    "busyAccounts": "지금 게시 중인 게시물이 있어 연결을 유지했습니다: {names}. 게시가 끝나면 계정 설정에서 연결을 해제하세요.",
+    "cancel": "취소",
+    "disconnectCancels": "연결을 해제하면 다른 구성원이 예약한 것을 포함해 이 계정에서 대기 중인 게시물 {count}개도 취소됩니다.",
+    "invitationsPending": "이 구성원이 보낸 대기 중인 초대 {count}개는 철회됩니다.",
+    "invitationsWithdrawn": "초대 {count}개를 철회했습니다."
   },
   "invite": {
     "title": "{workspace}에 참여하기",
@@ -1294,7 +1339,10 @@
       "post_self_approved": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} 다른 승인자가 없어 자신의 게시물을 승인했습니다",
       "approval_rule_saved": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} 승인 규칙 “{name}”을(를) 저장했습니다",
       "approval_rule_deleted": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} 승인 규칙 “{name}”을(를) 삭제했습니다",
-      "source_quarantine_released": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} 보류된 자료 텍스트를 AI가 사용하도록 허용했습니다"
+      "source_quarantine_released": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} 보류된 자료 텍스트를 AI가 사용하도록 허용했습니다",
+      "member_suspended": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} {targetKnown, select, yes {{target}} other {구성원}}의 접근을 정지했습니다",
+      "member_reinstated": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} {targetKnown, select, yes {{target}} other {구성원}}의 접근을 복구했습니다",
+      "member_sessions_ended": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} 이 워크스페이스에서 {targetKnown, select, yes {{target}} other {구성원}}의 세션을 종료했습니다"
     }
   },
   "theme": {
@@ -1508,7 +1556,8 @@
       "markReviewed": "확인함으로 표시",
       "system": "앱",
       "formerMember": "이전 멤버",
-      "pagination": "보안 기록 페이지"
+      "pagination": "보안 기록 페이지",
+      "export": "CSV로 내려받기"
     },
     "quarantine": {
       "title": "AI에 전달하지 않은 텍스트",
@@ -1528,6 +1577,76 @@
       "askOwner": "소유자가 검토한 뒤 AI가 사용하도록 허용할 수 있습니다.",
       "hidden": "이 페이지에는 방문자에게 숨긴, AI에 대한 지시가 있습니다. 그 텍스트는 사용하지 않았습니다.",
       "linksBlocked": "링크 {count}개를 차단했습니다:"
+    },
+    "policy": {
+      "title": "로그인 정책",
+      "description": "대학의 통합 로그인처럼 Google 또는 Microsoft 계정을 요구하고, 조직 계정으로 제한하고, 주기적으로 다시 로그인하게 합니다. 제공자에서 차단된 사람은 15분 이내에 여기서도 접근이 끊깁니다.",
+      "require": "Google 또는 Microsoft 로그인 필수",
+      "requireHelp": "비밀번호나 이메일 링크로 로그인한 구성원은 요구된 방식으로 다시 로그인해야 합니다.",
+      "providers": "허용할 제공자",
+      "domains": "조직 도메인(선택)",
+      "domainsHelp": "Google은 Workspace 도메인이며 개인 Gmail 계정에는 없습니다. Microsoft는 이메일 도메인입니다.",
+      "tenants": "Microsoft 테넌트 ID(선택)",
+      "tenantsHelp": "Microsoft 로그인을 조직 디렉터리로 제한합니다. Entra ID › 개요에서 확인하세요.",
+      "reauth": "다시 로그인 요구 주기",
+      "reauthNever": "요구하지 않음",
+      "reauthHours": "{hours}시간",
+      "previewLoading": "영향받는 사람을 확인하는 중…",
+      "previewNone": "이 정책에서도 모두 계속 작업할 수 있습니다.",
+      "previewSome": "구성원 {count}명이 다시 로그인해야 합니다:",
+      "invalid": "도메인과 테넌트 ID를 확인하세요. 올바르지 않은 값이 있습니다.",
+      "save": "정책 저장",
+      "saved": "로그인 정책을 저장했습니다",
+      "locksYouOut": "이 정책은 본인도 차단합니다({reason}). 먼저 요구된 방식으로 로그인한 뒤 저장하세요.",
+      "notAllowed": "소유자만 로그인 정책을 변경할 수 있습니다. 시도가 기록되었습니다.",
+      "checkNow": "지금 로그인 확인",
+      "checkHelp": "각 구성원의 로그인이 아직 유효한지 Google, Microsoft 또는 데모 제공자에게 확인합니다.",
+      "checking": "{count, plural, =0 {지금 확인할 로그인이 없습니다.} other {로그인 #개를 확인하는 중입니다.}}",
+      "checkLimited": "이번 시간에 이미 여러 번 확인했습니다. 자동 확인은 15분마다 실행됩니다.",
+      "reasons": {
+        "idp_revoked": "제공자에서 사용 중지됨",
+        "reauth_required": "로그인한 지 오래됨",
+        "sso_required": "Google 또는 Microsoft로 로그인하지 않음",
+        "provider_not_allowed": "다른 제공자로 로그인함",
+        "domain_not_allowed": "다른 도메인의 계정",
+        "tenant_not_allowed": "다른 Microsoft 테넌트의 계정",
+        "not_signed_in": "현재 로그인하지 않음"
+      }
+    },
+    "posture": {
+      "title": "워크스페이스 보호 상태",
+      "summary": "{total}개 중 {passing}개 적용",
+      "fix": "해결하기",
+      "ssoRequired": {
+        "title": "Google 또는 Microsoft 로그인",
+        "ok": "모두에게 필수입니다.",
+        "gap": "누구나 비밀번호로 로그인할 수 있습니다."
+      },
+      "reauth": {
+        "title": "다시 로그인",
+        "ok": "세션이 정해진 시간 후 만료됩니다.",
+        "gap": "세션이 무기한 로그인 상태로 유지될 수 있습니다."
+      },
+      "secondOwner": {
+        "title": "두 번째 소유자",
+        "ok": "활성 소유자 {count}명.",
+        "gap": "활성 소유자가 한 명뿐이라 대신할 사람이 없습니다."
+      },
+      "approvalRules": {
+        "title": "승인 규칙",
+        "ok": "규칙 {count}개 사용 중.",
+        "gap": "검토자가 가격과 날짜를 승인할 수 있습니다."
+      },
+      "quarantine": {
+        "title": "보류된 자료 텍스트",
+        "ok": "확인을 기다리는 항목이 없습니다.",
+        "gap": "AI를 향한 텍스트를 담은 자료 {count}개."
+      },
+      "highAlerts": {
+        "title": "높은 심각도 알림",
+        "ok": "대기 중인 알림이 없습니다.",
+        "gap": "아무도 확인하지 않은 알림 {count}개."
+      }
     }
   },
   "approvals": {
@@ -1586,5 +1705,75 @@
       "gone": "그사이 다른 사람이 이 규칙을 삭제했습니다. 목록을 새로 고쳤습니다.",
       "language": "es, ja, pt-BR 같은 언어 코드를 입력하세요."
     }
+  },
+  "access": {
+    "suspendedTitle": "접근이 정지되었습니다",
+    "suspendedBody": "이 워크스페이스의 소유자가 접근을 정지해 아무것도 열 수 없습니다. 소유자에게 복구를 요청하세요.",
+    "endedTitle": "계속하려면 다시 로그인하세요",
+    "endedBody": "소유자가 이 워크스페이스에서 세션을 종료했습니다. 다시 로그인하면 돌아올 수 있습니다.",
+    "missingTitle": "세션이 종료되었습니다",
+    "missingBody": "다른 기기에서 로그아웃했거나 이 세션이 종료되었습니다. 계속하려면 다시 로그인하세요.",
+    "signInAgain": "다시 로그인",
+    "otherWorkspaces": "다른 워크스페이스",
+    "newWorkspace": "워크스페이스 만들기",
+    "revokedTitle": "로그인이 사용 중지되었습니다",
+    "revokedBody": "조직 계정으로 더 이상 로그인할 수 없어 이 워크스페이스를 열 수 없습니다. 잘못된 경우 IT 팀이나 워크스페이스 소유자에게 문의하세요.",
+    "reauthTitle": "계속하려면 다시 로그인하세요",
+    "reauthBody": "이 워크스페이스는 정해진 시간이 지나면 모두 다시 로그인하도록 합니다.",
+    "ssoTitle": "{providers}(으)로 로그인하세요",
+    "ssoBody": "이 워크스페이스는 {providers} 로그인만 허용합니다. 그 방법으로 다시 로그인하세요.",
+    "domainTitle": "조직 계정을 사용하세요",
+    "domainBody": "이 워크스페이스는 해당 조직의 계정만 허용합니다. 조직의 {providers} 계정으로 다시 로그인하세요.",
+    "or": " 또는 "
+  },
+  "sessions": {
+    "title": "내 세션",
+    "description": "계정에 로그인된 브라우저와 기기입니다. 모르는 세션은 종료하세요. 다음 요청부터 로그아웃됩니다.",
+    "current": "이 기기",
+    "started": "{date}에 로그인",
+    "lastActive": "마지막 활동 {date}",
+    "device": "{os}의 {browser}",
+    "unknownBrowser": "브라우저",
+    "unknownOs": "알 수 없는 시스템",
+    "end": "종료",
+    "endLabel": "{date}에 로그인한 {device} 세션 종료",
+    "ended": "세션을 종료했습니다",
+    "endFailed": "세션을 종료하지 못했습니다. 이미 종료되었을 수 있습니다.",
+    "everywhere": "모든 기기에서 로그아웃",
+    "everywhereHelp": "이 세션을 포함해 계정의 모든 세션을 종료합니다. 이후 다시 로그인하세요.",
+    "back": "돌아가기",
+    "link": "내 세션",
+    "signOutFailed": "지금은 다른 세션을 종료하지 못했습니다. 로그아웃된 세션이 없습니다. 다시 시도하세요.",
+    "via": "{provider}",
+    "viaDemo": "{provider} (데모)",
+    "revoked": "제공자에서 사용 중지됨"
+  },
+  "providers": {
+    "google": "Google",
+    "azure": "Microsoft"
+  },
+  "demoIdp": {
+    "title": "{provider}로 로그인",
+    "badge": "데모 제공자",
+    "description": "이 컴퓨터에서 {provider}를 대신하므로 실제 계정 없이 로그인 정책과 접근 차단을 시험할 수 있습니다. 계정을 선택하세요.",
+    "choose": "계정 선택",
+    "off": "사용 중지됨",
+    "errorDisabled": "이 계정은 {provider}에서 사용 중지되어 로그인할 수 없습니다.",
+    "errorUnknown": "데모에 없는 계정입니다.",
+    "empty": "아직 {provider} 데모 계정이 없습니다. pnpm seed:demo를 실행해 추가하세요.",
+    "adminTitle": "제공자 관리",
+    "adminHelp": "대학 IT 부서가 하는 작업입니다. 여기서 사용 중지한 계정은 앱의 다음 로그인 확인(15분 이내, 또는 소유자가 확인할 때 즉시)에서 차단됩니다.",
+    "turnOff": "사용 중지",
+    "turnOn": "사용",
+    "accountState": "{name}: {state}",
+    "on": "사용 중",
+    "back": "로그인으로 돌아가기",
+    "continueAsPrefix": "다음 계정으로 계속:"
+  },
+  "securityEmail": {
+    "subject": "{workspace}의 보안 알림 {count}건",
+    "intro": "{workspace}에서 소유자가 확인해야 할 항목 {count}건이 있습니다:",
+    "line": "- {kind}: {reason} ({count}회, 마지막 {when} UTC)",
+    "outro": "보안 페이지에서 확인하고 처리하세요: {link}\n{workspace}의 소유자이기 때문에 이 메일을 받았습니다."
   }
 }

@@ -192,12 +192,11 @@ test("someone with no workspace can still sign out", async ({ page, browser }) =
 
   await page.reload();
   await ready(page);
-  page.once("dialog", (dialog) => dialog.accept());
-  await page
-    .getByTestId("member-row")
-    .filter({ hasText: member })
-    .getByRole("button", { name: "Remove" })
-    .click();
+  await page.getByRole("button", { name: `More actions for ${member}` }).click();
+  await page.getByRole("menuitem", { name: "Remove" }).click();
+  const dialog = page.getByTestId("member-dialog");
+  await expect(dialog.getByText("No posts they scheduled are waiting to go out.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Remove" }).click();
   await expect(page.getByTestId("member-row").filter({ hasText: member })).toHaveCount(0);
 
   await other.goto("/");

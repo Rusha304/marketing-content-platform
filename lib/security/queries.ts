@@ -121,3 +121,59 @@ export async function openSecurityEvents(workspace: string): Promise<number> {
     .is("acknowledged_at", null);
   return count ?? 0;
 }
+
+/** The workspace's sign-in policy, or the defaults when none was saved. */
+export async function signInPolicy(workspace: string): Promise<{
+  ssoRequired: boolean;
+  providers: ("google" | "azure")[];
+  domains: string[];
+  tenants: string[];
+  reauthHours: number | null;
+}> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("workspace_security").select("*").eq("workspace_id", workspace).maybeSingle();
+  if (error) throw new Error(`Could not read the sign-in policy: ${error.message}`);
+  return {
+    ssoRequired: data?.sso_required ?? false,
+    providers: (data?.allowed_providers ?? ["google", "azure"]).filter((provider): provider is "google" | "azure" => provider === "google" || provider === "azure"),
+    domains: data?.allowed_domains ?? [],
+    tenants: data?.azure_tenants ?? [],
+    reauthHours: data?.reauth_hours ?? null,
+  };
+}
+
+export type PostureItem = "ssoRequired" | "reauth" | "secondOwner" | "approvalRules" | "quarantine" | "highAlerts";
+
+export interface Posture {
+  items: { key: PostureItem; ok: boolean; count?: number }[];
+  /** How many of the checks pass. */
+  passing: number;
+}
+
+/**
+ * A short checklist of how well a workspace is protected, from what is
+ * already stored: the sign-in policy, a second owner to fall back on,
+ * approval rules, anything held back from the AI, and high-severity alerts
+ * nobody has looked at. Owners only, through RLS.
+ */
+export async function securityPosture(workspace: string, quarantined: number): Promise<Posture> {
+  const supabase = await createClient();
+  const [policy, owners, rules, alerts] = await Promise.all([
+    supabase.from("workspace_security").select("sso_required, reauth_hours").eq("workspace_id", workspace).maybeSingle(),
+    supabase.from("workspace_members").select("user_id", { count: "exact", head: true }).eq("workspace_id", workspace).eq("role", "owner").eq("status", "active"),
+    supabase.from("approval_rules").select("id", { count: "exact", head: true }).eq("workspace_id", workspace).eq("enabled", true),
+    supabase.from("security_events").select("id", { count: "exact", head: true }).eq("workspace_id", workspace).eq("severity", "high").is("acknowledged_at", null),
+  ]);
+  for (const result of [policy, owners, rules, alerts]) {
+    if (result.error) throw new Error(`Could not read the security posture: ${result.error.message}`);
+  }
+  const items: Posture["items"] = [
+    { key: "ssoRequired", ok: policy.data?.sso_required === true },
+    { key: "reauth", ok: policy.data?.reauth_hours != null },
+    { key: "secondOwner", ok: (owners.count ?? 0) >= 2, count: owners.count ?? 0 },
+    { key: "approvalRules", ok: (rules.count ?? 0) > 0, count: rules.count ?? 0 },
+    { key: "quarantine", ok: quarantined === 0, count: quarantined },
+    { key: "highAlerts", ok: (alerts.count ?? 0) === 0, count: alerts.count ?? 0 },
+  ];
+  return { items, passing: items.filter((item) => item.ok).length };
+}
