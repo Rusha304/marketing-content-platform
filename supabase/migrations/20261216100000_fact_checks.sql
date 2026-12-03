@@ -114,8 +114,8 @@ create trigger facts_checks_follow_value before update on public.facts
   for each row execute function private.fact_checks_follow_value();
 
 -- When a person decides about a fact or changes it, or a source goes, the
--- conflicts between sources are worked out again, and posts whose missing
--- detail was waiting for this fact are checked again. The job runner's own
+-- conflicts between sources are worked out again, and posts that cite the
+-- fact or whose missing detail was waiting for it are checked again. The job runner's own
 -- writes (check results) do not touch these columns, so they never start it.
 create function private.fact_changed()
 returns trigger
@@ -135,17 +135,21 @@ begin
     perform private.enqueue_job(fact.workspace_id, 'crosscheck_facts', jsonb_build_object('scope', 'conflicts'),
       'crosscheck_facts:conflicts:' || fact.workspace_id::text);
   end if;
-  if tg_op = 'UPDATE' and new.status is distinct from old.status then
-    for post in
-      select distinct f.post_variant_id, f.campaign_id from public.flags f
-      where f.workspace_id = fact.workspace_id and f.kind = 'missing_fact' and f.status = 'open'
-        and f.detail -> 'facts' ? fact.id::text
-    loop
-      perform private.enqueue_job(fact.workspace_id, 'check_post',
-        jsonb_build_object('post_id', post.post_variant_id, 'campaign_id', post.campaign_id),
-        'check_post:' || post.post_variant_id::text);
-    end loop;
-  end if;
+  -- Checked again: posts whose missing detail waits for this fact, and posts that cite it, which a
+  -- rejection, a correction or a deletion may leave stating something nothing backs any more. Approved
+  -- and later posts keep the version that was approved.
+  for post in
+    select distinct f.post_variant_id as id, f.campaign_id from public.flags f
+    where f.workspace_id = fact.workspace_id and f.kind = 'missing_fact' and f.status = 'open'
+      and f.detail -> 'facts' ? fact.id::text
+    union
+    select p.id, p.campaign_id from public.post_variants p
+    where p.workspace_id = fact.workspace_id and p.status in ('draft', 'in_review', 'changes_requested')
+      and p.claims @> jsonb_build_array(jsonb_build_object('factId', fact.id::text))
+  loop
+    perform private.enqueue_job(fact.workspace_id, 'check_post',
+      jsonb_build_object('post_id', post.id, 'campaign_id', post.campaign_id), 'check_post:' || post.id::text);
+  end loop;
   return null;
 end;
 $$;

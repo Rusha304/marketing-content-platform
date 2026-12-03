@@ -122,7 +122,7 @@ export function ReviewTable({ workspace, facts, tab, canEdit }: { workspace: str
         </form>
       )}
 
-      <div className="overflow-hidden rounded-xl border bg-card">
+      <div className="overflow-x-auto rounded-xl border bg-card">
         <table className="w-full text-sm" data-testid="facts-table">
           <caption className="sr-only">{t(`review.tabs.${tab}`)}</caption>
           <thead>
@@ -186,7 +186,7 @@ export function ReviewTable({ workspace, facts, tab, canEdit }: { workspace: str
                     </td>
                   )}
                   <td className="min-w-0 px-3 py-3">
-                    <span className="line-clamp-2 font-medium">{fact.subject}</span>
+                    <span className="line-clamp-2 font-medium [overflow-wrap:anywhere]">{fact.subject}</span>
                     <span className="mt-0.5 block text-xs text-muted-foreground md:hidden">{t(`attributes.${fact.attribute}`)}</span>
                     <Link
                       href={`/${workspace}/library/${fact.source.id}`}

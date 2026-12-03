@@ -458,6 +458,20 @@ describe("the gate on what the AI may use", () => {
     expect(flags!.map((flag) => flag.field)).toContain("02-111-1111");
   });
 
+  it("checks posts again when a person rejects a fact they cite", async () => {
+    const ws = await team("Cited rejection");
+    const card = await readSource(ws, "Card", "Questions: 02-111-1111");
+    await drain(ws);
+    const id = await campaign(ws, [card]);
+    await drain(ws);
+    const [phone] = await factsOf(card);
+    expect((await db.from("flags").select("id").eq("campaign_id", id).eq("kind", "unverified_claim")).data).toEqual([]);
+    expect((await editor.client.from("facts").update({ status: "rejected" }).eq("id", phone!.id)).error).toBeNull();
+    await drain(ws);
+    const { data: flags } = await db.from("flags").select("field").eq("campaign_id", id).eq("kind", "unverified_claim").eq("status", "open");
+    expect(flags!.map((flag) => flag.field)).toContain("02-111-1111");
+  });
+
   it("drafts only once the campaign's facts have been checked", async () => {
     const ws = await team("Hold");
     const source = await readSource(ws, "Brochure", BROCHURE);

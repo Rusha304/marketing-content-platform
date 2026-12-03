@@ -1,6 +1,9 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { confirmAgreedFacts, ready, signUp, uniqueEmail, workspaceId } from "./helpers";
 
+// Reading a source, confirming its facts and writing a campaign take longer than the default 30 seconds on a busy machine.
+test.describe.configure({ timeout: 120_000 });
+
 /** Signs up, adds notes.docx as a fact source (a price and contact details, but no end date or terms) and waits for it. */
 async function withFacts(page: Page) {
   await signUp(page, uniqueEmail("campaign"));

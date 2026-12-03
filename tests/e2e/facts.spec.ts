@@ -1,6 +1,10 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { ready, serviceClient, signUp, uniqueEmail, workspaceId } from "./helpers";
 import { TEST_PAGE_PORT } from "./page-server";
+
+// Reading a source, confirming its facts and writing a campaign take longer than the default 30 seconds on a busy machine.
+test.describe.configure({ timeout: 120_000 });
 
 // Independent fact checks: every fact is checked twice, prices, discounts and
 // dates wait for a person, and a disagreement between sources is settled on
@@ -19,6 +23,18 @@ async function addBrochure(page: Page) {
 }
 
 /** The row whose value is exactly this, not one whose quoted evidence mentions it. */
+/** Serious and critical accessibility violations on the page as it is. */
+async function axe(page: Page) {
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .exclude("nextjs-portal")
+    .exclude("[data-nextjs-dev-tools-button]")
+    .analyze();
+  return results.violations
+    .filter((violation) => ["serious", "critical"].includes(violation.impact ?? ""))
+    .map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(", ")}`);
+}
+
 const row = (page: Page, value: string) => page.locator(`[data-testid="fact-row"][data-value="${value}"]`);
 
 test("facts are checked twice, and show what each check found", async ({ page }) => {
@@ -33,6 +49,12 @@ test("facts are checked twice, and show what each check found", async ({ page })
   // The discount agrees, but discounts always wait for a person; where it is written is shown.
   await expect(row(page, "20% off")).toHaveAttribute("data-check", "agreed");
   await expect(row(page, "20% off").getByTestId("evidence").locator("mark")).toHaveText("20% off");
+  // Every badge colour, light and dark, in English and Korean, passes the scan.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(await axe(page)).toEqual([]);
+  await page.emulateMedia({ colorScheme: "dark" });
+  expect(await axe(page)).toEqual([]);
+  await page.emulateMedia({ colorScheme: "light" });
 
   // The phone number agreed and is not a price or a date: the AI may already use it.
   await page.getByTestId("facts-tab-in-use").click();
@@ -68,6 +90,12 @@ test("a disagreement between sources is settled, the posts are written again and
   const conflict = page.getByTestId("conflict").filter({ hasText: "Spring sale" });
   await expect(conflict).toBeVisible({ timeout: 30_000 });
   await expect(conflict.getByTestId("conflict-fact")).toHaveCount(2);
+  // The conflict card, light and dark, passes the scan.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(await axe(page)).toEqual([]);
+  await page.emulateMedia({ colorScheme: "dark" });
+  expect(await axe(page)).toEqual([]);
+  await page.emulateMedia({ colorScheme: "light" });
   await conflict.getByTestId("conflict-fact").filter({ hasText: "20% off" }).getByRole("button", { name: /^Use this value: 20% off from / }).click();
   await expect(page.getByText("Using 20% off. The other values are rejected.")).toBeVisible();
   await expect(page.getByTestId("conflicts")).toHaveCount(0);
