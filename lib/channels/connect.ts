@@ -25,7 +25,8 @@ export interface OAuthProvider {
     | { id: "LINKEDIN_CLIENT_ID"; secret: "LINKEDIN_CLIENT_SECRET" }
     | { id: "META_APP_ID"; secret: "META_APP_SECRET" }
     | { id: "INSTAGRAM_APP_ID"; secret: "INSTAGRAM_APP_SECRET" };
-  authorizeUrl(input: { clientId: string; redirectUri: string; state: string; codeChallenge?: string }): string;
+  /** `analytics` also asks for the insights permissions (lib/channels/analytics/graph.ts). */
+  authorizeUrl(input: { clientId: string; redirectUri: string; state: string; codeChallenge?: string; analytics?: boolean }): string;
   /**
    * Trades the code for tokens and reads who connected. Facebook returns one
    * account per Page the person granted; the others return one.

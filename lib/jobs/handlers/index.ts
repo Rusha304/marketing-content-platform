@@ -1,4 +1,5 @@
 import type { Database } from "@/lib/db/types";
+import { classifyContent, syncAccountMedia, syncMetrics } from "@/lib/jobs/handlers/analytics";
 import { ingestEmbed } from "@/lib/jobs/handlers/embed";
 import { ingestExtract } from "@/lib/jobs/handlers/extract";
 import { ingestFacts } from "@/lib/jobs/handlers/facts";
@@ -22,4 +23,7 @@ export const handlers: Record<JobType, JobHandler> = {
   verify_claims: verifyClaimsJob,
   publish_post: publishPost,
   refresh_token: refreshToken,
+  sync_account_media: syncAccountMedia,
+  sync_metrics: syncMetrics,
+  classify_content: classifyContent,
 };
