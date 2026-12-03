@@ -182,6 +182,11 @@ test("every main page has no serious or critical accessibility violations, in En
   findings.push(...(await visit(page, `/${ws}/brand`, "brand")));
   findings.push(...(await visit(page, `/${ws}/settings`, "settings")));
   findings.push(...(await visit(page, `/${ws}/settings/members`, "members")));
+  findings.push(...(await visit(page, `/${ws}/settings/approvals`, "approval rules (none)")));
+  await page.getByRole("button", { name: "Dates need an owner" }).click();
+  await page.getByRole("button", { name: "Save rule" }).click();
+  await expect(page.getByTestId("approval-rule-row")).toHaveCount(1);
+  findings.push(...(await scan(page, "approval rules")));
   findings.push(...(await visit(page, `/${ws}/notifications`, "notifications")));
   findings.push(...(await visit(page, `/${ws}/security`, "security")));
 
@@ -196,6 +201,7 @@ test("every main page has no serious or critical accessibility violations, in En
   findings.push(...(await visit(page, reviewUrl, "review (ko)")));
   findings.push(...(await calendar(page, month, "calendar month (ko)")));
   findings.push(...(await calendar(page, week, "calendar week (ko)")));
+  findings.push(...(await visit(page, `/${ws}/settings/approvals`, "approval rules (ko)")));
 
   // The main pages again in the dark theme.
   await page.emulateMedia({ colorScheme: "dark" });
@@ -206,6 +212,7 @@ test("every main page has no serious or critical accessibility violations, in En
   findings.push(...(await calendar(page, month, "calendar month (dark)")));
   findings.push(...(await visit(page, `/${ws}/brand`, "brand (dark)")));
   findings.push(...(await visit(page, `/${ws}/settings/members`, "members (dark)")));
+  findings.push(...(await visit(page, `/${ws}/settings/approvals`, "approval rules (dark)")));
 
   expect(
     findings.map((finding) => `${finding.page}: ${finding.id} (${finding.impact}) ${finding.help} -> ${finding.targets.join(", ")}`),

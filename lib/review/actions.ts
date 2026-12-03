@@ -14,7 +14,18 @@ import { workspaceIdSchema } from "@/lib/validation";
 export interface ReviewResult {
   ok?: boolean;
   versionId?: string;
-  error?: "notAllowed" | "invalidTransition" | "openFlags" | "notChecked" | "busy" | "ownPost" | "locked" | "invalid" | "unexpected";
+  error?: "notAllowed" | "ruleRequiresOwner" | "invalidTransition" | "openFlags" | "notChecked" | "busy" | "ownPost" | "locked" | "invalid" | "unexpected";
+  /** The approval rule that refused the step, when one did. */
+  rule?: string;
+}
+
+/** A step the database refused (and logged) comes back as a result, not an error. */
+type StepResult = { ok: true; version_id?: string } | { ok: false; denied: string; rule?: string };
+
+function refusal(result: StepResult & { ok: false }): ReviewResult {
+  if (result.denied === "own_post") return { error: "ownPost" };
+  if (result.denied === "rule_requires_owner") return { error: "ruleRequiresOwner", rule: result.rule };
+  return { error: "notAllowed" };
 }
 
 const RATIOS = ["1:1", "4:5", "1.91:1", "9:16"] as const;
@@ -55,16 +66,20 @@ async function emailAbout(kind: "review_requested" | "changes_requested" | "appr
   if (!env().RESEND_API_KEY) return;
   const supabase = await createClient();
   const user = await requireUser();
-  const [row, members, campaignRow, workspaceRow] = await Promise.all([
+  const [row, members, campaignRow, workspaceRow, requirements] = await Promise.all([
     supabase.from("post_variants").select("channel, language, submitted_by").eq("id", post).single(),
     supabase.from("workspace_members").select("user_id, role").eq("workspace_id", workspace),
     supabase.from("campaigns").select("name").eq("id", campaign).single(),
     supabase.from("workspaces").select("name").eq("id", workspace).single(),
+    kind === "review_requested" ? supabase.rpc("approval_requirements", { post }) : Promise.resolve(null),
   ]);
   if (!row.data || !members.data) return;
+  // Asked to review: only the roles that may approve this post, as the in-app notification does.
+  const approving = (requirements?.data as { roles?: string[] } | null | undefined)?.roles;
+  if (kind === "review_requested" && !approving) return;
   const recipients =
     kind === "review_requested"
-      ? members.data.filter((member) => member.role === "owner" || member.role === "reviewer").map((member) => member.user_id)
+      ? members.data.filter((member) => approving!.includes(member.role)).map((member) => member.user_id)
       : row.data.submitted_by
         ? [row.data.submitted_by]
         : [];
@@ -113,9 +128,11 @@ export async function movePost(input: unknown): Promise<ReviewResult> {
   }
   const { data, error } = await supabase.rpc("transition_post", { post, to_status: to });
   if (error) return failure(error);
+  const step = data as StepResult | null;
+  if (step && !step.ok) return refusal(step);
   if (to !== "draft") await emailAbout(to === "in_review" ? "review_requested" : to, workspace, campaign, post).catch(() => undefined);
   revalidate(workspace, campaign);
-  return { ok: true, versionId: data ?? undefined };
+  return { ok: true, versionId: step?.ok ? step.version_id : undefined };
 }
 
 /** Opens an approved post for changes again; it will need approving again. */

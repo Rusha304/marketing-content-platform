@@ -12,6 +12,7 @@ import { readDesign } from "@/lib/design/document";
 import { placeholdersIn, unknownTokens, withoutPlaceholders, type ChecklistField } from "@/lib/facts/placeholders";
 import { unmatchedClaims, type CopyField } from "@/lib/facts/verify";
 import type { JobContext } from "@/lib/jobs/runner";
+import { detectSignals } from "@/lib/review/signals";
 
 type PostRow = Database["public"]["Tables"]["post_variants"]["Row"];
 type PostInsert = Database["public"]["Tables"]["post_variants"]["Insert"];
@@ -311,7 +312,14 @@ export async function checkPost({ db, job }: JobContext) {
       .in("field", fitting);
   }
 
-  await db.from("post_variants").update({ checked_at: now() }).eq("id", row.id);
+  // What approval rules look at: does the post state a price, a discount or a date?
+  const signals = detectSignals(text, {
+    cited: context.facts.filter((fact) => cited.has(fact.id)).map((fact) => fact.attribute),
+    facts: context.facts,
+    formTexts: [campaign.name, campaign.key_message, campaign.objective_details].filter((value): value is string => Boolean(value)),
+    supplied,
+  });
+  await db.from("post_variants").update({ checked_at: now(), signals }).eq("id", row.id);
   await finishIfComplete(db, campaign);
 }
 

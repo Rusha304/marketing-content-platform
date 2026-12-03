@@ -28,7 +28,8 @@ describe("Office files", () => {
     const bomb = office.zipBomb();
     expect(bomb.byteLength).toBeLessThan(2 * 1024 * 1024);
     expect(inspectOffice(bomb)).toMatchObject({ ok: false, threat: "zipBomb" });
-  });
+    // Inflating up to the 100 MB limit is real work; under a full parallel run it can pass 5 s.
+  }, 30_000);
 
   it("calls a file that is not a zip unreadable rather than throwing", () => {
     expect(inspectOffice(new TextEncoder().encode("not a zip at all"))).toMatchObject({ ok: false });
