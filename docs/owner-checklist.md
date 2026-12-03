@@ -14,14 +14,16 @@ row and changes nothing else.
 | 4. Microsoft Entra app registration | Single-tenant app, client secret (set a renewal reminder), tenant ID; permissions `openid email profile offline_access` | "Continue with Microsoft", tenant policies, and the cut-off when Entra disables an account | `docs/sso.md` |
 | 5. Meta app permissions | Add `instagram_business_manage_insights` (Instagram) and `read_insights` with `pages_read_engagement` (Facebook Page), then press "Turn on analytics" on the accounts page | Real video imports and views, reach, likes, saves and watch time on the Analytics board | `docs/platforms/instagram.md`, `docs/platforms/facebook.md` |
 | 6. Resend (optional) | A Resend key and a verified sending domain | Invitations, review emails and security alert digests by email | README |
-| 7. Google Safe Browsing key (optional) | A key from Google Cloud | Reputation checks on links, in addition to the offline checks | `docs/decisions.md`, M10 |
+| 7. Google Safe Browsing key (optional, not built) | Nothing yet. The check that would use a key has not been written; links get the offline checks (lookalike domains, odd schemes, known-bad hosts) | Reputation checks on links, once that check is added | `docs/decisions.md`, M10 |
 | 8. LinkedIn Community Management API (optional) | Apply for the product on your LinkedIn app | LinkedIn post metrics; publishing to LinkedIn works without it | `docs/platforms/linkedin.md` |
 
 ## What has been verified, and how
 
 - **Verified for real:** the first Bluesky post was published from this app
-  to your own account. Analytics lists that post; its metrics come from
-  Bluesky's public API at the next scheduled sync, which has not run yet.
+  to your own account. Analytics lists that post, and the six-hourly sync
+  reads its likes, replies and reposts from Bluesky's public API (Bluesky
+  reports no view counts). It sits in the workspace now named "Harbor Bakery
+  (demo) (previous)", which the demo seed keeps because the account is real.
 - **Verified in mock mode, end to end:** everything else. That covers sign-in
   policies and the provider cut-off (through the demo provider), analytics
   imports (through the mock Instagram and Facebook), and the AI tasks
