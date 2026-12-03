@@ -81,3 +81,57 @@ export async function generationQuota(workspace: string) {
   const used = await generationsToday(supabase, workspace);
   return { used, limit: limits.ai.dailyGenerations, left: Math.max(0, limits.ai.dailyGenerations - used) };
 }
+
+/** Claims are stored as the writer returned them; anything else in the column is left out rather than trusted. */
+function claimsOf(value: unknown): { text: string; factId: string | null }[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) =>
+    item && typeof item === "object" && typeof (item as { text?: unknown }).text === "string"
+      ? [{ text: (item as { text: string }).text, factId: typeof (item as { factId?: unknown }).factId === "string" ? (item as { factId: string }).factId : null }]
+      : [],
+  );
+}
+
+/** A campaign's posts in every language, the notes on how each language was written, and the facts the posts cite. */
+export async function getLanguageComparison(workspace: string, id: string) {
+  if (!z.uuid().safeParse(id).success) notFound();
+  const supabase = await createClient();
+  const [campaign, posts, notes] = await Promise.all([
+    supabase.from("campaigns").select("id, name, languages, channels").eq("workspace_id", workspace).eq("id", id).maybeSingle(),
+    supabase
+      .from("post_variants")
+      .select("id, language, channel, headline, caption, hashtags, link, claims")
+      .eq("workspace_id", workspace)
+      .eq("campaign_id", id)
+      .order("language")
+      .order("channel"),
+    supabase.from("campaign_language_notes").select("language, formality, notes").eq("workspace_id", workspace).eq("campaign_id", id),
+  ]);
+  if (campaign.error || posts.error || notes.error) throw new Error("Could not load the campaign's languages");
+  if (!campaign.data) notFound();
+  const rows = posts.data.map((post) => ({ ...post, claims: claimsOf(post.claims) }));
+  const cited = [...new Set(rows.flatMap((post) => post.claims.flatMap((claim) => (claim.factId ? [claim.factId] : []))))].slice(0, 200);
+  const facts = cited.length
+    ? await supabase
+        .from("facts")
+        .select("id, subject, attribute, value_text, value_number, currency, value_date")
+        .eq("workspace_id", workspace)
+        .in("id", cited)
+        .order("created_at")
+    : { data: [], error: null };
+  if (facts.error) throw new Error("Could not load the campaign's facts");
+  return {
+    campaign: campaign.data,
+    posts: rows,
+    notes: notes.data,
+    facts: (facts.data ?? []).map((row) => ({
+      id: row.id,
+      subject: row.subject,
+      attribute: row.attribute,
+      valueText: row.value_text,
+      valueNumber: row.value_number === null ? null : Number(row.value_number),
+      currency: row.currency,
+      valueDate: row.value_date,
+    })),
+  };
+}

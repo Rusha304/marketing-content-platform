@@ -12,8 +12,9 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { createCampaign, type CampaignFormState } from "@/lib/campaigns/actions";
 import type { ContentType, Tone } from "@/lib/analytics/taxonomy";
-import { canonicalLanguage, CHANNELS, DESIRED_ACTIONS, MAX_LANGUAGES, MAX_SOURCES, OBJECTIVES, type Channel } from "@/lib/campaigns/model";
+import { canonicalLanguage, CHANNELS, CONTENT_LANGUAGES, DESIRED_ACTIONS, MAX_LANGUAGES, MAX_SOURCES, OBJECTIVES, type Channel } from "@/lib/campaigns/model";
 import { reach } from "@/lib/reach";
+import { cn } from "cn";
 
 export interface SourceOption {
   id: string;
@@ -22,7 +23,7 @@ export interface SourceOption {
   factCount: number;
 }
 
-const BUILT_IN = ["en", "ko"];
+const BUILT_IN: readonly string[] = CONTENT_LANGUAGES;
 
 /** What a recommendation fills in: the person can change all of it. */
 export interface CampaignPrefill {
@@ -194,6 +195,8 @@ export function CampaignForm({
                 name="languages"
                 value={tag}
                 checked={chosen.includes(tag)}
+                // Five at most: one more can be chosen only after one is removed.
+                disabled={!chosen.includes(tag) && all.length >= MAX_LANGUAGES}
                 onChange={(event) =>
                   setChosen((current) => (event.target.checked ? [...current, tag] : current.filter((other) => other !== tag)))
                 }
@@ -204,12 +207,23 @@ export function CampaignForm({
           ))}
         </div>
         <p id={`${id}-languages-help`} className="text-xs text-muted-foreground">
-          {t("form.languagesHelp")}
+          {t("form.languagesHelp")} {t("form.languagesLimit", { max: MAX_LANGUAGES })}
         </p>
+        {all.length >= MAX_LANGUAGES && (
+          <p
+            className={cn("text-xs", all.length > MAX_LANGUAGES ? "text-destructive" : "text-muted-foreground")}
+            role="status"
+            data-testid="languages-full"
+          >
+            {all.length > MAX_LANGUAGES
+              ? t("form.languagesOver", { count: all.length, over: all.length - MAX_LANGUAGES, max: MAX_LANGUAGES })
+              : t("form.languagesFull", { count: all.length })}
+          </p>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-2">
             <Label htmlFor={`${id}-others`}>{t("form.otherLanguages")}</Label>
-            <Input id={`${id}-others`} name="otherLanguages" value={others} onChange={(event) => setOthers(event.target.value)} placeholder="ja, pt-BR" />
+            <Input id={`${id}-others`} name="otherLanguages" value={others} onChange={(event) => setOthers(event.target.value)} placeholder="pt-BR, fr" />
           </div>
           {all.length > 1 && (
             <div className="flex flex-col gap-2">

@@ -1461,6 +1461,124 @@ delimiters: the router's cache key hashes the instructions, so a random
 boundary per call would have to be named in the message, not the
 instructions.
 
+## M14. Content languages and the culture comparison
+
+**Six languages, five a campaign.** Campaigns offer en, ko, es, ja, zh-Hans
+and hi (`CONTENT_LANGUAGES` in `lib/campaigns/model.ts`); any other BCP 47
+tag can still be typed in and is written by the model, with the claim check
+reading its digits. Chinese is `zh-Hans`, not `zh-CN`: the script, not the
+region, decides fonts and line breaking. A campaign has at most five
+languages because each further language is one writing call against the
+free tiers' daily limits; the form says so and disables the remaining boxes
+once five are chosen, and the server refuses a sixth. The workspace default
+language offers the same six; a workspace already set to another tag keeps
+it, shown as its own option.
+
+**The claim check reads each language's own forms.** `lib/facts/verify` is
+now a core plus one file per language, with the passes listed in order in
+`passes.ts`, so a new language adds its patterns where they belong rather
+than at the end. Money as each language writes it (12.999,99 €, 1,299円,
+3.5万元, ₹1,29,999 and ₹1.5 लाख), numbers in Chinese characters, dates,
+weekdays and months, and discounts as written: 8折 is 20% off (the share
+paid, not the share taken), 2割引 is 20% off, 半額 and mitad de precio are
+50%. A numeric date like 3/4 is read day first when the post's language
+writes dates so (`writesDayFirst`). A form the check does not know still
+leaves its digits to be backed, so an unread price is flagged, never passed.
+
+**The offline writer writes natively.** `lib/ai/mock-words` has one file per
+language with its own register and forms (tú in Spanish, です and ます in
+Japanese, आप-form verbs in Hindi), so mock mode shows what each language
+looks like and every post it writes passes the claim check with only the
+facts it cites. The offline extractor reads the same forms, tested on a
+Spanish fixture page.
+
+**Adaptation notes are kept, not trusted.** Drafting and transcreation may
+return a register and up to six notes on what was adapted (tone, numbers and
+dates, call to action, length, and so on); they are stored per campaign and
+language in `campaign_language_notes`, written only by the job runner. A
+model's note is dropped if it states a number, since the copy is where facts
+are checked, and is shown as the model's own English with a line saying so.
+The offline writer stores template keys instead, which the interface
+translates into English and Korean.
+
+**The comparison is measured, not generated.** Campaign › Languages shows up
+to three languages side by side for one channel, chosen in the address so a
+comparison can be shared: the copy, its length as the channel counts it,
+sentences by the language's own segmenter, emoji, hashtags, and the register
+read from words that mark it in that language (です, 해요, usted, 您, आप and
+so on), with those words shown as the reason. "Same fact, different form"
+lines up how each language wrote each fact the posts cite, as the claim
+check reads it (20%, 20 %, 20%オフ, 8折). Nothing on the page calls a model,
+so it is free to open and never invents a figure. The intended register
+from the notes and the register read from the copy are shown separately; when
+they differ, that is worth a reviewer's look.
+
+**Scripts are drawn with their own faces.** Graphics draw Japanese and
+Chinese in Noto Sans JP and SC ahead of the brand kit's Korean fonts, so Han
+characters take their Japanese or Chinese forms, and Devanagari falls back
+to Noto Sans Devanagari (`fontStack(key, text, language)`). The fonts are
+self-hosted Fontsource files in unicode-range slices, so a page downloads
+only the slices its text uses. Line fitting never starts a line with closing
+punctuation, small kana, ー or a danda, and never splits a Devanagari
+conjunct. On pages, `:lang(ja)` and `:lang(zh)` use strict line breaking and
+`:lang(hi)` taller lines.
+
+**Considered and not done.** Asking a model to compare the languages (cost
+per view, and figures it could invent); storing the measures (they are
+cheap to compute from the copy and would go stale on every edit);
+right-to-left languages (none of the six; the layout would need logical
+properties throughout first).
+
+### After the review
+
+- Spanish copy writes amounts in currencies it has no symbol for with the
+  code ("39.000 KRW"); the check read that as 39 won. A number written the
+  Spanish way before a currency code is now read so in Spanish copy only
+  (in English, 1.500 USD stays a dollar and a half). "12,5 %" is one
+  percentage in any language, so a 5% fact can no longer back it, and the
+  offline extractor reads it as 12.5.
+- A link followed by a danda ("…/terms।") ends at the danda.
+- The offline extractor reads 割 as a discount only with 引 or オフ
+  (お客様の8割 is 80% of customers), and tells a start date from an end
+  date by the word right after it (4月1日から, 3월 1일부터, 1 मार्च से).
+- The offline writer writes 折 only when it reads back exactly (33.33% off
+  stays a percentage). Languages it writes with English sentences get no
+  notes rather than English's, and English's register is casual, as its
+  copy reads.
+- Graphics take the post's language from the scene, so a Japanese post's
+  kanji-only headline (期間限定) is drawn in Noto Sans JP, not SC. Lines
+  never start with 〜, ・ or a doubled mark either.
+- The comparison counts emoji as a reader sees them (one per family or
+  flag, none for ™ or ®), reads Korean endings followed by an emoji or "~",
+  no longer takes "compra" and "reserva" for tú imperatives, and reads
+  Hindi markers as whole words (करोड़ is not करो). Placeholders show as
+  chips, a language named twice in the address is one column, and the fact
+  table can be scrolled from the keyboard.
+- Japanese and Chinese inside the Korean interface break between
+  characters again (keep-all no longer carries over).
+- The form shows how many languages are chosen and, when typed tags go
+  past five, how many to remove.
+- Numbers the check misread: in Spanish copy, 10.000, 39,5, "2 millones"
+  and "5 mil" are read as Spanish writes them; Hindi हज़ार after digits is
+  a thousand; every Hindi number word to a hundred is read, lakh and crore
+  as magnitudes, and any other word where a number goes ("कई लाख रुपये")
+  is flagged as unread rather than skipped; 2割5分 is 25%.
+- The reader kept only the first mark on a letter, so Devanagari words with
+  two (हज़ार, पाँच) never matched. A letter now keeps all its marks.
+- A bare-domain pattern let a run of digit labels ("1.0.1.0…") be read two
+  ways each, so a hundred characters took minutes (this predates M14). A
+  label of Korean, Japanese or Chinese now needs one such character, and the
+  same input takes milliseconds.
+- A second, bounded review of the claim check found more forms it did not
+  read, now read: Hindi fractions (डेढ़ सौ, ढाई हज़ार, साढ़े 3 लाख, पौने दो
+  सौ), Spanish "1.500 millones" and "un millón", "un" as an article ("un
+  diecinueve por ciento" is 19%), the ordinal day "1º de abril", Chinese
+  9块9, 两块五 and 一元, 三成 as 30% off, and percentages in Han numerals
+  (五パーセント). Number words in other spellings remain the weakest part:
+  where a word stands in a number's place and cannot be read, it is
+  flagged, but a language's rarer idioms may still be read as a smaller
+  claim.
+
 ## M15. Content types
 
 **Taxonomy.** Eight types (informative, entertaining, inspirational,

@@ -34,6 +34,16 @@ interface Found {
   date: string;
 }
 
+const MONTHS_ES: Record<string, number> = {
+  enero: 1, febrero: 2, marzo: 3, abril: 4, mayo: 5, junio: 6, julio: 7, agosto: 8, septiembre: 9, setiembre: 9,
+  octubre: 10, noviembre: 11, diciembre: 12,
+};
+// Hindi months as Intl writes them, and the common other spellings.
+const MONTHS_HI: Record<string, number> = {
+  जनवरी: 1, फ़रवरी: 2, फरवरी: 2, मार्च: 3, अप्रैल: 4, मई: 5, जून: 6, जुलाई: 7, अगस्त: 8, सितंबर: 9, सितम्बर: 9,
+  अक्टूबर: 10, अक्तूबर: 10, नवंबर: 11, नवम्बर: 11, दिसंबर: 12, दिसम्बर: 12,
+};
+
 function findDates(text: string): Found[] {
   const found: Found[] = [];
   const add = (index: number, raw: string, date: string | null) => {
@@ -53,15 +63,30 @@ function findDates(text: string): Found[] {
     const month = MONTHS[m[2]!.toLowerCase()];
     if (month) add(m.index, m[0], validDate(+m[3]!, month, +m[1]!));
   }
+  // 31 de marzo de 2027
+  for (const m of text.matchAll(/(\d{1,2})\s+de\s+([A-Za-zé]+)\s+(?:de|del)\s+(\d{4})/gi)) {
+    const month = MONTHS_ES[m[2]!.toLowerCase()];
+    if (month) add(m.index, m[0], validDate(+m[3]!, month, +m[1]!));
+  }
+  // 2027年3月31日, 2027年3月31号
+  for (const m of text.matchAll(/(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]/g)) {
+    add(m.index, m[0], validDate(+m[1]!, +m[2]!, +m[3]!));
+  }
+  // 31 मार्च 2027
+  for (const m of text.matchAll(/(\d{1,2})\s+([\u0900-\u097F]+)\s+(\d{4})/g)) {
+    const month = MONTHS_HI[m[2]!];
+    if (month) add(m.index, m[0], validDate(+m[3]!, month, +m[1]!));
+  }
   return found.sort((a, b) => a.index - b.index);
 }
 
-const CURRENCY_SYMBOLS: Record<string, string> = { "₩": "KRW", $: "USD", "€": "EUR", "£": "GBP", "¥": "JPY" };
+const CURRENCY_SYMBOLS: Record<string, string> = { "₩": "KRW", $: "USD", "€": "EUR", "£": "GBP", "¥": "JPY", "₹": "INR" };
+const CURRENCY_WORDS: Record<string, string> = { 원: "KRW", 円: "JPY", 元: "CNY", रुपये: "INR", रुपए: "INR" };
 
 function findPrices(text: string): { index: number; text: string; amount: number; currency: string }[] {
   const out: { index: number; text: string; amount: number; currency: string }[] = [];
   const amount = (raw: string) => Number(raw.replace(/,/g, ""));
-  for (const m of text.matchAll(/([₩$€£¥])\s?(\d[\d,]*(?:\.\d+)?)/g)) {
+  for (const m of text.matchAll(/([₩$€£¥₹])\s?(\d[\d,]*(?:\.\d+)?)/g)) {
     out.push({ index: m.index, text: m[0], amount: amount(m[2]!), currency: CURRENCY_SYMBOLS[m[1]!]! });
   }
   for (const m of text.matchAll(/(\d[\d,]*(?:\.\d+)?)\s?(원|KRW|USD|EUR)(?![A-Za-z])/g)) {
@@ -72,12 +97,23 @@ function findPrices(text: string): { index: number; text: string; amount: number
       currency: m[2] === "원" ? "KRW" : m[2]!,
     });
   }
+  // Spanish, with the euro after the number: 25 €, 1.299,99 €.
+  for (const m of text.matchAll(/(?<![\d.,])(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?)\s?€/g)) {
+    out.push({ index: m.index, text: m[0], amount: Number(m[1]!.replace(/\./g, "").replace(",", ".")), currency: "EUR" });
+  }
+  // Yen, yuan and rupees written after the number: 1,299円, 1,299元, 1,299 रुपये; and रु 499 before it.
+  for (const m of text.matchAll(/(\d[\d,]*(?:\.\d+)?)\s?(円|元|रुपये|रुपए)/g)) {
+    out.push({ index: m.index, text: m[0], amount: amount(m[1]!), currency: CURRENCY_WORDS[m[2]!]! });
+  }
+  for (const m of text.matchAll(/रु\.?\s?(\d[\d,]*(?:\.\d+)?)/g)) {
+    out.push({ index: m.index, text: m[0], amount: amount(m[1]!), currency: "INR" });
+  }
   return out.filter((p) => Number.isFinite(p.amount)).sort((a, b) => a.index - b.index);
 }
 
 /** The words just before a match, as a best-effort subject. */
 function subjectBefore(text: string, index: number): string {
-  const line = text.slice(0, index).split(/[\n.!?。]/).at(-1) ?? "";
+  const line = text.slice(0, index).split(/[\n.!?。！？।]/).at(-1) ?? "";
   const words = line
     .replace(/[:\-–—|]+\s*$/, "")
     .trim()
@@ -103,25 +139,38 @@ export function mockExtractFacts(chunks: { ordinal: number; content: string }[])
         confidence: 0.9,
       });
     }
-    for (const m of content.matchAll(/(\d{1,2}(?:\.\d+)?)\s?%\s*(?:off|discount|할인)?/gi)) {
+    // 20%, 12.5%, and 12,5 % as Spanish writes it.
+    for (const m of content.matchAll(/(?<![\d.,])(\d{1,2}(?:[.,]\d+)?)\s?%\s*(?:off|discount|할인)?/gi)) {
       facts.push({
         ...base,
         subject: subjectBefore(content, m.index),
         attribute: "discount",
         valueText: m[0].trim(),
-        valueNumber: Number(m[1]),
+        valueNumber: Number(m[1]!.replace(",", ".")),
         confidence: 0.85,
       });
     }
+    // 8折 is 20% off, 2割引 is 20% off: the value is what comes off.
+    for (const m of content.matchAll(/(?<![\d.])(\d(?:\.\d)?)\s?折/g)) {
+      facts.push({ ...base, subject: subjectBefore(content, m.index), attribute: "discount", valueText: m[0], valueNumber: Math.round((10 - Number(m[1])) * 100) / 10, confidence: 0.85 });
+    }
+    // Only with 引 or オフ: お客様の8割 is 80% of customers, not a discount.
+    for (const m of content.matchAll(/(?<![\d.])(\d)\s?割(?:引き?|オフ)/g)) {
+      facts.push({ ...base, subject: subjectBefore(content, m.index), attribute: "discount", valueText: m[0], valueNumber: Number(m[1]) * 10, confidence: 0.85 });
+    }
     for (const date of findDates(content)) {
       const context = content.slice(Math.max(0, date.index - 40), date.index).toLowerCase();
-      const attribute = /(until|ends?|through|expires?|까지|마감|종료)/.test(
-        context + content.slice(date.index + date.text.length, date.index + date.text.length + 12),
-      )
-        ? "promo_end_date"
-        : /(from|starts?|begins?|부터|시작)/.test(context)
-          ? "promo_start_date"
-          : "other";
+      const after = content.slice(date.index + date.text.length, date.index + date.text.length + 12);
+      // Korean, Japanese, Chinese and Hindi mark a date after it (4月1日から, 3월 31일까지, 31 मार्च तक);
+      // the word right after the date decides, so 4月1日から4月30日まで starts on the 1st.
+      const startsAfter = /^\s?(부터|から|より|起|से)/.test(after);
+      const endsAfter = /^\s?(까지|마감|종료|まで|迄|截止|为止|止|तक)/.test(after);
+      const attribute =
+        !startsAfter && (endsAfter || /(until|ends?|through|expires?|마감|종료|hasta|termina|截止)/i.test(context))
+          ? "promo_end_date"
+          : startsAfter || /(from|starts?|begins?|시작|desde)/i.test(context)
+            ? "promo_start_date"
+            : "other";
       facts.push({
         ...base,
         subject: subjectBefore(content, date.index),

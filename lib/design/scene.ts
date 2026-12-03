@@ -88,4 +88,6 @@ export interface Scene {
   background: string;
   /** Drawn in order: later layers sit on top. */
   layers: Layer[];
+  /** The post's BCP 47 tag, so Han characters take the face of the post's script (Japanese or Chinese). */
+  language?: string;
 }

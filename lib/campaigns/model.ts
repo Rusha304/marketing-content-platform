@@ -24,8 +24,16 @@ export function defaultTemplate(format: PostFormat, hasImage: boolean): Template
   return hasImage ? "photo-overlay" : "announcement";
 }
 
-/** At most this many languages per campaign; the first is the one drafted first. */
+/** At most this many languages per campaign; the first is the one drafted first. Each costs one writing call. */
 export const MAX_LANGUAGES = 5;
+
+/**
+ * The content languages offered, each written natively offline too. Chinese
+ * is zh-Hans: the script, not the region, decides fonts and line breaking.
+ * Any other BCP 47 tag can still be typed in.
+ */
+export const CONTENT_LANGUAGES = ["en", "ko", "es", "ja", "zh-Hans", "hi"] as const;
+export type ContentLanguage = (typeof CONTENT_LANGUAGES)[number];
 /** The most sources one campaign can draw on (create_campaign enforces it too). */
 export const MAX_SOURCES = 50;
 

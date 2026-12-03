@@ -49,8 +49,20 @@ const SHRINK = 0.04;
 
 const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
+/**
+ * The text's user-perceived characters. A Devanagari consonant joined to the
+ * next by a virama ("क्ष", "स्त्री") is one cluster even where a runtime's
+ * segmenter predates Unicode's conjunct rule, so a line never breaks inside it.
+ */
 function graphemes(text: string): string[] {
-  return Array.from(graphemeSegmenter.segment(text), (part) => part.segment);
+  const parts: string[] = [];
+  for (const { segment } of graphemeSegmenter.segment(text)) {
+    const previous = parts.at(-1);
+    if (previous !== undefined && /\u094D[\u200C\u200D]?$/.test(previous) && /^[\u0915-\u0939\u0958-\u095F]/.test(segment)) {
+      parts[parts.length - 1] = previous + segment;
+    } else parts.push(segment);
+  }
+  return parts;
 }
 
 // Japanese and Chinese may break between any two characters. Script
@@ -58,10 +70,20 @@ function graphemes(text: string): string[] {
 // Hangul is left out on purpose: Korean wraps only at spaces.
 const CJK = /^[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}]/u;
 
-/** Never starts a line. */
-const CLOSING = new Set([..."。、，．！？）」』】〕〉》｝］：；々ゝゞヽヾ…‥,.!?)]}:;"]);
+/**
+ * Never starts a line: closing punctuation, and as Japanese strict line
+ * breaking asks (CSS line-break: strict), small kana, the long vowel mark
+ * and iteration marks; the Hindi full stops (danda) too.
+ */
+const CLOSING = new Set([
+  ..."。、，．！？）」』】〕〉》｝］：；々ゝゞヽヾ…‥,.!?)]}:;",
+  ..."ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶㇰㇱㇲㇳㇴㇵㇶㇷㇸㇹㇺㇻㇼㇽㇾㇿーｰ",
+  ..."”’»％‰℃°।॥",
+  // Wave dashes, hyphens and middle dots (4月1日〜4月30日, ヨガ・ピラティス), and doubled marks.
+  ..."〜～゠‐–・･‼⁇⁈⁉",
+]);
 /** Never ends a line. */
-const OPENING = new Set([..."（「『【〔〈《｛［([{"]);
+const OPENING = new Set([..."（「『【〔〈《｛［([{“‘«"]);
 
 // Runs of white space other than newlines (and the no-break spaces) become one space.
 const SPACES = /[^\S\n   ]+/g;

@@ -1,14 +1,14 @@
 "use client";
 
-import { useTranslations } from "next-intl";
-import { useActionState, useId } from "react";
+import { useLocale, useTranslations } from "next-intl";
+import { useActionState, useId, useMemo } from "react";
 import { FormMessage } from "@/components/app/form-message";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { updateWorkspace } from "@/lib/workspaces/actions";
-import { LOCALES } from "@/lib/validation";
+import { CONTENT_LANGUAGES } from "@/lib/campaigns/model";
 
 export function GeneralForm({
   workspace,
@@ -22,6 +22,8 @@ export function GeneralForm({
   const t = useTranslations();
   const [state, action, pending] = useActionState(updateWorkspace, {});
   const id = useId();
+  const locale = useLocale();
+  const names = useMemo(() => new Intl.DisplayNames([locale], { type: "language" }), [locale]);
 
   return (
     <form action={action} className="flex max-w-md flex-col gap-4">
@@ -67,14 +69,14 @@ export function GeneralForm({
             name="default_language"
             defaultValue={workspace.defaultLanguage}
           >
-            {!(LOCALES as readonly string[]).includes(workspace.defaultLanguage) && (
+            {!(CONTENT_LANGUAGES as readonly string[]).includes(workspace.defaultLanguage) && (
               <option value={workspace.defaultLanguage} lang={workspace.defaultLanguage}>
                 {workspace.defaultLanguage}
               </option>
             )}
-            {LOCALES.map((locale) => (
-              <option key={locale} value={locale} lang={locale}>
-                {t(`common.languages.${locale}`)}
+            {CONTENT_LANGUAGES.map((tag) => (
+              <option key={tag} value={tag}>
+                {names.of(tag) ?? tag}
               </option>
             ))}
           </NativeSelect>

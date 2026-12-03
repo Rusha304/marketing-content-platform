@@ -803,7 +803,7 @@
       },
       "objectiveDetails": "목표에 대해 더 적을 내용 (선택)",
       "languages": "언어",
-      "languagesHelp": "영어는 항상 쓸 수 있고 한국어는 모두 지원합니다. 다른 언어는 ja, pt-BR 같은 태그로 추가하세요. 모두 다섯 개까지입니다.",
+      "languagesHelp": "이 여섯 언어는 모두 지원합니다. 다른 언어는 pt-BR, fr 같은 태그로 추가하세요.",
       "otherLanguages": "다른 언어 (선택)",
       "firstLanguage": "먼저 쓸 언어",
       "channels": "채널",
@@ -834,6 +834,9 @@
         "tooManySources": "자료는 50개까지 고를 수 있습니다."
       },
       "sourcesLimit": "준비된 자료가 50개보다 많습니다. 50개까지 골라 주세요.",
+      "languagesLimit": "캠페인 하나에 언어는 최대 {max}개입니다. 언어마다 따로 쓰므로 AI 작성 호출을 한 번씩 씁니다.",
+      "languagesFull": "언어를 {count, number}개 골랐습니다. 다른 언어를 고르려면 하나를 빼세요.",
+      "languagesOver": "언어를 {count, number}개 골랐습니다. {max, number}개 이내가 되도록 {over, number}개를 빼세요.",
       "fromRecommendation": "추천에서 시작한 캠페인입니다: {subject}. 추천이 가리키는 항목을 아래에 채웠으며 자유롭게 바꿀 수 있습니다.",
       "suggestedSlots": "이 유형의 성과가 좋았던 시간: {times}."
     },
@@ -965,6 +968,93 @@
       "awaitingAsk": "소유자나 편집자가 사실 정보에서 확인할 수 있습니다.",
       "confirmedSinceSupply": "게시물을 쓴 뒤에 사실 정보에서 확인되었습니다. 여기에 입력하면 반영됩니다.",
       "confirmedSinceAsk": "게시물을 쓴 뒤에 사실 정보에서 확인되었습니다. 소유자나 편집자가 입력하거나 게시물을 다시 쓸 수 있습니다."
+    },
+    "languages": {
+      "tab": "언어",
+      "postsTab": "게시물",
+      "tabsLabel": "캠페인 보기",
+      "title": "언어별 비교",
+      "description": "같은 게시물을 언어별로 나란히 보고, 측정한 값과 각 언어를 그렇게 쓴 이유를 함께 봅니다.",
+      "pick": "비교할 언어",
+      "pickHelp": "두세 개를 고르세요.",
+      "channel": "채널",
+      "compare": "비교",
+      "onlyOne": "이 캠페인은 한 언어로만 썼습니다. 새 캠페인에서 언어를 추가하면 비교할 수 있습니다.",
+      "noPost": "이 언어로 쓴 이 채널의 게시물이 아직 없습니다.",
+      "measures": {
+        "title": "본문에서 측정한 값",
+        "length": "{max, number}자 중 {length, number}자",
+        "sentences": "{count, plural, other {#문장}}",
+        "emoji": "{count, plural, =0 {이모지 없음} other {이모지 #개}}",
+        "hashtags": "{count, plural, =0 {해시태그 없음} other {해시태그 #개}}",
+        "register": "말투: {level}",
+        "registerFrom": "근거:",
+        "overLimit": "길이 제한을 넘음"
+      },
+      "formality": {
+        "casual": "친근함",
+        "neutral": "중립",
+        "polite": "공손함",
+        "formal": "격식"
+      },
+      "facts": {
+        "title": "같은 사실, 다른 표현",
+        "description": "게시물이 인용한 각 사실을 언어마다 어떻게 썼는지, 사실 확인 기능이 읽은 그대로 보여 줍니다.",
+        "fact": "사실",
+        "none": "언급 없음"
+      },
+      "why": {
+        "title": "이렇게 쓴 이유",
+        "written": "의도한 말투: {level}",
+        "byModel": "AI 모델이 영어로 쓴 메모",
+        "none": "이 언어에 대한 메모가 없습니다."
+      },
+      "aspects": {
+        "tone": "어조",
+        "formality": "격식",
+        "cta": "행동 유도",
+        "numbers_dates": "숫자와 날짜",
+        "imagery": "이미지",
+        "humor": "유머",
+        "holidays": "기념일",
+        "length": "길이",
+        "hashtags": "해시태그"
+      },
+      "notes": {
+        "en": {
+          "tone": "혜택을 먼저 내세우는 직접적이고 친근한 어조입니다.",
+          "numbersDates": "가격은 통화 기호를 앞에, 날짜는 월, 일, 연도 순으로 씁니다.",
+          "cta": "끝에 짧은 명령형 행동 유도 문구를 둡니다."
+        },
+        "ko": {
+          "formality": "친근한 매장 안내에 맞는 해요체를 쓰고, 격식을 갖출 때는 합니다체를 씁니다.",
+          "numbersDates": "원은 숫자 뒤에, 날짜는 연, 월, 일 순으로 씁니다.",
+          "length": "조사를 붙여 쓰므로 같은 내용이 영어보다 짧습니다."
+        },
+        "es": {
+          "formality": "소셜 미디어에서 대부분의 브랜드가 쓰는 tú(친근한 2인칭)를 쓰고, 격식을 갖출 때는 usted를 씁니다.",
+          "numbersDates": "소수점은 쉼표, 천 단위는 마침표로 쓰고, 퍼센트 기호 앞을 띄우며 날짜는 글로 풀어 씁니다.",
+          "cta": "행동 유도 문구를 여는 느낌표와 닫는 느낌표로 감쌉니다.",
+          "length": "스페인어는 영어보다 길어서 세부 내용을 짧게 씁니다."
+        },
+        "ja": {
+          "formality": "공손한 です·ます체를 쓰고, 격식을 갖출 때만 겸양어를 씁니다.",
+          "numbersDates": "엔은 숫자 뒤에, 할인은 オフ로, 날짜는 연, 월, 일 순으로 씁니다.",
+          "cta": "지시하기보다 권하는 부드러운 행동 유도 문구를 씁니다.",
+          "length": "전각 문장 부호를 쓰고, 문장 부호로 줄을 시작하지 않습니다."
+        },
+        "zh": {
+          "numbersDates": "할인은 내는 가격의 비율(折)로, 위안은 숫자 뒤에 씁니다.",
+          "tone": "중국어 판매 게시물에서 흔히 쓰는 관용구를 씁니다.",
+          "formality": "중립적인 말투이며, 격식을 갖출 때는 您과 정중한 관용구를 씁니다.",
+          "length": "전각 문장 부호를 쓰고, 문장 부호로 줄을 시작하지 않습니다."
+        },
+        "hi": {
+          "formality": "고객에게 쓰는 존중의 आप 형태로 씁니다(करें, जानें 등).",
+          "numbersDates": "루피는 인도식 자릿수(락)로, 날짜는 일, 월, 연도 순으로 씁니다.",
+          "length": "문장은 단다(।)로 끝내고, 문자 부호가 많아 줄 간격을 넓게 둡니다."
+        }
+      }
     }
   },
   "design": {

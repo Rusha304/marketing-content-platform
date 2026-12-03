@@ -3,6 +3,7 @@ import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { RetryCampaign, StopUsingFact, WriteAgain } from "@/components/campaigns/campaign-actions";
 import { CampaignStatus } from "@/components/campaigns/campaign-status";
+import { CampaignViews } from "@/components/campaigns/campaign-views";
 import { PostCard } from "@/components/campaigns/post-card";
 import { PostGraphic } from "@/components/design/post-graphic";
 import { ContentTypeBadge } from "@/components/insights/content-type-badge";
@@ -90,6 +91,7 @@ export default async function CampaignPage({ params }: PageProps<"/[workspace]/c
           {t("quota", { left: quota.left, limit: quota.limit })}
         </p>
       </header>
+      {campaign.languages.length > 1 && <CampaignViews workspace={workspace.id} campaign={campaign.id} current="posts" />}
 
       {campaign.status === "generating" && (
         <p className="text-sm text-muted-foreground" role="status">

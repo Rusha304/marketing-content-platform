@@ -247,6 +247,22 @@
   :lang(ko) :where(h1, h2, h3) {
     letter-spacing: 0;
   }
+  /* Japanese and Chinese: no line may start with closing punctuation or a small kana,
+     and lines break between characters, even inside a Korean page that keeps words whole. */
+  :lang(ja),
+  :lang(zh) {
+    word-break: normal;
+    line-break: strict;
+  }
+  :lang(ja) :where(h1, h2, h3),
+  :lang(zh) :where(h1, h2, h3),
+  :lang(hi) :where(h1, h2, h3) {
+    letter-spacing: 0;
+  }
+  /* Devanagari's marks above and below the line need taller lines. */
+  :lang(hi) {
+    line-height: 1.8;
+  }
 }
 
 /* The hero enters once: the headline rises, the rest follows. Reduced motion shows the last frame. */

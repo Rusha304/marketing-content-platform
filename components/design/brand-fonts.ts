@@ -9,3 +9,10 @@ import "@fontsource/nanum-myeongjo/400.css";
 import "@fontsource/nanum-myeongjo/700.css";
 import "@fontsource/gowun-dodum/400.css";
 import "@fontsource/black-han-sans/400.css";
+// Faces for scripts the kit's fonts lack or draw in Korean forms (see scriptFallback in lib/design/fonts.ts).
+import "@fontsource/noto-sans-jp/400.css";
+import "@fontsource/noto-sans-jp/700.css";
+import "@fontsource/noto-sans-sc/400.css";
+import "@fontsource/noto-sans-sc/700.css";
+import "@fontsource/noto-sans-devanagari/400.css";
+import "@fontsource/noto-sans-devanagari/700.css";

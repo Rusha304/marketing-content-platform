@@ -32,10 +32,30 @@ const GENERIC: Record<FontCategory, string> = {
   display: "sans-serif",
 };
 
-/** A CSS font-family value with a generic fallback. */
-export function fontStack(key: FontKey): string {
+/**
+ * The face a text needs besides the brand kit's, by the script it is written
+ * in, and whether it goes first. The kit's fonts are Korean: they cover Latin
+ * and Hangul, and their Han characters and kana have Korean forms, so
+ * Japanese and Chinese text is drawn in Noto Sans JP or SC first (Latin
+ * letters in it too), while Devanagari, which no kit font has, falls back to
+ * Noto Sans Devanagari after the kit's font. `language` decides for text that
+ * is all Han characters, which Japanese and Chinese share.
+ */
+export function scriptFallback(text: string, language?: string): { family: string; first: boolean } | null {
+  const primary = language?.trim().toLowerCase().split(/[-_]/)[0];
+  if (primary === "ja" || /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text)) return { family: "Noto Sans JP", first: true };
+  if (primary === "zh" || (/\p{Script=Han}/u.test(text) && !/\p{Script=Hangul}/u.test(text))) return { family: "Noto Sans SC", first: true };
+  if (primary === "hi" || /\p{Script=Devanagari}/u.test(text)) return { family: "Noto Sans Devanagari", first: false };
+  return null;
+}
+
+/** A CSS font-family value for drawing `text` in the kit's font, with its script's face and a generic fallback. */
+export function fontStack(key: FontKey, text = "", language?: string): string {
   const font = brandFont(key);
-  return `"${font.family}", ${GENERIC[font.category]}`;
+  const brand = `"${font.family}"`;
+  const extra = scriptFallback(text, language);
+  const families = extra ? (extra.first ? [`"${extra.family}"`, brand] : [brand, `"${extra.family}"`]) : [brand];
+  return `${families.join(", ")}, ${GENERIC[font.category]}`;
 }
 
 /** The heaviest weight the font ships that does not exceed `wanted`. */

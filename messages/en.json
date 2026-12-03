@@ -803,7 +803,7 @@
       },
       "objectiveDetails": "More about the objective (optional)",
       "languages": "Languages",
-      "languagesHelp": "English is always available and Korean is fully supported. Add other languages as tags such as ja or pt-BR, up to five in all.",
+      "languagesHelp": "These six are fully supported. Add other languages as tags such as pt-BR or fr.",
       "otherLanguages": "Other languages (optional)",
       "firstLanguage": "Write first in",
       "channels": "Channels",
@@ -834,6 +834,9 @@
         "tooManySources": "Choose at most 50 sources."
       },
       "sourcesLimit": "You have more than 50 ready sources; choose up to 50.",
+      "languagesLimit": "At most {max} languages per campaign: each language is written separately, which uses one AI writing call.",
+      "languagesFull": "You've chosen {count, number} languages. Remove one to choose another.",
+      "languagesOver": "You've chosen {count, number} languages. Remove {over, plural, one {# language} other {# languages}} to stay within {max, number}.",
       "fromRecommendation": "Started from a recommendation: {subject}. What it names is filled in below; change anything you like.",
       "suggestedSlots": "Times that did best for this: {times}."
     },
@@ -965,6 +968,93 @@
       "awaitingAsk": "An owner or editor can confirm it in Facts.",
       "confirmedSinceSupply": "Confirmed in Facts after these posts were written. Supply it here to use it.",
       "confirmedSinceAsk": "Confirmed in Facts after these posts were written. An owner or editor can supply it or write the posts again."
+    },
+    "languages": {
+      "tab": "Languages",
+      "postsTab": "Posts",
+      "tabsLabel": "Campaign views",
+      "title": "Languages side by side",
+      "description": "The same post in each language, what can be measured in it, and why each was written the way it was.",
+      "pick": "Languages to compare",
+      "pickHelp": "Choose two or three.",
+      "channel": "Channel",
+      "compare": "Compare",
+      "onlyOne": "This campaign is written in one language. Add languages to a new campaign to compare them.",
+      "noPost": "No post for this channel in this language yet.",
+      "measures": {
+        "title": "Measured in the copy",
+        "length": "{length, number} of {max, number} characters",
+        "sentences": "{count, plural, one {# sentence} other {# sentences}}",
+        "emoji": "{count, plural, =0 {No emoji} one {# emoji} other {# emoji}}",
+        "hashtags": "{count, plural, =0 {No hashtags} one {# hashtag} other {# hashtags}}",
+        "register": "Register: {level}",
+        "registerFrom": "read from",
+        "overLimit": "Over the limit"
+      },
+      "formality": {
+        "casual": "Casual",
+        "neutral": "Neutral",
+        "polite": "Polite",
+        "formal": "Formal"
+      },
+      "facts": {
+        "title": "Same fact, different form",
+        "description": "How each language wrote each fact the posts cite, as the claim check reads it.",
+        "fact": "Fact",
+        "none": "Not stated"
+      },
+      "why": {
+        "title": "Why it reads this way",
+        "written": "Intended register: {level}",
+        "byModel": "Written by the model, in English",
+        "none": "No notes for this language."
+      },
+      "aspects": {
+        "tone": "Tone",
+        "formality": "Formality",
+        "cta": "Call to action",
+        "numbers_dates": "Numbers and dates",
+        "imagery": "Imagery",
+        "humor": "Humour",
+        "holidays": "Holidays",
+        "length": "Length",
+        "hashtags": "Hashtags"
+      },
+      "notes": {
+        "en": {
+          "tone": "Direct and friendly, with the offer up front.",
+          "numbersDates": "Prices with the currency sign first and dates as month, day and year.",
+          "cta": "A short imperative call to action at the end."
+        },
+        "ko": {
+          "formality": "Polite 해요체, the register of friendly shop announcements; 합니다체 when formal.",
+          "numbersDates": "Won written after the number and dates as year, month and day.",
+          "length": "No space before particles, so the same message is shorter than in English."
+        },
+        "es": {
+          "formality": "Tú, as most brands address customers on social media; usted when formal.",
+          "numbersDates": "A comma before decimals, a dot between thousands, a space before the percent sign, and dates written out.",
+          "cta": "The call to action framed by opening and closing exclamation marks.",
+          "length": "Spanish runs longer than English, so details are kept short."
+        },
+        "ja": {
+          "formality": "Polite です and ます forms; humble keigo only when formal.",
+          "numbersDates": "Yen after the number, a discount as オフ, and dates as year, month and day.",
+          "cta": "A gentle call to action that invites rather than tells.",
+          "length": "Short lines with full-width punctuation, which no line may start with."
+        },
+        "zh": {
+          "numbersDates": "A discount as the share of the price paid (折) and yuan after the number.",
+          "tone": "Set phrases common in Chinese retail posts.",
+          "formality": "Neutral; 您 and polite set phrases when formal.",
+          "length": "Full-width punctuation, which no line may start with."
+        },
+        "hi": {
+          "formality": "The respectful आप form, as in करें and जानें, used with customers.",
+          "numbersDates": "Rupees in Indian grouping (lakhs) and dates as day, month and year.",
+          "length": "Sentences end with the danda, and lines are set taller for the script's marks."
+        }
+      }
     }
   },
   "design": {

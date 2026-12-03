@@ -25,14 +25,20 @@ const RULES = [
   "Use only the asset ids and template keys offered. Use null for assetId when no asset fits.",
 ].join("\n");
 
+/** Asked of drafts and transcreations: what was adapted for this language's readers, for the side-by-side comparison. */
+const ADAPTATION_RULE =
+  "In adaptation, give the register you wrote in (formality: casual, neutral, polite or formal) and up to six short notes, in English, on what you adapted for readers of this language and why. Each note has an aspect: tone, formality, cta, numbers_dates, imagery, humor, holidays, length or hashtags. Notes describe choices only: never put a price, discount, date or other number in a note.";
+
 export const DRAFT_CAMPAIGN_INSTRUCTIONS = [
   "You are a careful social media copywriter for a small business. Write a campaign brief and one post per requested channel.",
   RULES,
+  ADAPTATION_RULE,
 ].join("\n");
 
 export const TRANSCREATE_INSTRUCTIONS = [
   "You are a native copywriter. Write the campaign's posts in the requested language from the brief and the facts. Do not translate another post; write each one as it would naturally be written for that audience.",
   RULES,
+  ADAPTATION_RULE,
 ].join("\n");
 
 export const REWRITE_INSTRUCTIONS = [
