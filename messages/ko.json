@@ -396,6 +396,58 @@
       "low": "4.5:1 미만, 읽기 어려움"
     }
   },
+  "contentTypes": {
+    "label": "콘텐츠 유형",
+    "tone": "어조",
+    "automatic": "작성기에 맡기기",
+    "noTone": "특별히 정하지 않음",
+    "types": {
+      "informative": "정보형",
+      "entertaining": "재미형",
+      "inspirational": "영감형",
+      "promotional": "홍보형",
+      "announcement": "공지형",
+      "behind_the_scenes": "비하인드",
+      "social_proof": "고객 후기형",
+      "interactive": "참여형"
+    },
+    "descriptions": {
+      "informative": "팁, 방법, 설명을 담아요.",
+      "entertaining": "가볍고 재미있게. 사실은 그대로 유지해요.",
+      "inspirational": "독자가 바라는 것을 응원해요.",
+      "promotional": "혜택과 지금 행동할 이유를 전해요.",
+      "announcement": "새로운 소식과 시작 시점을 알려요.",
+      "behind_the_scenes": "사람, 공간, 만드는 과정을 보여 줘요.",
+      "social_proof": "고객의 목소리를 사실에 있는 내용으로만 전해요.",
+      "interactive": "댓글을 부르는 질문이나 선택지를 던져요."
+    },
+    "tones": {
+      "playful": "발랄하게",
+      "warm": "따뜻하게",
+      "professional": "전문적으로",
+      "bold": "대담하게"
+    },
+    "sources": {
+      "campaign": "캠페인에서 지정",
+      "classifier": "자동으로 감지",
+      "person": "사람이 선택"
+    }
+  },
+  "insights": {
+    "dayparts": {
+      "morning": "오전",
+      "afternoon": "오후",
+      "evening": "저녁",
+      "night": "밤"
+    },
+    "mediaKinds": {
+      "reel": "릴스",
+      "video": "동영상",
+      "image": "이미지",
+      "carousel": "캐러셀",
+      "text": "텍스트"
+    }
+  },
   "assets": {
     "title": "소재",
     "description": "자료실의 이미지와 영상으로, 디자인에 쓰입니다. 디자인은 설명을 보고 이미지를 고르므로 중요한 점을 적어 두세요.",

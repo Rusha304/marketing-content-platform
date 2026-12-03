@@ -396,6 +396,58 @@
       "low": "below 4.5:1, hard to read"
     }
   },
+  "contentTypes": {
+    "label": "Content type",
+    "tone": "Tone",
+    "automatic": "Let the writer choose",
+    "noTone": "No particular tone",
+    "types": {
+      "informative": "Informative",
+      "entertaining": "Entertaining",
+      "inspirational": "Inspirational",
+      "promotional": "Promotional",
+      "announcement": "Announcement",
+      "behind_the_scenes": "Behind the scenes",
+      "social_proof": "Social proof",
+      "interactive": "Interactive"
+    },
+    "descriptions": {
+      "informative": "Tips, how-tos and explanations.",
+      "entertaining": "Light and funny. Facts stay exactly as they are.",
+      "inspirational": "Encouraging, about what readers hope for.",
+      "promotional": "The offer and a reason to act now.",
+      "announcement": "Something new, and when it starts.",
+      "behind_the_scenes": "The people, place or process behind the business.",
+      "social_proof": "What customers say, from your facts only.",
+      "interactive": "A question or choice that invites replies."
+    },
+    "tones": {
+      "playful": "Playful",
+      "warm": "Warm",
+      "professional": "Professional",
+      "bold": "Bold"
+    },
+    "sources": {
+      "campaign": "Set by the campaign",
+      "classifier": "Detected automatically",
+      "person": "Chosen by a person"
+    }
+  },
+  "insights": {
+    "dayparts": {
+      "morning": "Morning",
+      "afternoon": "Afternoon",
+      "evening": "Evening",
+      "night": "Night"
+    },
+    "mediaKinds": {
+      "reel": "Reel",
+      "video": "Video",
+      "image": "Image",
+      "carousel": "Carousel",
+      "text": "Text"
+    }
+  },
   "assets": {
     "title": "Assets",
     "description": "Images and video from your library, for use in designs. Designs pick images by their description, so describe what matters.",
