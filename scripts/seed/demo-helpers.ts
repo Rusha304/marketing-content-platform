@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { RetryLaterError } from "@/lib/jobs/errors";
 import { handlers } from "@/lib/jobs/handlers";
 import type { Job } from "@/lib/jobs/runner";
@@ -202,4 +203,49 @@ export async function drain(service: Db, ws: string, timeoutMs = 180_000) {
 export function seoulAt(days: number, hour: number, now = new Date()) {
   const seoul = new Date(now.getTime() + 9 * 3_600_000);
   return new Date(Date.UTC(seoul.getUTCFullYear(), seoul.getUTCMonth(), seoul.getUTCDate() + days, hour - 9));
+}
+
+/**
+ * A post that went out at `at`, as the publish job leaves it: a locked
+ * version, a published schedule entry with the network's id, and the post
+ * marked published. The analytics item follows from the schedule entry.
+ */
+export async function publishedEarlier(
+  service: Db,
+  ws: string,
+  { post, account, externalId, caption, at }: { post: string; account: string; externalId: string; caption: string; at: Date },
+) {
+  const hash = createHash("sha256").update(caption).digest("hex");
+  const version = must(
+    await service
+      .from("post_versions")
+      .insert({ workspace_id: ws, post_variant_id: post, version: 1, snapshot: { caption }, content_hash: hash })
+      .select("id")
+      .single(),
+    "lock the published version",
+  ).id;
+  const scheduled = must(
+    await service
+      .from("scheduled_posts")
+      .insert({
+        workspace_id: ws,
+        post_variant_id: post,
+        post_version_id: version,
+        social_account_id: account,
+        scheduled_at: at.toISOString(),
+        idempotency_key: crypto.randomUUID(),
+        status: "publishing",
+      })
+      .select("id")
+      .single(),
+    "schedule the earlier post",
+  ).id;
+  check(
+    await service
+      .from("scheduled_posts")
+      .update({ status: "published", external_post_id: externalId, published_at: at.toISOString() })
+      .eq("id", scheduled),
+    "mark the earlier post published",
+  );
+  check(await service.from("post_variants").update({ status: "published" }).eq("id", post), "mark the post published");
 }

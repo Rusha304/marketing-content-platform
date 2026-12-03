@@ -1,8 +1,9 @@
 # Demo data
 
 `pnpm seed:demo` fills your **local** database with a small, realistic
-workspace so you can click through the whole product (library, campaign,
-review, calendar, accounts) without typing anything first.
+workspace so you can click through the whole product (library, facts,
+campaigns in four languages, review, calendar, accounts, analytics,
+strategies, security) without typing anything first.
 
 > **Local database only.** The seed creates two accounts that share the
 > password `demo-password-123`, which is written here and in the seed's source.
@@ -46,10 +47,13 @@ disconnected.
 | Brand kit | Crust brown, ochre and harbour teal on cream; Black Han Sans for headings, Gowun Dodum for body text; short voice notes |
 | Fact source | "Harbor Bakery spring menu", ready, with four confirmed facts: a ₩6,500 sourdough loaf, 20% off during spring bread week, pre-orders only, and a contact email |
 | Conflicting source | "Spring bread week flyer", ready, whose one fact says 25% off. Its check finds that the menu says 20%, so the Facts page shows a conflict for a person to settle; until then the campaign keeps using the confirmed 20% |
-| Campaign | "Spring bread week", promotion, English and Korean, on Bluesky, LinkedIn, Instagram and Facebook: eight posts written by the mock models |
-| Missing detail | The offer's end date is not in the facts, so generation flags it on every post; the seed supplies it (April 30, 2027 / 2027년 4월 30일) the way a person would, so no flag stays open |
-| Review | Instagram (English) is in review, submitted by the owner: sign in as the reviewer to approve it. Bluesky (English) and Facebook (Korean) were approved by the reviewer. The other five posts are drafts |
-| Accounts | Mock Bluesky and Facebook accounts named "Harbor Bakery" (tokens encrypted like real ones; nothing leaves your machine) |
+| Campaign | "Spring bread week", promotion, in English, Korean, Japanese and Spanish, on Bluesky, LinkedIn, Instagram and Facebook: sixteen posts written by the mock models, each language natively, with adaptation notes on the Languages tab |
+| Missing detail | The offer's end date is not in the facts, so generation flags it on every post; the seed supplies it (April 30, 2027 / 2027년 4월 30일 / 2027年4月30日 / 30 de abril de 2027) the way a person would, so no flag stays open |
+| Review | Instagram (English) is in review, submitted by the owner: sign in as the reviewer to approve it. Bluesky (English) and Facebook (Korean) were approved by the reviewer. The other thirteen posts are drafts |
+| Accounts | Mock Bluesky, Facebook and Instagram accounts named "Harbor Bakery" (tokens encrypted like real ones; nothing leaves your machine) |
+| Analytics | 36 Instagram and 24 Facebook videos imported from the mock accounts with their views, labelled by content type and language |
+| Experiment | "Morning bread: tips or fun?", ended: the same brief as an informative and an entertaining campaign, in English, Korean and Japanese on Instagram and Facebook. Its twelve posts went out three to six weeks ago, so the readout under Strategies > Experiments compares them |
+| Recommendations | Worked out from the measured results, as the nightly run would; the dashboard leads with the strongest |
 | Calendar | Bluesky (English) tomorrow at 10:00 and Facebook (Korean) a week from today at 10:00, Seoul time |
 | Approval rule | "Prices and discounts need an owner": a reviewer cannot approve a post that states the discount |
 | Demo sign-in people | Hana Park (owner) and Mina Seo (editor) sign in with Google (demo), and Daniel Kim (reviewer) with Microsoft (demo), all at harbor-bakery.example.test. Choose "Continue with Google (demo)" or "Continue with Microsoft (demo)" on the sign-in page, then the person. Needs `AUTH_MOCK=1` and `AUTH_MOCK_SECRET` (`pnpm env:local`) |
@@ -69,6 +73,11 @@ the calendar shows a live link.
   Settings, and the calendar.
 - Sign in as the reviewer in another browser profile: the notification and the
   Instagram post waiting for approval.
+- In the campaign, open the Languages tab: up to three languages side by side
+  for one channel, how each wrote the same facts, and why they differ.
+- Analytics: views by content type, the best day and hour, and the
+  leaderboard. Strategies: recommendations (each opens a campaign set up to
+  follow it), comparisons, and the experiment's readout.
 - Sign in as Hana, the owner who uses Google (demo), and under Security
   require Google or Microsoft sign-in for harbor-bakery.example.test. (The
   password owner can't save it: the policy would shut them out too, and the
@@ -84,5 +93,6 @@ SEED_REMOVE=1 pnpm seed:demo
 ```
 
 This deletes every workspace the two demo accounts own, with its rows and
-stored files, then deletes both accounts through the Supabase admin API. It
-touches nothing else.
+stored files, then deletes the demo accounts (the owner, the reviewer and the
+three demo sign-in people) through the Supabase admin API. It refuses while a
+workspace still holds a real connected account, and touches nothing else.

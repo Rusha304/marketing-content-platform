@@ -7,7 +7,7 @@ import type { Database } from "@/lib/db/types";
 import { demoPassword } from "@/lib/auth/mock";
 import { encrypt } from "@/lib/security/crypto";
 import { addMember, createWorkspace, serviceClient, type TestUser } from "@/tests/rls/clients";
-import { check, deleteWorkspaces, drain, ensureUser, keepWorkspacesWithRealAccounts, must, ownedWorkspaces, seoulAt } from "./demo-helpers";
+import { check, deleteWorkspaces, drain, ensureUser, keepWorkspacesWithRealAccounts, must, ownedWorkspaces, publishedEarlier, seoulAt } from "./demo-helpers";
 
 // The local demo: pnpm seed:demo (docs/demo.md). It runs as a vitest test so
 // it shares the RLS tests' setup, which loads .env.local, forces mock AI and
@@ -70,8 +70,11 @@ const FLYER_FACTS: FactSeed[] = [
 ];
 
 /** What a person types for each missing detail, in each language. */
-const SUPPLIED: Record<string, { en: string; ko: string; date?: string }> = {
-  promo_end_date: { en: "April 30, 2027", ko: "2027년 4월 30일", date: "2027-04-30" },
+const SUPPLIED: Record<string, { texts: Record<string, string>; date?: string }> = {
+  promo_end_date: {
+    texts: { en: "April 30, 2027", ko: "2027년 4월 30일", ja: "2027年4月30日", es: "30 de abril de 2027" },
+    date: "2027-04-30",
+  },
 };
 
 const CAMPAIGN = {
@@ -79,11 +82,27 @@ const CAMPAIGN = {
   campaign_audience: "Neighbours and office workers around Mangwon market, Seoul",
   campaign_objective: "promotion",
   campaign_objective_details: "",
-  campaign_languages: ["en", "ko"],
+  campaign_languages: ["en", "ko", "ja", "es"],
   campaign_channels: ["bluesky", "linkedin", "instagram", "facebook"],
   campaign_action: "learn_more",
   campaign_link: "https://harbor-bakery.example.test/spring",
   campaign_message: "Fresh sourdough from the harbor, baked every morning",
+} as const;
+
+// Tips against something fun, from one brief, in three languages on Instagram and
+// Facebook: six posts an arm, enough for the readout (five mature items each).
+const EXPERIMENT = {
+  experiment_name: "Morning bread: tips or fun?",
+  arm_types: ["informative", "entertaining"],
+  arm_names: ["Morning bread: Informative", "Morning bread: Entertaining"],
+  campaign_audience: CAMPAIGN.campaign_audience,
+  campaign_objective: "awareness",
+  campaign_objective_details: "",
+  campaign_languages: ["en", "ko", "ja"],
+  campaign_channels: ["instagram", "facebook"],
+  campaign_action: "learn_more",
+  campaign_link: "https://harbor-bakery.example.test/bread",
+  campaign_message: "How our sourdough gets its crust, every morning at five",
 } as const;
 
 const removing = process.env.SEED_REMOVE === "1";
@@ -191,6 +210,53 @@ it.skipIf(removing)("creates the demo workspace", async () => {
   await schedule(tomorrow, "bluesky", seoulAt(1, 10));
   await schedule(nextWeek, "facebook", seoulAt(7, 10));
 
+  // 9b. A finished experiment: one brief written as tips and as something fun. Each post
+  // went out three to six weeks ago on the mock Instagram and Facebook accounts, the two
+  // arms on alternate days at the same hours, so the readout has mature results to compare.
+  const experiment = must(
+    await owner.client.rpc("start_experiment", { ws, ...EXPERIMENT, source_ids: [source] } as never),
+    "start the experiment",
+  ) as string;
+  await drain(service, ws);
+  const arms = must(
+    await service.from("experiment_arms").select("campaign_id, position").eq("experiment_id", experiment).order("position"),
+    "read the experiment's arms",
+  );
+  // Settled as the main campaign's are: details supplied, nothing left open before they went out.
+  for (const arm of arms) {
+    await supplyMissingDetails(owner, service, arm.campaign_id!);
+    await drain(service, ws);
+    const left = must(
+      await service.from("flags").select("kind, field").eq("campaign_id", arm.campaign_id!).eq("status", "open"),
+      "read the experiment's open flags",
+    );
+    if (left.length) throw new Error(`Experiment flags still open: ${left.map((f) => `${f.kind} ${f.field}`).join(", ")}`);
+  }
+  const armPosts = must(
+    await service
+      .from("post_variants")
+      .select("id, campaign_id, channel, language, caption")
+      .in("campaign_id", arms.map((arm) => arm.campaign_id!))
+      .order("channel")
+      .order("language"),
+    "read the experiment's posts",
+  );
+  for (const [armIndex, arm] of arms.entries()) {
+    const own = armPosts.filter((row) => row.campaign_id === arm.campaign_id);
+    if (own.length < 5) throw new Error(`An experiment arm has ${own.length} posts; its readout needs 5`);
+    for (const [index, row] of own.entries()) {
+      const provider = row.channel as "instagram" | "facebook";
+      await publishedEarlier(service, ws, {
+        post: row.id,
+        account: accounts[provider]!,
+        externalId: `mock-${provider}-experiment-${armIndex}-${String(index).padStart(2, "0")}`,
+        caption: row.caption ?? "",
+        at: seoulAt(-(22 + index * 3 + armIndex), [9, 13, 19][index % 3]!),
+      });
+    }
+  }
+  check(await owner.client.rpc("end_experiment", { experiment }), "end the experiment");
+
   // 10. Analytics: the mock Instagram and Facebook accounts' videos, imported with their views.
   // Queued as the six-hourly schedule does, so reseeding never spends the owner's "Sync now" allowance.
   for (const account of Object.values(accounts).filter((id): id is string => Boolean(id))) {
@@ -199,6 +265,12 @@ it.skipIf(removing)("creates the demo workspace", async () => {
       "queue the accounts' video imports",
     );
   }
+  await drain(service, ws);
+  // Then what the measured results suggest, as the nightly run would work it out.
+  check(
+    await service.rpc("enqueue_job", { ws, job: "compute_recommendations", job_payload: {}, key: `compute_recommendations:${ws}` }),
+    "queue the recommendations",
+  );
   await drain(service, ws);
 
   // 10b. A flyer that contradicts the menu (25% off, not 20%), read but not reviewed: the
@@ -259,9 +331,11 @@ it.skipIf(removing)("creates the demo workspace", async () => {
   expect(must(members, "count members").map((m) => m.role).sort()).toEqual(["editor", "owner", "owner", "reviewer", "reviewer"]);
   expect(must(kit, "read the brand kit")).toHaveLength(1);
   expect(must(sources, "count sources")).toHaveLength(2);
-  expect(must(campaigns, "count campaigns")).toEqual([{ status: "ready" }]);
-  const byStatus = must(all, "count posts").reduce<Record<string, number>>((count, row) => ({ ...count, [row.status]: (count[row.status] ?? 0) + 1 }), {});
-  expect(byStatus).toEqual({ draft: 5, in_review: 1, scheduled: 2 });
+  expect(must(campaigns, "count campaigns")).toEqual([{ status: "ready" }, { status: "ready" }, { status: "ready" }]);
+  const tally = <T extends { status: string }>(rows: T[]) =>
+    rows.reduce<Record<string, number>>((count, row) => ({ ...count, [row.status]: (count[row.status] ?? 0) + 1 }), {});
+  // Spring bread week: 4 languages x 4 channels; the experiment: 2 arms x 3 languages x 2 channels, all published.
+  expect(tally(must(all, "count posts"))).toEqual({ draft: 13, in_review: 1, scheduled: 2, published: 12 });
   expect(must(flags, "count open flags")).toHaveLength(0);
   expect(must(connected, "count accounts").map((a) => a.provider).sort()).toEqual(["bluesky", "facebook", "instagram"]);
   const imported = must(
@@ -270,7 +344,15 @@ it.skipIf(removing)("creates the demo workspace", async () => {
   );
   expect(imported.filter((item) => item.provider === "instagram")).toHaveLength(36);
   expect(imported.filter((item) => item.provider === "facebook")).toHaveLength(24);
-  expect(must(scheduled, "count scheduled posts")).toEqual([{ status: "scheduled" }, { status: "scheduled" }]);
+  expect(tally(must(scheduled, "count scheduled posts"))).toEqual({ scheduled: 2, published: 12 });
+  const measured = must(
+    await service.from("content_items").select("latest_views").eq("workspace_id", ws).eq("origin", "app_post"),
+    "count the experiment's measured posts",
+  );
+  expect(measured.filter((item) => item.latest_views !== null)).toHaveLength(12);
+  expect(must(await service.from("experiments").select("status").eq("workspace_id", ws), "read the experiment")).toEqual([{ status: "complete" }]);
+  const advice = must(await service.from("recommendations").select("id").eq("workspace_id", ws).eq("status", "active"), "count recommendations");
+  expect(advice.length).toBeGreaterThan(0);
   const [conflict, ...others] = must(conflicts, "count fact conflicts");
   expect(others).toEqual([]);
   expect({ ...conflict, facts: conflict?.facts.map((fact) => fact.value_text).sort() }).toEqual({
@@ -294,11 +376,14 @@ it.skipIf(removing)("creates the demo workspace", async () => {
       `  Password:  ${PASSWORD}`,
       "",
       "  Look at:",
-      "  - Campaigns > Spring bread week: eight posts, English and Korean, on four channels.",
+      "  - Campaigns > Spring bread week: sixteen posts in English, Korean, Japanese and Spanish on four",
+      "    channels; its Languages tab compares them side by side.",
       "  - As the reviewer: the Instagram post (English) waits for approval.",
       `  - Calendar: Bluesky (English) on ${at(seoulAt(1, 10))} and Facebook (Korean) on ${at(seoulAt(7, 10))}, Seoul time.`,
       "    Open each scheduled post and export its images before then, or it fails with \"images missing\".",
       "  - Analytics: 60 imported Instagram and Facebook videos with their views, by content type.",
+      "  - Strategies: recommendations from those results, and the ended experiment \"Morning bread:",
+      "    tips or fun?\" with its readout.",
       "  - Settings: brand kit, members, approval rules, and the mock Bluesky, Facebook and Instagram accounts.",
       "  - Facts: the flyer says 25% off where the menu says 20%; choose the value to use.",
       "  - Sign in as Hana (owner, Google demo) from the login page and set a sign-in policy under",
@@ -405,12 +490,12 @@ async function supplyMissingDetails(owner: TestUser, service: ReturnType<typeof 
     if (!flag) return;
     const value = SUPPLIED[flag.field];
     if (!value) throw new Error(`The demo has no value for the missing detail "${flag.field}"`);
-    const texts = Object.fromEntries(posts.map((row) => [row.id, row.language === "ko" ? value.ko : value.en]));
+    const texts = Object.fromEntries(posts.map((row) => [row.id, value.texts[row.language] ?? value.texts.en!]));
     check(
       await owner.client.rpc("resolve_missing_fact", {
         flag: flag.id,
         post_texts: texts,
-        fact_value_text: value.en,
+        fact_value_text: value.texts.en!,
         fact_value_number: null as unknown as number,
         fact_currency: "",
         fact_value_date: (value.date ?? null) as string,
