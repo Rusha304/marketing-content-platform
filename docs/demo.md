@@ -66,8 +66,10 @@ the calendar shows a live link.
 
 ## What to look at
 
-- Sign in at <http://localhost:3000/login> (the seed prints `APP_URL/login`) as
-  the owner: the campaign and its posts, the resolved missing-detail flags,
+- Sign in with the link the seed prints (`APP_URL/login`, set to open the new
+  demo workspace) as the owner. If a "… (previous)" workspace was kept, the
+  owner belongs to both, so check the name in the workspace switcher at the top
+  of the sidebar. Then look at the campaign and its posts, the resolved missing-detail flags,
   the library and facts, the conflict between the menu and the flyer on the
   Facts page, the brand kit, members and connected accounts in
   Settings, and the calendar.

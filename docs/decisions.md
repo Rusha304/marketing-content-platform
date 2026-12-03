@@ -2087,3 +2087,41 @@ or next to the code it touches.
 
 The refuted findings were mostly already handled elsewhere: for example,
 the alert digest does come back for events beyond its first 50.
+
+**M14 merged last.** Its migration re-creates nothing another milestone
+changed. Two things needed a choice:
+- **The same bug, fixed twice.** The link check added above read a contact
+  email in a post as a link and opened a flag. Track 2 fixed it by leaving
+  emails out of the check; `main` fixed it by checking an email by its
+  domain. `main`'s fix stays, because `hello@harb0r-bakery.com` is exactly
+  the lookalike the check is there to catch.
+- **The order of job types.** Generated types follow the order a fresh
+  database creates enum values in, and CI compares them. `main`'s order
+  matches that, so it stays.
+
+**Native openings in every language.** M15's offline writer opened each
+content type in its own way only in English and Korean; other languages fell
+back to English. Spanish, Japanese, Chinese and Hindi now have their own, in
+the register M14's notes call for: usted, です/ます, 您 and आप. None contains
+a number word (一, एक), so the claim check never reads a number in one.
+
+**The demo shows the whole phase.**
+- "Spring bread week" is written in English, Korean, Japanese and Spanish,
+  sixteen posts, with the end date supplied in each language.
+- An ended experiment, "Morning bread: tips or fun?", pits informative posts
+  against entertaining ones. Its twelve posts are recorded as published
+  three to six weeks ago, with the same version and schedule rows a real
+  publish leaves, so the analytics job picks them up as app posts and the
+  readout has mature items in both arms.
+- Recommendations are computed from all of it, and every planted effect
+  shows up: evening and entertaining posts draw more views (entertaining
+  Korean posts most, at 3.3× the usual), informative posts a better
+  engagement rate, and promotional posts less of both.
+- An arm with more than enough mature posts showed "5 of 5 matured" beside
+  a readout of six. It now shows its real count once it has enough.
+- Chart tooltips set the label and the number apart; a narrow one ran them
+  together ("Posts published0").
+- The seed's printout had vanished, because the test runner hides output
+  from passing tests. It shows again. Its sign-in link opens the new demo
+  workspace: the owner also belongs to the "(previous)" one, which an
+  unmarked sign-in would open first, being older.

@@ -370,7 +370,7 @@ it.skipIf(removing)("creates the demo workspace", async () => {
       "",
       "  !!! LOCAL DATABASE ONLY: these accounts share a password written in this file and in docs/demo.md. !!!",
       "",
-      `  Sign in:   ${new URL("/login", app).toString()}`,
+      `  Sign in:   ${new URL(`/login?next=${encodeURIComponent(`/${ws}/dashboard`)}`, app).toString()}`,
       `  Owner:     ${OWNER_EMAIL}`,
       `  Reviewer:  ${REVIEWER_EMAIL}`,
       `  Password:  ${PASSWORD}`,
