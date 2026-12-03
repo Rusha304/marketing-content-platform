@@ -59,13 +59,28 @@ function attribute(tag: string, name: string): string | null {
   return match ? (match[2] ?? match[3] ?? "") : null;
 }
 
+/** XML entities and character references (&#97; and &#x61;), so "attachedTempl&#97;te" reads as what Word sees. */
 function decodeXml(value: string): string {
   return value
-    .replace(/&amp;/g, "&")
+    .replace(/&#x([0-9a-f]{1,6});/gi, (_, hex: string) => String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10ffff)))
+    .replace(/&#(\d{1,7});/g, (_, digits: string) => String.fromCodePoint(Math.min(Number(digits), 0x10ffff)))
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'");
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, "&");
+}
+
+/**
+ * An XML part as text in whatever encoding it declares by its first bytes:
+ * UTF-16 (either order, with or without a byte-order mark) or UTF-8. Office
+ * reads all of them, so the checks must too.
+ */
+function decodePart(bytes: Uint8Array): string {
+  const [a, b] = [bytes[0], bytes[1]];
+  if ((a === 0xff && b === 0xfe) || (a === 0x3c && b === 0x00)) return new TextDecoder("utf-16le").decode(bytes);
+  if ((a === 0xfe && b === 0xff) || (a === 0x00 && b === 0x3c)) return new TextDecoder("utf-16be").decode(bytes);
+  return new TextDecoder("utf-8").decode(bytes);
 }
 
 /** Inflates every entry with a running count; returns the small XML parts it needs. */
@@ -103,7 +118,7 @@ function readArchive(bytes: Uint8Array): Map<string, string> {
       if (wanted) {
         if (inflated > OFFICE_LIMITS.xmlBytes) refuse("zipBomb", `${file.name} is too large`);
         chunks.push(data);
-        if (final) xml.set(file.name, new TextDecoder().decode(concat(chunks)));
+        if (final) xml.set(file.name, decodePart(concat(chunks)));
       }
     };
     file.start();
@@ -136,8 +151,9 @@ export function inspectOffice(bytes: Uint8Array): OfficeCheck {
     return { ok: false, threat: "unreadable", detail: error instanceof Error ? error.message : String(error) };
   }
 
-  const types = xml.get("[Content_Types].xml");
-  if (types === undefined) return { ok: false, threat: "unreadable", detail: "not an Office document" };
+  const raw = xml.get("[Content_Types].xml");
+  if (raw === undefined) return { ok: false, threat: "unreadable", detail: "not an Office document" };
+  const types = decodeXml(raw);
   if (/macroEnabled|vbaProject|ms-office\.vbaProject/i.test(types)) return { ok: false, threat: "macros", detail: "[Content_Types].xml" };
   if (/activeX/i.test(types)) return { ok: false, threat: "activeX", detail: "[Content_Types].xml" };
 
@@ -145,9 +161,9 @@ export function inspectOffice(bytes: Uint8Array): OfficeCheck {
   for (const [name, content] of xml) {
     if (!name.endsWith(".rels")) continue;
     for (const tag of content.match(/<Relationship\b[^>]*>/gi) ?? []) {
-      const type = attribute(tag, "Type") ?? "";
-      const target = decodeXml(attribute(tag, "Target") ?? "");
-      const external = (attribute(tag, "TargetMode") ?? "").toLowerCase() === "external";
+      const type = decodeXml(attribute(tag, "Type") ?? "").trim();
+      const target = decodeXml(attribute(tag, "Target") ?? "").trim();
+      const external = decodeXml(attribute(tag, "TargetMode") ?? "").trim().toLowerCase() === "external";
       if (/vbaProject$/i.test(type)) return { ok: false, threat: "macros", detail: name };
       if (/\/(control|activeXControl)$/i.test(type)) return { ok: false, threat: "activeX", detail: name };
       if (/\/oleObject$/i.test(type) && !external) return { ok: false, threat: "embeddedObject", detail: name };

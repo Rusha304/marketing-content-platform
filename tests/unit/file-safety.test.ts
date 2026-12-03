@@ -15,6 +15,8 @@ describe("Office files", () => {
     ["a macro project", office.macro, "macros"],
     ["a macro-enabled content type", office.macroContentType, "macros"],
     ["a remote template", office.remoteTemplate, "remoteTemplate"],
+    ["a remote template in a UTF-16 part", office.remoteTemplateUtf16, "remoteTemplate"],
+    ["a remote template spelled with character references", office.remoteTemplateEscaped, "remoteTemplate"],
     ["an embedded OLE object", office.oleObject, "embeddedObject"],
     ["an ActiveX control", office.activeX, "activeX"],
     ["more than 2,000 parts", office.tooManyEntries, "tooManyEntries"],
@@ -46,12 +48,27 @@ describe("PDFs", () => {
     ["an embedded file", pdfs.embeddedFile, "embeddedFile"],
     ["a form that submits elsewhere", pdfs.submitForm, "submitForm"],
     ["a zip hiding in the PDF", pdfs.polyglot, "polyglot"],
+    ["an object stream in a filter the scan cannot decode", pdfs.hexObjectStream, "tooComplex"],
   ] as const)("refuses %s", (_, build, threat) => {
     expect(inspectPdf(build())).toMatchObject({ ok: false, threat });
   });
 });
 
+describe("links in PDFs", () => {
+  it("are found inside compressed object streams and in hex strings", () => {
+    const result = inspectPdf(pdfs.hiddenLinks());
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.links.sort()).toEqual(["https://other.example.test/", "https://paypa1.example.test/login"]);
+  });
+});
+
 describe("other checks", () => {
+  it("reads JPEG sizes past 0xFF fill bytes", () => {
+    // SOI, fill bytes, then a baseline frame header declaring 600 x 400.
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xff, 0xff, 0xc0, 0, 17, 8, 0x01, 0x90, 0x02, 0x58, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(imageDimensions(jpeg)).toEqual({ width: 600, height: 400 });
+  });
+
   it("finds the EICAR test signature anywhere in a file", () => {
     expect(containsEicar(pdfs.eicar())).toBe(true);
     expect(containsEicar(pdfs.benign())).toBe(false);

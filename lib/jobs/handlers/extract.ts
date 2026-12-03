@@ -17,7 +17,7 @@ import { readPdf } from "@/lib/ingest/pdf";
 import { containsEicar, inspectPdf } from "@/lib/ingest/pdf-safety";
 import { PermanentJobError, type FailureCode } from "@/lib/jobs/errors";
 import type { JobContext } from "@/lib/jobs/runner";
-import { hiddenText, isQuarantined, scoreInjection, type InjectionSignal } from "@/lib/security/injection";
+import { hiddenText, isQuarantined, pageLinks, scoreInjection, stripInvisible, type InjectionSignal } from "@/lib/security/injection";
 import { localExceptions, safeFetch, SsrfError } from "@/lib/security/ssrf";
 import { checkUrl, ownDomainsFrom, type UrlVerdict } from "@/lib/security/url-check";
 import { afterChunks, loadSource, setSource, SourcePayload, type Source } from "@/lib/jobs/handlers/shared";
@@ -65,13 +65,13 @@ async function blockFile(db: ServiceClient, source: Source, threat: string, deta
   return reject(db, source, "unsafeFile", `Blocked: ${threat} (${detail})`, { reason: threat });
 }
 
-/** The business's own sites, from its campaigns and the pages it added: imitations of them are blocked. */
+/**
+ * The business's own sites: where its campaigns send people. Imitations of
+ * them are blocked. Pages added as sources are not counted: they may be anyone's.
+ */
 async function ownDomains(db: ServiceClient, workspace: string): Promise<string[]> {
-  const [campaigns, pages] = await Promise.all([
-    db.from("campaigns").select("target_url").eq("workspace_id", workspace).not("target_url", "is", null).limit(100),
-    db.from("sources").select("url").eq("workspace_id", workspace).eq("kind", "url").limit(100),
-  ]);
-  return ownDomainsFrom([...(campaigns.data ?? []).map((row) => row.target_url), ...(pages.data ?? []).map((row) => row.url)]);
+  const campaigns = await db.from("campaigns").select("target_url").eq("workspace_id", workspace).not("target_url", "is", null).limit(100);
+  return ownDomainsFrom((campaigns.data ?? []).map((row) => row.target_url));
 }
 
 /** Checks the links a document or page carries; blocked ones are logged and listed on the source. */
@@ -108,7 +108,8 @@ async function saveChunks(db: ServiceClient, source: Source, pages: Page[]) {
         source_id: source.id,
         ordinal: chunk.ordinal,
         page: chunk.page,
-        content: chunk.content,
+        // Invisible characters and tag letters are dropped: they say nothing to a reader.
+        content: stripInvisible(chunk.content),
         token_estimate: chunk.tokenEstimate,
         injection_score: scores[chunk.ordinal]?.score ?? 0,
         quarantined: scores[chunk.ordinal] ? isQuarantined(scores[chunk.ordinal]!) : false,
@@ -178,7 +179,8 @@ async function validFrames(db: ServiceClient, source: Source) {
     const download = await db.storage.from("assets").download(path);
     const bytes = download.data ? new Uint8Array(await download.data.arrayBuffer()) : null;
     const detected = bytes ? await detectFileType(bytes) : null;
-    if (bytes && detected?.mime === "image/webp" && bytes.byteLength <= limits.upload.imageBytes && !exceedsImageLimits(imageDimensions(bytes))) {
+    const size = bytes ? imageDimensions(bytes) : null;
+    if (bytes && detected?.mime === "image/webp" && bytes.byteLength <= limits.upload.imageBytes && size && !exceedsImageLimits(size)) {
       frames.push({ path, bytes: bytes.byteLength });
     } else {
       // Not a real keyframe; left for nobody to use, so removed now.
@@ -217,8 +219,13 @@ async function extractFile(
     const check = inspectOffice(bytes);
     if (!check.ok) return blockFile(db, source, check.threat, check.detail);
     links = check.links;
-  } else if (detected.kind === "image" && exceedsImageLimits(imageDimensions(bytes))) {
-    return reject(db, source, "imageTooLarge", "This image's dimensions are too large.", { side: IMAGE_LIMITS.side, megapixels: IMAGE_LIMITS.pixels / 1_000_000 });
+  } else if (detected.kind === "image") {
+    const size = imageDimensions(bytes);
+    // A header that cannot be read is not trusted to be small.
+    if (!size) return reject(db, source, "unsupportedType", "This image's size could not be read.");
+    if (exceedsImageLimits(size)) {
+      return reject(db, source, "imageTooLarge", "This image's dimensions are too large.", { side: IMAGE_LIMITS.side, megapixels: IMAGE_LIMITS.pixels / 1_000_000 });
+    }
   }
 
   const sha256 = createHash("sha256").update(bytes).digest("hex");
@@ -326,8 +333,8 @@ async function extractUrl(db: ServiceClient, source: Source) {
   const allowLocal = localExceptions(e.URL_FETCH_ALLOW_LOCAL, e.APP_URL);
   // Addresses and ports are the SSRF guard's job (it knows the local test exceptions);
   // this check adds the disguises: lookalikes, known-bad hosts, hidden user names.
-  const own = (await ownDomains(db, source.workspace_id)).filter((site) => !(source.url ?? "").includes(site));
-  const checked = checkUrl(source.url ?? "", own);
+  // checkUrl compares hosts, so the business's own site itself is never a lookalike.
+  const checked = checkUrl(source.url ?? "", await ownDomains(db, source.workspace_id));
   const reasons = checked.reasons.filter((reason) => reason !== "ipLiteral" && reason !== "port");
   const verdict = { ...checked, reasons, verdict: reasons.some((reason) => !["punycode", "shortener"].includes(reason)) ? "block" : "ok" };
   if (verdict.verdict === "block") {
@@ -366,8 +373,11 @@ async function extractUrl(db: ServiceClient, source: Source) {
     try {
       const image = await safeFetch(read.imageUrl, { allowLocal, allowedTypes: PREVIEW_TYPES, maxBytes: limits.upload.imageBytes });
       const detected = await detectFileType(new Uint8Array(image.body));
+      const size = imageDimensions(new Uint8Array(image.body));
       const fits =
         detected?.kind === "image" &&
+        size !== null &&
+        !exceedsImageLimits(size) &&
         (await db.rpc("reserve_storage", { source: source.id, file_bytes: 0, extra_bytes: image.body.byteLength })).data;
       if (detected && fits) {
         const extension = detected.mime.split("/")[1];
@@ -389,15 +399,7 @@ async function extractUrl(db: ServiceClient, source: Source) {
       console.error("Preview image skipped:", error instanceof Error ? error.message : error);
     }
   }
-  const links = [...text.matchAll(/<a\b[^>]*\bhref\s*=\s*["']([^"']{1,2048})["']/gi)]
-    .map((match) => {
-      try {
-        return new URL(match[1]!, page.url).toString();
-      } catch {
-        return null;
-      }
-    })
-    .filter((link): link is string => link !== null && /^https?:/i.test(link));
+  const links = page.contentType === "text/plain" ? [] : pageLinks(text, page.url);
   return { pages: read.pages, title: read.title, links, hidden: hidden && isQuarantined(hidden) ? hidden.signals : [] };
 }
 
