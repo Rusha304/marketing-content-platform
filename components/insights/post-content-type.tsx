@@ -34,6 +34,12 @@ export function PostContentType({
   const network = useTranslations("library.fileErrors");
   const id = useId();
   const [choice, setChoice] = useState<string>(type ?? "");
+  // A refresh can bring a new type (the classifier, or another person): the select follows it.
+  const [seen, setSeen] = useState(type);
+  if (seen !== type) {
+    setSeen(type);
+    setChoice(type ?? "");
+  }
   const [state, action, pending] = useActionState(async (previous: LabelResult, formData: FormData) => {
     const result = await reach(() => setPostContentType(previous, formData));
     if (!result) {

@@ -1019,6 +1019,13 @@ owns `approval_rules`.
   test checks this with the claim finder.
 - Spanish, Japanese, Chinese and Hindi lines come at the M18 integration,
   after Track 2 splits the offline writer by language.
+- The social proof line invites what customers say and never claims any
+  approval. The casual announcement line does not say the thing is already
+  here, because a start date may be in the future.
+- The offline writer does not vary by tone. Tone reaches the model's prompts
+  only.
+- A rewrite follows the campaign's type, even when a person chose another type
+  for that post.
 
 **Classifier** (`lib/analytics/classify.ts`).
 - Rule-based word lists for English, Korean, Spanish, Japanese, Chinese and
@@ -1030,10 +1037,20 @@ owns `approval_rules`.
 - Ties go to a fixed order, so the result never depends on object order.
 - Text is NFKC-normalised first. The word lists go through the same
   normalisation, because NFKC also changes Korean jamo such as ㅋ.
-- On a hand-written set of 97 captions in six languages it agrees on 95
-  (98%). The same person wrote the set and the word lists, so expect less on
+- On a hand-written set of 97 captions in six languages it agrees on 96
+  (99%). The same person wrote the set and the word lists, so expect less on
   real captions. That is why imported captions also go through the AI
   classifier (M16).
+- The review found real gaps the set missed, each now covered by a test:
+  - curly apostrophes;
+  - questions in the middle of Chinese or Japanese text;
+  - the English and Spanish lists both counting one word (now one list per
+    language);
+  - dates such as 4/5 read as star ratings, and times read as list numbers;
+  - prices with the currency after the amount;
+  - entries matching inside other words (笑顔, 元旦, 짤막);
+  - slow input (the text is cut to 5,000 characters before anything scans
+    it).
 - `check_post` labels each post with one conditional update. It writes only
   where the type is unset or came from the classifier, so a person's or the
   campaign's choice is never replaced, even when the two race.

@@ -71,11 +71,12 @@ const EN_HOOKS: Hooks = {
   inspirational: (name, formal) =>
     formal ? `Every goal starts with a first step. ${name} can help with yours.` : `Small steps lead somewhere. Take the next one with ${name}.`,
   promotional: (name, formal) => (formal ? `An offer worth a look: ${name}.` : `Good news for your wallet: ${name}.`),
-  announcement: (name, formal) => (formal ? `We are pleased to announce ${name}.` : `Big news: ${name} is here.`),
+  announcement: (name, formal) => (formal ? `We are pleased to announce ${name}.` : `Big news about ${name}.`),
   behind_the_scenes: (name, formal) =>
     formal ? `How we prepared ${name}, behind the scenes.` : `A look behind the scenes of ${name}.`,
+  // Invites what customers say without claiming any: testimonials come only from facts.
   social_proof: (name, formal) =>
-    formal ? `What our customers value about ${name}.` : `Here is why people keep coming back to ${name}.`,
+    formal ? `We would be glad to hear your thoughts on ${name}.` : `Your words about ${name} mean a lot to us.`,
   interactive: (name, formal) =>
     formal
       ? `We would love to hear from you: what would you like to know about ${name}?`
@@ -90,7 +91,7 @@ const KO_HOOKS: Hooks = {
   promotional: (name, formal) => (formal ? `${name}, 놓치기 아까운 혜택을 안내해 드립니다.` : `${name}, 지금이 기회예요.`),
   announcement: (name, formal) => (formal ? `${name} 소식을 알려 드립니다.` : `드디어 공개합니다, ${name}.`),
   behind_the_scenes: (name, formal) => (formal ? `${name}, 준비 과정을 보여 드립니다.` : `${name}, 비하인드를 살짝 보여 드릴게요.`),
-  social_proof: (name, formal) => (formal ? `고객님들이 ${name} 소식을 반기시는 이유입니다.` : `${name}, 다들 다시 찾는 데는 이유가 있어요.`),
+  social_proof: (name, formal) => (formal ? `${name}에 대한 여러분의 의견을 기다리겠습니다.` : `${name}에 대한 여러분의 한마디가 저희에게 큰 힘이 돼요.`),
   interactive: (name, formal) =>
     formal ? `${name}, 가장 궁금하신 점은 무엇인가요? 댓글로 알려 주세요.` : `${name}, 어떤 점이 제일 궁금해요? 댓글로 알려 주세요.`,
 };

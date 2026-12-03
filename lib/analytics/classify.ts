@@ -30,8 +30,8 @@ const LATIN_EN: Lexicon = {
     /\bexplained\b/, /\bchecklist\b/, /\blearn\b/, /\bmistakes? to avoid\b/, /\bthings to know\b/, /\bwhat to know\b/,
   ],
   entertaining: [
-    /\blol\b/, /\blmao\b/, /\bfunny\b/, /\bhaha+\b/, /\bmeme\b/, /\bpov\b/, /\bplot twist\b/, /\bus when\b/,
-    /\bnobody:/, /\brelatable\b/, /\bjoke\b/, /\bwhen you\b/, /\bthat moment when\b/, /\bcan'?t stop (?:laughing|smiling)\b/,
+    /\blol\b/, /\blmao\b/, /\bfunny\b/, /\b(?:ha){2,}h?\b/, /\bmeme\b/, /\bpov\b/, /\bplot twist\b/, /\bus when\b/,
+    /\bnobody:/, /\brelatable\b/, /\bjoke\b/, /\bthat moment when\b/, /\bcan'?t stop (?:laughing|smiling)\b/,
   ],
   inspirational: [
     /\bdreams?\b/, /\bbelieve\b/, /\binspir\w*/, /\bmotivat\w*/, /\byou can do\b/, /\bnever give up\b/, /\bjourney\b/,
@@ -61,7 +61,7 @@ const LATIN_EN: Lexicon = {
 
 const LATIN_ES: Lexicon = {
   informative: [/\bc[oó]mo\b/, /\bconsejos?\b/, /\bgu[ií]a\b/, /\bsab[ií]as que\b/, /\bpasos?\b/, /\baprende\b/],
-  entertaining: [/\bja(?:ja)+\b/, /\bdivertid\w*/, /\bchiste\b/, /\bcuando (?:t[uú]|alguien)\b/, /\bmeme\b/],
+  entertaining: [/\bja(?:ja)+\b/, /\bdivertid\w*/, /\bchiste\b/, /\bcuando (?:t[uú]|alguien)(?!\p{L})/u, /\bmeme\b/],
   inspirational: [/\bsue[ñn]\w*/, /\bcree en\b/, /\binspira\w*/, /\bmotiva\w*/, /\bnunca te rindas\b/, /\bmetas?\b/],
   promotional: [/\bdescuento\w*/, /\boferta\w*/, /\brebaja\w*/, /\bcompra\w*/, /\bpromoci[oó]n\b/, /\bc[oó]digo\b/, /\bgratis\b/],
   announcement: [/\bnuev[oa]s?\b/, /\blanzamiento\b/, /\bpresentamos\b/, /\bpr[oó]ximamente\b/, /\babrimos\b/, /\bya disponible\b/],
@@ -72,7 +72,7 @@ const LATIN_ES: Lexicon = {
 
 const HANGUL: Lexicon = {
   informative: ["팁", "방법", "알아보", "단계", "가이드", "알고 계셨", "알아 두", "이것만 알면", "정리했", "꿀팁"],
-  entertaining: ["ㅋㅋ", "ㅎㅎ", "웃긴", "꿀잼", "웃음", "빵 터", "현실", "공감", "짤", "웃프"],
+  entertaining: ["ㅋㅋ", "ㅎㅎ", "웃긴", "꿀잼", "웃음", "빵 터", "현실", "공감", "짤방", "웃프"],
   inspirational: ["꿈", "도전", "영감", "응원", "할 수 있", "포기하지", "한 걸음", "변화를 만", "성장", "힘내"],
   promotional: ["할인", "특가", "세일", "혜택", "쿠폰", "구매", "예약하", "이벤트가", "기회예요", "놓치지"],
   announcement: ["출시", "오픈", "새로운", "드디어", "공지", "안내해 드", "소식을 알려", "공개", "새롭게", "런칭"],
@@ -83,9 +83,9 @@ const HANGUL: Lexicon = {
 
 const KANA: Lexicon = {
   informative: ["方法", "コツ", "ポイント", "知って", "解説", "ステップ", "ガイド"],
-  entertaining: ["笑", "爆笑", "あるある", "面白", "ネタ"],
+  entertaining: [/笑(?![\p{Script=Han}\p{Script=Hiragana}])/u, "爆笑", "あるある", "面白", "ネタ"],
   inspirational: ["夢", "挑戦", "一歩", "応援", "諦め", "前向き"],
-  promotional: ["割引", "セール", "お得", "クーポン", "限定", "割引き", "円"],
+  promotional: ["割引", "セール", "お得", "クーポン", "限定"],
   announcement: ["新発売", "お知らせ", "登場", "オープン", "新しい", "発表", "スタート"],
   behind_the_scenes: ["舞台裏", "メイキング", "裏側", "スタッフ", "制作", "工房"],
   social_proof: ["レビュー", "お客様の声", "口コミ", "満足", "評価"],
@@ -96,7 +96,7 @@ const HAN: Lexicon = {
   informative: ["技巧", "方法", "教程", "指南", "步骤", "知道吗"],
   entertaining: ["哈哈", "搞笑", "笑死", "段子", "有趣"],
   inspirational: ["梦想", "坚持", "激励", "加油", "勇敢", "一步"],
-  promotional: ["优惠", "折扣", "特价", "促销", "限时", "抢购", "元"],
+  promotional: ["优惠", "折扣", "特价", "促销", "限时", "抢购"],
   announcement: ["新品", "上线", "发布", "开业", "全新", "即将", "宣布"],
   behind_the_scenes: ["幕后", "花絮", "团队", "制作过程", "工作室"],
   social_proof: ["评价", "好评", "口碑", "顾客", "满意", "推荐"],
@@ -140,15 +140,21 @@ const PRIORITY: ContentType[] = [
 ];
 
 const MONEY =
-  /(?:[$€£¥₩₹￥]\s?\d)|(?:\d[\d,.]*\s?(?:원|円|元|달러|dollars?|usd|eur|krw|jpy|rs\.?|रु|रुपये)(?![a-z]))|(?:\bus\$\s?\d)/iu;
+  /(?:[$€£¥₩₹￥]\s?\d)|(?:\d[\d,.]*\s?[$€£¥₩₹￥])|(?:\d[\d,.]*\s?(?:원|円|元|달러|dollars?|euros?|usd|eur|krw|jpy|rs\.?|रु|रुपये)(?![a-z]))|(?:\bus\$\s?\d)/iu;
 const PERCENT = /\d+(?:[.,]\d+)?\s?(?:%|％|퍼센트|percent)|\d\s?折|\d割|半額|半价|mitad de precio/iu;
-// NFKC has already turned circled numbers (①) into plain digits followed by a space.
-const NUMBERED_LINE = /^\s*(?:\d{1,2}(?:[.)]\s|\s+\S)|[1-9]️?⃣|(?:step|tip|paso|단계)\s?\d)/imu;
+/**
+ * A list line: "1. ", "2) ", a circled or keycap number, or "Step 1". Read on
+ * the text before NFKC (which turns ① into a plain 1), and a digit needs its
+ * dot or bracket and a space, so times ("10.00") and dates ("12 May") are not lists.
+ */
+const NUMBERED_LINE = /^\s*(?:\(?\d{1,2}[.)]\s+\S|[\u2460-\u2473\u2474-\u2487\u2776-\u277F]|[1-9]\uFE0F?\u20E3|(?:step|tip|paso|단계)\s?\d)/iu;
 const QUOTED = /[“"「『‘]([^”"」』’]{12,})[”"」』’]/u;
 const ATTRIBUTION = /[”"」』’]\s*(?:[-–—~]\s*\S|said|says|님|さん|说|ने कहा)/iu;
-const STARS = /★{4,5}|⭐{4,5}|(?:\b[45](?:\.\d)?\s?\/\s?5\b)/u;
+/** A rating: stars, a decimal score out of five, or a score named as a rating; never a bare "4/5", which is often a date. */
+const STARS =
+  /★{4,5}|⭐{4,5}|\b[45]\.\d\s?\/\s?5\b|\b[45]\s?\/\s?5\s?(?:stars?|★|⭐|점|estrellas)|(?:rated|rating|stars?|별점|평점|評価|评分|रेटिंग)\s*:?\s*[45](?:\.\d)?\b/iu;
 const LAUGH = /[😂🤣😆😹]/u;
-const QUESTION_END = /[?？]\s*$/u;
+const QUESTION_END = /\?\s*$/u;
 
 function scriptsOf(text: string): Set<Script> {
   const scripts = new Set<Script>();
@@ -160,10 +166,11 @@ function scriptsOf(text: string): Set<Script> {
   return scripts;
 }
 
-function lexiconsFor(scripts: Set<Script>, language: string | null | undefined): Lexicon[] {
+function lexiconsFor(scripts: Set<Script>, language: string | null | undefined, spanish: boolean): Lexicon[] {
   const primary = (language ?? "").trim().toLowerCase().split(/[-_]/)[0] ?? "";
   const lexicons: Lexicon[] = [];
-  if (scripts.has("latin")) lexicons.push(LATIN_EN, LATIN_ES);
+  // One Latin word list, so a word both languages share is not counted twice.
+  if (scripts.has("latin")) lexicons.push(spanish ? LATIN_ES : LATIN_EN);
   if (scripts.has("hangul") || primary === "ko") lexicons.push(HANGUL);
   // Japanese text mixes kana and kanji; Chinese has no kana.
   if (scripts.has("kana") || primary === "ja") lexicons.push(KANA);
@@ -182,9 +189,10 @@ function countMatches(lower: string, entries: (RegExp | string)[]): number {
   return found;
 }
 
+/** Sentences, including Chinese and Japanese ones, which have no space after their full stop. */
 function sentences(text: string): string[] {
   return text
-    .split(/(?<=[.!?。！？])\s+|\n+/u)
+    .split(/(?<=[.!?])\s+|(?<=[。]|[!?](?=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]))\s*|\n+/u)
     .map((sentence) => sentence.trim())
     .filter(Boolean);
 }
@@ -194,16 +202,22 @@ const empty = (): Record<ContentType, number> =>
 
 /** Classifies one caption or post. `language` is a BCP 47 tag when known. */
 export function classifyText(raw: string, language?: string | null): Classification {
-  // Placeholders and links say nothing about the kind of content.
-  const text = raw
+  // Bounded first, so nothing below ever scans more than this.
+  const bounded = raw.slice(0, 5000);
+  // Placeholders and links say nothing about the kind of content. A curly
+  // apostrophe inside a word becomes a straight one, as the word lists write
+  // it; curly quotes around a testimonial stay quotes.
+  const text = bounded
     .normalize("NFKC")
-    .replace(/\{\{[^}]*\}\}/g, " ")
-    .replace(/https?:\/\/\S+/g, " ")
-    .slice(0, 5000);
+    .replace(/(?<=\p{L})[\u2018\u2019\u02BC](?=\p{L})/gu, "'")
+    .replace(/\{\{[^{}]{0,80}\}\}/g, " ")
+    .replace(/https?:\/\/\S+/g, " ");
   const lower = text.toLowerCase();
   const scores = empty();
 
-  for (const lexicon of lexiconsFor(scriptsOf(text), language)) {
+  const primary = (language ?? "").trim().toLowerCase().split(/[-_]/)[0] ?? "";
+  const spanish = primary === "es" || (primary === "" && detectLanguage(text) === "es");
+  for (const lexicon of lexiconsFor(scriptsOf(text), language, spanish)) {
     for (const type of CONTENT_TYPES) {
       const entries = lexicon[type];
       if (entries) scores[type] += countMatches(lower, entries) * WORD_WEIGHT[type];
@@ -212,9 +226,10 @@ export function classifyText(raw: string, language?: string | null): Classificat
 
   // Strong structural signals.
   const parts = sentences(text);
+  // NFKC has turned the full-width ？ into ?, so one mark covers every language.
   const questions = parts.filter((sentence) => QUESTION_END.test(sentence) || /^¿/.test(sentence)).length;
   if (questions > 0) scores.interactive += 2 + Math.min(questions - 1, 2) * 0.5 + (QUESTION_END.test(parts.at(-1) ?? "") ? 0.5 : 0);
-  const numbered = text.split("\n").filter((line) => NUMBERED_LINE.test(line)).length;
+  const numbered = bounded.split("\n").filter((line) => NUMBERED_LINE.test(line)).length;
   if (numbered >= 2) scores.informative += 3;
   if (MONEY.test(text) || PERCENT.test(text)) scores.promotional += 3;
   const quote = QUOTED.exec(text);
@@ -230,4 +245,32 @@ export function classifyText(raw: string, language?: string | null): Classificat
   }
   const confidence = Math.min(0.95, Math.max(0.2, scores[top] / (scores[top] + scores[second] + 1)));
   return { type: top, confidence: Math.round(confidence * 100) / 100, scores };
+}
+
+const SPANISH = /\b(?:el|la|los|las|que|para|con|una|nuestro|nuestra|ahora|hoy|también|cómo|qué)\b|[ñ¿¡]/giu;
+const ENGLISH = /\b(?:the|and|you|your|our|for|with|this|that|now|today|what|how)\b/giu;
+
+/**
+ * The language of an imported caption, from its script (and, for Latin text,
+ * common words), or null when it cannot tell. Only for labelling imports:
+ * the app's own posts know their language.
+ */
+export function detectLanguage(raw: string): string | null {
+  const text = raw.normalize("NFKC");
+  const count = (pattern: RegExp) => text.match(pattern)?.length ?? 0;
+  const scripts: [string, number][] = [
+    ["ko", count(/\p{Script=Hangul}/gu)],
+    ["ja", count(/[\p{Script=Hiragana}\p{Script=Katakana}]/gu)],
+    ["zh-Hans", count(/\p{Script=Han}/gu)],
+    ["hi", count(/\p{Script=Devanagari}/gu)],
+  ];
+  const kana = scripts[1]![1];
+  // Japanese mixes kanji with kana; Chinese has no kana.
+  if (kana > 0) return "ja";
+  const [best, found] = scripts.reduce((a, b) => (b[1] > a[1] ? b : a));
+  if (found >= 2) return best;
+  const spanish = count(SPANISH);
+  const english = count(ENGLISH);
+  if (spanish === 0 && english === 0) return null;
+  return spanish > english ? "es" : "en";
 }

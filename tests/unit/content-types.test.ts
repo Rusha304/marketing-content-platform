@@ -136,3 +136,13 @@ describe("the offline writer's opening per content type", () => {
     expect(plain.posts[0]!.caption).not.toContain("POV");
   });
 });
+
+describe("hooks that could overclaim", () => {
+  it("never claim customer approval or that something is already available", () => {
+    for (const formal of [false, true]) {
+      expect(contentTypeHook("social_proof", "en", "Spring Sale", formal)).not.toMatch(/customers value|keep coming back|love/i);
+      expect(contentTypeHook("social_proof", "ko", "봄 세일", formal)).not.toMatch(/반기|다시 찾/);
+      expect(contentTypeHook("announcement", "en", "Spring Sale", formal)).not.toMatch(/is here|now open|available/i);
+    }
+  });
+});
