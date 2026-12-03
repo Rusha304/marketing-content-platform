@@ -28,7 +28,7 @@ test("a campaign asks for a content type, its posts carry it, and a person can c
   await expect(cards.locator('[data-content-type="entertaining"]')).toHaveCount(4);
 
   // A person changes one post's type; it says who decided.
-  await page.locator('[data-testid="post-card"][data-channel="instagram"]').getByRole("link", { name: "Review" }).click();
+  await page.locator('[data-testid="post-card"][data-channel="instagram"]').getByRole("link", { name: "Review", exact: true }).click();
   await expect(page).toHaveURL(/\/posts\/[0-9a-f-]{36}$/);
   await ready(page);
   const control = page.getByTestId("post-content-type");
@@ -68,7 +68,7 @@ test("a campaign with no content type has its posts labelled automatically", asy
   await ready(page);
   await expect(page.getByTestId("campaign-content-type")).toHaveCount(0);
   await expect(page.getByTestId("post-card").locator("[data-content-type]")).toHaveCount(4);
-  await page.getByTestId("post-card").first().getByRole("link", { name: "Review" }).click();
+  await page.getByTestId("post-card").first().getByRole("link", { name: "Review", exact: true }).click();
   await ready(page);
   await expect(page.getByTestId("post-content-type")).toContainText("Detected automatically");
 });
