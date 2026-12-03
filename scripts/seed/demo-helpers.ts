@@ -54,7 +54,7 @@ export async function ensureUser(service: Db, email: string, password: string): 
   const client = anonClient();
   const signedIn = await client.auth.signInWithPassword({ email, password });
   if (signedIn.error) fail(`sign in as ${email}`, signedIn.error);
-  return { id, email, client };
+  return { id, email, client, password };
 }
 
 /** Workspaces these accounts own. */

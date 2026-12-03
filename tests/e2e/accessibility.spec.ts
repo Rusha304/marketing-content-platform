@@ -188,6 +188,7 @@ test("every main page has no serious or critical accessibility violations, in En
   await expect(page.getByTestId("approval-rule-row")).toHaveCount(1);
   findings.push(...(await scan(page, "approval rules")));
   findings.push(...(await visit(page, `/${ws}/notifications`, "notifications")));
+  findings.push(...(await visit(page, "/account/sessions", "sessions")));
   findings.push(...(await visit(page, `/${ws}/security`, "security")));
 
   // Korean, chosen with the language switcher.

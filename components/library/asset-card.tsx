@@ -2,6 +2,7 @@
 
 import { VideoIcon } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { startTransition, useActionState, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -29,6 +30,8 @@ export function AssetCard({
   canSetLogo: boolean;
 }) {
   const t = useTranslations();
+  const router = useRouter();
+  const [relinked, setRelinked] = useState(false);
   const [editing, setEditing] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const card = useRef<HTMLLIElement>(null);
@@ -99,6 +102,12 @@ export function AssetCard({
           loading="lazy"
           decoding="async"
           className="aspect-video w-full bg-muted object-cover"
+          onError={() => {
+            // The link is short-lived; one that expired before the image scrolled into view gets fresh ones.
+            if (relinked) return;
+            setRelinked(true);
+            router.refresh();
+          }}
         />
       ) : (
         <div className="flex aspect-video w-full flex-col items-center justify-center gap-1 bg-muted text-sm text-muted-foreground">

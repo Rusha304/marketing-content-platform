@@ -7,6 +7,7 @@ import type { Json } from "@/lib/db/types";
 import { pickBadge } from "@/lib/design/badge";
 import { readDesign, type DesignDoc } from "@/lib/design/document";
 import type { PostCopy } from "@/lib/design/inputs";
+import { SIGNED_URL_SECONDS } from "@/lib/config";
 
 /** What a graphic needs from its post, besides the stored design. */
 export interface DesignPost {
@@ -147,7 +148,7 @@ export async function imageLinks(workspace: string, ids: (string | null | undefi
   for (const bucket of ["sources", "assets"] as const) {
     const rows = data.filter((row) => row.bucket === bucket && row.kind !== "video");
     if (rows.length === 0) continue;
-    const signed = await supabase.storage.from(bucket).createSignedUrls(rows.map((row) => row.storage_path), 3600);
+    const signed = await supabase.storage.from(bucket).createSignedUrls(rows.map((row) => row.storage_path), SIGNED_URL_SECONDS);
     const byPath = new Map((signed.data ?? []).map((entry) => [entry.path, entry.signedUrl]));
     for (const row of rows) {
       const url = byPath.get(row.storage_path);

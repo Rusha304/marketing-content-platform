@@ -10,6 +10,7 @@ import { sendEmail } from "@/lib/email/send";
 import { env } from "@/lib/env";
 import { kickJobRunner } from "@/lib/jobs/kick";
 import { workspaceIdSchema } from "@/lib/validation";
+import { SIGNED_URL_SECONDS } from "@/lib/config";
 
 export interface ReviewResult {
   ok?: boolean;
@@ -68,7 +69,7 @@ async function emailAbout(kind: "review_requested" | "changes_requested" | "appr
   const user = await requireUser();
   const [row, members, campaignRow, workspaceRow, requirements] = await Promise.all([
     supabase.from("post_variants").select("channel, language, submitted_by").eq("id", post).single(),
-    supabase.from("workspace_members").select("user_id, role").eq("workspace_id", workspace),
+    supabase.from("workspace_members").select("user_id, role").eq("workspace_id", workspace).eq("status", "active"),
     supabase.from("campaigns").select("name").eq("id", campaign).single(),
     supabase.from("workspaces").select("name").eq("id", workspace).single(),
     kind === "review_requested" ? supabase.rpc("approval_requirements", { post }) : Promise.resolve(null),
@@ -83,7 +84,9 @@ async function emailAbout(kind: "review_requested" | "changes_requested" | "appr
       : row.data.submitted_by
         ? [row.data.submitted_by]
         : [];
-  const others = recipients.filter((id) => id !== user.id);
+  // Only active members hear about it: a suspended submitter gets no email either.
+  const active = new Set(members.data.map((member) => member.user_id));
+  const others = recipients.filter((id) => id !== user.id && active.has(id));
   if (others.length === 0) return;
   const emails = await supabase.rpc("member_emails", { ws: workspace, users: others });
   const t = await getTranslations("reviewEmail");
@@ -228,11 +231,11 @@ export async function exportPlan(input: unknown): Promise<ExportPlan | { error: 
   };
   const photoUrls: Record<string, string> = {};
   for (const [id, where] of Object.entries(snapshot.photos ?? {})) {
-    const signed = await supabase.storage.from(where.bucket).createSignedUrl(where.path, 3600);
+    const signed = await supabase.storage.from(where.bucket).createSignedUrl(where.path, SIGNED_URL_SECONDS);
     if (signed.data) photoUrls[id] = signed.data.signedUrl;
   }
   const logo = snapshot.brand?.logo;
-  const logoUrl = logo ? ((await supabase.storage.from(logo.bucket).createSignedUrl(logo.path, 3600)).data?.signedUrl ?? null) : null;
+  const logoUrl = logo ? ((await supabase.storage.from(logo.bucket).createSignedUrl(logo.path, SIGNED_URL_SECONDS)).data?.signedUrl ?? null) : null;
   return {
     snapshot: version.data.snapshot,
     photoUrls,

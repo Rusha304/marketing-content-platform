@@ -409,7 +409,7 @@ export async function refreshToken({ db, job }: JobContext) {
     if (expired) {
       await db.from("social_accounts").update({ status: "needs_reconnect", updated_at: new Date().toISOString() }).eq("id", account_id).eq("status", "active");
     }
-    const owners = await db.from("workspace_members").select("user_id").eq("workspace_id", job.workspace_id).eq("role", "owner");
+    const owners = await db.from("workspace_members").select("user_id").eq("workspace_id", job.workspace_id).eq("role", "owner").eq("status", "active");
     if (owners.data?.length) {
       await db.from("notifications").insert(
         owners.data.map((owner) => ({ workspace_id: job.workspace_id, user_id: owner.user_id, kind: "account_needs_reconnect" as const })),

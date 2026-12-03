@@ -31,6 +31,9 @@ const SENTENCE_KEYS = {
   "approval_rule.saved": "approval_rule_saved",
   "approval_rule.deleted": "approval_rule_deleted",
   "source.quarantine_released": "source_quarantine_released",
+  "member.suspended": "member_suspended",
+  "member.reinstated": "member_reinstated",
+  "member.sessions_ended": "member_sessions_ended",
 } as const;
 
 export type ActivitySentence = (typeof SENTENCE_KEYS)[keyof typeof SENTENCE_KEYS];
@@ -141,7 +144,7 @@ export async function listActivity(workspace: string, requestedPage = 1): Promis
   };
   const targetUserOf = ({ row, data }: (typeof entries)[number]) => {
     if (row.action === "member.role_changed") return (row.entity_id && userOfMember.get(row.entity_id)) || null;
-    if (row.action === "member.removed") return uuid(data.user_id);
+    if (["member.removed", "member.suspended", "member.reinstated", "member.sessions_ended"].includes(row.action)) return uuid(data.user_id);
     return null;
   };
 

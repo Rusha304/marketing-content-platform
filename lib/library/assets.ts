@@ -1,5 +1,5 @@
 import "server-only";
-import { limits } from "@/lib/config";
+import { limits, SIGNED_URL_SECONDS } from "@/lib/config";
 import { createClient } from "@/lib/db/server";
 import type { Database } from "@/lib/db/types";
 
@@ -55,7 +55,7 @@ export async function listAssets(
   for (const bucket of ["sources", "assets"] as const) {
     const paths = rows.data.filter((row) => row.bucket === bucket && row.kind !== "video").map((row) => row.storage_path);
     if (paths.length === 0) continue;
-    const signed = await supabase.storage.from(bucket).createSignedUrls(paths, 3600);
+    const signed = await supabase.storage.from(bucket).createSignedUrls(paths, SIGNED_URL_SECONDS);
     for (const entry of signed.data ?? []) {
       if (entry.path && entry.signedUrl) previews.set(`${bucket}/${entry.path}`, entry.signedUrl);
     }

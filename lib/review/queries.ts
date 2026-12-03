@@ -39,7 +39,8 @@ export async function postReview(workspace: string, campaignId: string, postId: 
     supabase.from("post_variants").select("id, channel, language, status").eq("campaign_id", campaignId).order("language").order("channel"),
     supabase.from("review_comments").select("id, body, author_id, created_at, resolved").eq("post_variant_id", postId).order("created_at"),
     supabase.from("post_versions").select("id, version, content_hash, created_at, created_by").eq("post_variant_id", postId).order("version", { ascending: false }),
-    supabase.from("workspace_members").select("user_id").eq("workspace_id", workspace),
+    // Suspended members do not count: the database treats a workspace with one active member as solo.
+    supabase.from("workspace_members").select("user_id").eq("workspace_id", workspace).eq("status", "active"),
     postDesign(workspace, campaignId, postId),
     supabase.from("workspaces").select("name").eq("id", workspace).single(),
   ]);

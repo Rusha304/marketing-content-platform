@@ -1,0 +1,69 @@
+"use client";
+
+import { LaptopIcon, SmartphoneIcon } from "lucide-react";
+import { useFormatter, useTranslations } from "next-intl";
+import { useTransition } from "react";
+import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { endMySession } from "@/lib/account/actions";
+import { describeAgent } from "@/lib/account/agent";
+import type { AccountSession } from "@/lib/account/queries";
+import { reach } from "@/lib/reach";
+
+/** The account's sessions; any but this one can be ended here. */
+export function SessionList({ sessions }: { sessions: AccountSession[] }) {
+  return (
+    <ul className="flex flex-col divide-y rounded-xl border bg-card" data-testid="sessions">
+      {sessions.map((session) => (
+        <SessionItem key={session.id} session={session} />
+      ))}
+    </ul>
+  );
+}
+
+function SessionItem({ session }: { session: AccountSession }) {
+  const t = useTranslations("sessions");
+  const format = useFormatter();
+  const [pending, start] = useTransition();
+  const agent = describeAgent(session.userAgent);
+  const device = t("device", { browser: agent.browser ?? t("unknownBrowser"), os: agent.os ?? t("unknownOs") });
+  const mobile = agent.os === "iOS" || agent.os === "Android";
+  const Icon = mobile ? SmartphoneIcon : LaptopIcon;
+  const started = format.dateTime(new Date(session.createdAt), { dateStyle: "medium", timeStyle: "short" });
+
+  return (
+    <li className="flex items-center gap-3 px-4 py-3" data-testid="session" data-current={session.current}>
+      <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex items-center gap-2">
+          <span className="truncate font-medium">{device}</span>
+          {session.current && <Badge variant="secondary">{t("current")}</Badge>}
+        </span>
+        <span className="text-xs text-muted-foreground tabular-nums">
+          {t("started", { date: started })}
+          {" · "}
+          {t("lastActive", { date: format.relativeTime(new Date(session.lastActiveAt)) })}
+        </span>
+      </div>
+      {!session.current && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={pending}
+          aria-label={t("endLabel", { device, date: started })}
+          onClick={() =>
+            start(async () => {
+              const result = await reach(() => endMySession({ session: session.id }));
+              if (result?.ok) toast.success(t("ended"));
+              else toast.error(t("endFailed"));
+            })
+          }
+        >
+          {t("end")}
+        </Button>
+      )}
+    </li>
+  );
+}

@@ -26,6 +26,7 @@ export interface TestUser {
   id: string;
   email: string;
   client: Db;
+  password: string;
 }
 
 const created: string[] = [];
@@ -46,7 +47,23 @@ export async function createUser(label = "user"): Promise<TestUser> {
   const signedIn = await client.auth.signInWithPassword({ email, password });
   if (signedIn.error) throw signedIn.error;
 
-  return { id: result.data.user.id, email, client };
+  return { id: result.data.user.id, email, client, password };
+}
+
+/** A new sign-in for the same person: a second session, as on another device. */
+export async function signInAgain(user: TestUser): Promise<Db> {
+  const client = anonClient();
+  const signedIn = await client.auth.signInWithPassword({ email: user.email, password: user.password });
+  if (signedIn.error) throw signedIn.error;
+  return client;
+}
+
+/** The id of the session a client is signed in with. */
+export async function sessionOf(client: Db): Promise<string> {
+  const { data } = await client.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error("not signed in");
+  return JSON.parse(Buffer.from(token.split(".")[1]!, "base64url").toString()).session_id as string;
 }
 
 /** Deletes every user created in this file, and the workspaces they own. */

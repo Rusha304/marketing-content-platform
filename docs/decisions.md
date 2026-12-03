@@ -1170,3 +1170,62 @@ A review of the milestone confirmed these, all fixed with tests:
   logged permission refusal. It now says the rule is gone and refreshes.
 - Review emails went to every reviewer; they now follow the rules, like the
   in-app notification.
+
+## M12. Access that can be taken away
+
+M12 comes in two parts. The first, here, makes access revocable at all: a
+member can be suspended, sessions can be ended, and every check needs a live
+session. The second adds Google and Microsoft sign-in with policies that act
+like a university's single sign-on.
+
+**One gate for every membership check.** The four RLS helpers
+(`my_workspace_ids`, `my_workspace_ids_with_role`, `is_member`, `has_role`)
+now go through `private.my_memberships()`. A membership counts only when:
+- it is active, not suspended;
+- the access token's `session_id` names a session that still exists in
+  `auth.sessions`, belongs to the same user and is not past `not_after`;
+- that session started after the member's `sessions_valid_after` cut-off.
+
+Every policy and function built on the helpers follows, storage included.
+- **Signing out or ending a session works at once.** Access tokens stay valid
+  for up to an hour, so checking the token alone would leave a signed-out
+  device working until then. A token whose session is gone, or a token with
+  no session at all, reaches nothing.
+- **Cost.** EXPLAIN shows the gate as one hashed subplan per statement, not a
+  lookup per row.
+
+**Suspension.** An owner can suspend a member, giving an optional reason that
+only owners see.
+- The member keeps their place but reaches nothing in the workspace from
+  their next request. Their sessions there end too, so reinstating them means
+  they sign in again.
+- An owner can also end a member's sessions in one workspace without
+  suspending them; their other workspaces are untouched.
+- **Suspended members count for nothing:** not as the workspace's only member
+  (which lets an owner approve directly), not as approvers, not as owners in
+  the last-owner checks, and they receive no alerts or review emails.
+
+**What a member leaves behind.** Suspending or removing someone shows the
+posts they scheduled and the accounts they connected. The owner chooses
+whether those posts are cancelled and those accounts disconnected. A post
+already going out finishes. An account with a post going out stays connected
+and is named in the result. Removing a member used to leave both running.
+
+**Refusals are logged.** Changing roles, suspending, reinstating, ending
+sessions and removing now return a logged refusal to anyone but an owner.
+Each re-checks the caller's ownership after taking the workspace lock, so an
+owner demoted meanwhile cannot finish.
+
+**People told why.** A suspended member, or one whose sessions were ended,
+lands on a page that says so instead of a 404. Their attempt is logged for
+the owners. A session ended elsewhere is asked to sign in again.
+
+**Your sessions.** Account › Your sessions lists the browsers and devices
+signed in, with when each started and was last active. Any but the current
+one can be ended, and "Sign out everywhere" ends them all.
+- Sign-in runs on the server, so the server passes the person's user agent
+  to Supabase; otherwise every session would name the server.
+- IP addresses are not shown, because they are the server's too.
+
+**Signed links last 10 minutes,** down from an hour. Taking access away
+cannot reach a link already handed out, so its life is kept short.

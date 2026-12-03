@@ -104,7 +104,7 @@ describe("user B in workspace A", () => {
         member: aliceMember,
         new_role: "reviewer",
       }),
-      bob.client.rpc("remove_member", { member: aliceMember }),
+      bob.client.rpc("remove_member", { member: aliceMember, scheduled: "keep", accounts: "keep" }),
       bob.client.rpc("revoke_invitation", { invitation: pendingInvite }),
     ]);
     for (const { error } of calls) expect(error?.code).toBe(PERMISSION_DENIED);
@@ -152,18 +152,25 @@ describe.each([
         invitee_email: "someone@example.test",
         invitee_role: "editor",
       }),
-      who().client.rpc("change_member_role", {
-        member: own,
-        new_role: "owner",
-      }),
-      who().client.rpc("change_member_role", {
-        member: aliceMember,
-        new_role: "reviewer",
-      }),
-      who().client.rpc("remove_member", { member: aliceMember }),
       who().client.rpc("revoke_invitation", { invitation: pendingInvite }),
     ]);
     for (const { error } of calls) expect(error?.code).toBe(PERMISSION_DENIED);
+    // Member changes are refused as a logged result rather than an error.
+    const refused = await Promise.all([
+      who().client.rpc("change_member_role", { member: own, new_role: "owner" }),
+      who().client.rpc("change_member_role", { member: aliceMember, new_role: "reviewer" }),
+      who().client.rpc("remove_member", { member: aliceMember, scheduled: "keep", accounts: "keep" }),
+      who().client.rpc("suspend_member", { member: aliceMember, reason: "", scheduled: "keep", accounts: "keep" }),
+      who().client.rpc("end_member_sessions", { member: aliceMember }),
+      who().client.rpc("reinstate_member", { member: aliceMember }),
+    ]);
+    for (const { data, error } of refused) {
+      expect(error).toBeNull();
+      expect(data).toEqual({ ok: false, denied: "not_owner" });
+    }
+    const roles = await serviceClient().from("workspace_members").select("user_id, role, status").eq("workspace_id", a).in("user_id", [alice.id, who().id]);
+    expect(roles.data?.find((row) => row.user_id === alice.id)).toMatchObject({ role: "owner", status: "active" });
+    expect(roles.data?.find((row) => row.user_id === who().id)?.role).not.toBe("owner");
   });
 
   it("cannot change membership rows directly", async () => {
@@ -223,8 +230,10 @@ describe("the owner of workspace A", () => {
       new_role: "editor",
     });
     expect(changed.error).toBeNull();
-    const removed = await alice.client.rpc("remove_member", { member });
+    expect(changed.data).toEqual({ ok: true });
+    const removed = await alice.client.rpc("remove_member", { member, scheduled: "keep", accounts: "keep" });
     expect(removed.error).toBeNull();
+    expect(removed.data).toMatchObject({ ok: true });
 
     const { data } = await alice.client
       .from("audit_log")
@@ -240,7 +249,7 @@ describe("the owner of workspace A", () => {
       {
         action: "member.removed",
         actor_id: alice.id,
-        data: { user_id: temp.id, role: "editor" },
+        data: { user_id: temp.id, role: "editor", cancelled: 0, cancelled_on_accounts: 0, disconnected: 0, busy_accounts: [], invitations_withdrawn: 0 },
       },
     ]);
   });
@@ -280,7 +289,7 @@ describe("the owner of workspace A", () => {
       new_role: "editor",
     });
     expect(demote.error?.message).toBe("last_owner");
-    const remove = await alice.client.rpc("remove_member", { member: own });
+    const remove = await alice.client.rpc("remove_member", { member: own, scheduled: "keep", accounts: "keep" });
     expect(remove.error?.message).toBe("last_owner");
   });
 
@@ -321,7 +330,8 @@ describe("the owner of workspace A", () => {
       .eq("workspace_id", ws)
       .eq("role", "owner");
     expect(data).toHaveLength(1);
-    expect(results.filter((r) => r.error).length).toBe(1);
+    // One goes through; the other is refused, either as the last owner or as no longer an owner.
+    expect(results.filter((r) => r.error || !(r.data as { ok?: boolean } | null)?.ok).length).toBe(1);
   });
 });
 
