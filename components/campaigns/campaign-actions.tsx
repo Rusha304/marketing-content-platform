@@ -133,7 +133,7 @@ export function WriteAgain({ workspace, campaign, emphasis }: { workspace: strin
   const [, action, pending] = useActionState(async (previous: WriteAgainState, formData: FormData) => {
     const result = await reach(() => writeCampaignAgain(previous, formData));
     if (!result) toast.error(network("network"));
-    else if (result.error === "locked" || result.error === "busy") toast.error(t(`page.writeAgainErrors.${result.error}`));
+    else if (result.error === "locked" || result.error === "published" || result.error === "busy") toast.error(t(`page.writeAgainErrors.${result.error}`));
     else if (result.error) toast.error(result.error === "rateLimited" ? t("form.errors.rateLimited") : common("unexpectedError"));
     setConfirming(false);
     return result ?? previous;

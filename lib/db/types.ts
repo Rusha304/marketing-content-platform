@@ -1224,6 +1224,9 @@ isOneToOne: false
               "bucket": string,"name": string
             }[]
                            },
+"posts_awaiting_my_approval":
+{ Args: { "ws": string }; Returns: number
+                           },
 "preview_workspace_security":
 { Args: { "domains": (string)[],"providers": (string)[],"reauth": number,"sso": boolean,"tenants": (string)[],"ws": string }; Returns: {
               "email": string,"reason": string

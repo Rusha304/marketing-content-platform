@@ -291,7 +291,7 @@ describe("a Meta data deletion request", () => {
   it("deletes everything that came from the account, the app's own posts' numbers too", async () => {
     const ws = await workspace("Wipe");
     const account = await connect(ws, "instagram", "17841400000009999");
-    await db.from("social_accounts").update({ meta: { igUserId: "17841400000009999" } }).eq("id", account);
+    await db.from("social_accounts").update({ meta: { mock: true, igUserId: "17841400000009999" } }).eq("id", account);
     await queueSync(ws);
     await drain(ws);
     expect((await items(ws, account)).length).toBe(MOCK_COUNTS.instagram);
@@ -301,6 +301,9 @@ describe("a Meta data deletion request", () => {
     const { data, error } = await db.rpc("revoke_meta_accounts", { meta_user: "17841400000009999", wipe: true });
     expect(error).toBeNull();
     expect(data).toBe(1);
+    expect(await items(ws, account)).toEqual([]);
+    // A post already on its way out finishes after the wipe; it brings no item back.
+    await publishedPost(ws, account, "18000000000009998");
     expect(await items(ws, account)).toEqual([]);
   });
 });
@@ -370,5 +373,21 @@ describe("what the M16 review found", () => {
     expect((await requestSync(owner, ws)).data).toBe(0);
     const job = await db.from("jobs").select("payload").eq("dedupe_key", `sync_account_media:${ig}`).single();
     expect(job.data?.payload).toMatchObject({ cursor: "25", page: 1 });
+  });
+});
+
+describe("real accounts on a server in mock mode", () => {
+  it("are left alone: no made-up numbers land on a real post", async () => {
+    const ws = await workspace("Real account");
+    const account = await connect(ws, "bluesky", "did:plc:real-owner");
+    // A real account: no mock marker.
+    await db.from("social_accounts").update({ meta: { pds: "https://bsky.social" } }).eq("id", account);
+    await publishedPost(ws, account, "at://did:plc:real-owner/app.bsky.feed.post/1");
+    const before = await items(ws, account);
+    await queueSync(ws);
+    await drain(ws);
+    const after = await items(ws, account);
+    expect(after.map((item) => [item.id, item.latest_views, item.metrics_at])).toEqual(before.map((item) => [item.id, item.latest_views, item.metrics_at]));
+    expect((await db.from("metric_snapshots").select("day").in("content_item_id", after.map((item) => item.id))).data).toEqual([]);
   });
 });

@@ -130,7 +130,7 @@ export async function retryCampaign(_previous: CampaignFormState, formData: Form
 
 export interface WriteAgainState {
   ok?: boolean;
-  error?: "invalid" | "notAllowed" | "rateLimited" | "locked" | "busy" | "unexpected";
+  error?: "invalid" | "notAllowed" | "rateLimited" | "locked" | "published" | "busy" | "unexpected";
 }
 
 /**
@@ -147,6 +147,7 @@ export async function writeCampaignAgain(_previous: WriteAgainState, formData: F
   if (error) {
     if (error.message === "rate_limited") return { error: "rateLimited" };
     if (error.message === "post_locked") return { error: "locked" };
+    if (error.message === "post_published") return { error: "published" };
     if (error.message === "campaign_busy") return { error: "busy" };
     return { error: databaseFailure(error) === "notAllowed" ? "notAllowed" : "unexpected" };
   }

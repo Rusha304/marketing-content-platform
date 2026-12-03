@@ -28,6 +28,8 @@ const WORKSPACE = "Harbor Bakery (demo)";
  * demo provider can sign them in.
  */
 const SSO_PEOPLE = [
+  // An owner who signs in through the provider, so a sign-in policy can be saved without shutting the saver out.
+  { name: "Hana Park", email: "hana@harbor-bakery.example.test", provider: "google", domain: "harbor-bakery.example.test", tenant: null, role: "owner" },
   { name: "Mina Seo", email: "mina@harbor-bakery.example.test", provider: "google", domain: "harbor-bakery.example.test", tenant: null, role: "editor" },
   {
     name: "Daniel Kim",
@@ -190,7 +192,13 @@ it.skipIf(removing)("creates the demo workspace", async () => {
   await schedule(nextWeek, "facebook", seoulAt(7, 10));
 
   // 10. Analytics: the mock Instagram and Facebook accounts' videos, imported with their views.
-  must(await owner.client.rpc("request_analytics_sync", { ws }), "import the accounts' videos");
+  // Queued as the six-hourly schedule does, so reseeding never spends the owner's "Sync now" allowance.
+  for (const account of Object.values(accounts).filter((id): id is string => Boolean(id))) {
+    check(
+      await service.rpc("enqueue_job", { ws, job: "sync_account_media", job_payload: { account }, key: `sync_account_media:${account}` }),
+      "queue the accounts' video imports",
+    );
+  }
   await drain(service, ws);
 
   // 10b. A flyer that contradicts the menu (25% off, not 20%), read but not reviewed: the
@@ -248,7 +256,7 @@ it.skipIf(removing)("creates the demo workspace", async () => {
     service.from("scheduled_posts").select("status").eq("workspace_id", ws),
     service.from("fact_conflicts").select("attribute, status, facts!facts_conflict_fkey(value_text)").eq("workspace_id", ws),
   ]);
-  expect(must(members, "count members").map((m) => m.role).sort()).toEqual(["editor", "owner", "reviewer", "reviewer"]);
+  expect(must(members, "count members").map((m) => m.role).sort()).toEqual(["editor", "owner", "owner", "reviewer", "reviewer"]);
   expect(must(kit, "read the brand kit")).toHaveLength(1);
   expect(must(sources, "count sources")).toHaveLength(2);
   expect(must(campaigns, "count campaigns")).toEqual([{ status: "ready" }]);
@@ -293,8 +301,9 @@ it.skipIf(removing)("creates the demo workspace", async () => {
       "  - Analytics: 60 imported Instagram and Facebook videos with their views, by content type.",
       "  - Settings: brand kit, members, approval rules, and the mock Bluesky, Facebook and Instagram accounts.",
       "  - Facts: the flyer says 25% off where the menu says 20%; choose the value to use.",
-      "  - Sign in as Mina (Google, demo) or Daniel (Microsoft, demo) from the login page, then set a",
-      "    sign-in policy under Security and turn one of them off at the demo provider.",
+      "  - Sign in as Hana (owner, Google demo) from the login page and set a sign-in policy under",
+      "    Security. Then sign in as Mina (Google, demo) or Daniel (Microsoft, demo) and turn one of",
+      "    them off at the demo provider.",
       "",
       "  Run pnpm seed:demo again to reset it; SEED_REMOVE=1 pnpm seed:demo removes it.",
       "",

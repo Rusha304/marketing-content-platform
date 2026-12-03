@@ -2027,5 +2027,63 @@ account. Such a workspace is renamed "(previous)" and the new demo is built
 beside it, and removing the demo refuses until the account is disconnected.
 It now also adds:
 - an approval rule;
-- two people who sign in through the demo Google and Microsoft;
+- three people who sign in through the demo Google and Microsoft. One of
+  them, Hana, is an owner: the password owner can't save a policy that
+  requires Google or Microsoft, because it would shut them out too;
 - a flyer that contradicts the menu (from M13).
+
+It queues the video imports the way the six-hourly schedule does, not
+through "Sync now", so reseeding several times an hour never stops halfway
+on that button's limit.
+
+M17 (strategies, recommendations, experiments) was merged the same way as
+the others. The dashboard now leads with the strongest recommendation, read
+by the same query as the Strategies page.
+
+**Where milestones meet.** Each track reviewed its own work, so a review of
+`main` looked only at the joins between milestones. Six reviewers each
+took one angle (the access gate, approval integrity, untrusted input, the
+lifecycle of a post, migrations, the UI). Two sceptics checked every
+finding, each with a different lens. Of 24 findings, 14 were confirmed by
+both. All 14 are fixed, and each has a test in `tests/rls/cross-track.test.ts`
+or next to the code it touches.
+- **A label chosen to pick the approver.** An editor could relabel a
+  promotional post "informative" and take it out of an owners-only
+  content-type rule. Labels stay editable; people correct the classifier.
+  But each check now also keeps the classifier's own reading beside the
+  label, and a rule applies when the label, that reading, or the type the
+  campaign asked for says so.
+- **A price written as a bare number.** M13 holds a price back until a
+  person confirms it, and the signal finder only knew cleared facts. So
+  "only 39 a month" did not count as a price for the rules. The finder now
+  knows every price and discount the campaign's sources state, cleared or
+  not.
+- **A check that started before an edit.** It could stamp the post as
+  checked over the newer copy. A check now stops if an edit queued it again
+  while it ran.
+- **Links blocked at the source but backed by the brief.** Every link in a
+  post's copy now goes through M10's link check at each post check. A
+  blocked one opens a flag that blocks approval, however it got there.
+- **"Write the posts again" after a post went out.** It would have deleted
+  the published record and the analytics that follow it. It is now refused
+  once any of the campaign's posts was published.
+- **A Meta deletion request and a post still on its way out.** The post
+  finished after the wipe and brought an analytics item back. So did the
+  M16 backfill, for accounts wiped before it ran. Neither can now, and the
+  backfill's items for such accounts are removed.
+- **Made-up numbers on a real post.** In mock mode the analytics schedule
+  wrote demo metrics onto the owner's real Bluesky post. A real account now
+  gets no analytics while channels run in mock mode.
+- **The security log.** The CSV stopped quietly at 1,000 rows (the API's
+  cap); it now reads page by page. The list breaks less: it counts first, so
+  marking the last events on a page reviewed shows the page before instead
+  of "Nothing has been logged". Reasons from M11 and M12 are written out
+  in the log and in the emails, not shown as codes.
+- **Times without a zone.** The suspend dialog now shows the person's
+  scheduled posts in the workspace's time zone, and names the zone.
+- **"3 posts wait for your review"** was shown to a reviewer when the rules
+  reserved all three for owners. The count is now of posts the person may
+  approve, worked out as the approval itself is.
+
+The refuted findings were mostly already handled elsewhere: for example,
+the alert digest does come back for events beyond its first 50.
