@@ -105,8 +105,16 @@ export const hanDays: Pass[] = [
   },
 ];
 
-/** "2割引", "3割オフ", "1割": tenths of the price off. 十割 is all of it. */
+/** "2割引", "3割オフ", "1割": tenths of the price off. 十割 is all of it. "2割5分引き" is 25%. */
 export const jaPercents: Pass[] = [
+  {
+    pattern: new RegExp(String.raw`(?<!\d)(?<!\d[.,])(\d|${HAN_DIGIT})\s?割\s?(\d|${HAN_DIGIT})\s?分(?!\s?\d)`, "g"),
+    claim: (m) => {
+      const digit = (raw: string) => (/^\d$/.test(raw) ? Number(raw) : hanValue(raw));
+      const value = digit(m[1]!) * 10 + digit(m[2]!);
+      return value > 0 && value <= 100 ? { kind: "percent", value } : null;
+    },
+  },
   {
     pattern: new RegExp(String.raw`(?<!\d)(?<!\d[.,])(\d+(?:\.\d)?|${HAN_DIGIT}|十)\s?割(?!\s?合)`, "g"),
     claim: (m) => {

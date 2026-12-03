@@ -14,6 +14,7 @@ import {
   setText,
 } from "@/lib/design/edits";
 import type { DesignInputs, PostCopy } from "@/lib/design/inputs";
+import { nodeSpecs, prepareScene } from "@/lib/design/render";
 import type { Scene } from "@/lib/design/scene";
 
 const POST_PHOTO = "0b8f1e52-7c4d-4a1b-9e3f-2d6c8a7b5e41";
@@ -124,6 +125,11 @@ describe("frame content", () => {
   it("carries the post's language, so its text is drawn in that script's face", () => {
     const scene = composeScene(defaultDesign("announcement"), inputs(), 0, "1:1");
     expect(scene.language).toBe(inputs().post.language);
+    // Through fitting, scrims and drawing: a Japanese post's kanji-only headline is drawn in Noto Sans JP.
+    const japanese = composeScene(defaultDesign("announcement"), inputs({ language: "ja", headline: "期間限定" }), 0, "1:1");
+    const prepared = prepareScene(japanese, (text, font) => Array.from(text).length * font.size * 0.5);
+    const headline = nodeSpecs(prepared, { photos: {}, logo: null }).find((node) => node.kind === "text" && node.attrs.text?.includes("期間限定"));
+    expect(headline?.kind === "text" && headline.attrs.fontFamily).toMatch(/^"Noto Sans JP"/);
   });
 
   it("shows placeholders in typed text, post text and slides", () => {

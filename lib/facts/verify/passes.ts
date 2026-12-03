@@ -325,7 +325,9 @@ export const PASSES: Pass[] = [
   ...zh.hanWords,
   ...es.esWords,
   ...hi.hiWords,
+  ...hi.hiUnreadWords,
   ...en.enHashtags,
+  ...es.esNumbers,
 
   // Every other number. Magnitudes first, so "3만" and "3万" are 30,000 and "10k" is 10,000. A unit
   // beside one that the passes above did not take ("$  49", "%50") still makes it money or a percentage.

@@ -1558,6 +1558,17 @@ properties throughout first).
   characters again (keep-all no longer carries over).
 - The form shows how many languages are chosen and, when typed tags go
   past five, how many to remove.
+- Numbers the check misread: in Spanish copy, 10.000, 39,5, "2 millones"
+  and "5 mil" are read as Spanish writes them; Hindi हज़ार after digits is
+  a thousand; every Hindi number word to a hundred is read, lakh and crore
+  as magnitudes, and any other word where a number goes ("कई लाख रुपये")
+  is flagged as unread rather than skipped; 2割5分 is 25%.
+- The reader kept only the first mark on a letter, so Devanagari words with
+  two (हज़ार, पाँच) never matched. A letter now keeps all its marks.
+- A bare-domain pattern let a run of digit labels ("1.0.1.0…") be read two
+  ways each, so a hundred characters took minutes (this predates M14). A
+  label of Korean, Japanese or Chinese now needs one such character, and the
+  same input takes milliseconds.
 
 ## M15. Content types
 

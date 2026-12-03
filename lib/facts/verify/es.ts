@@ -210,3 +210,25 @@ export const esWords: Pass[] = [
     },
   },
 ];
+
+/**
+ * Numbers as Spanish writes them, in Spanish copy only: 10.000 clientes,
+ * 39,5 kilos, 2 millones de clientes, 5 mil plazas. Elsewhere "10.000" is
+ * ten, and "mil" is not a word. Before the catch-all, which would read
+ * 10.000 as ten and 39,5 as two numbers.
+ */
+export const esNumbers: Pass[] = [
+  {
+    pattern: new RegExp(
+      String.raw`${NUMBER_START}(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+,\d+|\d+)(?![\d.,]?\d)(?:[^\S\n]+(mil|millones|mill[oó]n)(?!${LETTER}))?`,
+      "gi",
+    ),
+    claim: (m) => {
+      if (!reading.decimalComma) return null;
+      // A plain whole number with no "mil" reads the same either way: left to the catch-all.
+      if (m[2] === undefined && /^\d+$/.test(m[1]!)) return null;
+      const magnitude = m[2] === undefined ? 1 : /^mil$/i.test(m[2]) ? 1e3 : 1e6;
+      return { kind: "number", value: numberEs(m[1]!) * magnitude };
+    },
+  },
+];

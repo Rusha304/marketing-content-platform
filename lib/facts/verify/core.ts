@@ -51,7 +51,9 @@ export type Detail =
   // A {{...}} token that is not a known placeholder. Nothing backs it; `as` is the kind its name suggests.
   | { kind: "token"; as: ClaimKind }
   // Text under direction controls, which shows in another order than it reads. Nothing backs it.
-  | { kind: "reordered"; as: ClaimKind };
+  | { kind: "reordered"; as: ClaimKind }
+  // A number written in words the check cannot read ("पैंतालीस प्रतिशत" spelled another way). Nothing backs it.
+  | { kind: "unread"; as: ClaimKind };
 
 export type Claim = Detail & { text: string; start: number; end: number };
 
@@ -63,6 +65,7 @@ export function reportedKind(detail: Detail): ClaimKind {
       return "date";
     case "token":
     case "reordered":
+    case "unread":
       return detail.as;
     default:
       return detail.kind;
@@ -155,7 +158,10 @@ export const LINK_END = String.raw`(?:(?=${AFTER_LINK}${BOUNDARY})|[^\s]+)`;
 const CJK = String.raw`[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]`;
 const CJK_LABEL_CHAR = String.raw`[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー0-9]`;
 const OTHER_LABEL_CHAR = String.raw`(?:(?!${CJK})[\p{L}\p{M}\p{N}])`;
-export const LABEL = String.raw`(?:${CJK_LABEL_CHAR}+(?:-+${CJK_LABEL_CHAR}+)*|${OTHER_LABEL_CHAR}+(?:-+${OTHER_LABEL_CHAR}+)*)`;
+// A CJK label holds at least one CJK character, so a label of digits ("1.0.1.0…") can be
+// read only one way: with digits in both kinds, each such label doubled the ways to try.
+const CJK_LABEL = String.raw`(?:[0-9]+-+)*[0-9]*${CJK}${CJK_LABEL_CHAR}*(?:-+${CJK_LABEL_CHAR}+)*`;
+export const LABEL = String.raw`(?:${CJK_LABEL}|${OTHER_LABEL_CHAR}+(?:-+${OTHER_LABEL_CHAR}+)*)`;
 // Not part of an email ("@") or the rest of a dotted name ("Mr.Smith"), but after a slash,
 // a dash or dots ("w/evil.com", "//evil.com", "-evil.com", "Wait...evil.com") a domain starts.
 export const DOMAIN_START = String.raw`(?<!@)(?<![\p{L}\p{M}\p{N}]\.)(?:(?<![\p{L}\p{M}\p{N}])|(?<=${CJK})(?!${CJK})|(?<!${CJK})(?=${CJK}))`;
@@ -409,7 +415,12 @@ export function normalise(original: string): Normal {
       // Zero-width spaces and joiners, soft hyphens, variation selectors, direction controls.
     } else if (/\p{M}/u.test(char)) {
       // A mark on a letter is part of it (é); on a digit or sign (a keycap, an enclosing circle) it is decoration.
-      if (/\p{L}/u.test(base)) write(char, index, end);
+      // A letter keeps every mark it carries: Devanagari stacks them (हज़ार, पाँच).
+      if (/\p{L}/u.test(base)) {
+        const letter = base;
+        write(char, index, end);
+        base = letter;
+      }
     } else {
       const plain = latin.has(index) ? LOOKALIKE_LETTERS[char] : plainForm(char, normal.text.at(-1) ?? "", original.slice(end, end + 3));
       write(plain ?? char, index, end);

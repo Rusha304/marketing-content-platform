@@ -228,6 +228,7 @@ function addText(index: Index, text: string, claims: Claim[], plain: { currencie
         break;
       case "token":
       case "reordered":
+      case "unread":
         break;
     }
   }
@@ -336,6 +337,7 @@ function backed(claim: Claim, index: Index): boolean {
       return index.numbers.some((value) => same(value, claim.value));
     case "token":
     case "reordered":
+    case "unread":
       return false;
   }
 }

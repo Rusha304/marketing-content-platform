@@ -74,13 +74,16 @@ test("a campaign in English, Japanese and Hindi is compared side by side", async
   await ready(page);
   await expect(page.getByRole("heading", { name: "언어별 비교", level: 1 })).toBeVisible();
   expect(await axe(page)).toEqual([]);
+  // At phone width the fact table scrolls sideways inside a region the keyboard can reach.
+  await page.setViewportSize({ width: 375, height: 800 });
+  expect(await axe(page)).toEqual([]);
 });
 
 test("a Japanese graphic loads the Japanese face before it is drawn", async ({ page }) => {
   test.setTimeout(240_000);
   await campaignInThreeLanguages(page);
   const card = page.locator('[data-testid="post-card"][data-channel="facebook"][data-language="ja"]');
-  await card.getByRole("link", { name: "Review" }).click();
+  await card.getByRole("link", { name: "Review", exact: true }).click();
   await expect(page).toHaveURL(/\/posts\/[0-9a-f-]{36}$/);
   await page.goto(`${page.url()}/design`);
   await expect(page.getByTestId("design-canvas")).toBeVisible({ timeout: 20_000 });

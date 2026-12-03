@@ -252,6 +252,47 @@ describe("words that only look like numbers are not claims", () => {
   });
 });
 
+describe("numbers the check once misread", () => {
+  it("reads Spanish thousands, decimals and millions in Spanish copy", () => {
+    const ten = fact({ attribute: "discount", valueText: "10% off", valueNumber: 10 });
+    expect(unbacked("10.000 clientes", [ten], "es")).toEqual(["10.000"]);
+    expect(unbacked("10.000 clientes", [fact({ attribute: "other", valueText: "10,000 customers", valueNumber: 10000 })], "es")).toEqual([]);
+    expect(unbacked("2 millones de clientes", [fact({ attribute: "other", valueText: "2x1", valueNumber: 2 })], "es")).toEqual(["2 millones"]);
+    expect(unbacked("39,5 kilos", [fact({ attribute: "other", valueText: "39.5 kg", valueNumber: 39.5 })], "es")).toEqual([]);
+  });
+
+  it("reads Hindi thousands after digits, with or without the nukta", () => {
+    const fifty = fact({ attribute: "price", valueText: "₹50", valueNumber: 50, currency: "INR" });
+    expect(unbacked("₹50 हज़ार", [fifty], "hi")).toEqual(["₹50 हज़ार"]);
+    expect(unbacked("50 हजार ग्राहक", [fact({ attribute: "discount", valueText: "50% off", valueNumber: 50 })], "hi")).toEqual(["50 हजार"]);
+    expect(unbacked("₹50 हज़ार", [fact({ attribute: "price", valueText: "₹50,000", valueNumber: 50000, currency: "INR" })], "hi")).toEqual([]);
+  });
+
+  it("reads Hindi numbers in words to a hundred, and flags a word it cannot read", () => {
+    expect(unbacked("बारह प्रतिशत की छूट", [], "hi")).toEqual(["बारह प्रतिशत"]);
+    expect(unbacked("पैंतालीस फ़ीसदी", [fact({ attribute: "discount", valueText: "45% off", valueNumber: 45 })], "hi")).toEqual([]);
+    expect(unbacked("एक लाख रुपये", [fact({ attribute: "price", valueText: "₹1,00,000", valueNumber: 100000, currency: "INR" })], "hi")).toEqual([]);
+    expect(unbacked("कई लाख रुपये", [fact({ attribute: "price", valueText: "₹1,00,000", valueNumber: 100000, currency: "INR" })], "hi")).toEqual(["कई लाख रुपये"]);
+  });
+
+  it("keeps every mark a Devanagari letter carries", () => {
+    expect(claims("पाँच सौ रुपये", "hi")).toEqual(["amount:पाँच सौ रुपये"]);
+  });
+
+  it("reads 割 with 分 as one discount", () => {
+    expect(unbacked("2割5分引き", [TWENTY_OFF, fact({ attribute: "promo_end_date", valueText: "May 5", valueDate: "2027-05-05" })], "ja")).toEqual(["2割5分"]);
+    expect(unbacked("二割五分引き", [fact({ attribute: "discount", valueText: "25% off", valueNumber: 25 })], "ja")).toEqual([]);
+  });
+
+  it("reads a long run of dotted numbers in a moment", () => {
+    for (const text of ["1.0".repeat(200) + "x", "1.000".repeat(200) + "x", "한1.0.".repeat(200)]) {
+      const start = performance.now();
+      unbacked(text, [], "en");
+      expect(performance.now() - start).toBeLessThan(2000);
+    }
+  });
+});
+
 describe("adversarial copy", () => {
   it("reads full-width, Devanagari and hidden characters as they look", () => {
     expect(unbacked("２０％ＯＦＦ", [TWENTY_OFF], "ja")).toEqual([]);
