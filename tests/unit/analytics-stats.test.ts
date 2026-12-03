@@ -182,3 +182,18 @@ describe("thin data", () => {
     expect(recommend(measure(base(9, 1, "informative"), new Date("2026-12-01T00:00:00Z"), "UTC"))).toEqual([]);
   });
 });
+
+describe("scale", () => {
+  it("measures and recommends 5,000 items well inside a job step's minute", () => {
+    const base = mockItems();
+    const items = Array.from({ length: Math.ceil(5000 / base.length) }, (_, k) =>
+      base.map((item) => ({ ...item, id: `${item.id}-${k}`, publishedAt: new Date(item.publishedAt.getTime() - k * 3_600_000) })),
+    )
+      .flat()
+      .slice(0, 5000);
+    const started = performance.now();
+    recommend(measure(items, CONNECTED, TZ));
+    // Typically about 3 s; the bound leaves room for a busy machine.
+    expect(performance.now() - started).toBeLessThan(30_000);
+  }, 60_000);
+});
