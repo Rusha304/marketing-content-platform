@@ -1786,10 +1786,13 @@ confirmed 18 findings, all fixed with tests:
 - The readout appears once every arm has 5 items that are 14 days old.
 
 **What the M17 review changed.** Four finders (database, engine, pages,
-interface), each followed by a sceptic. Two findings were refuted: the
-database check on strategy definitions is looser than the app's own check,
-but nothing writes around the app; and non-type series using type colours
-keeps one colour per type.
+interface), each followed by a sceptic: 20 of 23 findings confirmed. Three
+were refuted:
+- the database check on strategy definitions is looser than the app's own
+  check, but nothing writes around the app;
+- non-type series using type colours still keeps one colour per type;
+- the engine taking minutes on 5,000 items had already been fixed by the
+  linear-time bootstrap.
 - The job never writes a card's status from what it read earlier. New cards
   are inserted only if missing, changed cards are updated without their
   status, and a stale card is revived only while it is still stale. A
