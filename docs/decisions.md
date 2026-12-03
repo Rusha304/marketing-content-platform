@@ -1088,6 +1088,26 @@ Supabase stack and app port. `TEST_PAGE_PORT`, `SUPABASE_DB_URL` and
 `MAILPIT_URL` point the tests at a stack's own ports; their defaults are the
 usual ones.
 
+**The Facts page.** A workspace page under Create, with tabs by what is
+left to do: Needs a person (unconfirmed facts that must wait), In use
+(agreed facts that need no person, which the AI already uses and which stay
+listed for review), Confirmed and Rejected. Each value shows its check badge,
+what a second reading read instead, and the words it was found in, with the
+value marked. Bulk confirm takes only facts both checks agreed on: a person
+selects them on the page they are looking at, and the server confirms only
+those still agreed. Conflicts sit above the tabs, side by side. Details
+people supplied to one campaign stay on that campaign's page. A missing
+detail's flag says when facts waiting for a person could give it and links
+to the Facts page, and once one is confirmed it says so and the campaign
+offers **Write the posts again**, which asks first, as Retry after a failure
+does.
+
+**Every test confirms what the checks agreed on.** The end-to-end journeys
+that write a campaign from `notes.docx` now confirm its two prices on the
+Facts page first (as an owner would), so their assertions are unchanged; a
+separate spec covers what happens when nobody has. Generation tests in the
+database suite insert reviewed facts for the same reason.
+
 **Left for other milestones.** Refusals here still raise (`not_allowed`);
 the logged refusal shape (X1) comes with M10. `untrusted()` keeps its fixed
 delimiters: the router's cache key hashes the instructions, so a random

@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { ready, signUp, uniqueEmail, workspaceId } from "./helpers";
+import { confirmAgreedFacts, ready, signUp, uniqueEmail, workspaceId } from "./helpers";
 
 /** Signs up, adds notes.docx as a fact source (a price and contact details, but no end date or terms) and waits for it. */
 async function withFacts(page: Page) {
@@ -12,6 +12,8 @@ async function withFacts(page: Page) {
   await expect(page.getByTestId("source-row").locator("[data-status]")).toHaveAttribute("data-status", "ready", {
     timeout: 45_000,
   });
+  // Prices wait for a person: confirm what the checks agreed on, as the owner would.
+  await confirmAgreedFacts(page, ws);
   return ws;
 }
 

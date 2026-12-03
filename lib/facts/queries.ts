@@ -44,6 +44,9 @@ export interface ReviewFact {
   secondValue: string | null;
   secondBy: "model" | "rules" | null;
   secondVerdict: "agreed" | "disagreed" | "missing" | "skipped" | null;
+  /** Whether the checks have run on it yet. */
+  checked: boolean;
+  createdAt: string;
 }
 
 export interface ConflictView {
@@ -54,7 +57,7 @@ export interface ConflictView {
 }
 
 const COLUMNS =
-  "id, subject, attribute, value_text, page, status, edited, check_status, checks, needs_person, conflict_id, source_id, sources!facts_source_id_fkey(id, title, url), source_chunks(content)";
+  "id, subject, attribute, value_text, page, status, edited, check_status, checks, needs_person, conflict_id, source_id, created_at, sources!facts_source_id_fkey(id, title, url), source_chunks(content)";
 
 const AROUND = 60;
 
@@ -71,6 +74,7 @@ type Row = {
   needs_person: boolean | null;
   conflict_id: string | null;
   source_id: string | null;
+  created_at: string;
   sources: { id: string; title: string; url: string | null } | null;
   source_chunks: { content: string } | null;
 };
@@ -106,6 +110,8 @@ function toFact(row: Row): ReviewFact {
     secondValue: checks.second?.value ?? null,
     secondBy: checks.second?.by ?? null,
     secondVerdict: checks.second?.verdict ?? null,
+    checked: Boolean(checks.checkedAt),
+    createdAt: row.created_at,
   };
 }
 
@@ -132,7 +138,12 @@ export interface FactsPage {
   total: number;
   page: number;
   pageCount: number;
+  /** Facts on this page read in the last few minutes and not checked yet: the page refreshes until they are. */
+  checking: boolean;
 }
+
+/** A check that has not run this long after its fact was read is not waited for. */
+const CHECKING_WINDOW_MS = 10 * 60 * 1000;
 
 /** One tab of the Facts page, 50 a page, newest first, with every tab's count. */
 export async function listFacts(workspace: string, tab: FactTab, requestedPage = 1): Promise<FactsPage> {
@@ -171,9 +182,12 @@ export async function listFacts(workspace: string, tab: FactTab, requestedPage =
     .order("id")
     .range((page - 1) * size, page * size - 1);
   if (error) throw new Error(`Could not load facts: ${error.message}`);
+  const facts = (data as unknown as Row[]).map(toFact);
+  const now = Date.now();
   return {
     tab,
-    facts: (data as unknown as Row[]).map(toFact),
+    facts,
+    checking: facts.some((fact) => !fact.checked && fact.status === "extracted" && now - Date.parse(fact.createdAt) < CHECKING_WINDOW_MS),
     counts,
     agreed: agreed.count ?? 0,
     total,

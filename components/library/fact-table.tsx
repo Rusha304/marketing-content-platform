@@ -8,6 +8,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { CheckBadge } from "@/components/facts/check-badge";
+import type { FactCheckStatus } from "@/lib/facts/crosscheck";
 import { editFact, setFactStatus, type FormResult } from "@/lib/library/actions";
 import { cn } from "cn";
 
@@ -19,6 +21,8 @@ export interface FactRow {
   page: number | null;
   status: "extracted" | "confirmed" | "rejected";
   edited: boolean;
+  /** What the independent checks found; shown beside the status. */
+  check_status?: FactCheckStatus;
 }
 
 function useFailureToast(state: FormResult) {
@@ -29,7 +33,7 @@ function useFailureToast(state: FormResult) {
   }, [state, t]);
 }
 
-function StatusButton({
+export function StatusButton({
   workspace,
   fact,
   to,
@@ -65,7 +69,7 @@ function StatusButton({
   );
 }
 
-function EditRow({ workspace, fact, onDone }: { workspace: string; fact: FactRow; onDone: () => void }) {
+export function EditRow({ workspace, fact, onDone }: { workspace: string; fact: FactRow; onDone: () => void }) {
   const t = useTranslations("facts");
   const [state, action, pending] = useActionState(editFact, {});
   const id = useId();
@@ -163,7 +167,12 @@ export function FactTable({ workspace, facts, canEdit }: { workspace: string; fa
                   <td className="px-3 py-2 whitespace-nowrap tabular-nums">
                     {fact.page ? t("page", { page: fact.page }) : t("noPage")}
                   </td>
-                  <td className="px-3 py-2 whitespace-nowrap">{t(`status.${fact.status}`)}</td>
+                  <td className="px-3 py-2">
+                    <span className="flex flex-col items-start gap-1">
+                      <span className="whitespace-nowrap">{t(`status.${fact.status}`)}</span>
+                      {fact.check_status && fact.status === "extracted" && <CheckBadge status={fact.check_status} />}
+                    </span>
+                  </td>
                   {canEdit && (
                     <td className="px-3 py-2">
                       <div className="flex justify-end gap-1">
