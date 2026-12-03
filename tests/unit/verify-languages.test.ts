@@ -314,3 +314,74 @@ describe("adversarial copy", () => {
     expect(unbacked("8割引", [TWENTY_OFF], "ja")).toEqual(["8割"]);
   });
 });
+
+describe("forms a second review found unread", () => {
+  const inr = (valueNumber: number) => fact({ attribute: "price", valueText: `₹${valueNumber}`, valueNumber, currency: "INR" });
+  const cny = (valueNumber: number) => fact({ attribute: "price", valueText: `¥${valueNumber}`, valueNumber, currency: "CNY" });
+  const eur = (valueNumber: number) => fact({ attribute: "price", valueText: `€${valueNumber}`, valueNumber, currency: "EUR" });
+  const off = (valueNumber: number) => fact({ attribute: "discount", valueText: `${valueNumber}% off`, valueNumber });
+
+  it.each([
+    ["सिर्फ़ डेढ़ सौ रुपये में", 100, 150],
+    ["ढाई हज़ार रुपये", 1000, 2500],
+    ["साढ़े चार सौ रुपये", 400, 450],
+    ["पौने दो सौ रुपये", 200, 175],
+    ["साढ़े 3 लाख रुपये", 300000, 350000],
+  ])("Hindi %s is the whole amount", (text, wrong, right) => {
+    expect(unbacked(text, [inr(wrong)], "hi")).not.toEqual([]);
+    expect(unbacked(text, [inr(right)], "hi")).toEqual([]);
+  });
+
+  it("reads साढ़े before a percentage", () => {
+    expect(unbacked("साढ़े पाँच प्रतिशत की छूट", [off(5)], "hi")).not.toEqual([]);
+    expect(unbacked("साढ़े पाँच प्रतिशत की छूट", [off(5.5)], "hi")).toEqual([]);
+  });
+
+  it("reads Spanish millions with a thousands dot or in words", () => {
+    expect(unbacked("1.500 millones de euros", [eur(1.5e6)], "es")).not.toEqual([]);
+    expect(unbacked("1.500 millones de euros", [eur(1.5e9)], "es")).toEqual([]);
+    expect(unbacked("Premio de un millón de euros", [eur(500000)], "es")).not.toEqual([]);
+    expect(unbacked("Premio de un millón de euros", [eur(1e6)], "es")).toEqual([]);
+    expect(unbacked("dos millones de clientes", [], "es")).not.toEqual([]);
+    expect(unbacked("¡Mil gracias!", [], "es")).toEqual([]);
+  });
+
+  it("reads the Spanish article before a number as an article", () => {
+    expect(unbacked("hasta un diecinueve por ciento de descuento", [off(20)], "es")).not.toEqual([]);
+    expect(unbacked("hasta un diecinueve por ciento de descuento", [off(19)], "es")).toEqual([]);
+  });
+
+  it("reads a Spanish ordinal day as part of the date", () => {
+    const facts = [
+      fact({ attribute: "promo_start_date", valueText: "March 1, 2027", valueDate: "2027-03-01" }),
+      fact({ attribute: "promo_end_date", valueText: "April 30, 2027", valueDate: "2027-04-30" }),
+    ];
+    expect(unbacked("Válido hasta el 1º de abril de 2027", facts, "es")).not.toEqual([]);
+    expect(unbacked("Válido hasta el 1.º de abril de 2027", facts, "es")).not.toEqual([]);
+    expect(unbacked("Válido hasta el 30 de abril de 2027", facts, "es")).toEqual([]);
+  });
+
+  it.each([
+    ["9块9包邮", 9, 9.9],
+    ["九块九包邮", 9, 9.9],
+    ["两块五一斤", 2, 2.5],
+    ["9元9角", 9, 9.9],
+    ["一元秒杀", 9.9, 1],
+  ])("Chinese %s keeps its tenths", (text, wrong, right) => {
+    expect(unbacked(text, [cny(wrong)], "zh-Hans")).not.toEqual([]);
+    expect(unbacked(text, [cny(right)], "zh-Hans")).toEqual([]);
+  });
+
+  it("does not read five yuan a portion as 5.1 yuan", () => {
+    expect(unbacked("5元1份", [cny(5), fact({ attribute: "other", valueText: "1 portion", valueNumber: 1 })], "zh-Hans")).toEqual([]);
+  });
+
+  it("reads percentages in Han numerals, and 成 as tenths", () => {
+    expect(unbacked("五パーセントオフ", [off(10)], "ja")).not.toEqual([]);
+    expect(unbacked("五%オフ", [off(5)], "ja")).toEqual([]);
+    expect(unbacked("二十パーセントオフ", [off(30), fact({ attribute: "other", valueText: "Limited to 20 seats", valueNumber: 20 })], "ja")).not.toEqual([]);
+    expect(unbacked("全场减三成", [TWENTY_OFF], "zh-Hans")).not.toEqual([]);
+    expect(unbacked("全场减三成", [off(30)], "zh-Hans")).toEqual([]);
+    expect(unbacked("七成新", [], "zh-Hans")).toEqual([]);
+  });
+});

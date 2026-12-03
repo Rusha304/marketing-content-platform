@@ -53,6 +53,8 @@ export const ES_PERCENT = String.raw`por\s?ciento(?!${LETTER})`;
 /** A number as Spanish writes it: "1.299,99", "129.999", "39,5". The comma is the decimal mark. */
 const NUM_ES = String.raw`(?:\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+,\d{1,2})(?!\d)`;
 const numberEs = (raw: string) => Number(raw.replace(/\./g, "").replace(",", "."));
+/** 1.500 with a thousands dot is fifteen hundred; 1.5 and 1,5 are one and a half. */
+const spanishOrPlain = (raw: string) => (/^\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(raw) ? numberEs(raw) : Number(raw.replace(",", ".")));
 
 // Numbers in words, read before a percent or a currency: "veinte por ciento", "cinco euros".
 const ES_UNITS: Record<string, number> = {
@@ -62,22 +64,33 @@ const ES_UNITS: Record<string, number> = {
   veintiseis: 26, veintisiete: 27, veintiocho: 28, veintinueve: 29, treinta: 30, cuarenta: 40, cincuenta: 50,
   sesenta: 60, setenta: 70, ochenta: 80, noventa: 90, cien: 100, ciento: 100, doscientos: 200, trescientos: 300,
   cuatrocientos: 400, quinientos: 500, seiscientos: 600, setecientos: 700, ochocientos: 800, novecientos: 900, mil: 1000,
+  millon: 1e6, millones: 1e6,
 };
-const WORD_ES = String.raw`(?:un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|diecis[eé]is|diecisiete|dieciocho|diecinueve|veinte|veinti(?:un|uno|d[oó]s|tr[eé]s|cuatro|cinco|s[eé]is|siete|ocho|nueve)|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|doscientos|trescientos|cuatrocientos|quinientos|seiscientos|setecientos|ochocientos|novecientos|mil)`;
+const WORD_ES = String.raw`(?:un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|diecis[eé]is|diecisiete|dieciocho|diecinueve|veinte|veinti(?:un|uno|d[oó]s|tr[eé]s|cuatro|cinco|s[eé]is|siete|ocho|nueve)|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|doscientos|trescientos|cuatrocientos|quinientos|seiscientos|setecientos|ochocientos|novecientos|mil|mill[oó]n|millones)`;
 const NUMBER_WORDS_ES = String.raw`${WORD_ES}(?:\s+(?:y\s+)?${WORD_ES})*`;
 
-/** "ciento veinte" is 120, "treinta y cinco" 35, "dos mil quinientos" 2,500. */
+/**
+ * "ciento veinte" is 120, "treinta y cinco" 35, "dos mil quinientos" 2,500,
+ * "un millón" 1,000,000. "Un" before another number is the article: "un
+ * veinte por ciento" is 20%.
+ */
 export function wordValueEs(phrase: string): number {
+  const words = plainEs(phrase).split(/\s+/).filter((word) => word !== "y");
+  if (words.length > 1 && ["un", "una", "uno"].includes(words[0]!) && !["mil", "millon", "millones"].includes(words[1]!)) words.shift();
+  let millions = 0;
   let total = 0;
   let current = 0;
-  for (const word of plainEs(phrase).split(/\s+/)) {
-    if (word === "y") continue;
-    if (word === "mil") {
+  for (const word of words) {
+    if (word === "millon" || word === "millones") {
+      millions += (total + current || 1) * 1e6;
+      total = 0;
+      current = 0;
+    } else if (word === "mil") {
       total += (current || 1) * 1000;
       current = 0;
     } else current += ES_UNITS[word] ?? 0;
   }
-  return total + current;
+  return millions + total + current;
 }
 
 /** Numbers a Spanish fact writes as words, for backing copy that writes them in digits. */
@@ -98,7 +111,8 @@ export const esDayRanges: Pass[] = [
 /** 31 de marzo de 2027, miércoles, 31 de marzo, 1 de abril del 2027. */
 export const esDates: Pass[] = [
   {
-    pattern: new RegExp(String.raw`(?<!${LETTER})(?:${DAY_ES},?\s+)?(\d{1,2})(?:\.?º)?\s+de\s+${MONTH_ES}(?:\s+(?:de|del)\s+(\d{4}))?(?!\d)`, "gi"),
+    // 1º de abril: the reader folds º to "o".
+    pattern: new RegExp(String.raw`(?<!${LETTER})(?:${DAY_ES},?\s+)?(\d{1,2})(?:\.?[ºo°])?\s+de\s+${MONTH_ES}(?:\s+(?:de|del)\s+(\d{4}))?(?!\d)`, "gi"),
     claim: (m) => date(m[4] ? Number(m[4]) : null, monthEs(m[3]!), Number(m[2]), m[1] ? weekdayEs(m[1]) : null),
   },
   // De enero a marzo, enero-marzo.
@@ -163,13 +177,13 @@ export const esAmounts: Pass[] = [
     pattern: new RegExp(String.raw`${NUMBER_START}(\d{1,3}(?:,\d{3})+|\d+)(?![\d.,])[^\S\n]?(US\$|CA\$|AU\$|MX\$|NZ\$|HK\$|S\$|R\$|JP¥|CN¥)`, "g"),
     claim: (m) => amount(Number(m[1]!.replace(/,/g, "")), SYMBOLS[m[2]!]),
   },
-  // 5 mil euros, 2 millones de dólares: "mil" is a thousand in Spanish.
+  // 5 mil euros, 2 millones de dólares, 1.500 millones de euros: "mil" is a thousand in Spanish.
   {
     pattern: new RegExp(
-      String.raw`${NUMBER_START}(\d+(?:[.,]\d+)?)[^\S\n]+(mil|millones|mill[oó]n)(?:[^\S\n]+de)?[^\S\n]+${ES_CURRENCY}(?!${LETTER})`,
+      String.raw`${NUMBER_START}(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?)[^\S\n]+(mil|millones|mill[oó]n)(?:[^\S\n]+de)?[^\S\n]+${ES_CURRENCY}(?!${LETTER})`,
       "gi",
     ),
-    claim: (m) => amount(Number(m[1]!.replace(",", ".")) * (/^mil$/i.test(m[2]!) ? 1e3 : 1e6), currencyEs(m[3]!)),
+    claim: (m) => amount(spanishOrPlain(m[1]!) * (/^mil$/i.test(m[2]!) ? 1e3 : 1e6), currencyEs(m[3]!)),
   },
   // 39 euros, 20 dólares, 500 pesos.
   {
@@ -198,7 +212,7 @@ export const esHalf: Pass[] = [
 export const esWords: Pass[] = [
   {
     pattern: new RegExp(
-      String.raw`(?<!${LETTER})(${NUMBER_WORDS_ES})(?:\s+(${ES_PERCENT}|%)|\s+${ES_CURRENCY}|\s+(d[ií]as|noches|semanas|meses|plazas|entradas))(?!${LETTER})`,
+      String.raw`(?<!${LETTER})(${NUMBER_WORDS_ES})(?:\s+(${ES_PERCENT}|%)|\s+(?:de\s+)?${ES_CURRENCY}|\s+(d[ií]as|noches|semanas|meses|plazas|entradas))?(?!${LETTER})`,
       "gi",
     ),
     claim: (m) => {
@@ -206,7 +220,12 @@ export const esWords: Pass[] = [
       if (m[2] !== undefined) return { kind: "percent", value };
       if (m[3] !== undefined) return amount(value, currencyEs(m[3]));
       // One day, one night: "un día" is as often a figure of speech; two or more is a claim.
-      return value >= 2 ? { kind: "number", value } : null;
+      if (m[4] !== undefined) return value >= 2 ? { kind: "number", value } : null;
+      // "millones de personas" alone is no figure; "2 millones" is read with its digits (esNumbers).
+      if (/^(?:mil|mill[oó]n|millones)$/i.test(m[1]!.trim())) return null;
+      // On its own, a hundred or more is a claim ("dos millones de clientes", "quinientos socios"),
+      // but not the idioms "mil gracias" and "cien por cien".
+      return value >= 100 && !/^(?:mil|cien|ciento)$/i.test(m[1]!.trim()) ? { kind: "number", value } : null;
     },
   },
 ];

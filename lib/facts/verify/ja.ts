@@ -1,4 +1,4 @@
-import { date, dayOfMonth, HAN_DIGIT, HAN_DIGITS, hanValue, RANGE, weekdays, type Pass } from "@/lib/facts/verify/core";
+import { date, dayOfMonth, HAN_DIGIT, HAN_DIGITS, HAN_NUMERAL, hanValue, RANGE, weekdays, type Pass } from "@/lib/facts/verify/core";
 
 /**
  * Japanese, and the date forms Japanese and Chinese share: "2027年3月31日(水)",
@@ -107,6 +107,11 @@ export const hanDays: Pass[] = [
 
 /** "2割引", "3割オフ", "1割": tenths of the price off. 十割 is all of it. "2割5分引き" is 25%. */
 export const jaPercents: Pass[] = [
+  // 五パーセント, 二十%: a percentage in numerals.
+  {
+    pattern: new RegExp(String.raw`(${HAN_NUMERAL}+)\s?(?:パーセント|%)`, "g"),
+    claim: (m) => ({ kind: "percent", value: hanValue(m[1]!) }),
+  },
   {
     pattern: new RegExp(String.raw`(?<!\d)(?<!\d[.,])(\d|${HAN_DIGIT})\s?割\s?(\d|${HAN_DIGIT})\s?分(?!\s?\d)`, "g"),
     claim: (m) => {

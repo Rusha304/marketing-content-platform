@@ -1569,6 +1569,15 @@ properties throughout first).
   ways each, so a hundred characters took minutes (this predates M14). A
   label of Korean, Japanese or Chinese now needs one such character, and the
   same input takes milliseconds.
+- A second, bounded review of the claim check found more forms it did not
+  read, now read: Hindi fractions (डेढ़ सौ, ढाई हज़ार, साढ़े 3 लाख, पौने दो
+  सौ), Spanish "1.500 millones" and "un millón", "un" as an article ("un
+  diecinueve por ciento" is 19%), the ordinal day "1º de abril", Chinese
+  9块9, 两块五 and 一元, 三成 as 30% off, and percentages in Han numerals
+  (五パーセント). Number words in other spellings remain the weakest part:
+  where a word stands in a number's place and cannot be read, it is
+  flagged, but a language's rarer idioms may still be read as a smaller
+  claim.
 
 ## M15. Content types
 

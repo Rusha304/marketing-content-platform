@@ -75,6 +75,7 @@ const HI_MAGNITUDES: Record<string, number> = {
   "\u0915\u0930\u094B\u0921\u093C": 1e7,
 };
 const HI_MAGNITUDE = `(${Object.keys(HI_MAGNITUDES).join("|")})`;
+const HI_MAGNITUDE_WORD = `(?:${Object.keys(HI_MAGNITUDES).join("|")})`;
 const HI_NUMBER = `(${Object.keys(HI_NUMBERS).sort((a, b) => b.length - a.length).join("|")})`;
 
 /** Numbers a Hindi fact writes as words, for backing copy that writes them in digits. */
@@ -189,5 +190,43 @@ export const hiUnreadWords: Pass[] = [
       "gv",
     ),
     claim: (m) => ({ kind: "unread", as: m[2] !== undefined ? "percent" : m[4] !== undefined ? "amount" : "number" }),
+  },
+];
+
+// ढ़ is precomposed (U+095D) or ढ and a nukta.
+const DHA = String.raw`(?:\u095D|\u0922\u093C)`;
+const FRACTION_HI = String.raw`(डे${DHA}|ढाई|सा${DHA}े|सवा|पौने)`;
+
+/**
+ * Fractions Hindi writes before a number: डेढ़ सौ (150), ढाई हज़ार (2,500),
+ * साढ़े 3 लाख (350,000), सवा दो (2.25), पौने दो सौ (175). Read with the number
+ * they belong to, before the passes that would read the number alone.
+ */
+export const hiFractions: Pass[] = [
+  {
+    pattern: new RegExp(
+      String.raw`${B}${FRACTION_HI}(?:\s+(?:(\d+(?:\.\d+)?)|(?!${HI_MAGNITUDE_WORD}${E})${HI_NUMBER}))?(?:\s+${HI_MAGNITUDE})?(?:\s+(?:(${HI_PERCENT})|${HI_CURRENCY}))?${E}`,
+      "gu",
+    ),
+    claim: (m) => {
+      const [, fraction = "", digits, word, magnitude, percent, currency] = m;
+      const n = digits !== undefined ? Number(digits) : word !== undefined ? HI_NUMBERS[word]! : undefined;
+      const plain = fraction.replace(/\u0922\u093C/g, "\u095D");
+      const base = plain.startsWith("डे")
+        ? n === undefined ? 1.5 : Number.NaN
+        : plain === "ढाई"
+          ? n === undefined ? 2.5 : Number.NaN
+          : plain.startsWith("सा")
+            ? n === undefined ? Number.NaN : n + 0.5
+            : plain === "सवा"
+              ? (n ?? 1) + 0.25
+              : (n ?? 1) - 0.25;
+      const as = percent !== undefined ? "percent" : currency !== undefined ? "amount" : "number";
+      if (Number.isNaN(base)) return { kind: "unread", as };
+      const value = Math.round(base * (magnitude ? HI_MAGNITUDES[magnitude]! : 1) * 100) / 100;
+      if (percent !== undefined) return { kind: "percent", value };
+      if (currency !== undefined) return amount(value, HI_CURRENCIES[currency]);
+      return { kind: "number", value };
+    },
   },
 ];

@@ -112,8 +112,17 @@ export const zhWeekdays: Pass[] = [
 
 /** ¥1万, 元 1,299 (as Intl writes yuan in Japanese), RMB 1,299, 1,299元, 1万2千円, 3.5万元. */
 export const hanAmounts: Pass[] = [
+  // 9块9, 两块五, 9元9角: the digit after 块 or 元 is tenths. Not 5元1份 (five yuan a portion); 9块9包邮 is.
   {
-    pattern: new RegExp(String.raw`(?<![\p{Script=Han}A-Za-z])(元|人民币|人民幣|RMB|rmb)[^\S\n]?(${NUM})`, "gu"),
+    pattern: new RegExp(
+      String.raw`${NUMBER_START}(\d+|${HAN_NUMERAL}+)\s?(块|元)(\d|${HAN_DIGIT})(?:\s?[毛角])?(?!\d)(?!份|个|個|件|斤|杯|瓶|次|张|張|盒|袋|位|人|天|包(?!邮|郵))`,
+      "gu",
+    ),
+    claim: (m) => amount(Math.round((hanValue(m[1]!) + hanValue(m[3]!) / 10) * 100) / 100, ["CNY"]),
+  },
+  {
+    // 元 99, RMB99: the currency first. Not 5元1份, where 元 belongs to the 5.
+    pattern: new RegExp(String.raw`(?<![\p{Script=Han}A-Za-z\d])(?<!\d\s)(元|人民币|人民幣|RMB|rmb)[^\S\n]?(${NUM})`, "gu"),
     claim: (m) => amount(number(m[2]!), ["CNY"]),
   },
   {
@@ -123,7 +132,9 @@ export const hanAmounts: Pass[] = [
   // 三千円, 五元, 两万块: numerals in characters before a currency.
   {
     pattern: new RegExp(String.raw`(${HAN_NUMERAL}+)\s?${HAN_CURRENCY}`, "gu"),
-    claim: (m) => (m[1] === "一" && m[2] === "元" ? null : amount(hanValue(m[1]!), HAN_CURRENCIES[m[2]!])),
+    // 一元秒杀 is one yuan; 统一元 and 单一元 end a word in 一.
+    claim: (m) =>
+      m[1] === "一" && m[2] === "元" && /[统統单單唯第同]/.test(m.input[m.index - 1] ?? "") ? null : amount(hanValue(m[1]!), HAN_CURRENCIES[m[2]!]),
   },
 ];
 
@@ -135,6 +146,11 @@ export const zhPercents: Pass[] = [
       const off = discountOfZhe(m[1]!);
       return off === null ? null : { kind: "percent", value: off };
     },
+  },
+  // 减三成, 三成。: tenths off, like 割. Not 七成新 (seventy percent new) or 成本.
+  {
+    pattern: new RegExp(String.raw`(?:(?<=[减減省降])\s?(\d|${HAN_DIGIT})\s?成|(?<![\d.])(\d|${HAN_DIGIT})成(?!\p{Script=Han}))`, "gu"),
+    claim: (m) => ({ kind: "percent", value: hanValue(m[1] ?? m[2]!) * 10 }),
   },
   {
     pattern: new RegExp(String.raw`百分之\s?(\d+(?:\.\d+)?|${HAN_NUMERAL}+)`, "g"),

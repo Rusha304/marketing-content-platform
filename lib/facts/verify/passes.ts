@@ -238,6 +238,7 @@ export const PASSES: Pass[] = [
 
   // Spanish thousands and decimals ("1.299,99 €"), and lakhs and crores ("₹1.5 लाख"), before the plainer forms below.
   ...es.esAmounts,
+  ...hi.hiFractions,
   ...hi.hiAmounts,
 
   // €39,99 and £39·99: a decimal comma or raised point beside a currency symbol.
