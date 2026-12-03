@@ -24,7 +24,7 @@ const written = () => parseEnv(readFileSync(envFile(), "utf8"));
 /** The written file without the local-only defaults the script adds. */
 const supabaseValues = () =>
   Object.fromEntries(
-    Object.entries(written()).filter(([name]) => !["CRON_SECRET", "TOKEN_ENCRYPTION_KEY", "JOBS_TICK_URL", "URL_FETCH_ALLOW_LOCAL"].includes(name)),
+    Object.entries(written()).filter(([name]) => !["CRON_SECRET", "TOKEN_ENCRYPTION_KEY", "JOBS_TICK_URL", "URL_FETCH_ALLOW_LOCAL", "AUTH_MOCK_SECRET"].includes(name)),
   );
 
 function stubPnpm(body: string) {
@@ -65,13 +65,16 @@ beforeEach(() => {
 describe("pnpm env:local", () => {
   it("creates a private file from the example", () => {
     expect(run().code).toBe(0);
-    const { CRON_SECRET, TOKEN_ENCRYPTION_KEY, JOBS_TICK_URL, URL_FETCH_ALLOW_LOCAL, ...rest } = written();
+    const { CRON_SECRET, TOKEN_ENCRYPTION_KEY, JOBS_TICK_URL, URL_FETCH_ALLOW_LOCAL, AUTH_MOCK_SECRET, ...rest } = written();
     expect(rest).toEqual({ ...local, AI_MOCK: "1" });
     expect(URL_FETCH_ALLOW_LOCAL).toBe("127.0.0.1:3999");
     expect(Buffer.from(CRON_SECRET ?? "", "base64")).toHaveLength(32);
     expect(Buffer.from(TOKEN_ENCRYPTION_KEY ?? "", "base64")).toHaveLength(32);
     expect(TOKEN_ENCRYPTION_KEY).not.toBe(CRON_SECRET);
     expect(JOBS_TICK_URL).toBe("http://host.docker.internal:3000/api/jobs/tick");
+    // The demo sign-in's own secret, separate from the others.
+    expect(Buffer.from(AUTH_MOCK_SECRET ?? "", "base64")).toHaveLength(32);
+    expect(AUTH_MOCK_SECRET).not.toBe(CRON_SECRET);
     expect(statSync(envFile()).mode & 0o777).toBe(0o600);
   });
 

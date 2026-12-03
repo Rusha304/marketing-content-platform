@@ -84,7 +84,14 @@ describe("functions", () => {
          order by 1`,
       );
       // Meta's callbacks arrive without a session: they can only leave a request for the job runner to verify.
-      expect(rows).toEqual([{ fn: "receive_meta_revocation(text,text,text)" }, { fn: "schema_ready()" }]);
+      // The local demo sign-in screen lists its accounts and turns them off before anyone signs in; it acts only
+      // on demo identities, which only a local seed or a test creates, so on a hosted database it does nothing.
+      expect(rows).toEqual([
+        { fn: "demo_identity_list()" },
+        { fn: "receive_meta_revocation(text,text,text)" },
+        { fn: "schema_ready()" },
+        { fn: "set_demo_identity_disabled(text,boolean)" },
+      ]);
     }));
 
   it("in the private schema are not exposed through the Data API", () =>
@@ -134,9 +141,18 @@ describe("an invitation", () => {
       const unconfirmed = (await insertUser(false)).rows[0];
       if (!owner || !unconfirmed) throw new Error("users were not created");
 
+      // Membership checks need a live session, as a real sign-in has.
+      const sessions = new Map<string, string>();
+      for (const user of [owner, unconfirmed]) {
+        const session = await db.query<{ id: string }>(
+          "insert into auth.sessions (id, user_id, created_at, updated_at) values (gen_random_uuid(), $1, now(), now()) returning id",
+          [user.id],
+        );
+        sessions.set(user.id, session.rows[0]!.id);
+      }
       const actAs = (id: string) =>
         db.query("select set_config('request.jwt.claims', $1, true)", [
-          JSON.stringify({ sub: id, role: "authenticated" }),
+          JSON.stringify({ sub: id, role: "authenticated", session_id: sessions.get(id) }),
         ]);
 
       await db.query("set local role authenticated");

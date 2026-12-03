@@ -36,6 +36,10 @@ export default async function MembersPage({ params }: PageProps<"/[workspace]/se
             email: member.email,
             role: member.role,
             isYou: member.user_id === workspace.userId,
+            suspended: member.status === "suspended",
+            suspendedAt: member.suspended_at,
+            suspendedReason: member.suspended_reason,
+            lastSignInAt: member.last_sign_in_at,
           }))}
         />
       </section>

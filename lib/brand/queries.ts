@@ -3,6 +3,7 @@ import { DEFAULT_COLORS, DEFAULT_FONTS, type BrandColors, type BrandFonts } from
 import { brandColorsSchema, brandFontsSchema } from "@/lib/brand/schema";
 import { createClient } from "@/lib/db/server";
 import type { Json } from "@/lib/db/types";
+import { SIGNED_URL_SECONDS } from "@/lib/config";
 
 export type LogoState = "none" | "processing" | "waiting" | "failed" | "ready";
 
@@ -76,7 +77,7 @@ async function resolveLogo(sourceId: string): Promise<BrandLogo> {
   // The job runner records the image once its bytes pass the checks, before
   // any AI model describes it, so the logo does not wait on AI quota.
   if (asset.data) {
-    const signed = await supabase.storage.from("sources").createSignedUrl(asset.data.storage_path, 3600);
+    const signed = await supabase.storage.from("sources").createSignedUrl(asset.data.storage_path, SIGNED_URL_SECONDS);
     return { ...base, state: "ready", url: signed.data?.signedUrl ?? null };
   }
   if (source.data.status === "ready") return { ...base, state: "failed", errorCode: "failed" };

@@ -22,6 +22,6 @@ export default defineConfig({
         url: baseURL,
         reuseExistingServer: !isCI,
         timeout: 180_000,
-        env: { AI_MOCK: "1", CHANNELS_MOCK: "1" },
+        env: { AI_MOCK: "1", CHANNELS_MOCK: "1", AUTH_MOCK: "1" },
       },
 });

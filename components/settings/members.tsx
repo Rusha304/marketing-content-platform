@@ -8,12 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
-import {
-  changeRole,
-  inviteMember,
-  removeMember,
-  revokeInvitation,
-} from "@/lib/workspaces/actions";
+import { MemberActions } from "@/components/settings/member-actions";
+import { changeRole, inviteMember, revokeInvitation } from "@/lib/workspaces/actions";
 import { ROLES, type Role } from "@/lib/validation";
 
 export interface MemberRow {
@@ -21,6 +17,12 @@ export interface MemberRow {
   email: string;
   role: Role;
   isYou: boolean;
+  suspended: boolean;
+  suspendedAt: string | null;
+  /** Owners only. */
+  suspendedReason: string | null;
+  /** Owners only; null when not known or never. */
+  lastSignInAt: string | null;
 }
 
 export interface PendingInvite {
@@ -49,17 +51,36 @@ function MemberItem({
   canManage: boolean;
 }) {
   const t = useTranslations();
+  const format = useFormatter();
   const [roleState, roleAction, rolePending] = useActionState(changeRole, {});
-  const [removeState, removeAction, removePending] = useActionState(removeMember, {});
   const id = useId();
+  const date = (value: string) => format.dateTime(new Date(value), { dateStyle: "medium" });
 
   return (
-    <li className="flex flex-col gap-2 py-3" data-testid="member-row" data-email={member.email}>
+    <li className="flex flex-col gap-2 py-3" data-testid="member-row" data-email={member.email} data-status={member.suspended ? "suspended" : "active"}>
       <div className="flex flex-wrap items-center gap-3">
-        <span className="min-w-0 flex-1 truncate">
-          {member.email}{" "}
-          {member.isYou && <Badge variant="secondary">{t("members.you")}</Badge>}
-        </span>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="truncate">{member.email}</span>
+            {member.isYou && <Badge variant="secondary">{t("members.you")}</Badge>}
+            {member.suspended && (
+              <Badge variant="outline" className="border-destructive/40 text-destructive">
+                {t("members.suspendedBadge")}
+              </Badge>
+            )}
+          </span>
+          {canManage && (
+            <span className="text-xs text-muted-foreground">
+              {member.suspended && member.suspendedAt
+                ? [t("members.suspendedSince", { date: date(member.suspendedAt) }), member.suspendedReason ? t("members.suspendedWhy", { reason: member.suspendedReason }) : null]
+                    .filter(Boolean)
+                    .join(" · ")
+                : member.lastSignInAt
+                  ? t("members.lastSignIn", { date: date(member.lastSignInAt) })
+                  : t("members.neverSignedIn")}
+            </span>
+          )}
+        </div>
         {canManage ? (
           <>
             <form action={roleAction} className="flex items-center gap-2">
@@ -81,27 +102,13 @@ function MemberItem({
                 {t("common.save")}
               </Button>
             </form>
-            <form
-              action={removeAction}
-              onSubmit={(event) => {
-                if (!window.confirm(t("members.removeConfirm", { email: member.email }))) {
-                  event.preventDefault();
-                }
-              }}
-            >
-              <input type="hidden" name="workspace" value={workspace} />
-              <input type="hidden" name="member" value={member.id} />
-              <Button type="submit" variant="destructive" size="sm" disabled={removePending}>
-                {t("members.remove")}
-              </Button>
-            </form>
+            <MemberActions workspace={workspace} member={member.id} email={member.email} suspended={member.suspended} isYou={member.isYou} />
           </>
         ) : (
           <Badge variant="outline">{t(`roles.${member.role}`)}</Badge>
         )}
       </div>
       <FormMessage state={roleState} success={t("common.saved")} />
-      <FormMessage state={removeState} />
     </li>
   );
 }

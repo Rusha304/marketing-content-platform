@@ -3,6 +3,8 @@ import { crosscheckFacts } from "@/lib/jobs/handlers/crosscheck";
 import { ingestEmbed } from "@/lib/jobs/handlers/embed";
 import { ingestExtract } from "@/lib/jobs/handlers/extract";
 import { ingestFacts } from "@/lib/jobs/handlers/facts";
+import { emailSecurityAlerts } from "@/lib/jobs/handlers/alerts";
+import { checkIdpSession } from "@/lib/jobs/handlers/idp";
 import { publishPost, refreshToken } from "@/lib/jobs/handlers/publish";
 import { ingestStyle } from "@/lib/jobs/handlers/style";
 import { checkPost, generateCampaign, rewritePostJob, transcreateCampaignJob, verifyClaimsJob } from "@/lib/jobs/handlers/campaign";
@@ -24,4 +26,6 @@ export const handlers: Record<JobType, JobHandler> = {
   publish_post: publishPost,
   refresh_token: refreshToken,
   crosscheck_facts: crosscheckFacts,
+  check_idp_session: checkIdpSession,
+  email_security_alerts: emailSecurityAlerts,
 };
