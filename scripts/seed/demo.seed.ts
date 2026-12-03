@@ -61,6 +61,12 @@ const FACTS: FactSeed[] = [
   { attribute: "contact", subject: "Harbor Bakery", value_text: "hello@harbor-bakery.example.test" },
 ];
 
+// A flyer printed with the wrong discount: the fact check finds it disagrees
+// with the menu, and the Facts page shows the two side by side.
+const FLYER_FACTS: FactSeed[] = [
+  { attribute: "discount", subject: "Spring bread week", value_text: "25% off", value_number: 25 },
+];
+
 /** What a person types for each missing detail, in each language. */
 const SUPPLIED: Record<string, { en: string; ko: string; date?: string }> = {
   promo_end_date: { en: "April 30, 2027", ko: "2027년 4월 30일", date: "2027-04-30" },
@@ -105,8 +111,14 @@ it.skipIf(removing)("creates the demo workspace", async () => {
     "save the brand kit",
   );
 
-  // 4. A ready fact source: one embedded chunk and its confirmed facts.
-  const source = await factSource(service, ws);
+  // 4. A ready fact source: one embedded chunk and its confirmed facts, checked a second way.
+  const source = await factSource(service, ws, {
+    title: "Harbor Bakery spring menu",
+    url: "https://harbor-bakery.example.test/menu",
+    facts: FACTS,
+    status: "confirmed",
+  });
+  await queueCheck(service, ws, source);
 
   // 5. The campaign, created by the owner and written by the mock models.
   const campaign = must(
@@ -177,7 +189,18 @@ it.skipIf(removing)("creates the demo workspace", async () => {
   await schedule(tomorrow, "bluesky", seoulAt(1, 10));
   await schedule(nextWeek, "facebook", seoulAt(7, 10));
 
-  // 10. An approval rule, and people who sign in through the demo Google and Microsoft.
+  // 10. A flyer that contradicts the menu (25% off, not 20%), read but not reviewed: the
+  // checks open a conflict between the two sources for a person to settle on the Facts page.
+  const flyer = await factSource(service, ws, {
+    title: "Spring bread week flyer",
+    url: "https://harbor-bakery.example.test/flyer",
+    facts: FLYER_FACTS,
+    status: "extracted",
+  });
+  await queueCheck(service, ws, flyer);
+  await drain(service, ws);
+
+  // 11. An approval rule, and people who sign in through the demo Google and Microsoft.
   must(
     await owner.client.rpc("save_approval_rule", {
       ws,
@@ -207,10 +230,10 @@ it.skipIf(removing)("creates the demo workspace", async () => {
     await addMember(owner, ws, user, person.role);
   }
 
-  // 11. Exactly one demo, in the state described in docs/demo.md.
+  // 12. Exactly one demo, in the state described in docs/demo.md.
   const workspaces = await ownedWorkspaces(service, [owner.id, reviewer.id]);
   expect(workspaces.filter((id) => !kept.includes(id))).toEqual([ws]);
-  const [members, kit, sources, campaigns, all, flags, connected, scheduled] = await Promise.all([
+  const [members, kit, sources, campaigns, all, flags, connected, scheduled, conflicts] = await Promise.all([
     service.from("workspace_members").select("user_id, role").eq("workspace_id", ws),
     service.from("brand_kits").select("fonts").eq("workspace_id", ws),
     service.from("sources").select("id").eq("workspace_id", ws),
@@ -219,16 +242,24 @@ it.skipIf(removing)("creates the demo workspace", async () => {
     service.from("flags").select("id").eq("workspace_id", ws).eq("status", "open"),
     service.from("social_accounts").select("provider, status").eq("workspace_id", ws),
     service.from("scheduled_posts").select("status").eq("workspace_id", ws),
+    service.from("fact_conflicts").select("attribute, status, facts!facts_conflict_fkey(value_text)").eq("workspace_id", ws),
   ]);
   expect(must(members, "count members").map((m) => m.role).sort()).toEqual(["editor", "owner", "reviewer", "reviewer"]);
   expect(must(kit, "read the brand kit")).toHaveLength(1);
-  expect(must(sources, "count sources")).toHaveLength(1);
+  expect(must(sources, "count sources")).toHaveLength(2);
   expect(must(campaigns, "count campaigns")).toEqual([{ status: "ready" }]);
   const byStatus = must(all, "count posts").reduce<Record<string, number>>((count, row) => ({ ...count, [row.status]: (count[row.status] ?? 0) + 1 }), {});
   expect(byStatus).toEqual({ draft: 5, in_review: 1, scheduled: 2 });
   expect(must(flags, "count open flags")).toHaveLength(0);
   expect(must(connected, "count accounts").map((a) => a.provider).sort()).toEqual(["bluesky", "facebook"]);
   expect(must(scheduled, "count scheduled posts")).toEqual([{ status: "scheduled" }, { status: "scheduled" }]);
+  const [conflict, ...others] = must(conflicts, "count fact conflicts");
+  expect(others).toEqual([]);
+  expect({ ...conflict, facts: conflict?.facts.map((fact) => fact.value_text).sort() }).toEqual({
+    attribute: "discount",
+    status: "open",
+    facts: ["20% off", "25% off"],
+  });
 
   const app = process.env.APP_URL ?? "http://localhost:3000";
   const at = (date: Date) => date.toLocaleString("en-GB", { timeZone: TIME_ZONE, dateStyle: "medium", timeStyle: "short" });
@@ -250,6 +281,7 @@ it.skipIf(removing)("creates the demo workspace", async () => {
       `  - Calendar: Bluesky (English) on ${at(seoulAt(1, 10))} and Facebook (Korean) on ${at(seoulAt(7, 10))}, Seoul time.`,
       "    Open each scheduled post and export its images before then, or it fails with \"images missing\".",
       "  - Settings: brand kit, members, approval rules, and the mock Bluesky and Facebook accounts.",
+      "  - Facts: the flyer says 25% off where the menu says 20%; choose the value to use.",
       "  - Sign in as Mina (Google, demo) or Daniel (Microsoft, demo) from the login page, then set a",
       "    sign-in policy under Security and turn one of them off at the demo provider.",
       "",
@@ -292,13 +324,16 @@ it.runIf(removing)("removes the demo workspace and accounts", async () => {
 });
 
 /** A ready URL source with one chunk (and a mock embedding) holding the facts. */
-async function factSource(service: ReturnType<typeof serviceClient>, ws: string) {
-  const title = "Harbor Bakery spring menu";
-  const text = FACTS.map((fact) => `${fact.subject}: ${fact.value_text}`).join("\n");
+async function factSource(
+  service: ReturnType<typeof serviceClient>,
+  ws: string,
+  { title, url, facts, status }: { title: string; url: string; facts: FactSeed[]; status: "confirmed" | "extracted" },
+) {
+  const text = facts.map((fact) => `${fact.subject}: ${fact.value_text}`).join("\n");
   const source = must(
     await service
       .from("sources")
-      .insert({ workspace_id: ws, kind: "url", role: "fact_source", url: "https://harbor-bakery.example.test/menu", title, status: "ready" })
+      .insert({ workspace_id: ws, kind: "url", role: "fact_source", url, title, status: "ready" })
       .select("id")
       .single(),
     "add the fact source",
@@ -319,11 +354,24 @@ async function factSource(service: ReturnType<typeof serviceClient>, ws: string)
   );
   check(
     await service.from("facts").insert(
-      FACTS.map((fact) => ({ ...fact, workspace_id: ws, source_id: source.id, chunk_id: chunk.id, status: "confirmed" as const, confidence: 1 })),
+      facts.map((fact) => ({ ...fact, workspace_id: ws, source_id: source.id, chunk_id: chunk.id, status, confidence: 1 })),
     ),
     "add the facts",
   );
   return source.id;
+}
+
+/** Queues the second reading of a source's facts, as reading a source does; drain() runs it. */
+async function queueCheck(service: ReturnType<typeof serviceClient>, ws: string, source: string) {
+  check(
+    await service.rpc("enqueue_job", {
+      ws,
+      job: "crosscheck_facts",
+      job_payload: { source, after: -1 },
+      key: `crosscheck_facts:${source}:-1`,
+    }),
+    "queue the fact check",
+  );
 }
 
 /** Fills every open missing detail through resolve_missing_fact, in each post's language. */

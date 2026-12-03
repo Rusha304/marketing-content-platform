@@ -150,6 +150,17 @@ GET form, so results have a URL.
 page"), status, actions. Edit opens inputs in the row; Enter saves, Escape
 cancels. Confirm and Reject are labelled buttons and apply at once.
 
+**Facts page.** Tabs by what is left to do (Needs a person, In use,
+Confirmed, Rejected), as links with counts so each tab and page has an
+address. Under each value: a check badge (icon and words, styled like the
+status badges), what a second reading read instead, and the words the value
+was found in with the value marked. Only facts both checks agreed on can be
+selected and confirmed together; the rest are confirmed one by one. A
+conflict between sources is a card with its values side by side, each with
+its source, page and words, and "Use this value" under each; "Keep both"
+closes it when the facts are about different things. Nothing moves when a
+fact is confirmed: it leaves the tab on the next render.
+
 **Toasts.** One `<Toaster />` in the root layout. For completions, failures
 with a next step, and undo. Never for validation or progress.
 

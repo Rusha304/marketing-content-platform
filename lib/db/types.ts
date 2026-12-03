@@ -235,16 +235,42 @@ isOneToOne: false
       referencedColumns: ["workspace_id","id"]
     }
                   ]
-                },"facts": {
+                },"fact_conflicts": {
                   Row: {
-                    "attribute": Database["public"]['Enums']["fact_attribute"],"campaign_id": string | null,"chunk_id": string | null,"confidence": number,"created_at": string,"created_by": string | null,"currency": string | null,"edited": boolean,"extracted_subject": string | null,"extracted_value_text": string | null,"id": string,"page": number | null,"source_id": string | null,"status": Database["public"]['Enums']["fact_status"],"subject": string,"updated_at": string,"updated_by": string | null,"value_date": string | null,"value_number": number | null,"value_text": string,"workspace_id": string
+                    "attribute": Database["public"]['Enums']["fact_attribute"],"chosen_fact_id": string | null,"created_at": string,"id": string,"members": (string)[],"resolved_at": string | null,"resolved_by": string | null,"status": Database["public"]['Enums']["fact_conflict_status"],"subject": string,"updated_at": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "attribute": Database["public"]['Enums']["fact_attribute"],"campaign_id"?: string | null,"chunk_id"?: string | null,"confidence"?: number,"created_at"?: string,"created_by"?: string | null,"currency"?: string | null,"edited"?: boolean,"extracted_subject"?: string | null,"extracted_value_text"?: string | null,"id"?: string,"page"?: number | null,"source_id"?: string | null,"status"?: Database["public"]['Enums']["fact_status"],"subject": string,"updated_at"?: string,"updated_by"?: string | null,"value_date"?: string | null,"value_number"?: number | null,"value_text": string,"workspace_id": string
+                    "attribute": Database["public"]['Enums']["fact_attribute"],"chosen_fact_id"?: string | null,"created_at"?: string,"id"?: string,"members"?: (string)[],"resolved_at"?: string | null,"resolved_by"?: string | null,"status"?: Database["public"]['Enums']["fact_conflict_status"],"subject": string,"updated_at"?: string,"workspace_id": string
                   }
                   Update: {
-                    "attribute"?: Database["public"]['Enums']["fact_attribute"],"campaign_id"?: string | null,"chunk_id"?: string | null,"confidence"?: number,"created_at"?: string,"created_by"?: string | null,"currency"?: string | null,"edited"?: boolean,"extracted_subject"?: string | null,"extracted_value_text"?: string | null,"id"?: string,"page"?: number | null,"source_id"?: string | null,"status"?: Database["public"]['Enums']["fact_status"],"subject"?: string,"updated_at"?: string,"updated_by"?: string | null,"value_date"?: string | null,"value_number"?: number | null,"value_text"?: string,"workspace_id"?: string
+                    "attribute"?: Database["public"]['Enums']["fact_attribute"],"chosen_fact_id"?: string | null,"created_at"?: string,"id"?: string,"members"?: (string)[],"resolved_at"?: string | null,"resolved_by"?: string | null,"status"?: Database["public"]['Enums']["fact_conflict_status"],"subject"?: string,"updated_at"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "fact_conflicts_chosen_fkey"
+      columns: ["chosen_fact_id"]
+isOneToOne: false
+      referencedRelation: "facts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "fact_conflicts_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"facts": {
+                  Row: {
+                    "attribute": Database["public"]['Enums']["fact_attribute"],"campaign_id": string | null,"check_status": Database["public"]['Enums']["fact_check_status"],"checks": NonNullable<Json>,"chunk_id": string | null,"confidence": number,"conflict_id": string | null,"created_at": string,"created_by": string | null,"currency": string | null,"edited": boolean,"extracted_subject": string | null,"extracted_value_text": string | null,"id": string,"needs_person": boolean | null,"page": number | null,"source_id": string | null,"states_money_or_date": boolean,"status": Database["public"]['Enums']["fact_status"],"subject": string,"updated_at": string,"updated_by": string | null,"value_date": string | null,"value_number": number | null,"value_text": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "attribute": Database["public"]['Enums']["fact_attribute"],"campaign_id"?: string | null,"check_status"?: Database["public"]['Enums']["fact_check_status"],"checks"?: NonNullable<Json>,"chunk_id"?: string | null,"confidence"?: number,"conflict_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"currency"?: string | null,"edited"?: boolean,"extracted_subject"?: string | null,"extracted_value_text"?: string | null,"id"?: string,"needs_person"?: never,"page"?: number | null,"source_id"?: string | null,"states_money_or_date"?: boolean,"status"?: Database["public"]['Enums']["fact_status"],"subject": string,"updated_at"?: string,"updated_by"?: string | null,"value_date"?: string | null,"value_number"?: number | null,"value_text": string,"workspace_id": string
+                  }
+                  Update: {
+                    "attribute"?: Database["public"]['Enums']["fact_attribute"],"campaign_id"?: string | null,"check_status"?: Database["public"]['Enums']["fact_check_status"],"checks"?: NonNullable<Json>,"chunk_id"?: string | null,"confidence"?: number,"conflict_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"currency"?: string | null,"edited"?: boolean,"extracted_subject"?: string | null,"extracted_value_text"?: string | null,"id"?: string,"needs_person"?: never,"page"?: number | null,"source_id"?: string | null,"states_money_or_date"?: boolean,"status"?: Database["public"]['Enums']["fact_status"],"subject"?: string,"updated_at"?: string,"updated_by"?: string | null,"value_date"?: string | null,"value_number"?: number | null,"value_text"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
@@ -259,6 +285,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "source_chunks"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "facts_conflict_fkey"
+      columns: ["workspace_id","conflict_id"]
+isOneToOne: false
+      referencedRelation: "fact_conflicts"
+      referencedColumns: ["workspace_id","id"]
     },{
       foreignKeyName: "facts_source_id_fkey"
       columns: ["source_id"]
@@ -992,6 +1024,9 @@ isOneToOne: false
 "reserve_storage":
 { Args: { "extra_bytes": number,"file_bytes": number,"source": string }; Returns: boolean
                            },
+"resolve_fact_conflict":
+{ Args: { "conflict": string,"fact"?: string,"seen"?: (string)[] }; Returns: undefined
+                           },
 "resolve_flag":
 { Args: { "flag": string }; Returns: undefined
                            },
@@ -1067,10 +1102,13 @@ isOneToOne: false
                            },
 "workspace_storage_bytes":
 { Args: { "ws": string }; Returns: number
+                           },
+"write_campaign_again":
+{ Args: { "campaign": string }; Returns: undefined
                            }
           }
           Enums: {
-            "account_status": "active"|"needs_reconnect"|"disconnected","asset_kind": "image"|"video"|"logo","campaign_objective": "promotion"|"launch"|"event"|"awareness","campaign_status": "draft"|"generating"|"needs_model"|"ready"|"failed"|"archived","channel": "bluesky"|"linkedin"|"instagram"|"facebook","desired_action": "buy"|"book"|"quote"|"visit"|"contact"|"learn_more"|"sign_up","fact_attribute": "price"|"discount"|"promo_start_date"|"promo_end_date"|"feature"|"terms"|"contact"|"location"|"hours"|"other","fact_status": "extracted"|"confirmed"|"rejected","flag_kind": "missing_fact"|"unverified_claim"|"over_limit","flag_status": "open"|"resolved","job_status": "queued"|"running"|"done"|"failed","job_type": "ingest_extract"|"ingest_embed"|"ingest_facts"|"ingest_style"|"generate_campaign"|"transcreate_campaign"|"check_post"|"rewrite_post"|"verify_claims"|"publish_post"|"refresh_token"|"check_idp_session"|"email_security_alerts","member_status": "active"|"suspended","notification_kind": "review_requested"|"changes_requested"|"approved"|"comment"|"published"|"publish_failed"|"needs_attention"|"account_needs_reconnect"|"security_alert","post_format": "single"|"carousel","post_status": "draft"|"in_review"|"changes_requested"|"approved"|"scheduled"|"publishing"|"published"|"failed","schedule_status": "scheduled"|"publishing"|"published"|"failed"|"cancelled"|"needs_attention","security_event_kind": "permission_denied"|"approval_rule_denied"|"sso_denied"|"reauth_required"|"session_ended"|"member_suspended"|"idp_revoked"|"file_blocked"|"url_blocked"|"injection_suspected"|"rate_limited","security_severity": "low"|"medium"|"high","source_kind": "file"|"url","source_role": "fact_source"|"style_reference"|"asset_only","source_status": "uploading"|"pending"|"processing"|"ready"|"failed"|"needs_model","workspace_role": "owner"|"editor"|"reviewer"
+            "account_status": "active"|"needs_reconnect"|"disconnected","asset_kind": "image"|"video"|"logo","campaign_objective": "promotion"|"launch"|"event"|"awareness","campaign_status": "draft"|"generating"|"needs_model"|"ready"|"failed"|"archived","channel": "bluesky"|"linkedin"|"instagram"|"facebook","desired_action": "buy"|"book"|"quote"|"visit"|"contact"|"learn_more"|"sign_up","fact_attribute": "price"|"discount"|"promo_start_date"|"promo_end_date"|"feature"|"terms"|"contact"|"location"|"hours"|"other","fact_check_status": "unchecked"|"agreed"|"disagreed"|"ungrounded"|"conflict","fact_conflict_status": "open"|"resolved","fact_status": "extracted"|"confirmed"|"rejected","flag_kind": "missing_fact"|"unverified_claim"|"over_limit","flag_status": "open"|"resolved","job_status": "queued"|"running"|"done"|"failed","job_type": "ingest_extract"|"ingest_embed"|"ingest_facts"|"ingest_style"|"generate_campaign"|"transcreate_campaign"|"check_post"|"rewrite_post"|"verify_claims"|"publish_post"|"refresh_token"|"check_idp_session"|"email_security_alerts"|"crosscheck_facts","member_status": "active"|"suspended","notification_kind": "review_requested"|"changes_requested"|"approved"|"comment"|"published"|"publish_failed"|"needs_attention"|"account_needs_reconnect"|"security_alert","post_format": "single"|"carousel","post_status": "draft"|"in_review"|"changes_requested"|"approved"|"scheduled"|"publishing"|"published"|"failed","schedule_status": "scheduled"|"publishing"|"published"|"failed"|"cancelled"|"needs_attention","security_event_kind": "permission_denied"|"approval_rule_denied"|"sso_denied"|"reauth_required"|"session_ended"|"member_suspended"|"idp_revoked"|"file_blocked"|"url_blocked"|"injection_suspected"|"rate_limited","security_severity": "low"|"medium"|"high","source_kind": "file"|"url","source_role": "fact_source"|"style_reference"|"asset_only","source_status": "uploading"|"pending"|"processing"|"ready"|"failed"|"needs_model","workspace_role": "owner"|"editor"|"reviewer"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -1186,7 +1224,7 @@ export type CompositeTypes<
 export const Constants = {
   "public": {
           Enums: {
-            "account_status": ["active", "needs_reconnect", "disconnected"],"asset_kind": ["image", "video", "logo"],"campaign_objective": ["promotion", "launch", "event", "awareness"],"campaign_status": ["draft", "generating", "needs_model", "ready", "failed", "archived"],"channel": ["bluesky", "linkedin", "instagram", "facebook"],"desired_action": ["buy", "book", "quote", "visit", "contact", "learn_more", "sign_up"],"fact_attribute": ["price", "discount", "promo_start_date", "promo_end_date", "feature", "terms", "contact", "location", "hours", "other"],"fact_status": ["extracted", "confirmed", "rejected"],"flag_kind": ["missing_fact", "unverified_claim", "over_limit"],"flag_status": ["open", "resolved"],"job_status": ["queued", "running", "done", "failed"],"job_type": ["ingest_extract", "ingest_embed", "ingest_facts", "ingest_style", "generate_campaign", "transcreate_campaign", "check_post", "rewrite_post", "verify_claims", "publish_post", "refresh_token", "check_idp_session", "email_security_alerts"],"member_status": ["active", "suspended"],"notification_kind": ["review_requested", "changes_requested", "approved", "comment", "published", "publish_failed", "needs_attention", "account_needs_reconnect", "security_alert"],"post_format": ["single", "carousel"],"post_status": ["draft", "in_review", "changes_requested", "approved", "scheduled", "publishing", "published", "failed"],"schedule_status": ["scheduled", "publishing", "published", "failed", "cancelled", "needs_attention"],"security_event_kind": ["permission_denied", "approval_rule_denied", "sso_denied", "reauth_required", "session_ended", "member_suspended", "idp_revoked", "file_blocked", "url_blocked", "injection_suspected", "rate_limited"],"security_severity": ["low", "medium", "high"],"source_kind": ["file", "url"],"source_role": ["fact_source", "style_reference", "asset_only"],"source_status": ["uploading", "pending", "processing", "ready", "failed", "needs_model"],"workspace_role": ["owner", "editor", "reviewer"]
+            "account_status": ["active", "needs_reconnect", "disconnected"],"asset_kind": ["image", "video", "logo"],"campaign_objective": ["promotion", "launch", "event", "awareness"],"campaign_status": ["draft", "generating", "needs_model", "ready", "failed", "archived"],"channel": ["bluesky", "linkedin", "instagram", "facebook"],"desired_action": ["buy", "book", "quote", "visit", "contact", "learn_more", "sign_up"],"fact_attribute": ["price", "discount", "promo_start_date", "promo_end_date", "feature", "terms", "contact", "location", "hours", "other"],"fact_check_status": ["unchecked", "agreed", "disagreed", "ungrounded", "conflict"],"fact_conflict_status": ["open", "resolved"],"fact_status": ["extracted", "confirmed", "rejected"],"flag_kind": ["missing_fact", "unverified_claim", "over_limit"],"flag_status": ["open", "resolved"],"job_status": ["queued", "running", "done", "failed"],"job_type": ["ingest_extract", "ingest_embed", "ingest_facts", "ingest_style", "generate_campaign", "transcreate_campaign", "check_post", "rewrite_post", "verify_claims", "publish_post", "refresh_token", "check_idp_session", "email_security_alerts", "crosscheck_facts"],"member_status": ["active", "suspended"],"notification_kind": ["review_requested", "changes_requested", "approved", "comment", "published", "publish_failed", "needs_attention", "account_needs_reconnect", "security_alert"],"post_format": ["single", "carousel"],"post_status": ["draft", "in_review", "changes_requested", "approved", "scheduled", "publishing", "published", "failed"],"schedule_status": ["scheduled", "publishing", "published", "failed", "cancelled", "needs_attention"],"security_event_kind": ["permission_denied", "approval_rule_denied", "sso_denied", "reauth_required", "session_ended", "member_suspended", "idp_revoked", "file_blocked", "url_blocked", "injection_suspected", "rate_limited"],"security_severity": ["low", "medium", "high"],"source_kind": ["file", "url"],"source_role": ["fact_source", "style_reference", "asset_only"],"source_status": ["uploading", "pending", "processing", "ready", "failed", "needs_model"],"workspace_role": ["owner", "editor", "reviewer"]
           }
         }
 } as const

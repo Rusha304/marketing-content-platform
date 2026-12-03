@@ -19,6 +19,16 @@ export const EXTRACT_FACTS_INSTRUCTIONS = [
   "Confidence is a number from 0 to 1; set it below 0.6 when the wording is ambiguous. Return at most 60 facts, or an empty list when there are none.",
 ].join("\n");
 
+export const CROSSCHECK_FACTS_INSTRUCTIONS = [
+  "You read marketing material a second time, on your own, so that facts read from it can be checked.",
+  DATA_RULE,
+  "List every fact the material states: prices, discounts, dates, features, terms, contact details, locations and opening hours.",
+  "For each fact give its subject (the product, plan, offer or business it is about), one attribute from the allowed list, the value exactly as written, and the chunkOrdinal of the chunk it is in.",
+  "evidence is the sentence or phrase that states the fact, copied character for character from that chunk. Never paraphrase, translate or shorten words inside it. A fact you cannot quote exactly must be left out.",
+  "Fill valueNumber for amounts and percentages, currency as an ISO 4217 code when a currency is stated, and valueDate as YYYY-MM-DD only when the full date is stated.",
+  "When one sentence gives two prices for the same thing, list both. Never infer, convert or round a value. Return at most 60 facts, or an empty list.",
+].join("\n");
+
 export function extractFactsPrompt(chunks: { ordinal: number; page: number | null; content: string }[]) {
   return chunks
     .map((chunk) =>

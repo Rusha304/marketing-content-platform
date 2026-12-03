@@ -70,6 +70,7 @@ export function PostCard({
   timeZone,
   defaultCurrency,
   graphic,
+  canWriteAgain = false,
 }: {
   workspace: string;
   campaign: string;
@@ -78,6 +79,8 @@ export function PostCard({
   canEdit: boolean;
   timeZone: string;
   defaultCurrency: string;
+  /** Whether the campaign's posts can be written again now, so a flag may suggest it. */
+  canWriteAgain?: boolean;
   /** The post's graphic, drawn by the design module. */
   graphic?: React.ReactNode;
 }) {
@@ -212,6 +215,7 @@ export function PostCard({
                 campaign={campaign}
                 flag={flag}
                 canEdit={canEdit}
+                canWriteAgain={canWriteAgain}
                 defaultCurrency={defaultCurrency}
                 onDone={focusCard}
               />
@@ -287,6 +291,7 @@ export function FlagItem({
   campaign,
   flag,
   canEdit,
+  canWriteAgain = false,
   defaultCurrency,
   onDone,
 }: {
@@ -294,13 +299,23 @@ export function FlagItem({
   campaign: string;
   flag: FlagRow;
   canEdit: boolean;
+  /** Whether the campaign's posts can be written again now, which a detail confirmed since may need. */
+  canWriteAgain?: boolean;
   defaultCurrency: string;
   /** After a flag is dealt with: where focus should go. */
   onDone?: () => void;
 }) {
   const t = useTranslations("campaigns.flags");
   const id = useId();
-  const detail = (flag.detail ?? {}) as { kind?: string; part?: string; length?: number; max?: number };
+  const detail = (flag.detail ?? {}) as {
+    kind?: string;
+    part?: string;
+    length?: number;
+    max?: number;
+    /** Why a missing detail is missing when facts could give it (see lib/campaigns/context.ts). */
+    reason?: "awaiting_confirmation" | "confirmed_since";
+    facts?: string[];
+  };
   const [, supply, supplying] = usePostAction(
     resolveMissingFact,
     (result) => t("updatedCount", { count: result.changed ?? 0 }),
@@ -328,7 +343,24 @@ export function FlagItem({
         data-field={flag.field}
       >
         <p className="font-medium">{t("missing", { field: t(`fields.${flag.field}`) })}</p>
-        <p className="text-xs text-muted-foreground">{canEdit ? t("missingHelp") : t("askEditor")}</p>
+        {detail.reason === "awaiting_confirmation" ? (
+          <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground" data-testid="flag-awaiting">
+            {t("awaiting", { count: detail.facts?.length ?? 1 })}
+            {canEdit ? (
+              <Link href={`/${workspace}/facts`} className="font-medium text-foreground underline underline-offset-4">
+                {t("reviewFacts")}
+              </Link>
+            ) : (
+              <span>{t("awaitingAsk")}</span>
+            )}
+          </p>
+        ) : detail.reason === "confirmed_since" ? (
+          <p className="text-xs text-muted-foreground" data-testid="flag-confirmed-since">
+            {canEdit ? (canWriteAgain ? t("confirmedSince") : t("confirmedSinceSupply")) : t("confirmedSinceAsk")}
+          </p>
+        ) : (
+          <p className="text-xs text-muted-foreground">{canEdit ? t("missingHelp") : t("askEditor")}</p>
+        )}
         {canEdit && (
           <form
             onSubmit={(event) => {

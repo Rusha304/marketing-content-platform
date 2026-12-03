@@ -1298,3 +1298,165 @@ an account off, so the whole cut-off can be shown without real accounts.
 before approving or publishing" (step-up). The workspace-wide re-sign-in age
 covers the main risk, a long-lived session; a per-action step-up is left for
 later.
+
+## M13. Independent fact checks
+
+**Three checks, one status.** Every fact read from a source is checked in
+the job runner (`crosscheck_facts`, `lib/facts/crosscheck.ts`):
+1. *Grounding*: its value is written in the chunk it was read from, read the
+   way the claim check reads copy (case, full-width digits, hidden
+   characters), or every value it states (an amount, a date) is there. Where
+   it was found is stored, so the Facts page can show it highlighted.
+2. *A second reading* of the same chunks, compared in code: a subject at
+   least 0.8 alike, the same attribute and the same value.
+3. *Across sources*: the same subject and attribute with another value in
+   another source is a conflict.
+
+`facts.check_status` is derived by a fixed order: conflict, then
+ungrounded, then what the second reading said (agreed or disagreed); a
+reading that cannot check the fact leaves it unchecked. What each check
+found is kept in `facts.checks`.
+
+**Who may use a fact.** `facts.needs_person` is a generated column: true for
+every price, discount and promotion date, for any fact with a date or a
+currency whatever its attribute (the mock extractor files a date without
+"until" or "from" under "other"), and for every fact whose status is not
+agreed. `campaign_facts` returns confirmed facts plus unconfirmed ones that
+need no person; the snapshot generation saves is gated the same way when it
+is read back, so a fact that later turns out to conflict is no longer
+treated as backed. Facts people supplied to one campaign were confirmed when
+they were typed and are not checked.
+
+**The second reading.** With `AI_CHAIN_CROSSCHECK` set, a model reads the
+chunks again without seeing the first extraction, and must quote the words
+each fact comes from. A second fact counts only if that quote and its value
+are really in the chunk, so a model cannot vouch with words it made up.
+Subjects are compared by the share of character pairs they have in common,
+which works for Korean and Japanese as well as English; a subject of two
+words or more that the other repeats in full counts as 0.85, so "Pro plan"
+and "Pro plan monthly price" match. Values are compared as the claim checker
+reads them, so "20% off" and "20 percent" agree and "KRW 49,000" and "$39" do
+not.
+
+**The rule-based pass is the mock and the fallback.** Offline, without a
+chain, past the daily allowance (200 readings a workspace), or when the
+model cannot answer for any reason, a rule-based pass decides instead, so a
+check never waits and never blocks anything. It reads the sentence the
+value is in: a price must be the one amount there, a discount the one
+percentage, an end date the last date and a start date the first. A
+sentence that gives one thing two prices ("KRW 49,000 per month, shown as
+$39 abroad") disagrees, because no reader can tell which the fact means.
+That is the one fixture value the mock disagrees on (the brochure's $39); it
+comes from a real ambiguity rather than a planted error. Features, terms and
+other wording cannot be checked this way and stay unchecked, so they wait
+for a person when no model is set up.
+
+**Conflicts.** Only values the claim checker can read take part (amounts,
+percentages, dates, phone numbers, links, numbers): two wordings of a
+feature are not a conflict. Facts about similar subjects are grouped, and a
+group is a conflict when two of its facts from different sources disagree.
+Confirmed facts take part, so a new source can contradict what a person
+already confirmed; a confirmed fact stays usable until someone chooses.
+"Use this value" confirms one fact and rejects the rest in one call
+(`resolve_fact_conflict`, owners and editors, audited). "Keep both", not in
+the plan, closes a conflict between facts that are about different things
+(two products with similar names) without changing them. A resolved
+conflict records the facts decided about, and a group made only of those is
+not opened again; a new fact with another value opens a new one. Open
+conflicts are worked out again from scratch after every source's check and
+after any person's change.
+
+**What starts a check.** `ingest_facts` queues the source's check once the
+last batch is read; the source is ready before its facts are checked. The
+check's payload names the source as `source`, not `source_id`, so a failed
+check never fails the source; facts it did not reach stay unchecked and so
+wait for a person. A changed value resets its checks (a trigger), so a fact
+a person corrected and later sent back to review cannot keep an "agreed" it
+never earned. A person's decision, an edit or a deleted source queues the
+conflict pass (one at a time per workspace) and checks again the posts whose
+missing detail was waiting for that fact. The migration queues a check for
+every ready fact source, because facts read before it would otherwise wait
+for a person forever.
+
+**Drafting waits for the checks it needs.** A campaign drafted the moment
+its source turned ready would find every fact unchecked. So
+`generate_campaign` holds (5 seconds at a time, without using an attempt)
+while a check of one of its sources, or the workspace's conflict pass, is
+running or due within 30 seconds. A check that is not about to run is not
+waited for.
+
+**Flags say why a detail is missing.** A required detail backed only by
+facts waiting for a person is a `missing_fact` flag whose detail is
+`{"reason": "awaiting_confirmation", "facts": [...]}`. Once a person
+confirms one, the posts are checked again and the reason becomes
+`confirmed_since`: the fact can be supplied, or the posts written again.
+`write_campaign_again` writes every post of a ready campaign again from the
+facts as they are now; it is refused once any post is in review or further,
+or being changed, because every post is replaced.
+
+**Tests share the machine.** Three tracks build at once, each with its own
+Supabase stack and app port. `TEST_PAGE_PORT`, `SUPABASE_DB_URL` and
+`MAILPIT_URL` point the tests at a stack's own ports; their defaults are the
+usual ones.
+
+**The Facts page.** A workspace page under Create, with tabs by what is
+left to do: Needs a person (unconfirmed facts that must wait), In use
+(agreed facts that need no person, which the AI already uses and which stay
+listed for review), Confirmed and Rejected. Each value shows its check badge,
+what a second reading read instead, and the words it was found in, with the
+value marked. Bulk confirm takes only facts both checks agreed on: a person
+selects them on the page they are looking at, and the server confirms only
+those still agreed. Conflicts sit above the tabs, side by side. Details
+people supplied to one campaign stay on that campaign's page. A missing
+detail's flag says when facts waiting for a person could give it and links
+to the Facts page, and once one is confirmed it says so and the campaign
+offers **Write the posts again**, which asks first, as Retry after a failure
+does.
+
+**Every test confirms what the checks agreed on.** The end-to-end journeys
+that write a campaign from `notes.docx` now confirm its two prices on the
+Facts page first (as an owner would), so their assertions are unchanged; a
+separate spec covers what happens when nobody has. Generation tests in the
+database suite insert reviewed facts for the same reason.
+
+### After the review
+
+A review (four finders, each followed by a sceptic) confirmed 23 findings;
+all are fixed. The ones that change behaviour:
+
+- **Write the posts again locks the posts.** It checks them under a lock,
+  allows only drafts (asked-for changes are a reviewer's work too), and marks
+  them busy, which review refuses, so nothing can be submitted or approved
+  while the job waits to replace them. The job itself never deletes a post
+  past draft: it hands the campaign back as it was.
+- **A decision covers what the person saw.** "Use this value" and "Keep
+  both" send the facts the card showed; when a source joined the conflict
+  meanwhile, nothing is decided and the page shows it again. "Use this value"
+  confirms every fact stating the chosen value (by number, currency and date,
+  else by wording) and rejects only the rest. Only "Keep both" stops the same
+  facts from forming a conflict again; after "Use this value" a rejected fact
+  sent back to review is in conflict again, so it cannot become usable
+  unseen.
+- **Money or a date filed under another attribute waits too.**
+  `facts.states_money_or_date` is written by the checks from what the value
+  says ("20% off" under "other") and is true until they have read it; it
+  feeds `needs_person`.
+- **Wording facts compare their words.** For features, terms, hours and the
+  like, equal numbers are not enough: a negation on one side ("not",
+  "non-", 없, ない, 不, sin, नहीं), another unit after a number ("30 days",
+  "30 minutes") or different wording makes them differ.
+- **Only the closest subject decides a model's reading**, and the rule pass
+  must find every value the fact states, including the currency and year it
+  was filed with; a contact must be the only one of its kind in its
+  sentence. A date written without a year takes its year from the dates
+  around it ("December 20 to January 5, 2027").
+- **Checks never overwrite a person.** A check result is saved only if the
+  fact has not changed since it was read; a correction made meanwhile keeps
+  its reset. Posts that cite a fact that stops being agreed are checked
+  again, so the claim it backed is flagged.
+
+**Left for other milestones.** Refusals here still raise (`not_allowed`);
+the logged refusal shape (X1) comes with M10. `untrusted()` keeps its fixed
+delimiters: the router's cache key hashes the instructions, so a random
+boundary per call would have to be named in the message, not the
+instructions.

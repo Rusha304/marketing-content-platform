@@ -5,7 +5,7 @@ import type { Channel, DesiredAction, FactAttributeName, FactValue, Objective } 
 import { CHANNEL_LIMITS, type ChannelLimits } from "@/lib/channels/specs";
 import type { ServiceClient } from "@/lib/db/service";
 import type { Database, Json } from "@/lib/db/types";
-import { missingFields } from "@/lib/facts/checklist";
+import { alternatives, missingFields } from "@/lib/facts/checklist";
 import { CHECKLIST_FIELDS, type ChecklistField } from "@/lib/facts/placeholders";
 
 export type CampaignRow = Database["public"]["Tables"]["campaigns"]["Row"];
@@ -46,6 +46,17 @@ export interface GenerationContext {
   /** Values people typed in for missing details, as written in each language. */
   supplied: { field: ChecklistField; language: string; value: string }[];
   limits: Record<Channel, ChannelLimits>;
+  /**
+   * Why a missing detail is missing, when facts could give it: they still wait
+   * for a person ("awaiting_confirmation"), or a person confirmed them after
+   * the posts were written ("confirmed_since").
+   */
+  waiting?: Partial<Record<ChecklistField, MissingReason>>;
+}
+
+export interface MissingReason {
+  reason: "awaiting_confirmation" | "confirmed_since";
+  facts: string[];
 }
 
 /** What generation saved on the campaign, so later steps use the same grounding. */
@@ -53,6 +64,43 @@ export interface ContextSnapshot {
   factIds: string[];
   chunkIds: string[];
   missing: ChecklistField[];
+  /** Facts that would have given a missing detail but waited for a person, by detail. */
+  awaiting?: Partial<Record<ChecklistField, string[]>>;
+}
+
+/** A source's fact may be used once a person confirmed it, or when it needs no person (see facts.needs_person). */
+const USABLE = "status.eq.confirmed,and(status.eq.extracted,needs_person.is.false)";
+/** At most this many waiting facts are named per missing detail. */
+const MAX_WAITING = 10;
+
+/** For each missing detail, the campaign's source facts that would give it but wait for a person. */
+async function awaitingFacts(
+  db: ServiceClient,
+  campaign: CampaignRow,
+  missing: ChecklistField[],
+): Promise<Partial<Record<ChecklistField, string[]>>> {
+  const wanted = new Map(missing.map((field) => [field, alternatives(campaign.objective, campaign.desired_action, field)]));
+  const attributes = [...new Set([...wanted.values()].flat())];
+  if (attributes.length === 0) return {};
+  const sources = await db.from("campaign_sources").select("source_id").eq("campaign_id", campaign.id);
+  if (sources.error) throw new Error(`Could not read the campaign's sources: ${sources.error.message}`);
+  if (sources.data.length === 0) return {};
+  const { data, error } = await db
+    .from("facts")
+    .select("id, attribute")
+    .in("source_id", sources.data.map((row) => row.source_id))
+    .eq("status", "extracted")
+    .eq("needs_person", true)
+    .in("attribute", attributes)
+    .order("created_at")
+    .limit(200);
+  if (error) throw new Error(`Could not read facts waiting for a person: ${error.message}`);
+  const found: Partial<Record<ChecklistField, string[]>> = {};
+  for (const [field, options] of wanted) {
+    const ids = data.filter((fact) => options.includes(fact.attribute)).map((fact) => fact.id).slice(0, MAX_WAITING);
+    if (ids.length) found[field] = ids;
+  }
+  return found;
 }
 
 export function campaignOf(row: CampaignRow): GenerationContext["campaign"] {
@@ -145,6 +193,7 @@ export async function gatherContext(
   );
   const contextFacts = ordered.map((row) => toFact(row as FactRow));
   const missing = missingFields(campaign.objective, campaign.desired_action, contextFacts, campaign.target_url);
+  const awaiting = await awaitingFacts(db, campaign, missing);
   const context: GenerationContext = {
     campaign: campaignOf(campaign),
     facts: contextFacts,
@@ -153,10 +202,18 @@ export async function gatherContext(
     missing,
     supplied: [],
     limits: CHANNEL_LIMITS,
+    waiting: Object.fromEntries(
+      Object.entries(awaiting).map(([field, facts]) => [field, { reason: "awaiting_confirmation", facts }]),
+    ),
   };
   return {
     context,
-    snapshot: { factIds: contextFacts.map((fact) => fact.id), chunkIds: context.chunks.map((chunk) => chunk.id), missing },
+    snapshot: {
+      factIds: contextFacts.map((fact) => fact.id),
+      chunkIds: context.chunks.map((chunk) => chunk.id),
+      missing,
+      awaiting,
+    },
   };
 }
 
@@ -165,13 +222,16 @@ export async function savedContext(db: ServiceClient, campaign: CampaignRow): Pr
   const snapshot = campaign.context as Partial<ContextSnapshot> | null;
   const factIds = snapshot?.factIds ?? [];
   const chunkIds = snapshot?.chunkIds ?? [];
+  const awaited = snapshot?.awaiting ?? {};
+  // Facts that waited for a person when the posts were written count once they may be used.
+  const usableIds = [...new Set([...factIds, ...Object.values(awaited).flat()])];
   const [facts, manual, chunks, around, resolved] = await Promise.all([
-    factIds.length
+    usableIds.length
       ? db
           .from("facts")
           .select("id, source_id, subject, attribute, value_text, value_number, currency, value_date, page")
-          .in("id", factIds)
-          .neq("status", "rejected")
+          .in("id", usableIds)
+          .or(USABLE)
       : Promise.resolve({ data: [], error: null }),
     // Details confirmed since the draft count too.
     db
@@ -201,15 +261,27 @@ export async function savedContext(db: ServiceClient, campaign: CampaignRow): Pr
   const byId = new Map<string, ContextFact>();
   for (const row of [...(facts.data ?? []), ...(manual.data ?? [])]) byId.set(row.id, toFact(row as FactRow));
   const contextFacts = [...byId.values()];
+  // Required details are worked out again, so a confirmed one is no longer missing.
+  const missing = missingFields(campaign.objective, campaign.desired_action, contextFacts, campaign.target_url);
+  const waiting: Partial<Record<ChecklistField, MissingReason>> = {};
+  for (const [field, facts] of Object.entries(await awaitingFacts(db, campaign, missing))) {
+    waiting[field as ChecklistField] = { reason: "awaiting_confirmation", facts };
+  }
+  for (const [field, ids] of Object.entries(awaited)) {
+    const confirmed = (ids ?? []).filter((id) => byId.has(id));
+    if (confirmed.length && !waiting[field as ChecklistField]) {
+      waiting[field as ChecklistField] = { reason: "confirmed_since", facts: confirmed };
+    }
+  }
   return {
     campaign: campaignOf(campaign),
     facts: contextFacts,
     chunks: (chunks.data ?? []).map((chunk) => ({ id: chunk.id, sourceId: chunk.source_id, page: chunk.page, content: chunk.content })),
     ...around,
-    // Required details are worked out again, so a confirmed one is no longer missing.
-    missing: missingFields(campaign.objective, campaign.desired_action, contextFacts, campaign.target_url),
+    missing,
     supplied: [...supplied.values()],
     limits: CHANNEL_LIMITS,
+    waiting,
   };
 }
 

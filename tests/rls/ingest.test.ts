@@ -17,6 +17,8 @@ let pageServer: Server;
 let brochure: string;
 let video: string;
 const db = serviceClient();
+// The test page server, on TEST_PAGE_PORT when other test runs share this machine.
+const PAGE_PORT = Number(process.env.TEST_PAGE_PORT ?? 3999);
 
 const MIME: Record<string, string> = {
   pdf: "application/pdf",
@@ -49,7 +51,7 @@ beforeAll(async () => {
   // A busy port (Playwright's page server, say) fails here at once.
   await new Promise<void>((resolve, reject) => {
     pageServer.once("error", reject);
-    pageServer.listen(3999, "127.0.0.1", resolve);
+    pageServer.listen(PAGE_PORT, "127.0.0.1", resolve);
   });
 });
 
@@ -260,7 +262,7 @@ describe("ingesting files in mock mode", () => {
     const { data: id, error } = await owner.client.rpc("create_url_source", {
       ws,
       source_role: "style_reference",
-      source_url: "http://127.0.0.1:3999/spring?as=style",
+      source_url: `http://127.0.0.1:${PAGE_PORT}/spring?as=style`,
     });
     if (error) throw error;
     expect(await settle(id)).toEqual(READY);
@@ -351,7 +353,7 @@ describe("ingesting a web page", () => {
     const { data: id, error } = await owner.client.rpc("create_url_source", {
       ws,
       source_role: "fact_source",
-      source_url: "http://127.0.0.1:3999/spring",
+      source_url: `http://127.0.0.1:${PAGE_PORT}/spring`,
     });
     if (error) throw error;
     expect(await settle(id)).toEqual(READY);

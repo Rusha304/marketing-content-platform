@@ -2,6 +2,7 @@ import {
   CalendarDaysIcon,
   LayoutDashboardIcon,
   LibraryBigIcon,
+  ListChecksIcon,
   MegaphoneIcon,
   PaletteIcon,
   SettingsIcon,
@@ -11,7 +12,7 @@ import {
 import type { Role } from "@/lib/validation";
 
 /** Label keys in `messages/*.json` under `nav` and `nav.groups`. */
-export type NavKey = "dashboard" | "campaigns" | "library" | "brand" | "calendar" | "settings" | "security";
+export type NavKey = "dashboard" | "campaigns" | "library" | "facts" | "brand" | "calendar" | "settings" | "security";
 export type NavGroupKey = "overview" | "create" | "publish" | "workspace";
 
 /** One place in the app: its path under the workspace, its label key in `nav` and its icon. */
@@ -36,6 +37,7 @@ export const NAV: NavGroup[] = [
     items: [
       { key: "campaigns", segment: "campaigns", icon: MegaphoneIcon },
       { key: "library", segment: "library", icon: LibraryBigIcon },
+      { key: "facts", segment: "facts", icon: ListChecksIcon },
       { key: "brand", segment: "brand", icon: PaletteIcon },
     ],
   },

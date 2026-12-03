@@ -4,7 +4,8 @@ import { expect, type Browser, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
 
-const MAILPIT = "http://127.0.0.1:54324";
+// MAILPIT_URL points at another local stack when several share this machine.
+const MAILPIT = process.env.MAILPIT_URL ?? "http://127.0.0.1:54324";
 
 export function uniqueEmail(label: string) {
   return `${label}-${randomUUID().slice(0, 8)}@example.test`;
@@ -116,3 +117,20 @@ export async function addMember(page: Page, browser: Browser, role: "editor" | "
   await expect(member).toHaveURL(`/${ws}/dashboard`);
   return member;
 }
+
+/**
+ * Confirms the facts both checks agreed on, from the Facts page, as a person
+ * does before prices, discounts and dates may be used. Waits for the checks
+ * of a source read moments ago (the page refreshes itself until they run).
+ */
+export async function confirmAgreedFacts(page: Page, ws: string) {
+  await page.goto(`/${ws}/facts`);
+  await ready(page);
+  const bulk = page.getByTestId("bulk-confirm");
+  await expect(bulk).toBeVisible({ timeout: 45_000 });
+  await bulk.getByRole("button", { name: "Select the agreed ones" }).click();
+  await bulk.getByRole("button", { name: /^Confirm \d+ facts?$/ }).click();
+  await expect(page.getByText(/^Confirmed \d+ facts?$/)).toBeVisible();
+  await expect(page.getByTestId("bulk-confirm")).toHaveCount(0);
+}
+

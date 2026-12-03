@@ -76,7 +76,8 @@
     "sidebarTitle": "탐색",
     "sidebarDescription": "이 워크스페이스의 메뉴",
     "toggleSidebar": "사이드바 보이기 또는 숨기기",
-    "security": "보안"
+    "security": "보안",
+    "facts": "사실 정보"
   },
   "dashboard": {
     "title": "대시보드",
@@ -397,7 +398,70 @@
     "confirmFact": "{subject}: {value} 확인",
     "rejectFact": "{subject}: {value} 제외",
     "editFact": "{subject}: {value} 수정",
-    "invalid": "대상과 값을 입력해 주세요."
+    "invalid": "대상과 값을 입력해 주세요.",
+    "checks": {
+      "status": {
+        "agreed": "검증 일치",
+        "disagreed": "다시 읽은 값이 다름",
+        "ungrounded": "자료에서 찾을 수 없음",
+        "conflict": "자료끼리 다름",
+        "unchecked": "아직 검증 전"
+      },
+      "personOnly": "사람만 확인할 수 있음",
+      "readAs": "다시 읽은 값: {value}",
+      "notFoundAgain": "다시 읽을 때 찾지 못함",
+      "inText": "자료에 적힌 곳"
+    },
+    "review": {
+      "description": "자료에서 읽은 모든 사실 정보는 두 번 검증합니다. 가격, 할인, 날짜와 검증 결과가 일치하지 않는 정보는 직접 확인해야 AI가 사용합니다.",
+      "tabsLabel": "남은 작업별 사실 정보",
+      "tabs": {
+        "needs-person": "확인 필요",
+        "in-use": "사용 중",
+        "confirmed": "확인됨",
+        "rejected": "제외됨"
+      },
+      "help": {
+        "needs-person": "하나씩 확인하거나 고치거나 제외하세요. 확인하기 전에는 AI가 사용하지 않습니다.",
+        "in-use": "두 검증이 일치했고 가격, 할인, 날짜가 아니어서 AI가 이미 사용합니다. 필요할 때 검토하세요.",
+        "confirmed": "사람이 확인한 정보입니다. AI가 사용합니다.",
+        "rejected": "AI가 사용하지 않습니다."
+      },
+      "empty": {
+        "needs-person": "확인을 기다리는 정보가 없습니다.",
+        "in-use": "아직 확인 없이 사용 중인 정보가 없습니다.",
+        "confirmed": "아직 확인한 정보가 없습니다.",
+        "rejected": "제외한 정보가 없습니다."
+      },
+      "noSources": "자료실에 자료를 추가하면 사실 정보가 여기에 표시됩니다.",
+      "toLibrary": "자료실로 이동",
+      "source": "자료",
+      "where": "{source} · {where}",
+      "pagination": "사실 정보 페이지",
+      "readOnly": "소유자와 편집자만 사실 정보를 확인하거나 제외할 수 있습니다."
+    },
+    "bulk": {
+      "select": "{subject}: {value} 선택",
+      "selectAgreed": "검증 일치 항목 선택",
+      "clear": "선택 해제",
+      "confirm": "{count, plural, other {#개 확인}}",
+      "done": "{count, plural, =0 {확인할 항목이 없습니다} other {#개를 확인했습니다}}",
+      "help": "두 검증이 일치한 정보만 한꺼번에 확인할 수 있습니다. 나머지는 하나씩 살펴보세요."
+    },
+    "conflicts": {
+      "title": "자료끼리 다른 정보",
+      "description": "같은 대상에 대한 정보인데 값이 다릅니다. 사용할 값을 고르면 나머지는 제외됩니다. 서로 다른 대상이라면 모두 유지하세요.",
+      "heading": "{attribute}: {subject}",
+      "use": "이 값 사용",
+      "useLabel": "이 값 사용: {source}의 {value}",
+      "keep": "모두 유지",
+      "keepLabel": "모두 유지: {subject}의 {attribute} 값은 서로 다른 대상입니다",
+      "chosen": "{value}을(를) 사용합니다. 다른 값은 제외했습니다.",
+      "kept": "모든 값을 유지했습니다",
+      "closed": "이미 다른 사람이 정리했습니다.",
+      "confirmed": "확인됨",
+      "changed": "보고 있는 사이에 이 정보가 바뀌었습니다. 다시 살펴본 뒤 정해 주세요."
+    }
   },
   "brand": {
     "title": "브랜드",
@@ -626,6 +690,13 @@
         "title": "{count, plural, other {게시할 수 있는 게시물 #개}}",
         "help": "승인된 게시물은 각 게시물 페이지에서 게시합니다. 열어서 지금 게시하거나 시간을 정해 예약하세요.",
         "howTo": "게시하려면 ‘검토’로 게시물을 열고 승인을 받으세요. 승인되면 카드에 ‘게시 또는 예약’이 나타납니다."
+      },
+      "writeAgain": "게시물 다시 쓰기",
+      "writeAgainConfirm": "지금의 사실 정보로 모든 게시물을 다시 쓸까요? 고친 내용, 다시 쓴 내용, 게시물에 입력한 값은 바뀝니다. 사실 정보로 저장한 내용은 그대로 남습니다.",
+      "writeAgainHelp": "게시물을 쓴 뒤에 확인된 사실 정보가 있습니다.",
+      "writeAgainErrors": {
+        "locked": "이미 검토 중이거나 그 이후 단계인 게시물이 있어 모든 게시물을 다시 쓸 수 없습니다.",
+        "busy": "아직 게시물을 쓰고 있습니다."
       }
     },
     "post": {
@@ -713,7 +784,13 @@
       "fitsNow": "이제 길이 제한 안에 들어옵니다",
       "goneFromPost": "게시물에서 빠졌습니다",
       "askEditor": "소유자나 편집자가 입력할 수 있습니다.",
-      "askEditorCheck": "소유자나 편집자가 확인할 수 있습니다."
+      "askEditorCheck": "소유자나 편집자가 확인할 수 있습니다.",
+      "awaiting": "{count, plural, other {자료에 이 내용을 담은 정보가 #개 있지만, 사람이 확인하기를 기다리고 있습니다.}}",
+      "reviewFacts": "사실 정보 검토",
+      "confirmedSince": "게시물을 쓴 뒤에 사실 정보에서 확인되었습니다. 게시물을 다시 써서 반영하거나 여기에 입력하세요.",
+      "awaitingAsk": "소유자나 편집자가 사실 정보에서 확인할 수 있습니다.",
+      "confirmedSinceSupply": "게시물을 쓴 뒤에 사실 정보에서 확인되었습니다. 여기에 입력하면 반영됩니다.",
+      "confirmedSinceAsk": "게시물을 쓴 뒤에 사실 정보에서 확인되었습니다. 소유자나 편집자가 입력하거나 게시물을 다시 쓸 수 있습니다."
     }
   },
   "design": {

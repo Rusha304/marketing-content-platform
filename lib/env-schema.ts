@@ -48,6 +48,7 @@ export const envSchema = z.object({
   OPENROUTER_API_KEY: optionalString,
   AI_CHAIN_DRAFT: optionalString,
   AI_CHAIN_EXTRACT: optionalString,
+  AI_CHAIN_CROSSCHECK: optionalString,
   AI_CHAIN_VISION: optionalString,
   AI_CHAIN_DOCUMENT: optionalString,
   AI_CHAIN_VERIFY: optionalString,

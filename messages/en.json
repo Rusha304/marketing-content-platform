@@ -76,7 +76,8 @@
     "sidebarTitle": "Navigation",
     "sidebarDescription": "Sections of this workspace",
     "toggleSidebar": "Show or hide the sidebar",
-    "security": "Security"
+    "security": "Security",
+    "facts": "Facts"
   },
   "dashboard": {
     "title": "Dashboard",
@@ -397,7 +398,70 @@
     "confirmFact": "Confirm {subject}: {value}",
     "rejectFact": "Reject {subject}: {value}",
     "editFact": "Edit {subject}: {value}",
-    "invalid": "Enter what the fact is about and its value."
+    "invalid": "Enter what the fact is about and its value.",
+    "checks": {
+      "status": {
+        "agreed": "Checks agree",
+        "disagreed": "Second reading differs",
+        "ungrounded": "Not in its text",
+        "conflict": "Sources disagree",
+        "unchecked": "Not checked yet"
+      },
+      "personOnly": "Only a person can check",
+      "readAs": "Read again as {value}",
+      "notFoundAgain": "A second reading did not find it",
+      "inText": "Where it is written"
+    },
+    "review": {
+      "description": "Every fact read from your sources is checked twice. Prices, discounts and dates, and anything the checks don't agree on, wait for you before the AI uses them.",
+      "tabsLabel": "Facts by what is left to do",
+      "tabs": {
+        "needs-person": "Needs a person",
+        "in-use": "In use",
+        "confirmed": "Confirmed",
+        "rejected": "Rejected"
+      },
+      "help": {
+        "needs-person": "Confirm, fix or reject each one. The AI uses none of these until you do.",
+        "in-use": "Both checks agreed and these aren't prices, discounts or dates, so the AI already uses them. Review them when you like.",
+        "confirmed": "Confirmed by a person. The AI uses these.",
+        "rejected": "The AI never uses these."
+      },
+      "empty": {
+        "needs-person": "Nothing is waiting for you.",
+        "in-use": "No facts are in use without a person yet.",
+        "confirmed": "No confirmed facts yet.",
+        "rejected": "No rejected facts."
+      },
+      "noSources": "Facts appear here once you add material to the library.",
+      "toLibrary": "Go to the library",
+      "source": "Source",
+      "where": "{source} · {where}",
+      "pagination": "Fact pages",
+      "readOnly": "Only owners and editors can confirm or reject facts."
+    },
+    "bulk": {
+      "select": "Select {subject}: {value}",
+      "selectAgreed": "Select the agreed ones",
+      "clear": "Clear selection",
+      "confirm": "{count, plural, one {Confirm # fact} other {Confirm # facts}}",
+      "done": "{count, plural, =0 {Nothing left to confirm} one {Confirmed # fact} other {Confirmed # facts}}",
+      "help": "Facts both checks agreed on can be confirmed together. Look at the rest one by one."
+    },
+    "conflicts": {
+      "title": "Sources disagree",
+      "description": "These facts are about the same thing but give different values. Choose the one to use and the others are rejected, or keep both if they are about different things.",
+      "heading": "{attribute}: {subject}",
+      "use": "Use this value",
+      "useLabel": "Use this value: {value} from {source}",
+      "keep": "Keep both",
+      "keepLabel": "Keep both: the {attribute} values for {subject} are about different things",
+      "chosen": "Using {value}. The other values are rejected.",
+      "kept": "Kept every value",
+      "closed": "Someone has already settled this.",
+      "confirmed": "Confirmed",
+      "changed": "This conflict changed while you were looking at it. Look at it again before deciding."
+    }
   },
   "brand": {
     "title": "Brand",
@@ -626,6 +690,13 @@
         "title": "{count, plural, one {# post ready to publish} other {# posts ready to publish}}",
         "help": "Approved posts go out from their own page. Open one to publish it now or pick a time.",
         "howTo": "To publish a post, open it with Review and get it approved. Then “Publish or schedule” appears on its card."
+      },
+      "writeAgain": "Write the posts again",
+      "writeAgainConfirm": "Write every post again from the facts as they are now? Edits, rewrites and values typed into posts are replaced. Details saved as facts stay.",
+      "writeAgainHelp": "Facts were confirmed after these posts were written.",
+      "writeAgainErrors": {
+        "locked": "A post is already in review or further along, so the posts can't all be written again.",
+        "busy": "The posts are still being written."
       }
     },
     "post": {
@@ -713,7 +784,13 @@
       "fitsNow": "Now within the limit",
       "goneFromPost": "No longer in the post",
       "askEditor": "An owner or editor can supply it.",
-      "askEditorCheck": "An owner or editor can check it."
+      "askEditorCheck": "An owner or editor can check it.",
+      "awaiting": "{count, plural, one {A fact in your sources gives this, but it waits for a person to confirm it.} other {# facts in your sources give this, but they wait for a person to confirm them.}}",
+      "reviewFacts": "Review facts",
+      "confirmedSince": "Confirmed in Facts after these posts were written. Write the posts again to use it, or supply it here.",
+      "awaitingAsk": "An owner or editor can confirm it in Facts.",
+      "confirmedSinceSupply": "Confirmed in Facts after these posts were written. Supply it here to use it.",
+      "confirmedSinceAsk": "Confirmed in Facts after these posts were written. An owner or editor can supply it or write the posts again."
     }
   },
   "design": {

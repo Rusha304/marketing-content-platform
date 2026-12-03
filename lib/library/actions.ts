@@ -178,7 +178,7 @@ export async function editFact(_previous: FormResult, formData: FormData): Promi
     .select("id");
   if (error) return { error: "unexpected" };
   if (data.length === 0) return { error: "notAllowed" };
-  revalidatePath(`/${parsed.data.workspace}/library`, "layout");
+  factDecided(parsed.data.workspace);
   return { ok: true };
 }
 
@@ -196,8 +196,19 @@ export async function setFactStatus(_previous: FormResult, formData: FormData): 
     .select("id");
   if (error) return { error: "unexpected" };
   if (data.length === 0) return { error: "notAllowed" };
-  revalidatePath(`/${parsed.data.workspace}/library`, "layout");
+  factDecided(parsed.data.workspace);
   return { ok: true };
+}
+
+/**
+ * A person decided about a fact: conflicts between sources are worked out
+ * again and posts waiting for it are checked again (queued by the database),
+ * so the runner starts now rather than at the next tick.
+ */
+function factDecided(workspace: string) {
+  kickJobRunner();
+  revalidatePath(`/${workspace}/library`, "layout");
+  revalidatePath(`/${workspace}/facts`);
 }
 
 const assetDescription = z.object({

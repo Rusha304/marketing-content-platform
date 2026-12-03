@@ -40,6 +40,7 @@ to the new "tomorrow".
 | Workspace | "Harbor Bakery (demo)", time zone Asia/Seoul |
 | Brand kit | Crust brown, ochre and harbour teal on cream; Black Han Sans for headings, Gowun Dodum for body text; short voice notes |
 | Fact source | "Harbor Bakery spring menu", ready, with four confirmed facts: a ₩6,500 sourdough loaf, 20% off during spring bread week, pre-orders only, and a contact email |
+| Conflicting source | "Spring bread week flyer", ready, whose one fact says 25% off. Its check finds that the menu says 20%, so the Facts page shows a conflict for a person to settle; until then the campaign keeps using the confirmed 20% |
 | Campaign | "Spring bread week", promotion, English and Korean, on Bluesky, LinkedIn, Instagram and Facebook: eight posts written by the mock models |
 | Missing detail | The offer's end date is not in the facts, so generation flags it on every post; the seed supplies it (April 30, 2027 / 2027년 4월 30일) the way a person would, so no flag stays open |
 | Review | Instagram (English) is in review, submitted by the owner: sign in as the reviewer to approve it. Bluesky (English) and Facebook (Korean) were approved by the reviewer. The other five posts are drafts |
@@ -56,7 +57,8 @@ the calendar shows a live link.
 
 - Sign in at <http://localhost:3000/login> (the seed prints `APP_URL/login`) as
   the owner: the campaign and its posts, the resolved missing-detail flags,
-  the library and facts, the brand kit, members and connected accounts in
+  the library and facts, the conflict between the menu and the flyer on the
+  Facts page, the brand kit, members and connected accounts in
   Settings, and the calendar.
 - Sign in as the reviewer in another browser profile: the notification and the
   Instagram post waiting for approval.
