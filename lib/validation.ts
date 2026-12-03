@@ -1,3 +1,4 @@
+import { CONTENT_LANGUAGES } from "@/lib/campaigns/model";
 import { z } from "zod";
 
 export const PASSWORD_MIN_LENGTH = 8;
@@ -34,7 +35,7 @@ export const workspaceNameSchema = z.string().trim().min(1).max(120);
 export const workspaceSettingsSchema = z.object({
   name: workspaceNameSchema,
   timezone: z.string().refine((value) => timeZones.has(value)),
-  default_language: z.enum(LOCALES),
+  default_language: z.enum(CONTENT_LANGUAGES),
 });
 
 export const inviteSchema = z.object({

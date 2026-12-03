@@ -125,6 +125,17 @@ formal".
 With real models, drafting reads `AI_CHAIN_DRAFT` and the statement check
 `AI_CHAIN_VERIFY`; flash-lite first works best (see `docs/decisions.md`).
 
+### Languages
+
+English, Korean, Spanish, Japanese, Simplified Chinese and Hindi are written
+natively, in mock mode too; other languages can be added as tags such as
+pt-BR. A campaign has at most five. Each language's prices, discounts and
+dates are checked in that language's own forms (1.299,99 €, 1,299円, 8折,
+₹1,29,999). A campaign in two or more languages has a Languages tab: up to
+three languages side by side for one channel, with each post's length,
+sentences, emoji, hashtags and register, the notes on why each was written
+that way, and how each language wrote the same facts.
+
 ## Graphics
 
 Every post has a graphic built from its copy and the brand kit, shown on its

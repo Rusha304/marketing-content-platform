@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { createCampaign, type CampaignFormState } from "@/lib/campaigns/actions";
-import { canonicalLanguage, CHANNELS, DESIRED_ACTIONS, MAX_LANGUAGES, MAX_SOURCES, OBJECTIVES } from "@/lib/campaigns/model";
+import { canonicalLanguage, CHANNELS, CONTENT_LANGUAGES, DESIRED_ACTIONS, MAX_LANGUAGES, MAX_SOURCES, OBJECTIVES } from "@/lib/campaigns/model";
 import { reach } from "@/lib/reach";
 
 export interface SourceOption {
@@ -20,7 +20,7 @@ export interface SourceOption {
   factCount: number;
 }
 
-const BUILT_IN = ["en", "ko"];
+const BUILT_IN: readonly string[] = CONTENT_LANGUAGES;
 
 export function CampaignForm({ workspace, sources, defaultLanguage }: { workspace: string; sources: SourceOption[]; defaultLanguage: string }) {
   const t = useTranslations("campaigns");
@@ -153,6 +153,8 @@ export function CampaignForm({ workspace, sources, defaultLanguage }: { workspac
                 name="languages"
                 value={tag}
                 checked={chosen.includes(tag)}
+                // Five at most: one more can be chosen only after one is removed.
+                disabled={!chosen.includes(tag) && all.length >= MAX_LANGUAGES}
                 onChange={(event) =>
                   setChosen((current) => (event.target.checked ? [...current, tag] : current.filter((other) => other !== tag)))
                 }
@@ -163,12 +165,17 @@ export function CampaignForm({ workspace, sources, defaultLanguage }: { workspac
           ))}
         </div>
         <p id={`${id}-languages-help`} className="text-xs text-muted-foreground">
-          {t("form.languagesHelp")}
+          {t("form.languagesHelp")} {t("form.languagesLimit", { max: MAX_LANGUAGES })}
         </p>
+        {all.length >= MAX_LANGUAGES && (
+          <p className="text-xs text-muted-foreground" role="status" data-testid="languages-full">
+            {t("form.languagesFull", { max: MAX_LANGUAGES })}
+          </p>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-2">
             <Label htmlFor={`${id}-others`}>{t("form.otherLanguages")}</Label>
-            <Input id={`${id}-others`} name="otherLanguages" value={others} onChange={(event) => setOthers(event.target.value)} placeholder="ja, pt-BR" />
+            <Input id={`${id}-others`} name="otherLanguages" value={others} onChange={(event) => setOthers(event.target.value)} placeholder="pt-BR, fr" />
           </div>
           {all.length > 1 && (
             <div className="flex flex-col gap-2">

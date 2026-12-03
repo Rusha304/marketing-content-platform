@@ -76,7 +76,7 @@ const REGISTERS: Record<string, { level: Formality; markers: RegExp }[]> = {
   ],
   hi: [
     { level: "formal", markers: /कृपया|सादर|सहर्ष|प्रसन्नता|आमंत्रित/g },
-    { level: "polite", markers: /आप|करें|आएँ|मिलिए/g },
+    { level: "polite", markers: /आप|करें|आएँ|आएं|मिलिए|जानें|देखें|चूकें|पाएँ|पाएं/g },
     { level: "casual", markers: /तुम|करो/g },
   ],
 };

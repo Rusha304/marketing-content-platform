@@ -90,6 +90,7 @@ describe("the register", () => {
     ["zh-Hans", "立即预约！", "neutral"],
     ["hi", "आज ही पंजीकरण करें।", "polite"],
     ["hi", "कृपया हमसे संपर्क करें।", "formal"],
+    ["hi", "मौका न चूकें! और जानें।", "polite"],
     ["en", "Don't miss out!", "casual"],
     ["en", "We are pleased to announce the sale.", "formal"],
     ["en", "The sale ends in March.", "neutral"],

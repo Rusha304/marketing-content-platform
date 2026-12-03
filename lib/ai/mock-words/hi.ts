@@ -2,7 +2,7 @@ import type { DesiredAction } from "@/lib/campaigns/model";
 import { sentence, type Words } from "@/lib/ai/mock-words/types";
 
 /**
- * Hindi copy, with आप throughout and more formal set phrases when formal.
+ * Hindi copy, in the respectful आप form (करें, जानें) and more formal set phrases when formal.
  * Intl writes rupees with Indian grouping ("₹1,29,999") and dates as
  * "31 मार्च 2027". Sentences end with the danda (।).
  */

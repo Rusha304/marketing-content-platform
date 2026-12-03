@@ -161,6 +161,15 @@ its source, page and words, and "Use this value" under each; "Keep both"
 closes it when the facts are about different things. Nothing moves when a
 fact is confirmed: it leaves the tab on the next render.
 
+**Languages side by side.** Posts and Languages are tabs (links with
+`aria-current`) under the campaign title, shown when a campaign has two or
+more languages. A GET form picks two or three languages and a channel, so
+each comparison has an address. One card per language: the copy marked with
+its `lang`, then "Measured in the copy" (numbers only, with the words the
+register was read from), then "Why it reads this way". Columns stack on
+phones. The fact table keeps a minimum width and scrolls sideways inside its
+card rather than breaking a price across lines.
+
 **Toasts.** One `<Toaster />` in the root layout. For completions, failures
 with a next step, and undo. Never for validation or progress.
 

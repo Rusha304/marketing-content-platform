@@ -1332,3 +1332,71 @@ the logged refusal shape (X1) comes with M10. `untrusted()` keeps its fixed
 delimiters: the router's cache key hashes the instructions, so a random
 boundary per call would have to be named in the message, not the
 instructions.
+
+## M14. Content languages and the culture comparison
+
+**Six languages, five a campaign.** Campaigns offer en, ko, es, ja, zh-Hans
+and hi (`CONTENT_LANGUAGES` in `lib/campaigns/model.ts`); any other BCP 47
+tag can still be typed in and is written by the model, with the claim check
+reading its digits. Chinese is `zh-Hans`, not `zh-CN`: the script, not the
+region, decides fonts and line breaking. A campaign has at most five
+languages because each further language is one writing call against the
+free tiers' daily limits; the form says so and disables the remaining boxes
+once five are chosen, and the server refuses a sixth. The workspace default
+language offers the same six; a workspace already set to another tag keeps
+it, shown as its own option.
+
+**The claim check reads each language's own forms.** `lib/facts/verify` is
+now a core plus one file per language, with the passes listed in order in
+`passes.ts`, so a new language adds its patterns where they belong rather
+than at the end. Money as each language writes it (12.999,99 €, 1,299円,
+3.5万元, ₹1,29,999 and ₹1.5 लाख), numbers in Chinese characters, dates,
+weekdays and months, and discounts as written: 8折 is 20% off (the share
+paid, not the share taken), 2割引 is 20% off, 半額 and mitad de precio are
+50%. A numeric date like 3/4 is read day first when the post's language
+writes dates so (`writesDayFirst`). A form the check does not know still
+leaves its digits to be backed, so an unread price is flagged, never passed.
+
+**The offline writer writes natively.** `lib/ai/mock-words` has one file per
+language with its own register and forms (tú in Spanish, です and ます in
+Japanese, आप-form verbs in Hindi), so mock mode shows what each language
+looks like and every post it writes passes the claim check with only the
+facts it cites. The offline extractor reads the same forms, tested on a
+Spanish fixture page.
+
+**Adaptation notes are kept, not trusted.** Drafting and transcreation may
+return a register and up to six notes on what was adapted (tone, numbers and
+dates, call to action, length, and so on); they are stored per campaign and
+language in `campaign_language_notes`, written only by the job runner. A
+model's note is dropped if it states a number, since the copy is where facts
+are checked, and is shown as the model's own English with a line saying so.
+The offline writer stores template keys instead, which the interface
+translates into English and Korean.
+
+**The comparison is measured, not generated.** Campaign › Languages shows up
+to three languages side by side for one channel, chosen in the address so a
+comparison can be shared: the copy, its length as the channel counts it,
+sentences by the language's own segmenter, emoji, hashtags, and the register
+read from words that mark it in that language (です, 해요, usted, 您, आप and
+so on), with those words shown as the reason. "Same fact, different form"
+lines up how each language wrote each fact the posts cite, as the claim
+check reads it (20%, 20 %, 20%オフ, 8折). Nothing on the page calls a model,
+so it is free to open and never invents a figure. The intended register
+from the notes and the register read from the copy are shown separately; when
+they differ, that is worth a reviewer's look.
+
+**Scripts are drawn with their own faces.** Graphics draw Japanese and
+Chinese in Noto Sans JP and SC ahead of the brand kit's Korean fonts, so Han
+characters take their Japanese or Chinese forms, and Devanagari falls back
+to Noto Sans Devanagari (`fontStack(key, text, language)`). The fonts are
+self-hosted Fontsource files in unicode-range slices, so a page downloads
+only the slices its text uses. Line fitting never starts a line with closing
+punctuation, small kana, ー or a danda, and never splits a Devanagari
+conjunct. On pages, `:lang(ja)` and `:lang(zh)` use strict line breaking and
+`:lang(hi)` taller lines.
+
+**Considered and not done.** Asking a model to compare the languages (cost
+per view, and figures it could invent); storing the measures (they are
+cheap to compute from the copy and would go stale on every edit);
+right-to-left languages (none of the six; the layout would need logical
+properties throughout first).
