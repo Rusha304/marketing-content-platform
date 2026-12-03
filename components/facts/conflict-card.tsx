@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { startTransition, useActionState } from "react";
+import { startTransition, useActionState, useRef } from "react";
 import { toast } from "sonner";
 import { EvidenceQuote } from "@/components/facts/review-table";
 import { Button } from "@/components/ui/button";
@@ -18,10 +18,14 @@ export function ConflictCard({ workspace, conflict, canEdit }: { workspace: stri
   const t = useTranslations("facts");
   const common = useTranslations("common");
   const network = useTranslations("library.fileErrors");
+  const heading = useRef<HTMLHeadingElement>(null);
   const [, choose, pending] = useActionState(async (previous: FactsActionState, formData: FormData) => {
     const result = await reach(() => chooseFactValue(previous, formData));
+    // The card goes away once settled; focus moves to the facts list rather than falling to the page.
+    if (result?.ok) requestAnimationFrame(() => (document.getElementById("facts-tab-title") ?? heading.current)?.focus());
     if (!result) toast.error(network("network"));
     else if (result.error === "closed") toast.error(t("conflicts.closed"));
+    else if (result.error === "changed") toast.error(t("conflicts.changed"));
     else if (result.error) toast.error(result.error === "notAllowed" ? t("review.readOnly") : common("unexpectedError"));
     else if (result.chosen === "keep") toast.success(t("conflicts.kept"));
     else toast.success(t("conflicts.chosen", { value: conflict.facts.find((fact) => fact.id === result.chosen)?.valueText ?? "" }));
@@ -32,6 +36,8 @@ export function ConflictCard({ workspace, conflict, canEdit }: { workspace: stri
     data.set("workspace", workspace);
     data.set("conflict", conflict.id);
     data.set("fact", fact);
+    // What the person was shown: if the conflict has changed since, nothing is decided.
+    for (const shown of conflict.facts) data.append("seen", shown.id);
     startTransition(() => choose(data));
   };
   const headingId = `conflict-${conflict.id}`;
@@ -39,11 +45,18 @@ export function ConflictCard({ workspace, conflict, canEdit }: { workspace: stri
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3 rounded-xl border bg-card p-4" data-testid="conflict" data-attribute={conflict.attribute}>
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <h3 id={headingId} className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">
+        <h3 ref={heading} id={headingId} tabIndex={-1} className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">
           {t("conflicts.heading", { attribute: t(`attributes.${conflict.attribute}`), subject: conflict.subject })}
         </h3>
         {canEdit && (
-          <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => submit("keep")} aria-label={t("conflicts.keepLabel")}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={pending}
+            onClick={() => submit("keep")}
+            aria-label={t("conflicts.keepLabel", { attribute: t(`attributes.${conflict.attribute}`), subject: conflict.subject })}
+          >
             {t("conflicts.keep")}
           </Button>
         )}

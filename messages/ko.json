@@ -408,13 +408,14 @@
       "description": "같은 대상에 대한 정보인데 값이 다릅니다. 사용할 값을 고르면 나머지는 제외됩니다. 서로 다른 대상이라면 모두 유지하세요.",
       "heading": "{attribute}: {subject}",
       "use": "이 값 사용",
-      "useLabel": "{source}의 {value} 사용",
+      "useLabel": "이 값 사용: {source}의 {value}",
       "keep": "모두 유지",
-      "keepLabel": "서로 다른 대상이므로 모든 값 유지",
+      "keepLabel": "모두 유지: {subject}의 {attribute} 값은 서로 다른 대상입니다",
       "chosen": "{value}을(를) 사용합니다. 다른 값은 제외했습니다.",
       "kept": "모든 값을 유지했습니다",
       "closed": "이미 다른 사람이 정리했습니다.",
-      "confirmed": "확인됨"
+      "confirmed": "확인됨",
+      "changed": "보고 있는 사이에 이 정보가 바뀌었습니다. 다시 살펴본 뒤 정해 주세요."
     }
   },
   "brand": {
@@ -741,7 +742,10 @@
       "askEditorCheck": "소유자나 편집자가 확인할 수 있습니다.",
       "awaiting": "{count, plural, other {자료에 이 내용을 담은 정보가 #개 있지만, 사람이 확인하기를 기다리고 있습니다.}}",
       "reviewFacts": "사실 정보 검토",
-      "confirmedSince": "게시물을 쓴 뒤에 사실 정보에서 확인되었습니다. 게시물을 다시 써서 반영하거나 여기에 입력하세요."
+      "confirmedSince": "게시물을 쓴 뒤에 사실 정보에서 확인되었습니다. 게시물을 다시 써서 반영하거나 여기에 입력하세요.",
+      "awaitingAsk": "소유자나 편집자가 사실 정보에서 확인할 수 있습니다.",
+      "confirmedSinceSupply": "게시물을 쓴 뒤에 사실 정보에서 확인되었습니다. 여기에 입력하면 반영됩니다.",
+      "confirmedSinceAsk": "게시물을 쓴 뒤에 사실 정보에서 확인되었습니다. 소유자나 편집자가 입력하거나 게시물을 다시 쓸 수 있습니다."
     }
   },
   "design": {

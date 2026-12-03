@@ -45,13 +45,19 @@ alter table public.facts
   add column checks jsonb not null default '{}'::jsonb
     check (jsonb_typeof(checks) = 'object' and octet_length(checks::text) <= 8192),
   add column conflict_id uuid,
+  -- Whether the value states an amount, a percentage or a date as the claim
+  -- check reads it ("20% off" filed under "other" does). Written by the
+  -- checks; true until they have read it, so an unread value counts as one.
+  add column states_money_or_date boolean not null default true,
   -- True when a person must confirm the fact before the AI may use it: every
-  -- price, discount and date (a fact with a date or a currency counts, whatever
-  -- its attribute), and every fact the checks did not agree on.
+  -- price, discount and date (a fact with a date or a currency, or whose value
+  -- states one, counts whatever its attribute), and every fact whose status
+  -- is not agreed.
   add column needs_person boolean generated always as (
     attribute in ('price', 'discount', 'promo_start_date', 'promo_end_date')
     or value_date is not null
     or currency is not null
+    or states_money_or_date
     or check_status <> 'agreed'
   ) stored,
   -- A conflict in another workspace can never be named.
@@ -96,6 +102,7 @@ begin
     or new.value_date is distinct from old.value_date then
     new.check_status := 'unchecked';
     new.checks := '{}'::jsonb;
+    new.states_money_or_date := true;
   end if;
   return new;
 end;
@@ -198,12 +205,18 @@ $$;
 -- People's decisions
 -------------------------------------------------------------------------------
 
--- "Use this value": confirms one fact of an open conflict and rejects the
--- others, in one step. With no fact, "Keep both": the facts are about
--- different things, so the conflict closes and every fact keeps its status
--- (unconfirmed ones still wait for a person). The same facts do not open it
--- again; a new fact with another value does.
-create function public.resolve_fact_conflict(conflict uuid, fact uuid default null)
+-- "Use this value": confirms one fact of an open conflict, and any other fact
+-- in it that states the same value, and rejects the rest, in one step. With
+-- no fact, "Keep both": the facts are about different things, so the conflict
+-- closes and every fact keeps its status (unconfirmed ones still wait for a
+-- person). `seen` is the facts the person was shown: when the conflict has
+-- changed since (a new source joined it), nothing is decided.
+--
+-- The decision records the facts it covers (members). "Keep both" covers the
+-- facts seen, so a later fact with another value opens a new conflict; "Use
+-- this value" covers the facts it confirmed, so a rejected fact that comes
+-- back opens one too.
+create function public.resolve_fact_conflict(conflict uuid, fact uuid default null, seen uuid[] default null)
 returns void
 language plpgsql
 security definer
@@ -213,18 +226,25 @@ declare
   uid uuid := private.current_user_id();
   row public.fact_conflicts;
   chosen public.facts;
+  linked uuid[];
+  kept uuid[];
 begin
-  select * into row from public.fact_conflicts c where c.id = conflict;
+  select * into row from public.fact_conflicts c where c.id = conflict for update;
   if row.id is null or not private.has_role(row.workspace_id, array['owner', 'editor']::public.workspace_role[]) then
     raise exception 'not_allowed' using errcode = '42501';
   end if;
   if row.status <> 'open' then
     raise exception 'conflict_closed' using errcode = '22023';
   end if;
+  linked := array(select f.id from public.facts f where f.conflict_id = conflict and f.status <> 'rejected' order by f.id);
+  if (fact is null and seen is null)
+    or (seen is not null and array(select distinct s from unnest(seen) s order by s) is distinct from linked) then
+    raise exception 'conflict_changed' using errcode = '22023';
+  end if;
+
   if fact is null then
     update public.fact_conflicts c
-    set status = 'resolved', chosen_fact_id = null, resolved_by = uid, resolved_at = now(),
-      members = array(select f.id from public.facts f where f.conflict_id = conflict order by f.id)
+    set status = 'resolved', chosen_fact_id = null, resolved_by = uid, resolved_at = now(), members = linked
     where c.id = conflict;
     perform private.audit(row.workspace_id, uid, 'fact.conflict_kept', 'fact_conflict', conflict,
       jsonb_build_object('attribute', row.attribute, 'subject', row.subject));
@@ -233,18 +253,29 @@ begin
       'crosscheck_facts:conflicts:' || row.workspace_id::text);
     return;
   end if;
+
   select * into chosen from public.facts f where f.id = fact and f.conflict_id = conflict and f.status <> 'rejected';
   if chosen.id is null then
     raise exception 'invalid_value' using errcode = '22023';
   end if;
-  update public.fact_conflicts c
-  set members = array(select f.id from public.facts f where f.conflict_id = conflict order by f.id)
-  where c.id = conflict;
-  update public.facts f set status = 'confirmed' where f.id = chosen.id;
+  -- Facts stating the chosen value: by its number, currency and date when it
+  -- has them, else by its wording.
+  kept := array(
+    select f.id from public.facts f
+    where f.conflict_id = conflict and f.status <> 'rejected'
+      and (f.id = chosen.id or (
+        case when chosen.value_number is not null or chosen.value_date is not null then
+          f.value_number is not distinct from chosen.value_number
+          and f.currency is not distinct from chosen.currency
+          and f.value_date is not distinct from chosen.value_date
+        else lower(btrim(f.value_text)) = lower(btrim(chosen.value_text)) end))
+    order by f.id
+  );
+  update public.facts f set status = 'confirmed' where f.id = any (kept) and f.status <> 'confirmed';
   update public.facts f set status = 'rejected'
-  where f.conflict_id = conflict and f.id <> chosen.id and f.status <> 'rejected';
+  where f.conflict_id = conflict and f.status <> 'rejected' and not (f.id = any (kept));
   update public.fact_conflicts c
-  set status = 'resolved', chosen_fact_id = chosen.id, resolved_by = uid, resolved_at = now()
+  set status = 'resolved', chosen_fact_id = chosen.id, resolved_by = uid, resolved_at = now(), members = kept
   where c.id = conflict;
   perform private.audit(row.workspace_id, uid, 'fact.conflict_resolved', 'fact', chosen.id,
     jsonb_build_object('conflict', conflict, 'attribute', row.attribute, 'subject', row.subject,
@@ -252,12 +283,15 @@ begin
 end;
 $$;
 
-revoke execute on function public.resolve_fact_conflict(uuid, uuid) from public, anon;
-grant execute on function public.resolve_fact_conflict(uuid, uuid) to authenticated;
+revoke execute on function public.resolve_fact_conflict(uuid, uuid, uuid[]) from public, anon;
+grant execute on function public.resolve_fact_conflict(uuid, uuid, uuid[]) to authenticated;
 
 -- Writes a ready campaign's posts again from the facts as they are now (after
 -- a person confirmed what was waiting, say). Every post is replaced, so it is
--- refused once any post has gone to review or further, or is being changed.
+-- refused once any post is past draft (in review, with changes asked for, or
+-- further) or is being changed. The posts are locked for the check and then
+-- marked busy, which review refuses, so none can be submitted or approved
+-- while the job waits to replace them.
 create function public.write_campaign_again(campaign uuid)
 returns void
 language plpgsql
@@ -268,20 +302,22 @@ declare
   row public.campaigns;
 begin
   perform private.current_user_id();
-  select * into row from public.campaigns c where c.id = campaign;
+  select * into row from public.campaigns c where c.id = campaign for update;
   if row.id is null or not private.has_role(row.workspace_id, array['owner', 'editor']::public.workspace_role[]) then
     raise exception 'not_allowed' using errcode = '42501';
   end if;
   if row.status <> 'ready' then
     raise exception 'campaign_busy' using errcode = '22023';
   end if;
+  perform 1 from public.post_variants p where p.campaign_id = campaign for update;
   if exists (
     select 1 from public.post_variants p
-    where p.campaign_id = campaign and (p.busy or p.status not in ('draft', 'changes_requested'))
+    where p.campaign_id = campaign and (p.busy or p.status <> 'draft')
   ) then
     raise exception 'post_locked' using errcode = '22023';
   end if;
   perform private.take_rate_limit('generate', 30, interval '1 hour');
+  update public.post_variants p set busy = true where p.campaign_id = campaign;
   update public.campaigns c set status = 'generating', error_code = null, error_params = '{}' where c.id = campaign;
   perform private.enqueue_job(row.workspace_id, 'generate_campaign', jsonb_build_object('campaign_id', campaign),
     'generate_campaign:' || campaign::text);

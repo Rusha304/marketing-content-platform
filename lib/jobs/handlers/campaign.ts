@@ -137,6 +137,22 @@ export async function generateCampaign({ db, job }: JobContext) {
   if (await factChecksUnderway(db, campaign)) throw new RetryLaterError("Waiting for the sources' facts to be checked", 5);
   await generating(db, campaign);
 
+  // Writing every post again replaces them. A post that went to review or further meanwhile is never
+  // deleted: the campaign is handed back as it was (write_campaign_again also marks them busy, which review
+  // refuses, so this only guards against a path that missed that).
+  const reviewed = await db
+    .from("post_variants")
+    .select("id")
+    .eq("campaign_id", campaign.id)
+    .not("status", "in", "(draft,changes_requested)")
+    .limit(1);
+  if (reviewed.error) throw new Error(`Could not read posts: ${reviewed.error.message}`);
+  if (reviewed.data.length > 0) {
+    await db.from("post_variants").update({ busy: false }).eq("campaign_id", campaign.id);
+    await db.from("campaigns").update({ status: "ready", error_code: null, error_params: {} }).eq("id", campaign.id);
+    return;
+  }
+
   const { context, snapshot } = await gatherContext(db, campaign);
   const [primary, ...others] = campaign.languages;
   const draft = await draftCampaign(context, primary!, { db, ...testDeps });

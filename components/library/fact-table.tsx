@@ -23,6 +23,8 @@ export interface FactRow {
   edited: boolean;
   /** What the independent checks found; shown beside the status. */
   check_status?: FactCheckStatus;
+  /** What the second reading said: "skipped" when no check can read this kind of fact. */
+  second_verdict?: string | null;
 }
 
 function useFailureToast(state: FormResult) {
@@ -39,15 +41,21 @@ export function StatusButton({
   to,
   label,
   children,
+  onDone,
 }: {
   workspace: string;
   fact: FactRow;
   to: "confirmed" | "rejected";
   label: string;
   children: React.ReactNode;
+  /** After the server confirmed the change: where focus should go, as the row may leave the list. */
+  onDone?: () => void;
 }) {
   const [state, action, pending] = useActionState(setFactStatus, {});
   useFailureToast(state);
+  useEffect(() => {
+    if (state.ok) onDone?.();
+  }, [state, onDone]);
   const active = fact.status === to;
   return (
     <form action={action}>
@@ -170,7 +178,9 @@ export function FactTable({ workspace, facts, canEdit }: { workspace: string; fa
                   <td className="px-3 py-2">
                     <span className="flex flex-col items-start gap-1">
                       <span className="whitespace-nowrap">{t(`status.${fact.status}`)}</span>
-                      {fact.check_status && fact.status === "extracted" && <CheckBadge status={fact.check_status} />}
+                      {fact.check_status && fact.status === "extracted" && (
+                        <CheckBadge status={fact.check_status} personOnly={fact.second_verdict === "skipped"} />
+                      )}
                     </span>
                   </td>
                   {canEdit && (

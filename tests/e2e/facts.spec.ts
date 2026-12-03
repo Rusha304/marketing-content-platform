@@ -68,7 +68,7 @@ test("a disagreement between sources is settled, the posts are written again and
   const conflict = page.getByTestId("conflict").filter({ hasText: "Spring sale" });
   await expect(conflict).toBeVisible({ timeout: 30_000 });
   await expect(conflict.getByTestId("conflict-fact")).toHaveCount(2);
-  await conflict.getByTestId("conflict-fact").filter({ hasText: "20% off" }).getByRole("button", { name: /^Use 20% off from / }).click();
+  await conflict.getByTestId("conflict-fact").filter({ hasText: "20% off" }).getByRole("button", { name: /^Use this value: 20% off from / }).click();
   await expect(page.getByText("Using 20% off. The other values are rejected.")).toBeVisible();
   await expect(page.getByTestId("conflicts")).toHaveCount(0);
   await page.getByTestId("facts-tab-rejected").click();

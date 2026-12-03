@@ -1291,6 +1291,42 @@ Facts page first (as an owner would), so their assertions are unchanged; a
 separate spec covers what happens when nobody has. Generation tests in the
 database suite insert reviewed facts for the same reason.
 
+### After the review
+
+A review (four finders, each followed by a sceptic) confirmed 23 findings;
+all are fixed. The ones that change behaviour:
+
+- **Write the posts again locks the posts.** It checks them under a lock,
+  allows only drafts (asked-for changes are a reviewer's work too), and marks
+  them busy, which review refuses, so nothing can be submitted or approved
+  while the job waits to replace them. The job itself never deletes a post
+  past draft: it hands the campaign back as it was.
+- **A decision covers what the person saw.** "Use this value" and "Keep
+  both" send the facts the card showed; when a source joined the conflict
+  meanwhile, nothing is decided and the page shows it again. "Use this value"
+  confirms every fact stating the chosen value (by number, currency and date,
+  else by wording) and rejects only the rest. Only "Keep both" stops the same
+  facts from forming a conflict again; after "Use this value" a rejected fact
+  sent back to review is in conflict again, so it cannot become usable
+  unseen.
+- **Money or a date filed under another attribute waits too.**
+  `facts.states_money_or_date` is written by the checks from what the value
+  says ("20% off" under "other") and is true until they have read it; it
+  feeds `needs_person`.
+- **Wording facts compare their words.** For features, terms, hours and the
+  like, equal numbers are not enough: a negation on one side ("not",
+  "non-", 없, ない, 不, sin, नहीं), another unit after a number ("30 days",
+  "30 minutes") or different wording makes them differ.
+- **Only the closest subject decides a model's reading**, and the rule pass
+  must find every value the fact states, including the currency and year it
+  was filed with; a contact must be the only one of its kind in its
+  sentence. A date written without a year takes its year from the dates
+  around it ("December 20 to January 5, 2027").
+- **Checks never overwrite a person.** A check result is saved only if the
+  fact has not changed since it was read; a correction made meanwhile keeps
+  its reset. Posts that cite a fact that stops being agreed are checked
+  again, so the claim it backed is flagged.
+
 **Left for other milestones.** Refusals here still raise (`not_allowed`);
 the logged refusal shape (X1) comes with M10. `untrusted()` keeps its fixed
 delimiters: the router's cache key hashes the instructions, so a random

@@ -408,13 +408,14 @@
       "description": "These facts are about the same thing but give different values. Choose the one to use and the others are rejected, or keep both if they are about different things.",
       "heading": "{attribute}: {subject}",
       "use": "Use this value",
-      "useLabel": "Use {value} from {source}",
+      "useLabel": "Use this value: {value} from {source}",
       "keep": "Keep both",
-      "keepLabel": "Keep every value: they are about different things",
+      "keepLabel": "Keep both: the {attribute} values for {subject} are about different things",
       "chosen": "Using {value}. The other values are rejected.",
       "kept": "Kept every value",
       "closed": "Someone has already settled this.",
-      "confirmed": "Confirmed"
+      "confirmed": "Confirmed",
+      "changed": "This conflict changed while you were looking at it. Look at it again before deciding."
     }
   },
   "brand": {
@@ -741,7 +742,10 @@
       "askEditorCheck": "An owner or editor can check it.",
       "awaiting": "{count, plural, one {A fact in your sources gives this, but it waits for a person to confirm it.} other {# facts in your sources give this, but they wait for a person to confirm them.}}",
       "reviewFacts": "Review facts",
-      "confirmedSince": "Confirmed in Facts after these posts were written. Write the posts again to use it, or supply it here."
+      "confirmedSince": "Confirmed in Facts after these posts were written. Write the posts again to use it, or supply it here.",
+      "awaitingAsk": "An owner or editor can confirm it in Facts.",
+      "confirmedSinceSupply": "Confirmed in Facts after these posts were written. Supply it here to use it.",
+      "confirmedSinceAsk": "Confirmed in Facts after these posts were written. An owner or editor can supply it or write the posts again."
     }
   },
   "design": {

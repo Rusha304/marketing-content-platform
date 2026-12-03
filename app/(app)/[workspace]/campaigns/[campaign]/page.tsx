@@ -52,7 +52,7 @@ export default async function CampaignPage({ params }: PageProps<"/[workspace]/c
   const underway = posts.some((post) => ["scheduled", "publishing", "published", "failed"].includes(post.status));
   const showNext = campaign.status === "ready" && canEdit && posts.length > 0;
   // Every post is replaced, so writing again is offered only while every post is still a draft.
-  const canWriteAgain = showNext && posts.every((post) => !post.busy && ["draft", "changes_requested"].includes(post.status));
+  const canWriteAgain = showNext && posts.every((post) => !post.busy && post.status === "draft");
   const confirmedSince = flags.some(
     (flag) => flag.status === "open" && (flag.detail as { reason?: string } | null)?.reason === "confirmed_since",
   );
@@ -213,6 +213,7 @@ export default async function CampaignPage({ params }: PageProps<"/[workspace]/c
                   post={post}
                   flags={flags.filter((flag) => flag.post_variant_id === post.id)}
                   canEdit={canEdit}
+                  canWriteAgain={canWriteAgain}
                   timeZone={workspace.timezone}
                   defaultCurrency={defaultCurrency}
                   graphic={

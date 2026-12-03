@@ -64,6 +64,11 @@ export function ReviewTable({ workspace, facts, tab, canEdit }: { workspace: str
   const selectable = canEdit && tab === "needs-person" && agreed.length > 0;
   const chosen = agreed.filter((fact) => selected.has(fact.id));
 
+  // Confirmed or rejected rows leave this tab; focus goes to the list rather than falling to the page.
+  const focusList = () => requestAnimationFrame(() => document.getElementById("facts-tab-title")?.focus());
+  const focusEdit = (id: string) =>
+    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`[data-edit-fact="${id}"]`)?.focus());
+
   const [, confirmMany, confirming] = useActionState(async (previous: FactsActionState, formData: FormData) => {
     const result = await reach(() => confirmAgreedFacts(previous, formData));
     if (!result) toast.error(network("network"));
@@ -71,6 +76,7 @@ export function ReviewTable({ workspace, facts, tab, canEdit }: { workspace: str
     else {
       toast.success(t("bulk.done", { count: result.count ?? 0 }));
       setSelected(new Set());
+      focusList();
     }
     return result ?? previous;
   }, {});
@@ -145,7 +151,14 @@ export function ReviewTable({ workspace, facts, tab, canEdit }: { workspace: str
                 return (
                   <tr key={fact.id}>
                     <td colSpan={columns} className="px-3 py-2">
-                      <EditRow workspace={workspace} fact={row} onDone={() => setEditing(null)} />
+                      <EditRow
+                        workspace={workspace}
+                        fact={row}
+                        onDone={() => {
+                          setEditing(null);
+                          focusEdit(fact.id);
+                        }}
+                      />
                     </td>
                   </tr>
                 );
@@ -193,15 +206,22 @@ export function ReviewTable({ workspace, facts, tab, canEdit }: { workspace: str
                   {canEdit && (
                     <td className="px-3 py-3">
                       <div className="flex flex-wrap justify-end gap-1">
-                        <StatusButton workspace={workspace} fact={row} to="confirmed" label={t("confirmFact", label)}>
+                        <StatusButton workspace={workspace} fact={row} to="confirmed" label={t("confirmFact", label)} onDone={focusList}>
                           <CheckIcon aria-hidden />
                           <span className="hidden lg:inline">{t("confirm")}</span>
                         </StatusButton>
-                        <StatusButton workspace={workspace} fact={row} to="rejected" label={t("rejectFact", label)}>
+                        <StatusButton workspace={workspace} fact={row} to="rejected" label={t("rejectFact", label)} onDone={focusList}>
                           <XIcon aria-hidden />
                           <span className="hidden lg:inline">{t("reject")}</span>
                         </StatusButton>
-                        <Button type="button" size="sm" variant="ghost" aria-label={t("editFact", label)} onClick={() => setEditing(fact.id)}>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          aria-label={t("editFact", label)}
+                          onClick={() => setEditing(fact.id)}
+                          data-edit-fact={fact.id}
+                        >
                           <PencilIcon aria-hidden />
                           <span className="hidden lg:inline">{t("edit")}</span>
                         </Button>

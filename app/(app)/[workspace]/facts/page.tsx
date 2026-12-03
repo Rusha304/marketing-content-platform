@@ -39,7 +39,7 @@ export default async function FactsPage({ params, searchParams }: PageProps<"/[w
       {conflicts.length > 0 && (
         <section aria-labelledby="conflicts-title" className="flex flex-col gap-3" data-testid="conflicts">
           <div className="flex flex-col gap-1">
-            <h2 id="conflicts-title" className="text-lg font-medium">
+            <h2 id="conflicts-title" tabIndex={-1} className="text-lg font-medium">
               {t("conflicts.title")}
             </h2>
             <p className="max-w-2xl text-sm text-muted-foreground">{t("conflicts.description")}</p>
@@ -76,7 +76,7 @@ export default async function FactsPage({ params, searchParams }: PageProps<"/[w
               </Link>
             ))}
           </nav>
-          <h2 id="facts-tab-title" className="sr-only">
+          <h2 id="facts-tab-title" tabIndex={-1} className="sr-only">
             {t(`review.tabs.${tab}`)}
           </h2>
           <p className="max-w-2xl text-sm text-muted-foreground">{t(`review.help.${tab}`)}</p>
