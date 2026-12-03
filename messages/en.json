@@ -112,7 +112,9 @@
       "review": "{count, plural, one {# post waits} other {# posts wait}} for your review",
       "publish": "{count, plural, one {# approved post is} other {# approved posts are}} ready to publish",
       "flags": "{count, plural, one {# detail} other {# details}} to check before approval",
-      "connect": "Connect a channel to publish to"
+      "connect": "Connect a channel to publish to",
+      "facts": "{count, plural, one {# fact waits} other {# facts wait}} for a person to confirm",
+      "alerts": "{count, plural, one {# security alert} other {# security alerts}} to look at"
     },
     "week": {
       "title": "The next 7 days",
@@ -1845,7 +1847,8 @@
       "signals": "When the post states a {list}",
       "channels": "On {list}",
       "objectives": "In {list} campaigns",
-      "languages": "In {list}"
+      "languages": "In {list}",
+      "contentTypes": "Of type {list}"
     },
     "signals": {
       "price": "price",
@@ -1859,7 +1862,8 @@
     "presets": {
       "money": "Prices and discounts need an owner",
       "dates": "Dates need an owner",
-      "meta": "Instagram and Facebook need an owner"
+      "meta": "Instagram and Facebook need an owner",
+      "promotional": "Promotional posts need an owner"
     },
     "form": {
       "title": "Add a rule",
@@ -1870,7 +1874,8 @@
       "objectives": "In these campaigns",
       "languages": "In these languages (codes, optional)",
       "who": "Who approves",
-      "save": "Save rule"
+      "save": "Save rule",
+      "contentTypes": "Of these content types"
     },
     "done": {
       "saved": "Rule saved",

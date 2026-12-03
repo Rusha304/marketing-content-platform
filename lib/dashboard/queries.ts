@@ -22,6 +22,10 @@ export interface DashboardSummary {
   sources: number;
   campaigns: number;
   activeAccounts: number;
+  /** Extracted facts that wait for a person: prices, discounts, dates, and anything the checks disagreed on. */
+  factsToConfirm: number;
+  /** High-severity security events nobody has reviewed. Owners only: others read none through RLS. */
+  highAlerts: number;
   upcoming: UpcomingPost[];
   /** Posts published per week, oldest first, for the last eight weeks (Monday-based, UTC). */
   weekly: { week: string; published: number }[];
@@ -64,7 +68,7 @@ export async function dashboardSummary(workspace: string): Promise<DashboardSumm
     const start = new Date(`${bucket.week}T00:00:00Z`);
     return { week: bucket.week, from: start.toISOString(), to: new Date(start.getTime() + 7 * DAY).toISOString() };
   });
-  const [inReview, approved, flags, published30, sources, campaigns, accounts, upcoming, due, ...weekCounts] = await Promise.all([
+  const [inReview, approved, flags, published30, sources, campaigns, accounts, upcoming, due, facts, alerts, ...weekCounts] = await Promise.all([
     posts("in_review"),
     posts("approved"),
     supabase.from("flags").select("id", { count: "exact", head: true }).eq("workspace_id", workspace).eq("status", "open"),
@@ -93,6 +97,13 @@ export async function dashboardSummary(workspace: string): Promise<DashboardSumm
       .eq("status", "scheduled")
       .gte("scheduled_at", now.toISOString())
       .lte("scheduled_at", weekAhead),
+    supabase.from("facts").select("id", { count: "exact", head: true }).eq("workspace_id", workspace).eq("status", "extracted").eq("needs_person", true),
+    supabase
+      .from("security_events")
+      .select("id", { count: "exact", head: true })
+      .eq("workspace_id", workspace)
+      .eq("severity", "high")
+      .is("acknowledged_at", null),
     ...weekBounds.map((bounds) =>
       supabase
         .from("scheduled_posts")
@@ -118,6 +129,8 @@ export async function dashboardSummary(workspace: string): Promise<DashboardSumm
     dueThisWeek: count(due, "posts due this week"),
     publishedLast30: count(published30, "published posts"),
     sources: count(sources, "sources"),
+    factsToConfirm: count(facts, "facts to confirm"),
+    highAlerts: count(alerts, "security alerts"),
     campaigns: count(campaigns, "campaigns"),
     activeAccounts: count(accounts, "accounts"),
     upcoming: upcoming.data.flatMap((row) => {

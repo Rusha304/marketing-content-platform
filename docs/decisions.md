@@ -1839,3 +1839,72 @@ keeps one colour per type.
   - The prefill notice no longer claims fields the recommendation did not
     name.
   - The four new audit actions have activity sentences.
+
+## M18. Security center, final dashboard, demo seed, release
+
+M18 pulls the phase together on `main` once the tracks' milestones land. It
+is written up as each part is built.
+
+**Merging the tracks.** Tracks 2 and 3 each work on their own branch and
+stack, and say when a milestone is ready. Track 1 then:
+1. merges the branch into `main`;
+2. resolves the overlap: message files deep-merged by script, lists such as
+   the job handlers and the nav taken from both sides, decisions kept in
+   milestone order;
+3. checks that no migration of theirs re-creates a function another
+   milestone changed, so one track cannot silently undo another;
+4. applies their migrations to the local stack and regenerates the types;
+5. runs every gate on the result before pushing.
+
+M13 (fact checks) and M15 and M16 (content types, analytics) were merged
+this way. The only fix needed afterwards was one test locator: post cards
+now also link to the facts.
+
+**Flaky only on a shared machine.** With three stacks building and testing
+at once, some browser tests time out and some database tests race the job
+runner of the owner's dev server on :3000, which claims queued jobs the
+tests meant to run themselves. Every such failure was rerun alone before
+being called real; none so far was. CI, with no dev server and no other
+stacks, runs everything clean.
+
+**A live dark-mode switch was not a defect.** Track 3 measured sidebar text
+at 1.15:1 right after the OS switched to dark without a reload. Measured
+again a moment later, every sidebar colour had switched. The items fade
+their colour over 150 ms, and the scan had caught the fade.
+
+**Security center.** The Security page now opens with a checklist:
+- Google or Microsoft sign-in required;
+- signing in again after some hours;
+- a second active owner;
+- approval rules in use;
+- nothing held back from the AI;
+- no unreviewed high-severity alerts.
+
+Each gap links to where it is closed. Below the checklist are:
+- the sign-in policy;
+- the quarantine;
+- the event log, which downloads as CSV. Cells that a spreadsheet would run
+  as a formula are defused, so an attacker-chosen reason cannot run when an
+  owner opens the file.
+
+**Alerts by email.** High-severity events also reach active owners by email
+when Resend is set up. The first event queues one job per workspace, which
+emails a digest of everything not yet sent. If another digest went out in
+the last ten minutes the job waits, so a burst of refusals becomes one
+email.
+
+**Approval rules match content types,** now that M15 is in. A post nothing
+has labelled yet matches any content-type condition, so a rule never lets a
+post through only because the classifier has not run.
+
+**Dashboard.** Two next steps join the list:
+- facts waiting for a person to confirm;
+- for owners, first in the list, unreviewed high-severity security alerts.
+
+**Demo seed.** It never deletes a workspace that holds a real connected
+account. Such a workspace is renamed "(previous)" and the new demo is built
+beside it, and removing the demo refuses until the account is disconnected.
+It now also adds:
+- an approval rule;
+- two people who sign in through the demo Google and Microsoft;
+- a flyer that contradicts the menu (from M13).
