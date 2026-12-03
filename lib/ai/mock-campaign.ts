@@ -11,6 +11,7 @@ import {
 } from "@/lib/campaigns/model";
 import { requirements } from "@/lib/facts/checklist";
 import { placeholder, placeholdersIn, valueKind, type ChecklistField } from "@/lib/facts/placeholders";
+import { wordsFor, type Style, type Words } from "@/lib/ai/mock-words";
 
 /**
  * The offline campaign writer used when AI_MOCK=1, so drafting, transcreation
@@ -19,9 +20,10 @@ import { placeholder, placeholdersIn, valueKind, type ChecklistField } from "@/l
  * fact and is cited in the claims; a missing detail becomes a placeholder
  * token; each post fits its channel. It is rule-based and deterministic.
  *
- * Copy is written natively in English and Korean. Any other language gets
- * English text under the requested tag, with amounts and dates still formatted
- * for that tag, so the rest of the product can be tried end to end.
+ * Copy is written natively in English, Korean, Spanish, Japanese, Chinese and
+ * Hindi (lib/ai/mock-words). Any other language gets English text under the
+ * requested tag, with amounts and dates still formatted for that tag, so the
+ * rest of the product can be tried end to end.
  */
 
 export interface ChannelLimits {
@@ -115,220 +117,11 @@ const STOPWORDS = new Set([
 
 const GRAPHEMES = new Intl.Segmenter("en", { granularity: "grapheme" });
 
-interface Style {
-  formal: boolean;
-  /** Compact wording, with no introduction and no closing call-to-action sentence. */
-  short: boolean;
-}
-
 const PLAIN: Style = { formal: false, short: false };
-
-/** Everything that changes with the language of the copy. */
-interface Words {
-  objective: Record<Objective, string>;
-  /** The headline when the campaign name has no usable words. */
-  headline: Record<Objective, string>;
-  hook(objective: Objective, name: string, formal: boolean): string;
-  cta(action: DesiredAction, formal: boolean): string;
-  ctaLine(cta: string, formal: boolean): string;
-  /** The call to action with the missing link where the link would go. */
-  ctaAt(cta: string, link: string, formal: boolean): string;
-  keyMessage(text: string): string;
-  /**
-   * One detail. `value` is a formatted fact value or a placeholder token, and
-   * `amount` says it is a sum or a percentage, so "off" or "할인" reads right.
-   */
-  line(slot: FactAttributeName, value: string, subject: string | null, amount: boolean, objective: Objective, style: Style): string;
-  details: string;
-  reason: Record<ChecklistField, string>;
-}
-
-const EN_CTA: Record<DesiredAction, string> = {
-  buy: "Shop now",
-  book: "Book now",
-  quote: "Get a quote",
-  visit: "Come visit us",
-  contact: "Get in touch",
-  learn_more: "Learn more",
-  sign_up: "Sign up today",
-};
-
-const EN_CTA_FORMAL: Record<DesiredAction, string> = {
-  buy: "Order today",
-  book: "Reserve your place",
-  quote: "Request a quote",
-  visit: "We look forward to your visit",
-  contact: "Please get in touch",
-  learn_more: "Find out more",
-  sign_up: "Register today",
-};
-
-const EN: Words = {
-  objective: { promotion: "Promotion", launch: "Product launch", event: "Event", awareness: "Brand awareness" },
-  headline: { promotion: "A special offer", launch: "Something new", event: "You're invited", awareness: "Get to know us" },
-  hook(objective, name, formal) {
-    if (formal) {
-      return {
-        promotion: `We are pleased to announce ${name}.`,
-        launch: `We are pleased to introduce ${name}.`,
-        event: `You are cordially invited to ${name}.`,
-        awareness: `We would like to introduce ${name}.`,
-      }[objective];
-    }
-    return {
-      promotion: `${name}: don't miss out!`,
-      launch: `Introducing ${name}.`,
-      event: `You're invited to ${name}!`,
-      awareness: `Meet ${name}.`,
-    }[objective];
-  },
-  cta: (action, formal) => (formal ? EN_CTA_FORMAL : EN_CTA)[action],
-  ctaLine: (cta, formal) => `${cta}${formal ? "." : "!"}`,
-  // No full stop after a link: it would read as part of the address.
-  ctaAt: (cta, link) => `${cta} at ${link}`,
-  keyMessage: (text) => sentence(text),
-  line(slot, value, subject, amount, objective, { formal, short }) {
-    const event = objective === "event";
-    switch (slot) {
-      case "price":
-        return sentence(subject ? `${subject}${short ? "" : ":"} ${value}` : `Price: ${value}`);
-      case "discount":
-        if (!amount) return sentence(subject ? `${subject}: ${value}` : `Discount: ${value}`);
-        if (formal && !short) return sentence(subject ? `${subject}: a ${value} discount` : `A ${value} discount applies`);
-        return sentence(subject ? `${subject}: ${value} off` : `Save ${value}`);
-      case "promo_start_date":
-        if (short) return sentence(`From ${value}`);
-        if (event) return sentence(formal ? `The event takes place on ${value}` : `Join us on ${value}`);
-        return sentence(formal ? `The offer begins on ${value}` : `Starts ${value}`);
-      case "promo_end_date":
-        if (short) return sentence(`Until ${value}`);
-        if (event) return sentence(formal ? `The event runs until ${value}` : `Runs until ${value}`);
-        return sentence(formal ? `The offer is valid until ${value}` : `Offer ends ${value}`);
-      case "feature":
-        return sentence(subject ? `${subject}: ${value}` : short ? value : `${formal ? "Highlights" : "What's new"}: ${value}`);
-      case "location":
-        return sentence(short ? `At ${value}` : formal ? `Location: ${value}` : event ? `Where: ${value}` : `Find us at ${value}`);
-      case "hours":
-        return sentence(`${short ? "Hours" : "Opening hours"}: ${value}`);
-      case "contact":
-        // No full stop: it would run into an email address or a phone number.
-        return short ? value : `${formal ? "Enquiries" : "Contact"}: ${value}`;
-      case "terms":
-        return sentence(`${short ? "T&Cs" : formal ? "Terms and conditions" : "Terms"}: ${value}`);
-      case "other":
-        return sentence(subject ? `${subject}: ${value}` : value);
-    }
-  },
-  details: "The details",
-  reason: {
-    price: "No source gives a price or a discount.",
-    discount: "No source gives the discount.",
-    promo_start_date: "No source gives the start date.",
-    promo_end_date: "No source gives the end date.",
-    feature: "No source describes what is new.",
-    terms: "No source gives the terms of the offer.",
-    contact: "No source gives a way to get in touch, and the campaign has no link.",
-    location: "No source gives the location.",
-    hours: "No source gives the opening hours.",
-    link: "The campaign has no link for people to follow.",
-  },
-};
-
-const KO_CTA: Record<DesiredAction, string> = {
-  buy: "지금 구매하세요",
-  book: "지금 예약하세요",
-  quote: "견적을 문의하세요",
-  visit: "지금 방문해 보세요",
-  contact: "지금 문의하세요",
-  learn_more: "자세히 알아보세요",
-  sign_up: "지금 가입하세요",
-};
-
-// 합니다체 rather than 해요체: the register of formal notices.
-const KO_CTA_FORMAL: Record<DesiredAction, string> = {
-  buy: "지금 구매하실 수 있습니다",
-  book: "예약을 부탁드립니다",
-  quote: "견적 문의를 부탁드립니다",
-  visit: "방문을 부탁드립니다",
-  contact: "문의를 부탁드립니다",
-  learn_more: "자세한 내용을 확인해 주십시오",
-  sign_up: "지금 가입하실 수 있습니다",
-};
-
-// Templates put a fixed noun or a comma after the name, so no particle has to
-// agree with a name that may be in any script.
-const KO: Words = {
-  objective: { promotion: "프로모션", launch: "신제품 출시", event: "이벤트", awareness: "브랜드 인지도 향상" },
-  headline: { promotion: "특별한 혜택", launch: "새로운 소식", event: "초대합니다", awareness: "저희를 소개합니다" },
-  hook(objective, name, formal) {
-    if (formal) {
-      return {
-        promotion: `${name} 행사를 안내해 드립니다.`,
-        launch: `${name} 출시 소식을 알려 드립니다.`,
-        event: `${name}에 여러분을 정중히 초대합니다.`,
-        awareness: `${name} 소식을 전해 드립니다.`,
-      }[objective];
-    }
-    return {
-      promotion: `${name}, 놓치지 마세요!`,
-      launch: `새롭게 선보이는 ${name}!`,
-      event: `${name}에 놀러 오세요!`,
-      awareness: `${name}, 지금 만나보세요!`,
-    }[objective];
-  },
-  cta: (action, formal) => (formal ? KO_CTA_FORMAL : KO_CTA)[action],
-  ctaLine: (cta, formal) => `${cta}${formal ? "." : "!"}`,
-  ctaAt: (cta, link, formal) => `${link}에서 ${cta}${formal ? "." : "!"}`,
-  keyMessage: (text) => text,
-  line(slot, value, subject, amount, objective, { formal, short }) {
-    const event = objective === "event";
-    switch (slot) {
-      case "price":
-        return subject ? `${subject} ${value}` : `가격: ${value}`;
-      case "discount":
-        if (!amount) return subject ? `${subject}: ${value}` : `할인: ${value}`;
-        return subject ? `${subject} ${value} 할인` : `${value} 할인`;
-      case "promo_start_date":
-        if (short) return `${value}부터`;
-        if (event) return formal ? `일시: ${value}` : `${value}에 만나요!`;
-        return formal ? `${value}부터 시작됩니다.` : `${value}부터 시작해요!`;
-      case "promo_end_date":
-        if (short) return `${value}까지`;
-        return formal ? `${value}까지 진행됩니다.` : `${value}까지 진행돼요!`;
-      case "feature":
-        return subject ? `${subject}: ${value}` : short ? value : `주요 특징: ${value}`;
-      case "location":
-        return `${event ? "장소" : "위치"}: ${value}`;
-      case "hours":
-        return `${short ? "시간" : "운영 시간"}: ${value}`;
-      case "contact":
-        return short ? value : `문의: ${value}`;
-      case "terms":
-        return `유의사항: ${value}`;
-      case "other":
-        return subject ? `${subject}: ${value}` : value;
-    }
-  },
-  details: "한눈에 보기",
-  reason: {
-    price: "자료에 가격이나 할인 정보가 없습니다.",
-    discount: "자료에 할인 정보가 없습니다.",
-    promo_start_date: "자료에 시작일이 없습니다.",
-    promo_end_date: "자료에 종료일이 없습니다.",
-    feature: "자료에 새로운 점에 대한 설명이 없습니다.",
-    terms: "자료에 이용 조건이 없습니다.",
-    contact: "자료에 연락처가 없고 캠페인 링크도 없습니다.",
-    location: "자료에 위치 정보가 없습니다.",
-    hours: "자료에 운영 시간이 없습니다.",
-    link: "캠페인에 연결할 링크가 없습니다.",
-  },
-};
 
 interface Context {
   input: DraftInput;
   words: Words;
-  /** Korean copy writes won as "39,000원" rather than "₩39,000". */
-  korean: boolean;
   /** The tag amounts and dates are formatted for. */
   locale: string;
   /** The campaign name and key message without numbers: copy states only numbers from facts. */
@@ -427,8 +220,7 @@ export function postLength(post: Pick<PostDraft, "caption" | "hashtags" | "link"
 
 function contextFor(input: DraftInput): Context {
   const { campaign } = input;
-  const korean = input.language.trim().toLowerCase().split(/[-_]/)[0] === "ko";
-  const words = korean ? KO : EN;
+  const words = wordsFor(input.language);
   const name = withoutNumbers(campaign.name);
   const required = new Set<FactAttributeName>();
   for (const requirement of requirements(campaign.objective, campaign.desiredAction)) {
@@ -437,7 +229,6 @@ function contextFor(input: DraftInput): Context {
   return {
     input,
     words,
-    korean,
     locale: localeFor(input.language),
     name,
     keyMessage: withoutNumbers(campaign.keyMessage),
@@ -560,7 +351,7 @@ function renderValue(fact: FactValue, context: Context): { value: string; amount
       if (money) return { value: money, amount: true };
     } else if (fact.attribute === "discount" && /%|percent|퍼센트/i.test(fact.valueText)) {
       // Only when the source says it is a percentage: "10" alone could be ten dollars off.
-      return { value: `${number}%`, amount: true };
+      return { value: context.words.discount?.(number, context.locale) ?? `${number}%`, amount: true };
     }
   }
   if (fact.valueDate) {
@@ -573,9 +364,9 @@ function renderValue(fact: FactValue, context: Context): { value: string; amount
 function formatMoney(amount: number, currency: string, context: Context): string | null {
   const maximumFractionDigits = Number.isInteger(amount) ? 0 : 2;
   try {
-    if (context.korean && currency === "KRW") {
-      return `${new Intl.NumberFormat(context.locale, { maximumFractionDigits }).format(amount)}원`;
-    }
+    // Korean, Japanese and Chinese write their own currency after the number: 39,000원, 1,299円, 1,299元.
+    const native = context.words.money?.(new Intl.NumberFormat(context.locale, { maximumFractionDigits }).format(amount), currency);
+    if (native) return native;
     return new Intl.NumberFormat(context.locale, { style: "currency", currency, maximumFractionDigits }).format(amount);
   } catch {
     // An unknown currency code: the fact's own wording is used instead.
@@ -714,7 +505,8 @@ function distinctHashtags(words: string[]): string[] {
   const seen = new Set<string>();
   const tags: string[] = [];
   for (const word of words) {
-    const tag = word.normalize("NFC").replace(/\P{L}/gu, "");
+    // Letters and the marks on them: Devanagari vowel signs are marks.
+    const tag = word.normalize("NFC").replace(/[^\p{L}\p{M}]/gu, "");
     const key = tag.toLowerCase();
     // One letter is a whole word in Korean ("봄"), so there is no minimum length.
     if (!tag || tag.length > HASHTAG_LENGTH_MAX || STOPWORDS.has(key) || seen.has(key)) continue;
@@ -778,10 +570,6 @@ function withoutNumbers(text: string | null): string | null {
 
 function clean(text: string): string {
   return text.replace(/\s+/g, " ").trim();
-}
-
-function sentence(text: string): string {
-  return /[.!?…。]$/.test(text) ? text : `${text}.`;
 }
 
 /** Text cut at a word to at most `max` characters. Only used for wording that holds no fact. */

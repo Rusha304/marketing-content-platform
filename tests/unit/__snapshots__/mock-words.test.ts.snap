@@ -1,0 +1,127 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`writing in en > matches the snapshot 1`] = `
+{
+  "caption": "Spring Sale: don't miss out!
+Pro plan: $49.
+Spring sale: 20% off.
+Offer ends March 31, 2027.
+Contact: 02-123-4567
+Terms: {{confirm:terms}}.
+Book now!",
+  "cta": "Book now",
+  "hashtags": [
+    "Spring",
+    "Sale",
+    "Pro",
+    "plan",
+    "Bookings",
+  ],
+  "headline": "Spring Sale",
+}
+`;
+
+exports[`writing in es > matches the snapshot 1`] = `
+{
+  "caption": "Spring Sale: ¡no te lo pierdas!
+Pro plan: 12.999,99 €.
+Spring sale: 20 % de descuento.
+La oferta termina el 31 de marzo de 2027.
+Contacto: 02-123-4567
+Condiciones: {{confirm:terms}}.
+¡Reserva ahora!",
+  "cta": "Reserva ahora",
+  "hashtags": [
+    "Spring",
+    "Sale",
+    "Pro",
+    "plan",
+    "Bookings",
+  ],
+  "headline": "Spring Sale",
+}
+`;
+
+exports[`writing in hi > matches the snapshot 1`] = `
+{
+  "caption": "Spring Sale: मौका न चूकें!
+Pro plan: ₹1,29,999।
+Spring sale: 20% की छूट।
+ऑफ़र 31 मार्च 2027 तक।
+संपर्क: 02-123-4567
+शर्तें: {{confirm:terms}}।
+अभी बुक करें!",
+  "cta": "अभी बुक करें",
+  "hashtags": [
+    "Spring",
+    "Sale",
+    "Pro",
+    "plan",
+    "Bookings",
+  ],
+  "headline": "Spring Sale",
+}
+`;
+
+exports[`writing in ja > matches the snapshot 1`] = `
+{
+  "caption": "Spring Saleをお見逃しなく。
+Pro plan：1,299円
+Spring sale：20%オフ
+2027年3月31日までです。
+お問い合わせ：02-123-4567
+ご注意：{{confirm:terms}}
+今すぐ予約。",
+  "cta": "今すぐ予約",
+  "hashtags": [
+    "Spring",
+    "Sale",
+    "Pro",
+    "plan",
+    "Bookings",
+  ],
+  "headline": "Spring Sale",
+}
+`;
+
+exports[`writing in ko > matches the snapshot 1`] = `
+{
+  "caption": "Spring Sale, 놓치지 마세요!
+Pro plan 39,000원
+Spring sale 20% 할인
+2027년 3월 31일까지 진행돼요!
+문의: 02-123-4567
+유의사항: {{confirm:terms}}
+지금 예약하세요!",
+  "cta": "지금 예약하세요",
+  "hashtags": [
+    "Spring",
+    "Sale",
+    "Pro",
+    "plan",
+    "Bookings",
+  ],
+  "headline": "Spring Sale",
+}
+`;
+
+exports[`writing in zh-Hans > matches the snapshot 1`] = `
+{
+  "caption": "Spring Sale，不容错过！
+Pro plan：1,299元
+Spring sale：8折优惠
+2027年3月31日截止！
+咨询：02-123-4567
+注意事项：{{confirm:terms}}
+立即预约！",
+  "cta": "立即预约",
+  "hashtags": [
+    "Spring",
+    "Sale",
+    "Pro",
+    "plan",
+    "Bookings",
+  ],
+  "headline": "Spring Sale",
+}
+`;
