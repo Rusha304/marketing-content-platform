@@ -56,7 +56,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!credentials) return back("error=notConfigured");
 
   const state = randomBytes(32).toString("base64url");
-  const response = go(OAUTH[provider].authorizeUrl({ clientId: credentials.clientId, redirectUri: redirectUri(provider), state }));
+  // "Turn on analytics" asks for the insights permissions too; connecting alone does not, so it works before they are added to the app.
+  const analytics = form?.get("analytics") === "1";
+  const response = go(OAUTH[provider].authorizeUrl({ clientId: credentials.clientId, redirectUri: redirectUri(provider), state, analytics }));
   const cookie = { httpOnly: true, secure: appUrl.startsWith("https://"), sameSite: "lax" as const, path: `/api/oauth/${provider}` };
   response.cookies.set(cookieName(provider), sealState({ state, workspace, user: user.id }), { ...cookie, maxAge: STATE_TTL_SECONDS });
   // Outlives the state, so a round trip that took too long still comes back to the right page.

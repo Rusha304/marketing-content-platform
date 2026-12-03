@@ -231,3 +231,31 @@ export function classifyText(raw: string, language?: string | null): Classificat
   const confidence = Math.min(0.95, Math.max(0.2, scores[top] / (scores[top] + scores[second] + 1)));
   return { type: top, confidence: Math.round(confidence * 100) / 100, scores };
 }
+
+const SPANISH = /\b(?:el|la|los|las|que|para|con|una|nuestro|nuestra|ahora|hoy|también|cómo|qué)\b|[ñ¿¡]/giu;
+const ENGLISH = /\b(?:the|and|you|your|our|for|with|this|that|now|today|what|how)\b/giu;
+
+/**
+ * The language of an imported caption, from its script (and, for Latin text,
+ * common words), or null when it cannot tell. Only for labelling imports:
+ * the app's own posts know their language.
+ */
+export function detectLanguage(raw: string): string | null {
+  const text = raw.normalize("NFKC");
+  const count = (pattern: RegExp) => text.match(pattern)?.length ?? 0;
+  const scripts: [string, number][] = [
+    ["ko", count(/\p{Script=Hangul}/gu)],
+    ["ja", count(/[\p{Script=Hiragana}\p{Script=Katakana}]/gu)],
+    ["zh-Hans", count(/\p{Script=Han}/gu)],
+    ["hi", count(/\p{Script=Devanagari}/gu)],
+  ];
+  const kana = scripts[1]![1];
+  // Japanese mixes kanji with kana; Chinese has no kana.
+  if (kana > 0) return "ja";
+  const [best, found] = scripts.reduce((a, b) => (b[1] > a[1] ? b : a));
+  if (found >= 2) return best;
+  const spanish = count(SPANISH);
+  const english = count(ENGLISH);
+  if (spanish === 0 && english === 0) return null;
+  return spanish > english ? "es" : "en";
+}

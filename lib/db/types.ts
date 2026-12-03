@@ -25,6 +25,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"analytics_syncs": {
+                  Row: {
+                    "cursor": NonNullable<Json>,"error_code": string | null,"item_count": number,"last_error": string | null,"last_synced_at": string | null,"social_account_id": string,"status": Database["public"]['Enums']["sync_status"],"unsupported_metrics": (string)[],"updated_at": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cursor"?: NonNullable<Json>,"error_code"?: string | null,"item_count"?: number,"last_error"?: string | null,"last_synced_at"?: string | null,"social_account_id": string,"status"?: Database["public"]['Enums']["sync_status"],"unsupported_metrics"?: (string)[],"updated_at"?: string,"workspace_id": string
+                  }
+                  Update: {
+                    "cursor"?: NonNullable<Json>,"error_code"?: string | null,"item_count"?: number,"last_error"?: string | null,"last_synced_at"?: string | null,"social_account_id"?: string,"status"?: Database["public"]['Enums']["sync_status"],"unsupported_metrics"?: (string)[],"updated_at"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "analytics_syncs_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "analytics_syncs_workspace_id_social_account_id_fkey"
+      columns: ["workspace_id","social_account_id"]
+isOneToOne: false
+      referencedRelation: "social_accounts"
+      referencedColumns: ["workspace_id","id"]
+    },{
+      foreignKeyName: "analytics_syncs_workspace_id_social_account_id_fkey"
+      columns: ["workspace_id","social_account_id"]
+isOneToOne: false
+      referencedRelation: "social_accounts_safe"
+      referencedColumns: ["workspace_id","id"]
+    }
+                  ]
                 },"assets": {
                   Row: {
                     "bucket": string,"created_at": string,"description": string | null,"description_edited": boolean,"focal_point": Json | null,"height": number | null,"id": string,"kind": Database["public"]['Enums']["asset_kind"],"mime": string | null,"size_bytes": number | null,"source_id": string | null,"storage_path": string,"width": number | null,"workspace_id": string
@@ -175,6 +207,56 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"content_items": {
+                  Row: {
+                    "campaign_id": string | null,"caption": string,"classified_at": string | null,"content_type": Database["public"]['Enums']["content_type"] | null,"content_type_confidence": number | null,"content_type_source": Database["public"]['Enums']["label_source"] | null,"created_at": string,"duration_sec": number | null,"external_id": string,"id": string,"language": string | null,"language_source": Database["public"]['Enums']["label_source"] | null,"latest_avg_watch_sec": number | null,"latest_comments": number | null,"latest_likes": number | null,"latest_reach": number | null,"latest_saves": number | null,"latest_shares": number | null,"latest_views": number | null,"latest_watch_time_sec": number | null,"media_kind": Database["public"]['Enums']["media_kind"],"metrics_at": string | null,"origin": Database["public"]['Enums']["content_origin"],"permalink": string | null,"post_variant_id": string | null,"provider": Database["public"]['Enums']["channel"],"published_at": string,"scheduled_post_id": string | null,"social_account_id": string,"updated_at": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "campaign_id"?: string | null,"caption"?: string,"classified_at"?: string | null,"content_type"?: Database["public"]['Enums']["content_type"] | null,"content_type_confidence"?: number | null,"content_type_source"?: Database["public"]['Enums']["label_source"] | null,"created_at"?: string,"duration_sec"?: number | null,"external_id": string,"id"?: string,"language"?: string | null,"language_source"?: Database["public"]['Enums']["label_source"] | null,"latest_avg_watch_sec"?: number | null,"latest_comments"?: number | null,"latest_likes"?: number | null,"latest_reach"?: number | null,"latest_saves"?: number | null,"latest_shares"?: number | null,"latest_views"?: number | null,"latest_watch_time_sec"?: number | null,"media_kind": Database["public"]['Enums']["media_kind"],"metrics_at"?: string | null,"origin": Database["public"]['Enums']["content_origin"],"permalink"?: string | null,"post_variant_id"?: string | null,"provider": Database["public"]['Enums']["channel"],"published_at": string,"scheduled_post_id"?: string | null,"social_account_id": string,"updated_at"?: string,"workspace_id": string
+                  }
+                  Update: {
+                    "campaign_id"?: string | null,"caption"?: string,"classified_at"?: string | null,"content_type"?: Database["public"]['Enums']["content_type"] | null,"content_type_confidence"?: number | null,"content_type_source"?: Database["public"]['Enums']["label_source"] | null,"created_at"?: string,"duration_sec"?: number | null,"external_id"?: string,"id"?: string,"language"?: string | null,"language_source"?: Database["public"]['Enums']["label_source"] | null,"latest_avg_watch_sec"?: number | null,"latest_comments"?: number | null,"latest_likes"?: number | null,"latest_reach"?: number | null,"latest_saves"?: number | null,"latest_shares"?: number | null,"latest_views"?: number | null,"latest_watch_time_sec"?: number | null,"media_kind"?: Database["public"]['Enums']["media_kind"],"metrics_at"?: string | null,"origin"?: Database["public"]['Enums']["content_origin"],"permalink"?: string | null,"post_variant_id"?: string | null,"provider"?: Database["public"]['Enums']["channel"],"published_at"?: string,"scheduled_post_id"?: string | null,"social_account_id"?: string,"updated_at"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "content_items_campaign_id_fkey"
+      columns: ["campaign_id"]
+isOneToOne: false
+      referencedRelation: "campaigns"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "content_items_post_variant_id_fkey"
+      columns: ["post_variant_id"]
+isOneToOne: false
+      referencedRelation: "post_variants"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "content_items_scheduled_post_id_fkey"
+      columns: ["scheduled_post_id"]
+isOneToOne: false
+      referencedRelation: "scheduled_posts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "content_items_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "content_items_workspace_id_social_account_id_fkey"
+      columns: ["workspace_id","social_account_id"]
+isOneToOne: false
+      referencedRelation: "social_accounts"
+      referencedColumns: ["workspace_id","id"]
+    },{
+      foreignKeyName: "content_items_workspace_id_social_account_id_fkey"
+      columns: ["workspace_id","social_account_id"]
+isOneToOne: false
+      referencedRelation: "social_accounts_safe"
+      referencedColumns: ["workspace_id","id"]
+    }
+                  ]
                 },"designs": {
                   Row: {
                     "created_at": string,"id": string,"post_variant_id": string,"revision": number,"scene": NonNullable<Json>,"template_key": string,"updated_at": string,"updated_by": string | null,"workspace_id": string
@@ -304,6 +386,32 @@ isOneToOne: false
                   }
                   Relationships: [
                     
+                  ]
+                },"metric_snapshots": {
+                  Row: {
+                    "avg_watch_sec": number | null,"captured_at": string,"comments": number | null,"content_item_id": string,"day": string,"likes": number | null,"raw": Json | null,"reach": number | null,"saves": number | null,"shares": number | null,"views": number | null,"watch_time_sec": number | null,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "avg_watch_sec"?: number | null,"captured_at"?: string,"comments"?: number | null,"content_item_id": string,"day": string,"likes"?: number | null,"raw"?: Json | null,"reach"?: number | null,"saves"?: number | null,"shares"?: number | null,"views"?: number | null,"watch_time_sec"?: number | null,"workspace_id": string
+                  }
+                  Update: {
+                    "avg_watch_sec"?: number | null,"captured_at"?: string,"comments"?: number | null,"content_item_id"?: string,"day"?: string,"likes"?: number | null,"raw"?: Json | null,"reach"?: number | null,"saves"?: number | null,"shares"?: number | null,"views"?: number | null,"watch_time_sec"?: number | null,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "metric_snapshots_workspace_id_content_item_id_fkey"
+      columns: ["workspace_id","content_item_id"]
+isOneToOne: false
+      referencedRelation: "content_items"
+      referencedColumns: ["workspace_id","id"]
+    },{
+      foreignKeyName: "metric_snapshots_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"notifications": {
                   Row: {
@@ -826,6 +934,9 @@ isOneToOne: false
 "reopen_post":
 { Args: { "post": string }; Returns: undefined
                            },
+"request_analytics_sync":
+{ Args: { "ws": string }; Returns: number
+                           },
 "requeue_if_rerun":
 { Args: { "job": string }; Returns: boolean
                            },
@@ -882,6 +993,9 @@ isOneToOne: false
 "set_brand_logo":
 { Args: { "default_colors": Json,"default_fonts": Json,"logo": string,"ws": string }; Returns: undefined
                            },
+"set_item_content_type":
+{ Args: { "item": string,"new_type": Database["public"]['Enums']["content_type"] }; Returns: undefined
+                           },
 "set_post_content_type":
 { Args: { "new_type": Database["public"]['Enums']["content_type"],"post": string }; Returns: undefined
                            },
@@ -899,7 +1013,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "account_status": "active"|"needs_reconnect"|"disconnected","asset_kind": "image"|"video"|"logo","campaign_objective": "promotion"|"launch"|"event"|"awareness","campaign_status": "draft"|"generating"|"needs_model"|"ready"|"failed"|"archived","channel": "bluesky"|"linkedin"|"instagram"|"facebook","content_tone": "playful"|"warm"|"professional"|"bold","content_type": "informative"|"entertaining"|"inspirational"|"promotional"|"announcement"|"behind_the_scenes"|"social_proof"|"interactive","desired_action": "buy"|"book"|"quote"|"visit"|"contact"|"learn_more"|"sign_up","fact_attribute": "price"|"discount"|"promo_start_date"|"promo_end_date"|"feature"|"terms"|"contact"|"location"|"hours"|"other","fact_status": "extracted"|"confirmed"|"rejected","flag_kind": "missing_fact"|"unverified_claim"|"over_limit","flag_status": "open"|"resolved","job_status": "queued"|"running"|"done"|"failed","job_type": "ingest_extract"|"ingest_embed"|"ingest_facts"|"ingest_style"|"generate_campaign"|"transcreate_campaign"|"check_post"|"rewrite_post"|"verify_claims"|"publish_post"|"refresh_token","label_source": "campaign"|"classifier"|"person","notification_kind": "review_requested"|"changes_requested"|"approved"|"comment"|"published"|"publish_failed"|"needs_attention"|"account_needs_reconnect","post_format": "single"|"carousel","post_status": "draft"|"in_review"|"changes_requested"|"approved"|"scheduled"|"publishing"|"published"|"failed","schedule_status": "scheduled"|"publishing"|"published"|"failed"|"cancelled"|"needs_attention","source_kind": "file"|"url","source_role": "fact_source"|"style_reference"|"asset_only","source_status": "uploading"|"pending"|"processing"|"ready"|"failed"|"needs_model","workspace_role": "owner"|"editor"|"reviewer"
+            "account_status": "active"|"needs_reconnect"|"disconnected","asset_kind": "image"|"video"|"logo","campaign_objective": "promotion"|"launch"|"event"|"awareness","campaign_status": "draft"|"generating"|"needs_model"|"ready"|"failed"|"archived","channel": "bluesky"|"linkedin"|"instagram"|"facebook","content_origin": "app_post"|"imported","content_tone": "playful"|"warm"|"professional"|"bold","content_type": "informative"|"entertaining"|"inspirational"|"promotional"|"announcement"|"behind_the_scenes"|"social_proof"|"interactive","desired_action": "buy"|"book"|"quote"|"visit"|"contact"|"learn_more"|"sign_up","fact_attribute": "price"|"discount"|"promo_start_date"|"promo_end_date"|"feature"|"terms"|"contact"|"location"|"hours"|"other","fact_status": "extracted"|"confirmed"|"rejected","flag_kind": "missing_fact"|"unverified_claim"|"over_limit","flag_status": "open"|"resolved","job_status": "queued"|"running"|"done"|"failed","job_type": "ingest_extract"|"ingest_embed"|"ingest_facts"|"ingest_style"|"generate_campaign"|"transcreate_campaign"|"check_post"|"rewrite_post"|"verify_claims"|"publish_post"|"refresh_token"|"sync_account_media"|"sync_metrics"|"classify_content","label_source": "campaign"|"classifier"|"person","media_kind": "reel"|"video"|"image"|"carousel"|"text","notification_kind": "review_requested"|"changes_requested"|"approved"|"comment"|"published"|"publish_failed"|"needs_attention"|"account_needs_reconnect","post_format": "single"|"carousel","post_status": "draft"|"in_review"|"changes_requested"|"approved"|"scheduled"|"publishing"|"published"|"failed","schedule_status": "scheduled"|"publishing"|"published"|"failed"|"cancelled"|"needs_attention","source_kind": "file"|"url","source_role": "fact_source"|"style_reference"|"asset_only","source_status": "uploading"|"pending"|"processing"|"ready"|"failed"|"needs_model","sync_status": "idle"|"running"|"ok"|"failed"|"needs_scopes"|"unsupported","workspace_role": "owner"|"editor"|"reviewer"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -1015,7 +1129,7 @@ export type CompositeTypes<
 export const Constants = {
   "public": {
           Enums: {
-            "account_status": ["active", "needs_reconnect", "disconnected"],"asset_kind": ["image", "video", "logo"],"campaign_objective": ["promotion", "launch", "event", "awareness"],"campaign_status": ["draft", "generating", "needs_model", "ready", "failed", "archived"],"channel": ["bluesky", "linkedin", "instagram", "facebook"],"content_tone": ["playful", "warm", "professional", "bold"],"content_type": ["informative", "entertaining", "inspirational", "promotional", "announcement", "behind_the_scenes", "social_proof", "interactive"],"desired_action": ["buy", "book", "quote", "visit", "contact", "learn_more", "sign_up"],"fact_attribute": ["price", "discount", "promo_start_date", "promo_end_date", "feature", "terms", "contact", "location", "hours", "other"],"fact_status": ["extracted", "confirmed", "rejected"],"flag_kind": ["missing_fact", "unverified_claim", "over_limit"],"flag_status": ["open", "resolved"],"job_status": ["queued", "running", "done", "failed"],"job_type": ["ingest_extract", "ingest_embed", "ingest_facts", "ingest_style", "generate_campaign", "transcreate_campaign", "check_post", "rewrite_post", "verify_claims", "publish_post", "refresh_token"],"label_source": ["campaign", "classifier", "person"],"notification_kind": ["review_requested", "changes_requested", "approved", "comment", "published", "publish_failed", "needs_attention", "account_needs_reconnect"],"post_format": ["single", "carousel"],"post_status": ["draft", "in_review", "changes_requested", "approved", "scheduled", "publishing", "published", "failed"],"schedule_status": ["scheduled", "publishing", "published", "failed", "cancelled", "needs_attention"],"source_kind": ["file", "url"],"source_role": ["fact_source", "style_reference", "asset_only"],"source_status": ["uploading", "pending", "processing", "ready", "failed", "needs_model"],"workspace_role": ["owner", "editor", "reviewer"]
+            "account_status": ["active", "needs_reconnect", "disconnected"],"asset_kind": ["image", "video", "logo"],"campaign_objective": ["promotion", "launch", "event", "awareness"],"campaign_status": ["draft", "generating", "needs_model", "ready", "failed", "archived"],"channel": ["bluesky", "linkedin", "instagram", "facebook"],"content_origin": ["app_post", "imported"],"content_tone": ["playful", "warm", "professional", "bold"],"content_type": ["informative", "entertaining", "inspirational", "promotional", "announcement", "behind_the_scenes", "social_proof", "interactive"],"desired_action": ["buy", "book", "quote", "visit", "contact", "learn_more", "sign_up"],"fact_attribute": ["price", "discount", "promo_start_date", "promo_end_date", "feature", "terms", "contact", "location", "hours", "other"],"fact_status": ["extracted", "confirmed", "rejected"],"flag_kind": ["missing_fact", "unverified_claim", "over_limit"],"flag_status": ["open", "resolved"],"job_status": ["queued", "running", "done", "failed"],"job_type": ["ingest_extract", "ingest_embed", "ingest_facts", "ingest_style", "generate_campaign", "transcreate_campaign", "check_post", "rewrite_post", "verify_claims", "publish_post", "refresh_token", "sync_account_media", "sync_metrics", "classify_content"],"label_source": ["campaign", "classifier", "person"],"media_kind": ["reel", "video", "image", "carousel", "text"],"notification_kind": ["review_requested", "changes_requested", "approved", "comment", "published", "publish_failed", "needs_attention", "account_needs_reconnect"],"post_format": ["single", "carousel"],"post_status": ["draft", "in_review", "changes_requested", "approved", "scheduled", "publishing", "published", "failed"],"schedule_status": ["scheduled", "publishing", "published", "failed", "cancelled", "needs_attention"],"source_kind": ["file", "url"],"source_role": ["fact_source", "style_reference", "asset_only"],"source_status": ["uploading", "pending", "processing", "ready", "failed", "needs_model"],"sync_status": ["idle", "running", "ok", "failed", "needs_scopes", "unsupported"],"workspace_role": ["owner", "editor", "reviewer"]
           }
         }
 } as const
