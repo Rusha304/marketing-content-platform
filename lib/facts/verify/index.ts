@@ -1,6 +1,8 @@
 import {
   normalise,
   NUM,
+  reading,
+  writesDayFirst,
   number,
   reportedKind,
   weekdayOf,
@@ -12,7 +14,10 @@ import {
   type Known,
 } from "@/lib/facts/verify/core";
 import { enNumberWords } from "@/lib/facts/verify/en";
+import { esNumberWords } from "@/lib/facts/verify/es";
+import { hiNumberWords } from "@/lib/facts/verify/hi";
 import { koNumberWords } from "@/lib/facts/verify/ko";
+import { hanNumberWords } from "@/lib/facts/verify/zh";
 import { PASSES } from "@/lib/facts/verify/passes";
 
 export type { ClaimKind, CopyField, FoundClaim, Known } from "@/lib/facts/verify/core";
@@ -57,7 +62,23 @@ function reordered(original: string): Claim | null {
   return { kind: "reordered", as, text, start, end };
 }
 
-function read(original: string): Claim[] {
+/** What reading a text needs to know about its language: the language tag of the post, when known. */
+export interface ReadOptions {
+  language?: string;
+}
+
+function read(original: string, options: ReadOptions = {}): Claim[] {
+  const saved = { ...reading };
+  reading.dayFirst = writesDayFirst(options.language);
+  reading.thousandMil = /^es\b/i.test(options.language ?? "");
+  try {
+    return readAs(original);
+  } finally {
+    Object.assign(reading, saved);
+  }
+}
+
+function readAs(original: string): Claim[] {
   const { text: normal, from, to } = normalise(original);
   let text = normal;
   const claims: Claim[] = [];
@@ -101,8 +122,8 @@ function readLink(original: string): Claim[] {
  * {{...}} token is returned too, as the kind its name suggests ("number" when
  * nothing fits); nothing backs it, so a caller flags it like any unbacked claim.
  */
-export function extractClaims(text: string): { kind: ClaimKind; text: string; start: number; end: number }[] {
-  return read(text).map((claim) => ({ kind: reportedKind(claim), text: claim.text, start: claim.start, end: claim.end }));
+export function extractClaims(text: string, options: ReadOptions = {}): { kind: ClaimKind; text: string; start: number; end: number }[] {
+  return read(text, options).map((claim) => ({ kind: reportedKind(claim), text: claim.text, start: claim.start, end: claim.end }));
 }
 
 // ---------------------------------------------------------------- matching
@@ -155,7 +176,7 @@ function isoDate(value: string | null): KnownDate | null {
  * backs copy written natively as "첫 3개월", and "세 달" backs "3 months".
  */
 function numberWords(text: string): number[] {
-  return [...enNumberWords(text), ...koNumberWords(text)];
+  return [...enNumberWords(text), ...koNumberWords(text), ...esNumberWords(text), ...hanNumberWords(text), ...hiNumberWords(text)];
 }
 
 /**
@@ -316,12 +337,15 @@ function backed(claim: Claim, index: Index): boolean {
   }
 }
 
-/** The claims in the copy that nothing in Known backs. */
-export function unmatchedClaims(fields: CopyField[], known: Known): FoundClaim[] {
+/**
+ * The claims in the copy that nothing in Known backs. `language` is the
+ * post's: it decides how a numeric date like "3/4" is read.
+ */
+export function unmatchedClaims(fields: CopyField[], known: Known, options: ReadOptions = {}): FoundClaim[] {
   const index = buildIndex(known);
   const found: FoundClaim[] = [];
   for (const { field, text } of fields) {
-    for (const claim of field === "link" ? readLink(text) : read(text)) {
+    for (const claim of field === "link" ? readLink(text) : read(text, options)) {
       if (!backed(claim, index)) found.push({ kind: reportedKind(claim), text: claim.text, field, start: claim.start, end: claim.end });
     }
   }
@@ -345,9 +369,9 @@ export type ReadValue =
  * written. Weekdays, months and days standing alone, unreadable links and
  * tokens are left out: they say too little to compare.
  */
-export function readValues(text: string): (ReadValue & { text: string; start: number; end: number })[] {
+export function readValues(text: string, options: ReadOptions = {}): (ReadValue & { text: string; start: number; end: number })[] {
   const found: (ReadValue & { text: string; start: number; end: number })[] = [];
-  for (const claim of read(text)) {
+  for (const claim of read(text, options)) {
     const at = { text: claim.text, start: claim.start, end: claim.end };
     switch (claim.kind) {
       case "amount":

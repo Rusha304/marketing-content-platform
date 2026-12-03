@@ -72,8 +72,8 @@ export function reportedKind(detail: Detail): ClaimKind {
 
 // ---------------------------------------------------------------- patterns
 
-/** A number as written: "39", "39.99", "39,000", "1,234.5". */
-export const NUM = String.raw`\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?`;
+/** A number as written: "39", "39.99", "39,000", "1,234.5", and in Indian grouping "1,29,999.50". */
+export const NUM = String.raw`\d{1,2}(?:,\d{2})+,\d{3}(?:\.\d+)?|\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?`;
 
 /** Not inside a number ("1,25", "3.5"). A dot or comma alone may come before one: "Wait...25%". */
 export const NUMBER_START = String.raw`(?<!\d)(?<!\d[.,])`;
@@ -420,7 +420,13 @@ export function normalise(original: string): Normal {
 // ---------------------------------------------------------------- reading values
 
 export const number = (raw: string) => Number(raw.replace(/,/g, ""));
-export const scale = (raw: string | undefined) => (raw ? (SCALES[raw.trim().toLowerCase()] ?? 1) : 1);
+export const scale = (raw: string | undefined) => {
+  if (!raw) return 1;
+  const word = raw.trim().toLowerCase();
+  // "5 mil" is 5,000 in Spanish and $5 million in English slang.
+  if (word === "mil" && reading.thousandMil) return 1e3;
+  return SCALES[word] ?? 1;
+};
 
 export function daysIn(month: number, year: number | null): number {
   // Without a year, 29 February may still be meant.
@@ -534,3 +540,69 @@ export interface Pass {
  * A dash with spaces round it is a separator more often than a range ("Day 3 – 30% off").
  */
 export const RANGE = String.raw`(?:[-–—]|[^\S\n]*[~〜][^\S\n]*|[^\S\n]+to[^\S\n]+)`;
+
+// ---------------------------------------------------------------- what the text's language decides
+
+/**
+ * How the text being read writes what its language decides. Set by read()
+ * for the length of one reading (reading is synchronous), so the few passes
+ * that depend on it need no other way in.
+ */
+export const reading = { dayFirst: false, thousandMil: false };
+
+/**
+ * Whether numeric dates are written day first ("31/3", and "3/4" is the 3rd
+ * of April). American English, Korean, Japanese and Chinese write the month
+ * first; Spanish, Hindi and most others the day.
+ */
+export function writesDayFirst(language: string | undefined): boolean {
+  if (!language) return false;
+  const [primary = "", region = ""] = language.toLowerCase().split(/[-_]/);
+  if (["ko", "ja", "zh"].includes(primary)) return false;
+  if (primary === "en") return !["", "us", "ca", "ph"].includes(region);
+  return true;
+}
+
+/** A numeric date whose order the language decides when both numbers could be the month. */
+export function numericDate(first: number, second: number, year: number | null, weekday: number | null): Detail | null {
+  if (first > 12) return date(year, second, first, weekday);
+  if (second > 12 || !reading.dayFirst) return date(year, first, second, weekday);
+  return date(year, second, first, weekday);
+}
+
+// ---------------------------------------------------------------- numbers in Chinese characters
+
+/** Japanese and Chinese numerals. 〇 is read as the digit 0 before any pass (see NUMBER_SIGNS). */
+export const HAN_DIGITS: Record<string, number> = {
+  零: 0, 一: 1, 壱: 1, 二: 2, 弐: 2, 两: 2, 兩: 2, 三: 3, 参: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9,
+};
+const HAN_UNITS: Record<string, number> = { 十: 10, 拾: 10, 百: 100, 千: 1000, 仟: 1000 };
+const HAN_MAGNITUDES: Record<string, number> = { 万: 1e4, 萬: 1e4, 亿: 1e8, 億: 1e8 };
+/** One numeral character. */
+export const HAN_NUMERAL = "[零一壱二弐两兩三参四五六七八九十拾百千仟万萬亿億]";
+export const HAN_DIGIT = "[零一壱二弐两兩三参四五六七八九]";
+/** Digits with Chinese magnitudes: "1万", "3.5万", "1万2千", "2亿". */
+export const HAN_COMPOUND = String.raw`(?:${NUM})\s?[十百千万萬亿億]+(?:\s?(?:${NUM})\s?[十百千万萬亿億]+)*`;
+
+/**
+ * "三千五百" is 3,500, "二十一" is 21, "1万2千" is 12,000, "两亿" 200,000,000:
+ * 十, 百 and 千 build a group that 万 or 億 multiplies, as in Korean.
+ */
+export function hanValue(text: string): number {
+  let total = 0;
+  let group = 0;
+  let current = 0;
+  for (const [, digits, word, unit, magnitude] of text.matchAll(/(\d[\d,]*(?:\.\d+)?)|([零一壱二弐两兩三参四五六七八九])|([十拾百千仟])|([万萬亿億])/g)) {
+    if (digits) current = number(digits);
+    else if (word) current = HAN_DIGITS[word]!;
+    else if (unit) {
+      group += (current || 1) * HAN_UNITS[unit]!;
+      current = 0;
+    } else if (magnitude) {
+      total += (group + current || 1) * HAN_MAGNITUDES[magnitude]!;
+      group = 0;
+      current = 0;
+    }
+  }
+  return total + group + current;
+}

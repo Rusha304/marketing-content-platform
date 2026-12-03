@@ -25,19 +25,26 @@ import {
   URL_REST,
   WORD_GAP,
   yearOf,
+  HAN_COMPOUND,
+  hanValue,
+  numericDate,
   type Detail,
   type Pass,
 } from "@/lib/facts/verify/core";
 import * as en from "@/lib/facts/verify/en";
+import * as es from "@/lib/facts/verify/es";
+import * as hi from "@/lib/facts/verify/hi";
+import * as ja from "@/lib/facts/verify/ja";
 import * as ko from "@/lib/facts/verify/ko";
+import * as zh from "@/lib/facts/verify/zh";
 import { CHECKLIST_FIELDS } from "@/lib/facts/placeholders";
 
 const { COUNT_AFTER, COUNT_BEFORE, currencyWord, EN_CURRENCY, EN_NUMBER, ONE_UNIT, wordValue } = en;
 const { KO_COMPOUND, KO_CURRENCIES, KO_CURRENCY_AFTER_DIGITS, KO_PERCENT, koreanValue, WEEKDAY_KO, weekdayKo } = ko;
 
 
-/** A percent sign or word after a number: "20%", "20 percent", "20-percent", "20 pct", "20퍼센트". */
-const PERCENT = String.raw`%|[Pp]er[\s-]?[Cc]ent(?![A-Za-z])|PERCENT|PER CENT|pct(?![A-Za-z])|${KO_PERCENT}|퍼(?![가-힣])`;
+/** A percent sign or word after a number: "20%", "20 percent", "20퍼센트", "20 por ciento", "20パーセント", "20 प्रतिशत". */
+const PERCENT = String.raw`%|[Pp]er[\s-]?[Cc]ent(?![A-Za-z])|PERCENT|PER CENT|pct(?![A-Za-z])|${KO_PERCENT}|퍼(?![가-힣])|${es.ES_PERCENT}|${ja.JA_PERCENT}|${hi.HI_PERCENT}`;
 
 const SIGN_AFTER = new RegExp(String.raw`^${SIGN_GAP}(?:([%‰])|(¢)|(${SYMBOL}|\p{Sc}))`, "u");
 const WORD_AFTER = new RegExp(
@@ -124,6 +131,9 @@ export const PASSES: Pass[] = [
   { pattern: /(?<![\d/]|\p{Sc}\s?)24\/7(?![\d/%])/gu },
   ...en.enDayRanges,
   ...ko.koDayRanges,
+  ...es.esDayRanges,
+  ...ja.hanDayRanges,
+  ...hi.hiDayRanges,
 
   // Dates. 2027-03-31, 2027/3/31
   {
@@ -137,12 +147,15 @@ export const PASSES: Pass[] = [
   },
   ...ko.koDates,
   ...en.enDates,
+  ...es.esDates,
+  ...ja.hanDates,
+  ...hi.hiDates,
   // 3-31-2027, 3.31.2027, and day first when the first number cannot be a month: 31-3-2027
   {
     pattern: new RegExp(String.raw`(?<!\d)(?<!\d[./-])(\d{1,2})([-.])(\d{1,2})\2(\d{4})(?!\d|[.-]\d)${WEEKDAY_KO}`, "g"),
     claim: (m) => {
       const [first, second, year, weekday] = [Number(m[1]), Number(m[3]), Number(m[4]), weekdayKo(m[5])];
-      return first > 12 ? date(year, second, first, weekday) : date(year, first, second, weekday);
+      return numericDate(first, second, year, weekday);
     },
   },
   // 3/31, 3/31/2027, and day first when the first number cannot be a month: 31/3/2027
@@ -150,7 +163,7 @@ export const PASSES: Pass[] = [
     pattern: new RegExp(String.raw`(?<!\d)(?<!\d[./-])(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?(?![\d/])${WEEKDAY_KO}`, "g"),
     claim: (m) => {
       const [first, second, year, weekday] = [Number(m[1]), Number(m[2]), yearOf(m[3]), weekdayKo(m[4])];
-      return first > 12 ? date(year, second, first, weekday) : date(year, first, second, weekday);
+      return numericDate(first, second, year, weekday);
     },
   },
   ...ko.koDotWeekdayDates,
@@ -159,16 +172,34 @@ export const PASSES: Pass[] = [
   // Weekdays with no date. Abbreviations count only in a range or a list, or capitalised where they are no word.
   ...en.enWeekdayRanges,
   ...ko.koWeekdayRanges,
+  ...es.esWeekdayRanges,
+  ...ja.jaWeekdayRanges,
+  ...zh.zhWeekdayRanges,
+  ...hi.hiWeekdayRanges,
   ...en.enWeekdayLists,
   ...ko.koWeekdayLists,
+  ...es.esWeekdayLists,
+  ...ja.jaWeekdayLists,
+  ...zh.zhWeekdayLists,
+  ...hi.hiWeekdayLists,
   ...en.enWeekdays,
   ...ko.koWeekdays,
+  ...es.esWeekdays,
+  ...ja.jaWeekdays,
+  ...zh.zhWeekdays,
+  ...hi.hiWeekdays,
   // A month with no day.
   ...en.enMonths,
   ...ko.koMonths,
+  ...es.esMonths,
+  ...ja.hanMonths,
+  ...hi.hiMonths,
   // A day of the month on its own.
   ...en.enDays,
   ...ko.koDays,
+  ...es.esDays,
+  ...ja.hanDays,
+  ...hi.hiDays,
 
   // Phone numbers. +82 2-555-0142, +1 (555) 014-2000, +44 20 7946 0958
   {
@@ -205,6 +236,10 @@ export const PASSES: Pass[] = [
     claim: (m) => amount(number(m[2]!) * scale(m[3]), SYMBOLS[m[1]!]),
   },
 
+  // Spanish thousands and decimals ("1.299,99 €"), and lakhs and crores ("₹1.5 लाख"), before the plainer forms below.
+  ...es.esAmounts,
+  ...hi.hiAmounts,
+
   // €39,99 and £39·99: a decimal comma or raised point beside a currency symbol.
   {
     pattern: new RegExp(String.raw`(?<![A-Za-z])(${SYMBOL})[^\S\n]?(\d+)[,·](\d{2})(?![\d,])`, "g"),
@@ -213,6 +248,11 @@ export const PASSES: Pass[] = [
   {
     pattern: new RegExp(String.raw`${NUMBER_START}(\d+)[,·](\d{2})(?![\d,])[^\S\n]?([€£$₩¥])`, "g"),
     claim: (m) => amount(Number(`${m[1]}.${m[2]}`), SYMBOLS[m[3]!]),
+  },
+  // ¥1万, ¥3.5万: a symbol before digits with Chinese magnitudes.
+  {
+    pattern: new RegExp(String.raw`(?<![A-Za-z])(${SYMBOL})[^\S\n]?(${HAN_COMPOUND}(?:\s?(?:${NUM}))?)`, "g"),
+    claim: (m) => amount(hanValue(m[2]!), SYMBOLS[m[1]!]),
   },
   // Amounts. $39.99, US$39, ₩39,000, $1.5M, ₩10만
   {
@@ -225,6 +265,7 @@ export const PASSES: Pass[] = [
     claim: (m) => amount(number(m[2]!) * scale(m[3]), m[1]!.startsWith("Rs") ? SYMBOLS["₨"] : [m[1]!.toUpperCase()]),
   },
   ...ko.koAmounts,
+  ...zh.hanAmounts,
   // 39 USD
   {
     pattern: new RegExp(String.raw`${NUMBER_START}(${NUM})(${SCALE})?\s?(${CODE})(?![A-Za-z])`, "g"),
@@ -237,6 +278,9 @@ export const PASSES: Pass[] = [
     claim: (m) => amount(number(m[1]!), SYMBOLS[m[2]!]),
   },
 
+  // Discounts as Chinese and Japanese write them: 8折 (20% off), 2割引, 百分之二十.
+  ...zh.zhPercents,
+  ...ja.jaPercents,
   // Percentages. 20%, 20 %, 20 percent, 20-percent, 20 pct, 20퍼센트, 20프로 (not 20프로젝트)
   {
     pattern: new RegExp(String.raw`${NUMBER_START}(${NUM})(?:\s{0,3}|-)(?:${PERCENT})`, "g"),
@@ -248,6 +292,10 @@ export const PASSES: Pass[] = [
   // Numbers in words.
   ...en.enHalf,
   ...ko.koHalf,
+  ...es.esHalf,
+  ...ja.jaHalf,
+  ...zh.zhHalf,
+  ...hi.hiHalf,
   ...en.enDozens,
   // Fifty percent, twenty dollars, two days, three hundred, a million, zero percent.
   {
@@ -272,10 +320,17 @@ export const PASSES: Pass[] = [
     },
   },
   ...ko.koWords,
+  ...zh.hanWords,
+  ...es.esWords,
+  ...hi.hiWords,
   ...en.enHashtags,
 
-  // Every other number. Magnitudes first, so "3만" is 30,000 and "10k" is 10,000. A unit
+  // Every other number. Magnitudes first, so "3만" and "3万" are 30,000 and "10k" is 10,000. A unit
   // beside one that the passes above did not take ("$  49", "%50") still makes it money or a percentage.
+  {
+    pattern: new RegExp(zh.HAN_MAGNITUDE_NUMBER, "g"),
+    claim: (m) => withUnit(m, hanValue(m[0])) ?? { kind: "number", value: hanValue(m[0]) },
+  },
   {
     pattern: new RegExp(String.raw`${NUMBER_START}${KO_COMPOUND}`, "g"),
     claim: (m) => withUnit(m, koreanValue(m[0])) ?? { kind: "number", value: koreanValue(m[0]) },

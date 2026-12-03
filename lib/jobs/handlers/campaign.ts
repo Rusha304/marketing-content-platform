@@ -302,6 +302,8 @@ export async function checkPost({ db, job }: JobContext) {
         ...supplied.map((value) => value.value),
       ].filter((value): value is string => Boolean(value)),
     },
+    // The post's language decides how a numeric date such as 3/4 is read.
+    { language: row.language },
   );
   const claims = [
     ...unmatched.map((claim) => ({ text: claim.text, detail: { kind: claim.kind, part: claim.field } })),
