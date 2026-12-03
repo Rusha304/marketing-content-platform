@@ -1,8 +1,8 @@
 import { getLocale, getTranslations } from "next-intl/server";
-import { ActualResult, RecommendationCard, type Actual, type CardData } from "@/components/strategies/recommendation-card";
+import { ActualResult, RecommendationCard, type Actual } from "@/components/strategies/recommendation-card";
 import { RefreshRecommendations } from "@/components/strategies/recommendation-actions";
-import { MIN_UNIVERSE, type Evidence } from "@/lib/analytics/recommend";
-import { matureItemCount } from "@/lib/analytics/recommendation-queries";
+import { MIN_UNIVERSE } from "@/lib/analytics/recommend";
+import { activeRecommendations, matureItemCount } from "@/lib/analytics/recommendation-queries";
 import { createClient } from "@/lib/db/server";
 import { subjectOf } from "@/lib/analytics/subject";
 import { getWorkspace } from "@/lib/workspaces/queries";
@@ -12,8 +12,8 @@ export default async function RecommendationsPage({ params }: PageProps<"/[works
   const workspace = await getWorkspace((await params).workspace);
   const [t, locale] = await Promise.all([getTranslations("strategies.recommendations"), getLocale()]);
   const supabase = await createClient();
-  const [recs, measured, earlier] = await Promise.all([
-    supabase.from("recommendations").select("id, kind, metric, value, evidence, phrasing, phrased_by, actual, computed_at").eq("workspace_id", workspace.id).eq("status", "active"),
+  const [cards, measured, earlier] = await Promise.all([
+    activeRecommendations(workspace.id),
     matureItemCount(workspace.id),
     // Cards no longer shown that campaigns were started from: their predicted-against-actual stays visible.
     supabase
@@ -25,20 +25,7 @@ export default async function RecommendationsPage({ params }: PageProps<"/[works
       .order("computed_at", { ascending: false })
       .limit(20),
   ]);
-  if (recs.error || earlier.error) throw new Error("Could not load recommendations");
-  const order = { do_more: 0, do_less: 1, try: 2 } as const;
-  const cards: CardData[] = recs.data
-    .map((row) => ({
-      id: row.id,
-      kind: row.kind,
-      metric: row.metric as CardData["metric"],
-      value: row.value as Record<string, string>,
-      evidence: row.evidence as unknown as Evidence,
-      phrasing: (row.phrasing ?? {}) as CardData["phrasing"],
-      phrasedBy: row.phrased_by as CardData["phrasedBy"],
-      actual: (row.actual ?? null) as CardData["actual"],
-    }))
-    .sort((a, b) => order[a.kind] - order[b.kind] || b.evidence.n - a.evidence.n || a.id.localeCompare(b.id));
+  if (earlier.error) throw new Error("Could not load recommendations");
   const canEdit = workspace.role !== "reviewer";
   const ui = locale === "ko" ? "ko" : "en";
 

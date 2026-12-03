@@ -126,6 +126,10 @@
       "change": "이전 30일 대비 {change}",
       "open": "분석 열기",
       "none": "아직 조회수가 없습니다"
+    },
+    "recommended": {
+      "title": "다음 추천",
+      "all": "{count, plural, other {전략에서 #개 모두 보기}}"
     }
   },
   "workspace": {

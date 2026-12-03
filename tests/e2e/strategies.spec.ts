@@ -33,6 +33,15 @@ test("measured results lead to a recommendation, and the recommendation to a cam
   await expect(page.getByText(/not what caused them/)).toBeVisible();
   const findings = await axeBothThemes(page, "recommendations");
 
+  // The dashboard leads with the strongest one, a "do more", and links to the rest.
+  await page.goto(`/${ws}/dashboard`);
+  await ready(page);
+  const top = page.getByTestId("dashboard-recommendation");
+  await expect(top.locator('[data-testid="recommendation"]')).toHaveAttribute("data-kind", "do_more");
+  await top.getByRole("link", { name: /in Strategies/ }).click();
+  await expect(page).toHaveURL(`/${ws}/strategies`);
+  await ready(page);
+
   // Create campaign from this: the type (and language, when the card names one) are filled in.
   await entertaining.getByRole("link", { name: "Create campaign from this" }).click();
   await expect(page).toHaveURL(/\/campaigns\/new\?recommendation=/);

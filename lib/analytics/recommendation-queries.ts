@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { MATURE_DAYS } from "@/lib/analytics/measure";
 import type { Evidence } from "@/lib/analytics/recommend";
+import type { CardData } from "@/components/strategies/recommendation-card";
 import { isContentType, isTone, type ContentType, type Tone } from "@/lib/analytics/taxonomy";
 import { CHANNELS, canonicalLanguage, type Channel } from "@/lib/campaigns/model";
 import { createClient } from "@/lib/db/server";
@@ -50,4 +51,33 @@ export async function recommendationPrefill(workspace: string, id: string | null
     channels: channel ? [channel] : null,
     slots: Array.isArray(evidence?.slots) ? evidence.slots.slice(0, 3) : [],
   };
+}
+
+const KIND_ORDER = { do_more: 0, do_less: 1, try: 2 } as const;
+
+/**
+ * The active recommendations, strongest first: "do more" before "do less"
+ * before "try", then the most evidence. The strategies page and the
+ * dashboard read them the same way.
+ */
+export async function activeRecommendations(workspace: string): Promise<CardData[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("recommendations")
+    .select("id, kind, metric, value, evidence, phrasing, phrased_by, actual, computed_at")
+    .eq("workspace_id", workspace)
+    .eq("status", "active");
+  if (error) throw new Error(`Could not load recommendations: ${error.message}`);
+  return data
+    .map((row) => ({
+      id: row.id,
+      kind: row.kind,
+      metric: row.metric as CardData["metric"],
+      value: row.value as Record<string, string>,
+      evidence: row.evidence as unknown as Evidence,
+      phrasing: (row.phrasing ?? {}) as CardData["phrasing"],
+      phrasedBy: row.phrased_by as CardData["phrasedBy"],
+      actual: (row.actual ?? null) as CardData["actual"],
+    }))
+    .sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || b.evidence.n - a.evidence.n || a.id.localeCompare(b.id));
 }

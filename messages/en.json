@@ -126,6 +126,10 @@
       "change": "{change} on the previous 30 days",
       "open": "Open analytics",
       "none": "No views yet"
+    },
+    "recommended": {
+      "title": "Recommended next",
+      "all": "{count, plural, one {See it in Strategies} other {See all # in Strategies}}"
     }
   },
   "workspace": {
