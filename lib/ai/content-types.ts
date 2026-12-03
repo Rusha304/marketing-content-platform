@@ -96,10 +96,91 @@ const KO_HOOKS: Hooks = {
     formal ? `${name}, 가장 궁금하신 점은 무엇인가요? 댓글로 알려 주세요.` : `${name}, 어떤 점이 제일 궁금해요? 댓글로 알려 주세요.`,
 };
 
-const HOOKS: Record<string, Hooks> = { en: EN_HOOKS, ko: KO_HOOKS };
+// Formal is usted; otherwise tú, as Spanish social posts usually are.
+const ES_HOOKS: Hooks = {
+  informative: (name, formal) =>
+    formal ? `Le contamos lo que conviene saber sobre ${name}.` : `Guía rápida: lo que debes saber sobre ${name}.`,
+  entertaining: (name, formal) =>
+    formal ? `Algo para sonreír hoy: ${name}.` : `POV: te acabas de enterar de ${name} y no puedes dejar de sonreír.`,
+  inspirational: (name, formal) =>
+    formal
+      ? `Las grandes metas empiezan con pasos pequeños. ${name} le acompaña en el camino.`
+      : `Paso a paso se llega lejos. Da el siguiente con ${name}.`,
+  promotional: (name, formal) => (formal ? `Ofertas que merecen su atención: ${name}.` : `Buenas noticias para tu bolsillo: ${name}.`),
+  announcement: (name, formal) => (formal ? `Nos complace anunciar ${name}.` : `Grandes noticias sobre ${name}.`),
+  behind_the_scenes: (name, formal) =>
+    formal ? `Así preparamos ${name}, detrás de cámaras.` : `Te mostramos lo que pasa detrás de cámaras en ${name}.`,
+  social_proof: (name, formal) =>
+    formal ? `Nos encantaría conocer su opinión sobre ${name}.` : `Tus palabras sobre ${name} significan mucho para nosotros.`,
+  interactive: (name, formal) =>
+    formal
+      ? `Nos encantaría saber de usted: ¿qué le gustaría saber sobre ${name}?`
+      : `¿Qué es lo que más te intriga de ${name}? Cuéntanos en los comentarios.`,
+};
+
+// Formal is keigo (ご案内いたします); otherwise です/ます, never plain form. No 一 in
+// 一歩 or 一番: the claim check reads Han numerals.
+const JA_HOOKS: Hooks = {
+  informative: (name, formal) =>
+    formal ? `${name}について、知っておきたいポイントをまとめました。` : `${name}、これだけ知っておけば大丈夫です。`,
+  entertaining: (name, formal) =>
+    formal ? `今日をちょっと楽しく。${name}のお知らせです。` : `${name}の話を聞いて、思わず笑顔になりました。`,
+  inspirational: (name, formal) =>
+    formal
+      ? `小さな歩みが、大きな変化につながります。${name}とともに始めてみませんか。`
+      : `少しずつでも前へ。${name}と次の歩みを踏み出しましょう。`,
+  promotional: (name, formal) => (formal ? `${name}、見逃せない特典をご案内いたします。` : `${name}、今がチャンスです。`),
+  announcement: (name, formal) => (formal ? `${name}についてお知らせいたします。` : `ついに発表です、${name}。`),
+  behind_the_scenes: (name, formal) =>
+    formal ? `${name}の準備の様子をご紹介いたします。` : `${name}の舞台裏をちょっとだけお見せします。`,
+  social_proof: (name, formal) =>
+    formal ? `${name}へのご意見・ご感想をお待ちしております。` : `${name}についての皆さんの声が、私たちの励みになっています。`,
+  interactive: (name, formal) =>
+    formal
+      ? `${name}について、特に気になる点は何でしょうか。コメントでお聞かせください。`
+      : `${name}、どこが特に気になりますか？コメントで教えてください。`,
+};
+
+// Formal is 您; otherwise 你. No 一 (一起, 一点): the claim check reads Han numerals.
+const ZH_HOOKS: Hooks = {
+  informative: (name, formal) => (formal ? `关于${name}，您需要了解的要点都在这里。` : `${name}，看这篇就够了。`),
+  entertaining: (name, formal) => (formal ? `给今天添点乐趣：${name}。` : `听到${name}的消息，忍不住笑出声来。`),
+  inspirational: (name, formal) =>
+    formal ? `每段旅程都始于脚下。${name}与您同行。` : `积跬步，至千里。带上${name}，继续向前。`,
+  promotional: (name, formal) => (formal ? `${name}，诚意优惠，敬请留意。` : `${name}，钱包的好消息来了！`),
+  announcement: (name, formal) => (formal ? `我们很高兴宣布：${name}。` : `重磅消息：${name}！`),
+  behind_the_scenes: (name, formal) => (formal ? `带您走进${name}的幕后准备。` : `带你看看${name}的幕后花絮。`),
+  social_proof: (name, formal) => (formal ? `诚挚期待您对${name}的宝贵意见。` : `你对${name}的每句评价，都是我们的动力。`),
+  interactive: (name, formal) =>
+    formal ? `关于${name}，您最想了解什么？欢迎在评论区留言。` : `${name}，你最好奇的是什么？评论区告诉我们吧！`,
+};
+
+// आप throughout, more formal words when formal. No एक: the claim check reads Hindi number words.
+const HI_HOOKS: Hooks = {
+  informative: (name, formal) =>
+    formal ? `${name} के बारे में जानने योग्य मुख्य बातें यहाँ हैं।` : `${name}: ज़रूरी बातें, आसान शब्दों में।`,
+  entertaining: (name, formal) =>
+    formal ? `आपके दिन में थोड़ी मुस्कान: ${name}।` : `${name} के बारे में सुना और चेहरे पर मुस्कान आ गई।`,
+  inspirational: (name, formal) =>
+    formal
+      ? `हर बड़ी मंज़िल छोटे कदमों से शुरू होती है। ${name} आपके साथ है।`
+      : `छोटे-छोटे कदम दूर तक ले जाते हैं। अगला कदम ${name} के साथ उठाइए।`,
+  promotional: (name, formal) => (formal ? `${name}: ऐसा ऑफ़र जो आपके ध्यान के योग्य है।` : `आपकी जेब के लिए अच्छी ख़बर: ${name}।`),
+  announcement: (name, formal) => (formal ? `हमें ${name} की घोषणा करते हुए हर्ष है।` : `बड़ी ख़बर: ${name}।`),
+  behind_the_scenes: (name, formal) =>
+    formal ? `${name} की तैयारी की झलक, पर्दे के पीछे से।` : `चलिए, ${name} के पर्दे के पीछे झाँकते हैं।`,
+  social_proof: (name, formal) =>
+    formal ? `${name} पर आपकी राय जानकर हमें प्रसन्नता होगी।` : `${name} के बारे में आपके शब्द हमारे लिए बहुत मायने रखते हैं।`,
+  interactive: (name, formal) =>
+    formal
+      ? `${name} के बारे में आप सबसे अधिक क्या जानना चाहेंगे? कमेंट में बताइए।`
+      : `${name} की कौन-सी बात आपको सबसे दिलचस्प लगती है? कमेंट में बताइए!`,
+};
+
+const HOOKS: Record<string, Hooks> = { en: EN_HOOKS, ko: KO_HOOKS, es: ES_HOOKS, ja: JA_HOOKS, zh: ZH_HOOKS, hi: HI_HOOKS };
 
 /**
- * The offline writer's opening line for a type, in English or Korean; null
+ * The offline writer's opening line for a type, in each content language; null
  * for other languages or when no type was asked for, so the writer keeps its
  * usual opening. `name` holds no numbers, so a hook never states a fact.
  */

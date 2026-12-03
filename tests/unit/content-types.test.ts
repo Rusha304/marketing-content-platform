@@ -109,7 +109,7 @@ function input(language: string, contentType: ContentType | null): DraftInput {
 }
 
 describe("the offline writer's opening per content type", () => {
-  it.each(CONTENT_TYPES.flatMap((type) => ["en", "ko"].map((language) => [type, language] as const)))(
+  it.each(CONTENT_TYPES.flatMap((type) => ["en", "ko", "es", "ja", "zh-Hans", "hi"].map((language) => [type, language] as const)))(
     "opens a %s post in %s with the type's hook and stays valid",
     (type, language) => {
       const draft = mockDraftCampaign(input(language, type));
@@ -121,7 +121,7 @@ describe("the offline writer's opening per content type", () => {
 
   it("states no number, price or date in any hook", () => {
     for (const type of CONTENT_TYPES) {
-      for (const language of ["en", "ko"]) {
+      for (const language of ["en", "ko", "es", "ja", "zh-Hans", "hi"]) {
         for (const formal of [false, true]) {
           expect(extractClaims(contentTypeHook(type, language, "Spring Sale", formal)!)).toEqual([]);
         }
@@ -130,7 +130,7 @@ describe("the offline writer's opening per content type", () => {
   });
 
   it("keeps the usual opening for other languages and for no type", () => {
-    expect(contentTypeHook("entertaining", "es", "Rebajas", false)).toBeNull();
+    expect(contentTypeHook("entertaining", "fr", "Soldes", false)).toBeNull();
     expect(contentTypeHook(null, "en", "Spring Sale", false)).toBeNull();
     const plain = mockDraftCampaign(input("en", null));
     expect(plain.posts[0]!.caption).not.toContain("POV");
