@@ -1,6 +1,7 @@
 import "server-only";
 import { embedTexts, queryInput } from "@/lib/ai/embed";
 import type { RouterDeps } from "@/lib/ai/router";
+import type { ContentType, Tone } from "@/lib/analytics/taxonomy";
 import type { Channel, DesiredAction, FactAttributeName, FactValue, Objective } from "@/lib/campaigns/model";
 import { CHANNEL_LIMITS, type ChannelLimits } from "@/lib/channels/specs";
 import type { ServiceClient } from "@/lib/db/service";
@@ -36,6 +37,8 @@ export interface GenerationContext {
     keyMessage: string | null;
     channels: Channel[];
     languages: string[];
+    contentType: ContentType | null;
+    tone: Tone | null;
   };
   facts: ContextFact[];
   chunks: { id: string; sourceId: string; page: number | null; content: string }[];
@@ -68,6 +71,8 @@ export function campaignOf(row: CampaignRow): GenerationContext["campaign"] {
     keyMessage: row.key_message,
     channels: row.channels,
     languages: row.languages,
+    contentType: row.content_type,
+    tone: row.tone,
   };
 }
 

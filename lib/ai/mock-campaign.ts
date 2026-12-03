@@ -1,3 +1,4 @@
+import { contentTypeHook } from "@/lib/ai/content-types";
 import type { CampaignDraft, PostDraft, Rewrite, Transcreation } from "@/lib/ai/schemas";
 import {
   canonicalLanguage,
@@ -9,6 +10,7 @@ import {
   type Objective,
   type PostFormat,
 } from "@/lib/campaigns/model";
+import type { ContentType, Tone } from "@/lib/analytics/taxonomy";
 import { requirements } from "@/lib/facts/checklist";
 import { placeholder, placeholdersIn, valueKind, type ChecklistField } from "@/lib/facts/placeholders";
 
@@ -44,6 +46,8 @@ export interface DraftInput {
     targetUrl: string | null;
     keyMessage: string | null;
     channels: Channel[];
+    contentType?: ContentType | null;
+    tone?: Tone | null;
   };
   /** BCP 47 tag of the language to write in. */
   language: string;
@@ -608,7 +612,7 @@ function buildLines(context: Context, style: Style, facts: FactLine[], missing: 
     lines.push({ text, kind, slot, rank, factId });
 
   if (!style.short) {
-    if (context.name) add(words.hook(objective, context.name, style.formal), "optional", "intro", HOOK_RANK);
+    if (context.name) add(contentTypeHook(input.campaign.contentType, input.language, context.name, style.formal) ?? words.hook(objective, context.name, style.formal), "optional", "intro", HOOK_RANK);
     if (context.keyMessage) add(words.keyMessage(context.keyMessage), "optional", "intro", KEY_MESSAGE_RANK);
   }
   for (const slot of SLOTS) {
