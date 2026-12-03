@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { confirmAgreedFacts, ready, signUp, uniqueEmail, workspaceId } from "./helpers";
@@ -79,7 +80,7 @@ test("a campaign in English, Japanese and Hindi is compared side by side", async
   expect(await axe(page)).toEqual([]);
 });
 
-test("a Japanese graphic loads the Japanese face before it is drawn", async ({ page }) => {
+test("a Japanese graphic loads the Japanese face before it is drawn and exported", async ({ page }) => {
   test.setTimeout(240_000);
   await campaignInThreeLanguages(page);
   const card = page.locator('[data-testid="post-card"][data-channel="facebook"][data-language="ja"]');
@@ -93,6 +94,11 @@ test("a Japanese graphic loads the Japanese face before it is drawn", async ({ p
       timeout: 20_000,
     })
     .toBe(true);
+  // The export draws with the same faces: the download is a real image.
+  await page.getByRole("button", { name: "Download" }).click();
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "Download Square 1:1" }).click()]);
+  expect(file.suggestedFilename()).toMatch(/1x1\.jpg$/);
+  expect((await readFile(await file.path())).subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8]));
 });
 
 test("the campaign form allows five languages, and says so when typed tags go past that", async ({ page }) => {
