@@ -38,16 +38,29 @@ export async function listSecurityEvents(
   { kind, open, page }: { kind?: SecurityEventKind; open?: boolean; page: number },
 ) {
   const supabase = await createClient();
-  let query = supabase
-    .from("security_events")
-    .select("id, kind, severity, action, reason, entity_type, entity_id, data, count, first_seen, last_seen, acknowledged_at, actor_id", { count: "exact" })
-    .eq("workspace_id", workspace);
-  if (kind) query = query.eq("kind", kind);
-  if (open) query = query.is("acknowledged_at", null);
+  const filtered = <Q extends { eq: (column: "kind", value: SecurityEventKind) => Q; is: (column: "acknowledged_at", value: null) => Q }>(query: Q) => {
+    let next = query;
+    if (kind) next = next.eq("kind", kind);
+    if (open) next = next.is("acknowledged_at", null);
+    return next;
+  };
+  // Counted first, so a page that emptied (its events marked reviewed, say) shows the last real page instead of failing.
+  const counted = await filtered(supabase.from("security_events").select("id", { count: "exact", head: true }).eq("workspace_id", workspace));
+  if (counted.error) throw new Error(`Could not count the security log: ${counted.error.message}`);
   const size = SECURITY_PAGE_SIZE;
-  const from = (Math.max(1, page) - 1) * size;
-  const { data, count, error } = await query.order("last_seen", { ascending: false }).order("id").range(from, from + size - 1);
+  const lastPage = Math.max(1, Math.ceil((counted.count ?? 0) / size));
+  const from = (Math.min(Math.max(1, page), lastPage) - 1) * size;
+  const { data, error } = await filtered(
+    supabase
+      .from("security_events")
+      .select("id, kind, severity, action, reason, entity_type, entity_id, data, count, first_seen, last_seen, acknowledged_at, actor_id")
+      .eq("workspace_id", workspace),
+  )
+    .order("last_seen", { ascending: false })
+    .order("id")
+    .range(from, from + size - 1);
   if (error) throw new Error(`Could not load the security log: ${error.message}`);
+  const count = counted.count;
 
   const actorIds = [...new Set(data.flatMap((row) => (row.actor_id ? [row.actor_id] : [])))];
   const sourceIds = [...new Set(data.flatMap((row) => (row.entity_type === "source" && row.entity_id ? [row.entity_id] : [])))];

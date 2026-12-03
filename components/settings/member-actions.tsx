@@ -29,12 +29,15 @@ export function MemberActions({
   email,
   suspended,
   isYou,
+  timeZone,
 }: {
   workspace: string;
   member: string;
   email: string;
   suspended: boolean;
   isYou: boolean;
+  /** The workspace's time zone, for when their scheduled posts go out. */
+  timeZone: string;
 }) {
   const t = useTranslations("members");
   const [mode, setMode] = useState<Mode | null>(null);
@@ -74,7 +77,7 @@ export function MemberActions({
         </DropdownMenuContent>
       </DropdownMenu>
       <Dialog open={mode !== null} onOpenChange={(open) => !open && setMode(null)}>
-        {mode && <ActionDialog key={mode} mode={mode} workspace={workspace} member={member} email={email} onDone={() => setMode(null)} />}
+        {mode && <ActionDialog key={mode} mode={mode} workspace={workspace} member={member} email={email} timeZone={timeZone} onDone={() => setMode(null)} />}
       </Dialog>
     </>
   );
@@ -110,12 +113,14 @@ function ActionDialog({
   workspace,
   member,
   email,
+  timeZone,
   onDone,
 }: {
   mode: Mode;
   workspace: string;
   member: string;
   email: string;
+  timeZone: string;
   onDone: () => void;
 }) {
   const t = useTranslations("members");
@@ -194,7 +199,7 @@ function ActionDialog({
                       {t("scheduledItem", {
                         channel: channels(post.channel),
                         campaign: post.campaign,
-                        date: format.dateTime(new Date(post.scheduledAt), { dateStyle: "medium", timeStyle: "short" }),
+                        date: format.dateTime(new Date(post.scheduledAt), { dateStyle: "medium", timeStyle: "short", timeZone, timeZoneName: "short" }),
                       })}
                     </li>
                   ))}

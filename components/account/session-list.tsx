@@ -31,7 +31,7 @@ function SessionItem({ session }: { session: AccountSession }) {
   const device = t("device", { browser: agent.browser ?? t("unknownBrowser"), os: agent.os ?? t("unknownOs") });
   const mobile = agent.os === "iOS" || agent.os === "Android";
   const Icon = mobile ? SmartphoneIcon : LaptopIcon;
-  const started = format.dateTime(new Date(session.createdAt), { dateStyle: "medium", timeStyle: "short" });
+  const started = format.dateTime(new Date(session.createdAt), { dateStyle: "medium", timeStyle: "short", timeZoneName: "short" });
 
   return (
     <li className="flex items-center gap-3 px-4 py-3" data-testid="session" data-current={session.current}>

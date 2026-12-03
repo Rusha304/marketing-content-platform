@@ -1712,7 +1712,21 @@
       "unparseable": "it is not a valid address",
       "quarantined": "text in it gives instructions to the AI",
       "hidden_instructions": "it hides instructions to the AI from visitors",
-      "unknown": "it failed a safety check"
+      "unknown": "it failed a safety check",
+      "not_owner": "only an owner can do this",
+      "own_post": "approving their own post while someone else could",
+      "role_cannot_approve": "their role cannot approve posts",
+      "role_cannot_review": "their role cannot send posts back",
+      "role_cannot_submit": "their role cannot submit posts",
+      "rule_requires_owner": "an approval rule reserves the post for owners",
+      "suspended": "suspended, and tried to open the workspace",
+      "session_ended": "a session from before an owner ended their sessions",
+      "sso_required": "did not sign in with Google or Microsoft",
+      "provider_not_allowed": "signed in with a provider the policy does not accept",
+      "domain_not_allowed": "an account from another domain",
+      "tenant_not_allowed": "an account from another Microsoft tenant",
+      "reauth_required": "signed in longer ago than the policy allows",
+      "idp_revoked": "turned off at Google or Microsoft"
     },
     "signals": {
       "override": "overriding instructions",

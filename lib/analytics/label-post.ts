@@ -9,6 +9,10 @@ import type { ServiceClient } from "@/lib/db/service";
  */
 export async function labelPost(db: ServiceClient, post: { id: string; workspace_id: string; language: string }, text: string) {
   const result = classifyText(text, post.language);
+  // The classifier's own reading is always kept: approval rules read it, so a
+  // label someone chose cannot take a post out of a rule.
+  const reading = await db.from("post_variants").update({ classified_type: result.type }).eq("id", post.id).eq("workspace_id", post.workspace_id);
+  if (reading.error) throw new Error(`Could not record the classifier's reading: ${reading.error.message}`);
   const { error } = await db
     .from("post_variants")
     .update({ content_type: result.type, content_type_source: "classifier", content_type_confidence: result.confidence })
