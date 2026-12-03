@@ -131,7 +131,7 @@ export function EditCanvas({
       width: layer.width * prepared.width * scale,
       height: layer.height * prepared.height * scale,
       fontSize: (fit?.size ?? layer.style.size * prepared.width) * scale,
-      fontFamily: fontStack(layer.style.font, layer.text),
+      fontFamily: fontStack(layer.style.font, layer.text, prepared.scene.language),
     });
   }
 

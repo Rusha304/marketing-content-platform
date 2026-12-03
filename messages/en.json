@@ -664,7 +664,8 @@
       },
       "sourcesLimit": "You have more than 50 ready sources; choose up to 50.",
       "languagesLimit": "At most {max} languages per campaign: each language is written separately, which uses one AI writing call.",
-      "languagesFull": "You've chosen {max} languages. Remove one to choose another."
+      "languagesFull": "You've chosen {count, number} languages. Remove one to choose another.",
+      "languagesOver": "You've chosen {count, number} languages. Remove {over, plural, one {# language} other {# languages}} to stay within {max, number}."
     },
     "page": {
       "back": "All campaigns",

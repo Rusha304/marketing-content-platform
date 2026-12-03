@@ -17,7 +17,7 @@ const NOTES = new Map<Words, Adaptation>([
   [
     EN,
     {
-      formality: "neutral",
+      formality: "casual",
       notes: [
         { aspect: "tone", template: "en.tone" },
         { aspect: "numbers_dates", template: "en.numbersDates" },
@@ -88,7 +88,15 @@ const NOTES = new Map<Words, Adaptation>([
 /** Every template key, for checking what a stored note may name. */
 export const NOTE_TEMPLATES = new Set([...NOTES.values()].flatMap((adaptation) => adaptation.notes.map((note) => note.template!)));
 
-/** The offline writer's notes for a language: the table for the words it writes in. */
-export function mockAdaptation(language: string): Adaptation {
-  return structuredClone(NOTES.get(wordsFor(language)) ?? NOTES.get(EN)!);
+/**
+ * The offline writer's notes for a language: the table for the words it
+ * writes in. A language it has no words for is written with English
+ * sentences and that language's own number and date forms, so no table
+ * describes it and it has no notes.
+ */
+export function mockAdaptation(language: string): Adaptation | null {
+  const words = wordsFor(language);
+  if (words === EN && !/^en\b/i.test(language)) return null;
+  const notes = NOTES.get(words);
+  return notes ? structuredClone(notes) : null;
 }

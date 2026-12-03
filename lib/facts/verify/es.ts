@@ -1,4 +1,4 @@
-import { amount, date, dayOfMonth, DOLLARS, NUMBER_START, SYMBOL, SYMBOLS, weekdays, type Pass } from "@/lib/facts/verify/core";
+import { amount, CODE, date, dayOfMonth, DOLLARS, NUMBER_START, reading, SYMBOL, SYMBOLS, weekdays, type Pass } from "@/lib/facts/verify/core";
 
 /**
  * Spanish: "31 de marzo de 2027", "de lunes a viernes", "1.299,99 €",
@@ -148,6 +148,12 @@ export const esAmounts: Pass[] = [
     pattern: new RegExp(String.raw`${NUMBER_START}(${NUM_ES})[^\S\n]?(?:(${SYMBOL})|${ES_CURRENCY}(?!${LETTER}))`, "giu"),
     claim: (m) => amount(numberEs(m[1]!), m[2] ? SYMBOLS[m[2]] : currencyEs(m[3]!)),
   },
+  // 39.000 KRW, 129.999,50 INR: Intl writes a code where Spanish has no symbol for the currency.
+  // Only in Spanish copy: elsewhere 1.500 USD is a dollar and a half.
+  {
+    pattern: new RegExp(String.raw`${NUMBER_START}(${NUM_ES})[^\S\n]?(${CODE})(?![A-Za-z])`, "g"),
+    claim: (m) => (reading.decimalComma ? amount(numberEs(m[1]!), [m[2]!.toUpperCase()]) : null),
+  },
   {
     pattern: new RegExp(String.raw`(?<![A-Za-z])(${SYMBOL})[^\S\n]?(\d{1,3}(?:\.\d{3})+,\d{2})(?![\d,])`, "g"),
     claim: (m) => amount(numberEs(m[2]!), SYMBOLS[m[1]!]),
@@ -169,6 +175,17 @@ export const esAmounts: Pass[] = [
   {
     pattern: new RegExp(String.raw`${NUMBER_START}(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)[^\S\n]?${ES_CURRENCY}(?!${LETTER})`, "gi"),
     claim: (m) => amount(Number(m[1]!.replace(/,/g, "")), currencyEs(m[2]!)),
+  },
+];
+
+/**
+ * 12,5 % and 12,5 por ciento: a decimal comma before a percent. Read in any
+ * language, since splitting it would leave "5 %" for a 5% fact to back.
+ */
+export const esPercents: Pass[] = [
+  {
+    pattern: new RegExp(String.raw`${NUMBER_START}(\d{1,3},\d{1,2})(?![\d,])[^\S\n]?(?:%|${ES_PERCENT})`, "g"),
+    claim: (m) => ({ kind: "percent", value: numberEs(m[1]!) }),
   },
 ];
 

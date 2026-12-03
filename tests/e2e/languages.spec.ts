@@ -91,3 +91,17 @@ test("a Japanese graphic loads the Japanese face before it is drawn", async ({ p
     })
     .toBe(true);
 });
+
+test("the campaign form allows five languages, and says so when typed tags go past that", async ({ page }) => {
+  await signUp(page, uniqueEmail("languages-limit"));
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.goto(`/${workspaceId(page)}/campaigns/new`);
+  await ready(page);
+  for (const name of ["Korean", "Spanish", "Japanese", "Hindi"]) await page.getByRole("checkbox", { name }).check();
+  await expect(page.getByRole("checkbox", { name: "Simplified Chinese" })).toBeDisabled();
+  await expect(page.getByTestId("languages-full")).toHaveText("You've chosen 5 languages. Remove one to choose another.");
+  await page.getByLabel("Other languages (optional)").fill("fr");
+  await expect(page.getByTestId("languages-full")).toHaveText("You've chosen 6 languages. Remove 1 language to stay within 5.");
+  await page.getByRole("checkbox", { name: "Hindi" }).uncheck();
+  await expect(page.getByTestId("languages-full")).toHaveText("You've chosen 5 languages. Remove one to choose another.");
+});

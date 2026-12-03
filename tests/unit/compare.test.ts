@@ -70,6 +70,14 @@ describe("measures", () => {
     expect(measurePost(post, CHANNEL_LIMITS.bluesky).length).toBeGreaterThan(post.caption.length);
   });
 
+  it("counts emoji as a reader sees them", () => {
+    const emoji = (caption: string) =>
+      measurePost({ language: "en", channel: "instagram", hashtags: [], link: null, claims: [], caption }, CHANNEL_LIMITS.instagram).emoji;
+    expect(emoji("Acme™ spring sale. Brand® ©2027")).toBe(0);
+    expect(emoji("Family day 👨‍👩‍👧‍👦 at the studio 👩🏽‍💻")).toBe(2);
+    expect(emoji("Tokyo 🇯🇵 opening 1️⃣ day only ☀️")).toBe(3);
+  });
+
   it("counts Japanese, Chinese and Hindi sentences by their own full stops", () => {
     const base = { channel: "instagram" as const, hashtags: [], link: null, claims: [] };
     expect(measurePost({ ...base, language: "ja", caption: "春のセールです。ご予約はこちら。" }, CHANNEL_LIMITS.instagram).sentences).toBe(2);
@@ -91,6 +99,13 @@ describe("the register", () => {
     ["hi", "आज ही पंजीकरण करें।", "polite"],
     ["hi", "कृपया हमसे संपर्क करें।", "formal"],
     ["hi", "मौका न चूकें! और जानें।", "polite"],
+    ["hi", "1 करोड़ ग्राहकों का भरोसा। 20% की छूट।", "neutral"],
+    ["hi", "आपूर्ति जारी है।", "neutral"],
+    ["hi", "आपको 20% की छूट मिलेगी।", "polite"],
+    ["ko", "봄 세일 시작해요🌸 지금 예약하세요~", "polite"],
+    ["ko", "감사합니다, 고객님", "formal"],
+    ["es", "20 % de descuento en su primera compra.", "neutral"],
+    ["es", "Su reserva incluye un café de bienvenida.", "neutral"],
     ["en", "Don't miss out!", "casual"],
     ["en", "We are pleased to announce the sale.", "formal"],
     ["en", "The sale ends in March.", "neutral"],

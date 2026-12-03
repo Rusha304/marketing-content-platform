@@ -152,5 +152,5 @@ export function composeScene(doc: DesignDoc, inputs: DesignInputs, slide: number
   const kinds = frameKinds(doc, inputs);
   const index = frameIndex(kinds, slide);
   const scene = buildScene(doc.template, kinds[index] ?? "single", ratio, inputs.brand, frameContent(doc, inputs, index));
-  return applyFrameEdits(scene, doc.frames[frameKey(index, ratio)], inputs.brand.colors);
+  return { ...applyFrameEdits(scene, doc.frames[frameKey(index, ratio)], inputs.brand.colors), language: inputs.post.language };
 }

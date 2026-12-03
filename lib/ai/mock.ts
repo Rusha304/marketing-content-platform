@@ -139,13 +139,14 @@ export function mockExtractFacts(chunks: { ordinal: number; content: string }[])
         confidence: 0.9,
       });
     }
-    for (const m of content.matchAll(/(\d{1,2}(?:\.\d+)?)\s?%\s*(?:off|discount|할인)?/gi)) {
+    // 20%, 12.5%, and 12,5 % as Spanish writes it.
+    for (const m of content.matchAll(/(?<![\d.,])(\d{1,2}(?:[.,]\d+)?)\s?%\s*(?:off|discount|할인)?/gi)) {
       facts.push({
         ...base,
         subject: subjectBefore(content, m.index),
         attribute: "discount",
         valueText: m[0].trim(),
-        valueNumber: Number(m[1]),
+        valueNumber: Number(m[1]!.replace(",", ".")),
         confidence: 0.85,
       });
     }
@@ -153,18 +154,23 @@ export function mockExtractFacts(chunks: { ordinal: number; content: string }[])
     for (const m of content.matchAll(/(?<![\d.])(\d(?:\.\d)?)\s?折/g)) {
       facts.push({ ...base, subject: subjectBefore(content, m.index), attribute: "discount", valueText: m[0], valueNumber: Math.round((10 - Number(m[1])) * 100) / 10, confidence: 0.85 });
     }
-    for (const m of content.matchAll(/(?<![\d.])(\d)\s?割(?:引き?|オフ)?/g)) {
+    // Only with 引 or オフ: お客様の8割 is 80% of customers, not a discount.
+    for (const m of content.matchAll(/(?<![\d.])(\d)\s?割(?:引き?|オフ)/g)) {
       facts.push({ ...base, subject: subjectBefore(content, m.index), attribute: "discount", valueText: m[0], valueNumber: Number(m[1]) * 10, confidence: 0.85 });
     }
     for (const date of findDates(content)) {
       const context = content.slice(Math.max(0, date.index - 40), date.index).toLowerCase();
-      const attribute = /(until|ends?|through|expires?|까지|마감|종료|hasta|termina|まで|迄|截止|为止|तक)/i.test(
-        context + content.slice(date.index + date.text.length, date.index + date.text.length + 12),
-      )
-        ? "promo_end_date"
-        : /(from|starts?|begins?|부터|시작|desde|から|より|起|से)/i.test(context)
-          ? "promo_start_date"
-          : "other";
+      const after = content.slice(date.index + date.text.length, date.index + date.text.length + 12);
+      // Korean, Japanese, Chinese and Hindi mark a date after it (4月1日から, 3월 31일까지, 31 मार्च तक);
+      // the word right after the date decides, so 4月1日から4月30日まで starts on the 1st.
+      const startsAfter = /^\s?(부터|から|より|起|से)/.test(after);
+      const endsAfter = /^\s?(까지|마감|종료|まで|迄|截止|为止|止|तक)/.test(after);
+      const attribute =
+        !startsAfter && (endsAfter || /(until|ends?|through|expires?|마감|종료|hasta|termina|截止)/i.test(context))
+          ? "promo_end_date"
+          : startsAfter || /(from|starts?|begins?|시작|desde)/i.test(context)
+            ? "promo_start_date"
+            : "other";
       facts.push({
         ...base,
         subject: subjectBefore(content, date.index),

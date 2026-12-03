@@ -79,6 +79,8 @@ const CLOSING = new Set([
   ..."。、，．！？）」』】〕〉》｝］：；々ゝゞヽヾ…‥,.!?)]}:;",
   ..."ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶㇰㇱㇲㇳㇴㇵㇶㇷㇸㇹㇺㇻㇼㇽㇾㇿーｰ",
   ..."”’»％‰℃°।॥",
+  // Wave dashes, hyphens and middle dots (4月1日〜4月30日, ヨガ・ピラティス), and doubled marks.
+  ..."〜～゠‐–・･‼⁇⁈⁉",
 ]);
 /** Never ends a line. */
 const OPENING = new Set([..."（「『【〔〈《｛［([{“‘«"]);

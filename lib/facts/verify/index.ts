@@ -72,6 +72,8 @@ function read(original: string, options: ReadOptions = {}): Claim[] {
   const saved = { ...reading };
   reading.dayFirst = writesDayFirst(options.language);
   reading.thousandMil = /^es\b/i.test(options.language ?? "");
+  // Spanish writes 39.000 KRW and 12,5 %: a dot between thousands, a comma before decimals.
+  reading.decimalComma = /^es\b/i.test(options.language ?? "");
   try {
     return readAs(original);
   } finally {

@@ -29,11 +29,15 @@ const ZH_CTA_FORMAL: Record<DesiredAction, string> = {
 
 const stop = (text: string) => sentence(text, "。");
 
-/** 20% off is 8折: the tenths of the price paid, to two decimals. */
+/**
+ * 20% off is 8折, 15% off 8.5折: the tenths of the price paid. A discount
+ * that needs more than that (33.33% off) is written as a percent instead,
+ * since 6.67折 would read back as 33.3%.
+ */
 export function zhe(percent: number): string | null {
-  const paid = Math.round((100 - percent) * 100) / 1000;
-  if (!(paid > 0 && paid < 10)) return null;
-  return `${Number(paid.toFixed(2))}折`;
+  const paid = (100 - percent) / 10;
+  if (!(paid > 0 && paid < 10) || Math.abs(paid * 10 - Math.round(paid * 10)) > 1e-9) return null;
+  return `${Math.round(paid * 10) / 10}折`;
 }
 
 export const ZH: Words = {

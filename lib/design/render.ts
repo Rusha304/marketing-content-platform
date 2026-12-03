@@ -43,7 +43,7 @@ export function prepareScene(scene: Scene, measure: Measure, sample?: SampleImag
       layer.text,
       { width: layer.width * width, height: layer.height * height },
       {
-        family: fontStack(layer.style.font, layer.text),
+        family: fontStack(layer.style.font, layer.text, scene.language),
         weight: fontWeight(layer.style.font, layer.style.weight),
         size: layer.style.size * width,
         minSize: Math.min(layer.style.minSize, layer.style.size) * width,
@@ -73,7 +73,7 @@ function hugText(scene: Scene, fits: Record<string, FitResult>, measure: Measure
     const text = texts.get(layer.scrimFor);
     const fit = text ? fits[text.id] : undefined;
     if (!text || !fit || fit.lines.length === 0) return layer;
-    const font = { family: fontStack(text.style.font, text.text), weight: fontWeight(text.style.font, text.style.weight), size: fit.size };
+    const font = { family: fontStack(text.style.font, text.text, scene.language), weight: fontWeight(text.style.font, text.style.weight), size: fit.size };
     const widest = Math.min(text.width * width, Math.max(...fit.lines.map((line) => measure(line, font))));
     const boxX = text.x * width;
     const boxW = text.width * width;
@@ -180,7 +180,7 @@ function imageSpec(layer: ImageLayer | LogoLayer, image: HTMLImageElement | Imag
   return { kind: "image", id: layer.id, attrs: { ...containBox(natural, area, align), image } };
 }
 
-function textSpec(layer: TextLayer, fit: FitResult, area: Box): NodeSpec {
+function textSpec(layer: TextLayer, fit: FitResult, area: Box, language?: string): NodeSpec {
   const free = Math.max(0, area.height - fit.height);
   const offset = layer.style.verticalAlign === "middle" ? free / 2 : layer.style.verticalAlign === "bottom" ? free : 0;
   return {
@@ -192,7 +192,7 @@ function textSpec(layer: TextLayer, fit: FitResult, area: Box): NodeSpec {
       // No height: Konva would drop a last line that rounding puts a hair outside it.
       width: area.width,
       text: fit.lines.join("\n"),
-      fontFamily: fontStack(layer.style.font, layer.text),
+      fontFamily: fontStack(layer.style.font, layer.text, language),
       fontStyle: String(fontWeight(layer.style.font, layer.style.weight)),
       fontSize: fit.size,
       lineHeight: layer.style.lineHeight,
@@ -236,7 +236,7 @@ export function nodeSpecs(prepared: PreparedScene, images: SceneImages): NodeSpe
         break;
       case "text": {
         const fit = prepared.text[layer.id];
-        if (fit && fit.lines.length > 0) specs.push(textSpec(layer, fit, area));
+        if (fit && fit.lines.length > 0) specs.push(textSpec(layer, fit, area, prepared.scene.language));
         break;
       }
     }

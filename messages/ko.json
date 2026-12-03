@@ -664,7 +664,8 @@
       },
       "sourcesLimit": "준비된 자료가 50개보다 많습니다. 50개까지 골라 주세요.",
       "languagesLimit": "캠페인 하나에 언어는 최대 {max}개입니다. 언어마다 따로 쓰므로 AI 작성 호출을 한 번씩 씁니다.",
-      "languagesFull": "언어를 {max}개 골랐습니다. 다른 언어를 고르려면 하나를 빼세요."
+      "languagesFull": "언어를 {count, number}개 골랐습니다. 다른 언어를 고르려면 하나를 빼세요.",
+      "languagesOver": "언어를 {count, number}개 골랐습니다. {max, number}개 이내가 되도록 {over, number}개를 빼세요."
     },
     "page": {
       "back": "모든 캠페인",

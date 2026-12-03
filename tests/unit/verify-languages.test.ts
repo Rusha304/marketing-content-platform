@@ -95,6 +95,25 @@ describe("money", () => {
     expect(unbacked("₹499", [fact({ attribute: "price", valueText: "$499", valueNumber: 499, currency: "USD" })], "hi")).toEqual(["₹499"]);
   });
 
+  it("reads an amount with a currency code the Spanish way in Spanish copy only", () => {
+    const won = fact({ attribute: "price", valueText: "₩39,000", valueNumber: 39000, currency: "KRW" });
+    expect(unbacked("39.000 KRW", [won], "es")).toEqual([]);
+    expect(unbacked("129.999,50 INR", [fact({ attribute: "price", valueText: "₹129,999.50", valueNumber: 129999.5, currency: "INR" })], "es")).toEqual([]);
+    // In English 1.500 USD is a dollar and a half.
+    expect(unbacked("1.500 USD", [fact({ attribute: "price", valueText: "$1.50", valueNumber: 1.5, currency: "USD" })], "en")).toEqual([]);
+  });
+
+  it("reads a decimal comma before a percent as one number", () => {
+    const five = fact({ attribute: "discount", valueText: "5% off", valueNumber: 5 });
+    expect(unbacked("12,5 % de descuento", [five], "es")).toEqual(["12,5 %"]);
+    expect(unbacked("12,5 % de descuento", [fact({ attribute: "discount", valueText: "12.5% off", valueNumber: 12.5 })], "es")).toEqual([]);
+  });
+
+  it("ends a link at the danda", () => {
+    const terms = fact({ attribute: "other", subject: "Details", valueText: "see https://example.test/terms" });
+    expect(unbacked("विवरण: https://example.test/terms।", [terms], "hi")).toEqual([]);
+  });
+
   it("reads a Spanish thousands dot as thousands only beside a currency", () => {
     expect(claims("1.299 €", "es")).toEqual(["amount:1.299 €"]);
     expect(unbacked("1.299 €", [fact({ attribute: "price", valueText: "€1.30", valueNumber: 1.299, currency: "EUR" })], "es")).toEqual(["1.299 €"]);

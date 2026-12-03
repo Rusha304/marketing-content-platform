@@ -20,11 +20,23 @@ const measure: Measure = (text, font) => {
 };
 const font: FitFont = { family: "Test", weight: 400, size: 10 };
 
-const NEVER_FIRST = /^[。、，．！？）」』】ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶーｰ”।॥%％]/u;
+const NEVER_FIRST = /^[。、，．！？）」』】ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶーｰ”।॥%％〜～・･]/u;
 
 describe("Japanese lines", () => {
   const text = "春の特別キャンペーンです。ご予約はお早めにどうぞ。ちょっとしたプレゼントもご用意しています。";
   it.each([40, 50, 60, 70, 80, 90, 110])("at %i px never start with closing punctuation, a small kana or ー", (width) => {
+    const lines = breakLines(text, width, font, measure);
+    expect(lines.join("")).toBe(text);
+    for (const line of lines.slice(1)) expect(line).not.toMatch(NEVER_FIRST);
+  });
+});
+
+describe("Japanese date ranges and lists", () => {
+  it.each([
+    ["3月1日〜3月31日", 35],
+    ["春の新メニュー登場。4月1日〜4月30日まで、ヨガ・ピラティス体験を実施中です。", 50],
+    ["ヨガ・ピラティス・ストレッチ体験", 75],
+  ])("%s at %i px never starts a line with 〜 or ・", (text, width) => {
     const lines = breakLines(text, width, font, measure);
     expect(lines.join("")).toBe(text);
     for (const line of lines.slice(1)) expect(line).not.toMatch(NEVER_FIRST);
@@ -72,6 +84,12 @@ describe("fonts for each script", () => {
     expect(scriptFallback("新登場", "ja")).toEqual({ family: "Noto Sans JP", first: true });
     expect(fontStack("black-han-sans", "春のセール")).toBe('"Noto Sans JP", "Black Han Sans", sans-serif');
     expect(fontStack("nanum-myeongjo", "春季特惠")).toBe('"Noto Sans SC", "Nanum Myeongjo", serif');
+  });
+
+  it("draws a Japanese post's kanji-only text in the Japanese face", () => {
+    expect(fontStack("noto-sans-kr", "期間限定")).toBe('"Noto Sans SC", "Noto Sans KR", sans-serif');
+    expect(fontStack("noto-sans-kr", "期間限定", "ja")).toBe('"Noto Sans JP", "Noto Sans KR", sans-serif');
+    expect(fontStack("noto-sans-kr", "全品半額", "ja-JP")).toBe('"Noto Sans JP", "Noto Sans KR", sans-serif');
   });
 
   it("falls back to Noto Sans Devanagari after the kit's font", () => {

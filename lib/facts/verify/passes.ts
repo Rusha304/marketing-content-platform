@@ -278,6 +278,8 @@ export const PASSES: Pass[] = [
     claim: (m) => amount(number(m[1]!), SYMBOLS[m[2]!]),
   },
 
+  // 12,5 %: a decimal comma before a percent.
+  ...es.esPercents,
   // Discounts as Chinese and Japanese write them: 8折 (20% off), 2割引, 百分之二十.
   ...zh.zhPercents,
   ...ja.jaPercents,

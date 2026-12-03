@@ -167,8 +167,9 @@ more languages. A GET form picks two or three languages and a channel, so
 each comparison has an address. One card per language: the copy marked with
 its `lang`, then "Measured in the copy" (numbers only, with the words the
 register was read from), then "Why it reads this way". Columns stack on
-phones. The fact table keeps a minimum width and scrolls sideways inside its
-card rather than breaking a price across lines.
+phones. The fact table keeps a minimum width and scrolls sideways inside a
+focusable region (so the keyboard can scroll it) rather than breaking a
+price across lines.
 
 **Toasts.** One `<Toaster />` in the root layout. For completions, failures
 with a next step, and undo. Never for validation or progress.

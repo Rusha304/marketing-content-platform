@@ -1528,3 +1528,33 @@ per view, and figures it could invent); storing the measures (they are
 cheap to compute from the copy and would go stale on every edit);
 right-to-left languages (none of the six; the layout would need logical
 properties throughout first).
+
+### After the review
+
+- Spanish copy writes amounts in currencies it has no symbol for with the
+  code ("39.000 KRW"); the check read that as 39 won. A number written the
+  Spanish way before a currency code is now read so in Spanish copy only
+  (in English, 1.500 USD stays a dollar and a half). "12,5 %" is one
+  percentage in any language, so a 5% fact can no longer back it, and the
+  offline extractor reads it as 12.5.
+- A link followed by a danda ("…/terms।") ends at the danda.
+- The offline extractor reads 割 as a discount only with 引 or オフ
+  (お客様の8割 is 80% of customers), and tells a start date from an end
+  date by the word right after it (4月1日から, 3월 1일부터, 1 मार्च से).
+- The offline writer writes 折 only when it reads back exactly (33.33% off
+  stays a percentage). Languages it writes with English sentences get no
+  notes rather than English's, and English's register is casual, as its
+  copy reads.
+- Graphics take the post's language from the scene, so a Japanese post's
+  kanji-only headline (期間限定) is drawn in Noto Sans JP, not SC. Lines
+  never start with 〜, ・ or a doubled mark either.
+- The comparison counts emoji as a reader sees them (one per family or
+  flag, none for ™ or ®), reads Korean endings followed by an emoji or "~",
+  no longer takes "compra" and "reserva" for tú imperatives, and reads
+  Hindi markers as whole words (करोड़ is not करो). Placeholders show as
+  chips, a language named twice in the address is one column, and the fact
+  table can be scrolled from the keyboard.
+- Japanese and Chinese inside the Korean interface break between
+  characters again (keep-all no longer carries over).
+- The form shows how many languages are chosen and, when typed tags go
+  past five, how many to remove.

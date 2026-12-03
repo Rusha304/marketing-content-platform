@@ -55,6 +55,25 @@ describe("reading facts", () => {
     );
   });
 
+  it("reads 割 as a discount only with 引 or オフ", () => {
+    expect(read("お客様の8割が満足。")).toEqual([]);
+    expect(read("全品2割引。")).toEqual(expect.arrayContaining([expect.objectContaining({ attribute: "discount", valueNumber: 20 })]));
+  });
+
+  it("reads a Spanish decimal comma before a percent", () => {
+    expect(read("Primavera: 12,5 % de descuento en todo.")).toEqual([
+      expect.objectContaining({ attribute: "discount", valueText: "12,5 %", valueNumber: 12.5 }),
+    ]);
+  });
+
+  it("tells a start date from an end date by the word right after it", () => {
+    const roles = (text: string) => read(text).map((f) => `${f.attribute}:${f.valueDate}`);
+    expect(roles("2027年4月1日から2027年4月30日まで。")).toEqual(["promo_start_date:2027-04-01", "promo_end_date:2027-04-30"]);
+    expect(roles("2027년 3월 1일부터 2027년 3월 31일까지")).toEqual(["promo_start_date:2027-03-01", "promo_end_date:2027-03-31"]);
+    expect(roles("1 मार्च 2027 से 31 मार्च 2027 तक")).toEqual(["promo_start_date:2027-03-01", "promo_end_date:2027-03-31"]);
+    expect(roles("From March 1, 2027 until March 31, 2027")).toEqual(["promo_start_date:2027-03-01", "promo_end_date:2027-03-31"]);
+  });
+
   it("finds facts the rule-based second reading agrees with", () => {
     for (const text of ["Primavera: 20 % de descuento hasta el 31 de octubre de 2027.", "春のセール：2割引。", "春季特惠：8折。", "वसंत ऑफ़र: 20% की छूट।"]) {
       for (const found of mockExtractFacts([{ ordinal: 0, content: text }])) {

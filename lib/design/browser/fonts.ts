@@ -20,7 +20,7 @@ export async function loadSceneFonts(scene: Scene, timeoutMs = 4000): Promise<vo
   for (const layer of scene.layers) {
     if (layer.type !== "text" || !layer.text.trim()) continue;
     const { font: key, weight } = layer.style;
-    const font = `${fontWeight(key, weight)} 32px ${fontStack(key, layer.text)}`;
+    const font = `${fontWeight(key, weight)} 32px ${fontStack(key, layer.text, scene.language)}`;
     const text = layer.text + ELLIPSIS;
     requests.set(`${font}\u0000${text}`, { font, text });
   }

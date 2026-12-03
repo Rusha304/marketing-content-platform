@@ -121,6 +121,11 @@ describe("frame content", () => {
     expect(layer(composeScene(doc, inputs(), 0, "1:1"), "subhead")).toBeUndefined();
   });
 
+  it("carries the post's language, so its text is drawn in that script's face", () => {
+    const scene = composeScene(defaultDesign("announcement"), inputs(), 0, "1:1");
+    expect(scene.language).toBe(inputs().post.language);
+  });
+
   it("shows placeholders in typed text, post text and slides", () => {
     const doc = setText(defaultDesign("announcement"), 0, "cta", "Book by {{confirm:promo_end_date}}");
     expect(frameContent(doc, inputs({ headline: "Sale ends {{confirm:promo_end_date}}" }), 0)).toMatchObject({

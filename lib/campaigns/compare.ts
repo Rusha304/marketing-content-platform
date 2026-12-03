@@ -32,7 +32,10 @@ export interface PostMeasures {
   formality: { level: Formality; signals: string[] };
 }
 
-const EMOJI = /\p{Extended_Pictographic}/gu;
+// An emoji as a reader counts it: one per grapheme, so a family or a flag is one and ™ or ® is none.
+const EMOJI = /\p{Emoji_Presentation}|\p{Extended_Pictographic}\u{FE0F}|\p{Regional_Indicator}{2}|\u{20E3}/u;
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+const emojiCount = (text: string) => [...graphemes.segment(text)].filter(({ segment }) => EMOJI.test(segment)).length;
 
 /** Sentences as the language's own rules split them, placeholders and blank lines left out. */
 function sentenceCount(text: string, language: string): number {
@@ -49,15 +52,21 @@ function sentenceCount(text: string, language: string): number {
   return count;
 }
 
+// A Devanagari letter or mark; the danda (।) and digits end a word.
+const DEVANAGARI_LETTER = String.raw`(?:(?=\p{Script=Devanagari})[\p{L}\p{M}])`;
+/** Whole Hindi words: करोड़ (crore) is not करो, and आपूर्ति (supply) is not आप. */
+const hindiWords = (words: string) => new RegExp(String.raw`(?<!${DEVANAGARI_LETTER})(?:${words})(?!${DEVANAGARI_LETTER})`, "gu");
+
 /** What marks a register in each language: the words found are shown as the reason. */
 const REGISTERS: Record<string, { level: Formality; markers: RegExp }[]> = {
   en: [
     { level: "formal", markers: /\b(?:we are pleased|cordially|kindly|please|we look forward|enquiries|reserve your)\b/gi },
     { level: "casual", markers: /\b(?:don't|you're|we're|it's|let's|can't|won't)\b|!/gi },
   ],
+  // An ending is followed by anything but Hangul: punctuation, a space, an emoji or "~".
   ko: [
-    { level: "formal", markers: /(?:니다|십시오|습니까)(?=[.!?\s]|$)/gm },
-    { level: "polite", markers: /요(?=[.!?\s]|$)/gm },
+    { level: "formal", markers: /(?:니다|십시오|습니까)(?!\p{Script=Hangul})/gu },
+    { level: "polite", markers: /요(?!\p{Script=Hangul})/gu },
   ],
   // Accented letters are not \w, so words are bounded by letters, not \b.
   es: [
@@ -65,7 +74,8 @@ const REGISTERS: Record<string, { level: Formality; markers: RegExp }[]> = {
       level: "formal",
       markers: /(?<![A-Za-záéíóúüñ])(?:usted(?:es)?|le invitamos|le esperamos|le presentamos|póngase|reserve|solicite|descubra|regístrese|haga)(?![A-Za-záéíóúüñ])/gi,
     },
-    { level: "casual", markers: /(?<![A-Za-záéíóúüñ])(?:tú|te|tu|tus|ven|reserva|escríbenos|regístrate|pide|compra|conoce)(?![A-Za-záéíóúüñ])/gi },
+    // Not "reserva" or "compra": in offers they are more often the nouns (su reserva, su primera compra).
+    { level: "casual", markers: /(?<![A-Za-záéíóúüñ])(?:tú|te|tu|tus|ven|escríbenos|regístrate|pide|conoce)(?![A-Za-záéíóúüñ])/gi },
   ],
   ja: [
     { level: "formal", markers: /いたします|ございます|申し上げ|承って|おります|くださいませ/g },
@@ -75,9 +85,9 @@ const REGISTERS: Record<string, { level: Formality; markers: RegExp }[]> = {
     { level: "formal", markers: /您|敬请|诚邀|恭候|垂询|谨/g },
   ],
   hi: [
-    { level: "formal", markers: /कृपया|सादर|सहर्ष|प्रसन्नता|आमंत्रित/g },
-    { level: "polite", markers: /आप|करें|आएँ|आएं|मिलिए|जानें|देखें|चूकें|पाएँ|पाएं/g },
-    { level: "casual", markers: /तुम|करो/g },
+    { level: "formal", markers: hindiWords("कृपया|सादर|सहर्ष|प्रसन्नता|आमंत्रित") },
+    { level: "polite", markers: hindiWords("आप(?:का|की|के|को|से|ने)?|करें|आएँ|आएं|मिलिए|जानें|देखें|चूकें|पाएँ|पाएं") },
+    { level: "casual", markers: hindiWords("तुम(?:्हारा|्हारी|्हारे|्हें)?|करो") },
   ],
 };
 
@@ -99,7 +109,7 @@ export function measurePost(post: ComparedPost, limits: ChannelLimits): PostMeas
     length: measure(composeText(post), limits.graphemes),
     max: limits.maxLength,
     sentences: sentenceCount(post.caption, post.language),
-    emoji: [...post.caption.matchAll(EMOJI)].length,
+    emoji: emojiCount(post.caption),
     hashtags: post.hashtags.length,
     formality: formalityOf(post.caption, post.language),
   };

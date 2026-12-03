@@ -2,6 +2,7 @@ import { ArrowLeftIcon } from "lucide-react";
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { CampaignViews } from "@/components/campaigns/campaign-views";
+import { CopyText } from "@/components/campaigns/copy-text";
 import { buttonVariants } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import type { Formality } from "@/lib/ai/schemas";
@@ -52,7 +53,8 @@ export default async function CampaignLanguagesPage({ params, searchParams }: Pa
       return tag;
     }
   };
-  const picked = ([] as string[]).concat(query.languages ?? []).filter((tag) => campaign.languages.includes(tag));
+  // Each language once, however often the address names it.
+  const picked = [...new Set(([] as string[]).concat(query.languages ?? []))].filter((tag) => campaign.languages.includes(tag));
   const languages = (picked.length >= 2 ? picked : campaign.languages).slice(0, MAX_COLUMNS);
   const channel: Channel = CHANNELS.find((value) => value === query.channel && campaign.channels.includes(value)) ?? campaign.channels[0]!;
   const shown = posts.filter((post) => post.channel === channel && languages.includes(post.language)) satisfies ComparedPost[];
@@ -134,10 +136,8 @@ export default async function CampaignLanguagesPage({ params, searchParams }: Pa
                   </h2>
                   {post ? (
                     <div lang={language} className="flex flex-col gap-2 text-sm leading-relaxed">
-                      <p className="font-medium [overflow-wrap:anywhere]">{post.headline}</p>
-                      <p className="whitespace-pre-line [overflow-wrap:anywhere]" data-testid="compare-caption">
-                        {post.caption}
-                      </p>
+                      <CopyText text={post.headline} className="font-medium [overflow-wrap:anywhere]" />
+                      <CopyText text={post.caption} className="whitespace-pre-line [overflow-wrap:anywhere]" testId="compare-caption" />
                       {post.hashtags.length > 0 && (
                         <p className="text-muted-foreground [overflow-wrap:anywhere]">{post.hashtags.map((tag) => `#${tag}`).join(" ")}</p>
                       )}
@@ -205,7 +205,13 @@ export default async function CampaignLanguagesPage({ params, searchParams }: Pa
                 </h2>
                 <p className="max-w-2xl text-sm text-muted-foreground">{t("languages.facts.description")}</p>
               </div>
-              <div className="overflow-x-auto rounded-xl border bg-card">
+              {/* Focusable, so the table can be scrolled sideways from the keyboard on a phone. */}
+              <div
+                role="region"
+                aria-labelledby="fact-forms-title"
+                tabIndex={0}
+                className="overflow-x-auto rounded-xl border bg-card outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              >
                 <table className="w-full min-w-[32rem] text-sm" data-testid="fact-forms">
                   <caption className="sr-only">{t("languages.facts.title")}</caption>
                   <thead>

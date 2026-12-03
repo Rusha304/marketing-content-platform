@@ -144,8 +144,8 @@ export const URL_REST = String.raw`(?:${URL_CHAR}*${URL_END})?`;
 /** Where a run of text ends: a space, the end, or what an earlier pass already read. */
 const BOUNDARY = String.raw`(?=[\s]|$)`;
 // What may follow a link with no space: a possessive, a particle in another script
-// ("example.com에서"), then closing punctuation or emoji.
-const AFTER_LINK = String.raw`(?:['’]s)?(?:(?![A-Za-z])[\p{L}\p{M}])*[.,!?;:…)\]}"'’”»」』〉》】、\p{Extended_Pictographic}\u{FE0F}\u{200D}\u{1F3FB}-\u{1F3FF}]*`;
+// ("example.com에서"), then closing punctuation (the danda too) or emoji.
+const AFTER_LINK = String.raw`(?:['’]s)?(?:(?![A-Za-z])[\p{L}\p{M}])*[.,!?;:…)\]}"'’”»」』〉》】、।॥\p{Extended_Pictographic}\u{FE0F}\u{200D}\u{1F3FB}-\u{1F3FF}]*`;
 // Anything else glued on (a lookalike slash, an "@", another host) may be read as part of the link
 // by a browser, so the whole run is the claim and is parsed as one link.
 export const LINK_END = String.raw`(?:(?=${AFTER_LINK}${BOUNDARY})|[^\s]+)`;
@@ -559,7 +559,7 @@ export const RANGE = String.raw`(?:[-–—]|[^\S\n]*[~〜][^\S\n]*|[^\S\n]+to[^
  * for the length of one reading (reading is synchronous), so the few passes
  * that depend on it need no other way in.
  */
-export const reading = { dayFirst: false, thousandMil: false };
+export const reading = { dayFirst: false, thousandMil: false, decimalComma: false };
 
 /**
  * Whether numeric dates are written day first ("31/3", and "3/4" is the 3rd

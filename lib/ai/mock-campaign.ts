@@ -168,7 +168,7 @@ export function mockDraftCampaign(input: DraftInput): CampaignDraft {
     brief: briefFor(context),
     posts: draftPosts(context),
     missing: unique(input.missing).map((field) => ({ field, reason: context.words.reason[field] })),
-    adaptation: mockAdaptation(input.language),
+    adaptation: mockAdaptation(input.language) ?? undefined,
   };
 }
 
@@ -179,7 +179,7 @@ export function mockDraftCampaign(input: DraftInput): CampaignDraft {
  * writer has nothing to take from it.
  */
 export function mockTranscreate(input: DraftInput & { brief: CampaignDraft["brief"] }): Transcreation {
-  return { posts: draftPosts(contextFor(input)), adaptation: mockAdaptation(input.language) };
+  return { posts: draftPosts(contextFor(input)), adaptation: mockAdaptation(input.language) ?? undefined };
 }
 
 /**

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { mockDraftCampaign, mockRewrite, type ChannelLimits, type DraftInput } from "@/lib/ai/mock-campaign";
 import { wordsFor } from "@/lib/ai/mock-words";
+import { mockAdaptation } from "@/lib/ai/mock-words/notes";
+import { zhe } from "@/lib/ai/mock-words/zh";
 import { CampaignDraft } from "@/lib/ai/schemas";
 import { CHANNELS, type Channel, type FactValue } from "@/lib/campaigns/model";
 import { placeholder } from "@/lib/facts/placeholders";
@@ -146,5 +148,54 @@ describe("formal rewrites in every language", () => {
     const { post: formal } = mockRewrite({ ...input(language), post, instruction: "more formal" });
     expect(formal.claims.map((claim) => claim.factId).sort()).toEqual(post.claims.map((claim) => claim.factId).sort());
     expect(formal.caption).not.toBe(post.caption);
+  });
+});
+
+describe("every currency and discount the writer may meet, in every language", () => {
+  // Any currency a source may give, the discounts 折 cannot write exactly, and a detail that ends in a link.
+  const CURRENCIES = [
+    ["KRW", 39000],
+    ["INR", 129999],
+    ["GBP", 49.5],
+    ["CNY", 1299],
+    ["JPY", 1299],
+    ["EUR", 12999.99],
+    ["USD", 49],
+  ] as const;
+  const DISCOUNTS = [20, 15, 12.5, 33.33, 50];
+  const LINK = fact(30, { subject: "Details", attribute: "other", valueText: "see https://example.test/terms" });
+
+  it.each(LANGUAGES)("%s passes the claim check with only the facts it cites", (language) => {
+    for (const [currency, valueNumber] of CURRENCIES) {
+      for (const percent of DISCOUNTS) {
+        const price = fact(20, { subject: "Pro plan", attribute: "price", valueText: `${valueNumber} ${currency}`, valueNumber, currency });
+        const discount = fact(21, { attribute: "discount", valueText: `${percent}% off`, valueNumber: percent });
+        const facts = [price, discount, END, LINK];
+        const draft = mockDraftCampaign(input(language, { facts }));
+        for (const post of draft.posts) {
+          const cited = new Set(post.claims.map((claim) => claim.factId));
+          const fields = [
+            { field: "caption" as const, text: post.caption.replaceAll(placeholder("terms"), " ") },
+            ...(post.slides ?? []).map((slide) => ({ field: "slide" as const, text: `${slide.headline}\n${slide.body ?? ""}`.replaceAll(placeholder("terms"), " ") })),
+          ];
+          const known = { facts: facts.filter((f) => cited.has(f.id)), texts: ["https://example.test/book", "Spring Sale"] };
+          expect([currency, percent, unmatchedClaims(fields, known, { language }).map((claim) => claim.text)]).toEqual([currency, percent, []]);
+        }
+      }
+    }
+  });
+});
+
+describe("notes on how each language was written", () => {
+  it("are kept only for the languages the offline writer writes natively", () => {
+    expect(mockAdaptation("ja")?.notes.map((note) => note.template)).toContain("ja.formality");
+    expect(mockAdaptation("en")?.formality).toBe("casual");
+    // French is written with English sentences: no table describes it.
+    expect(mockAdaptation("fr")).toBeNull();
+    expect(mockAdaptation("zh-Hant")).toBeNull();
+  });
+
+  it("write a discount as 折 only when it reads back exactly", () => {
+    expect([zhe(20), zhe(15), zhe(12.5), zhe(33.33), zhe(100)]).toEqual(["8折", "8.5折", null, null, null]);
   });
 });
