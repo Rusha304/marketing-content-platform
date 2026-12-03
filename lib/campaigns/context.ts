@@ -180,7 +180,7 @@ export async function savedContext(db: ServiceClient, campaign: CampaignRow): Pr
       .eq("campaign_id", campaign.id)
       .eq("status", "confirmed"),
     chunkIds.length
-      ? db.from("source_chunks").select("id, source_id, page, content").in("id", chunkIds)
+      ? db.from("source_chunks").select("id, source_id, page, content").in("id", chunkIds).eq("quarantined", false)
       : Promise.resolve({ data: [], error: null }),
     surroundings(db, campaign),
     db

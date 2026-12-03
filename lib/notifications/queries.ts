@@ -19,6 +19,8 @@ export interface NotificationItem {
   actorEmail: string | null;
   post: { id: string; channel: Enums["channel"]; language: string } | null;
   campaign: { id: string; name: string } | null;
+  /** For a security alert: what happened (owners only can read it). */
+  security: { kind: Enums["security_event_kind"] } | null;
 }
 
 export interface NotificationPage {
@@ -69,7 +71,7 @@ export async function listNotifications(workspace: string, requestedPage = 1): P
 
   const { data, error } = await supabase
     .from("notifications")
-    .select("id, kind, read_at, created_at, actor_id, campaign_id, post_variant_id")
+    .select("id, kind, read_at, created_at, actor_id, campaign_id, post_variant_id, security_event_id")
     .eq("workspace_id", workspace)
     .eq("user_id", user.id)
     .order("created_at", { ascending: false })
@@ -82,7 +84,8 @@ export async function listNotifications(workspace: string, requestedPage = 1): P
   const postIds = unique(data.map((row) => row.post_variant_id));
   const campaignIds = unique(data.map((row) => row.campaign_id));
   const actorIds = unique(data.map((row) => row.actor_id));
-  const [posts, campaigns, emails] = await Promise.all([
+  const eventIds = unique(data.map((row) => row.security_event_id));
+  const [posts, campaigns, emails, events] = await Promise.all([
     postIds.length > 0
       ? supabase.from("post_variants").select("id, channel, language").eq("workspace_id", workspace).in("id", postIds)
       : null,
@@ -90,12 +93,14 @@ export async function listNotifications(workspace: string, requestedPage = 1): P
       ? supabase.from("campaigns").select("id, name").eq("workspace_id", workspace).in("id", campaignIds)
       : null,
     actorIds.length > 0 ? supabase.rpc("member_emails", { ws: workspace, users: actorIds }) : null,
+    eventIds.length > 0 ? supabase.from("security_events").select("id, kind").eq("workspace_id", workspace).in("id", eventIds) : null,
   ]);
   if (posts?.error || campaigns?.error || emails?.error) throw new Error("Could not load notification details");
 
   const postById = new Map((posts?.data ?? []).map((post) => [post.id, post]));
   const campaignById = new Map((campaigns?.data ?? []).map((campaign) => [campaign.id, campaign]));
   const emailById = new Map((emails?.data ?? []).map((row) => [row.user_id, row.email]));
+  const eventById = new Map((events?.data ?? []).map((event) => [event.id, event]));
 
   return {
     items: data.map((row) => ({
@@ -106,6 +111,7 @@ export async function listNotifications(workspace: string, requestedPage = 1): P
       actorEmail: (row.actor_id && emailById.get(row.actor_id)) || null,
       post: (row.post_variant_id && postById.get(row.post_variant_id)) || null,
       campaign: (row.campaign_id && campaignById.get(row.campaign_id)) || null,
+      security: row.security_event_id && eventById.has(row.security_event_id) ? { kind: eventById.get(row.security_event_id)!.kind } : null,
     })),
     total,
     page,

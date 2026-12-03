@@ -130,7 +130,7 @@ export default async function CalendarPage({
   return (
     <>
       <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">{t("title")}</h1>
+        <h1 className="text-2xl font-medium tracking-tight">{t("title")}</h1>
         <p className="text-muted-foreground">{t("description", { timezone })}</p>
         {canEdit && <p className="text-sm text-muted-foreground">{t("move.dragHint")}</p>}
       </div>
@@ -192,7 +192,7 @@ export default async function CalendarPage({
       </form>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold tabular-nums" data-testid="calendar-title">
+        <h2 className="text-lg font-medium tabular-nums" data-testid="calendar-title">
           {title}
         </h2>
         <div className="flex flex-wrap items-center gap-2">

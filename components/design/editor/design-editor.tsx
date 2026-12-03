@@ -343,7 +343,7 @@ export function DesignEditor({
       </Link>
 
       <header className="flex flex-wrap items-center gap-3">
-        <h1 className="min-w-0 flex-1 text-2xl font-semibold tracking-tight">
+        <h1 className="min-w-0 flex-1 text-2xl font-medium tracking-tight">
           {t("title")} · {channels(post.channel)}
         </h1>
         {editable && (
@@ -436,7 +436,7 @@ export function DesignEditor({
               } else if (event.key === "Escape") setSelected(null);
             }}
             className={cn(
-              "relative mx-auto w-full rounded-lg border bg-muted/40 p-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+              "relative mx-auto w-full rounded-lg border bg-muted/40 p-3 outline-none focus-visible:ring-3 focus-visible:ring-ring",
               ratio === "9:16" ? "max-w-sm" : ratio === "4:5" ? "max-w-lg" : "max-w-2xl",
             )}
           >
@@ -552,7 +552,7 @@ export function DesignEditor({
                   <li key={layer.id} className={cn("flex items-center gap-1 px-2 py-1", layer.id === selected && "bg-accent")} data-layer={layer.id}>
                     <button
                       type="button"
-                      className={cn("min-w-0 flex-1 truncate rounded-sm px-1 py-1 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50", hidden && "text-muted-foreground line-through")}
+                      className={cn("min-w-0 flex-1 truncate rounded-sm px-1 py-1 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring", hidden && "text-muted-foreground line-through")}
                       aria-pressed={layer.id === selected}
                       onClick={() => {
                         setSelected(layer.id);
@@ -637,7 +637,7 @@ export function DesignEditor({
                             aria-pressed={ref === pressedColor}
                             title={t(`colors.${ref}`)}
                             onClick={() => commit((value) => setLayerColor(value, current, ratio, selectedLayer.id, ref))}
-                            className="size-8 rounded-md border outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:ring-2 aria-pressed:ring-foreground"
+                            className="size-8 rounded-md border outline-none focus-visible:ring-3 focus-visible:ring-ring aria-pressed:ring-2 aria-pressed:ring-foreground"
                             style={{ background: hex }}
                           />
                         );
@@ -784,7 +784,7 @@ function PlaceFields({
             onKeyDown={(event) => {
               if (event.key === "Enter") apply();
             }}
-            className="h-8 w-full rounded-md border bg-transparent px-2 text-sm tabular-nums outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="h-8 w-full rounded-md border bg-transparent px-2 text-sm tabular-nums outline-none focus-visible:ring-3 focus-visible:ring-ring"
           />
         </div>
       ))}

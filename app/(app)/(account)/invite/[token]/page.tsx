@@ -32,7 +32,7 @@ export default async function InvitePage({ params }: PageProps<"/invite/[token]"
         </>
       ) : (
         <>
-          <h1 className="text-2xl font-semibold tracking-tight">
+          <h1 className="text-2xl font-medium tracking-tight">
             {t("invite.title", { workspace: invitation.workspace_name })}
           </h1>
           <p className="text-muted-foreground">

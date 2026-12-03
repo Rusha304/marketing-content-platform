@@ -29,7 +29,7 @@ export function NotificationBell({ workspace, unread }: { workspace: string; unr
         // The link's name already says the count; this is the picture of it.
         <span
           aria-hidden
-          className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[0.625rem] leading-none font-medium text-primary-foreground tabular-nums"
+          className="absolute -top-1.5 -right-1.5 flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-primary px-1 text-xs leading-none font-medium text-primary-foreground tabular-nums"
         >
           {unread > 9 ? "9+" : unread}
         </span>

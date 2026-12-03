@@ -912,3 +912,78 @@ written, and every card offered the same small "Review" link. Changes:
 - The e2e tests no longer assume `http://localhost:3000`. They follow
   Playwright's base URL, so `BASE_URL=<APP_URL> pnpm test:e2e` can check a
   deployment, which the deploy guide says it can.
+
+## Next phase (M9–M18): owner's product notes
+
+After M8 the owner sent product notes for a second phase:
+- analytics on which content earns views from which audience;
+- strategy comparison and suggestions for what to make next;
+- campaigns adapted to each culture;
+- independent checks on extracted facts before human review;
+- much heavier security;
+- approval rules, so a lower role is refused and the refusal logged;
+- single sign-on with revocation;
+- an interface good enough to show off.
+
+**Analytics moves into scope.** The spec listed "engagement analytics" as out
+of scope; the owner has now asked for it. The owner's decisions:
+- videos are imported with their views from Instagram and Facebook only;
+- the roles stay as they are, with approval rules added on top;
+- sign-in is through Google and Microsoft over free OIDC, plus a local demo
+  identity provider for mock mode;
+- Spanish, Japanese, Chinese (Simplified) and Hindi join English and Korean;
+- disputed facts, and every price, discount and date, wait for a person;
+- the interface gets a fresh premium look.
+
+## M9. Design system, app shell, landing page
+
+**The look follows the owner's two design skills.** The full rules are in
+`docs/design.md`.
+- **Type and colour (taste-skill):** weights 400 and 500 only, nothing under
+  13 px, no violet, hairlines at about 13% of the ink, opaque bars, body text
+  at 7:1.
+- **Motion (Emil Kowalski's skills):** transform and opacity only, exits
+  faster than entrances, and none at all on things used constantly. The
+  command menu doesn't animate, and the sidebar collapses at once rather than
+  animating its width.
+- **Landing page (taste-skill):** a one-screen hero, an 8-word category
+  headline, one filled button per view, and copy free of exclamation marks,
+  em dashes and invented figures.
+
+A first pass broke several of these rules before the skills were re-read.
+The audit fixed them, and the theme test now checks contrast, the violet ban
+and the system-dark block mechanically.
+
+**Fonts.** Geist (sans and mono) from the `geist` package, so builds need no
+network. Korean falls back to the system Korean faces. Brand graphics keep
+their own fonts.
+
+**Theme without a flash.** The choice (light, dark or same as device) is a
+cookie read on the server:
+- **Dark:** the server writes `class="dark"`.
+- **Same as device:** the server writes `data-theme="system"`, and a media
+  query in `globals.css` (with a custom `dark:` variant) applies the dark
+  tokens. No inline script is needed, which also suits the M10 CSP.
+- **Sonner** gets the chosen theme.
+
+**Shell.** shadcn's sidebar (Base UI), collapsible to icons, a sheet on phones,
+remembered in a cookie. Its English strings now come from the message files.
+- **Groups:** Overview, Create, Publish, Workspace. Later milestones add
+  Analytics, Strategies, Facts and Security to them.
+- **Top bar:** breadcrumb, ⌘K command menu (cmdk), notifications, theme and
+  language.
+- **Navigation model:** one list in `components/app/nav.ts`, read by the
+  sidebar, the command menu and the breadcrumb.
+
+**Charts.** Recharts through shadcn's chart component, loaded only by the
+routes that draw charts. Every chart has a one-sentence summary and a "show
+as a table" toggle. Charts don't animate.
+
+**Landing page.** `/` is public, and only `/` (`lib/auth/public-paths.ts`,
+unit tested). Signed-in visitors still go straight to their last workspace.
+The product preview is built from the app's own components with sample
+content, and shows no invented figures.
+
+**Dashboard v1.** Counts of posts in review, ready to publish, due this week
+and published in 30 days; next steps chosen by role; the coming week; a
+weekly publishing chart. M16 and M18 add views and recommendations.

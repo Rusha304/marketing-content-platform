@@ -1,70 +1,41 @@
-import Link from "next/link";
-import { getTranslations } from "next-intl/server";
+import { cookies } from "next/headers";
+import { AppSidebar } from "@/components/app/app-sidebar";
+import { CommandPalette } from "@/components/app/command-palette";
 import { LanguageSwitcher } from "@/components/app/language-switcher";
 import { NotificationBell } from "@/components/app/notification-bell";
-import { WorkspaceSwitcher } from "@/components/app/workspace-switcher";
-import { Button } from "@/components/ui/button";
-import { signOut } from "@/lib/auth/actions";
+import { SectionCrumb } from "@/components/app/section-crumb";
+import { ThemeMenu } from "@/components/app/theme-menu";
+import { Separator } from "@/components/ui/separator";
+import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { unreadCount } from "@/lib/notifications/queries";
 import { getWorkspace, listMyWorkspaces } from "@/lib/workspaces/queries";
 
-export default async function WorkspaceLayout({
-  children,
-  params,
-}: LayoutProps<"/[workspace]">) {
+export default async function WorkspaceLayout({ children, params }: LayoutProps<"/[workspace]">) {
   const { workspace: id } = await params;
-  const [workspace, workspaces, t, unread] = await Promise.all([
-    getWorkspace(id),
-    listMyWorkspaces(),
-    getTranslations(),
-    unreadCount(id),
-  ]);
+  const [workspace, workspaces, unread, jar] = await Promise.all([getWorkspace(id), listMyWorkspaces(), unreadCount(id), cookies()]);
   const current = { id: workspace.id, name: workspace.name, role: workspace.role };
+  // The sidebar remembers whether it was collapsed.
+  const sidebarOpen = jar.get("sidebar_state")?.value !== "false";
 
   return (
-    <div className="flex flex-1 flex-col">
-      <header className="border-b">
-        <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2">
-          <WorkspaceSwitcher current={current} workspaces={workspaces} />
-          <nav aria-label={t("common.appName")} className="flex items-center gap-1 text-sm">
-            <Link className="rounded-md px-2 py-1 hover:bg-muted" href={`/${id}/dashboard`}>
-              {t("nav.dashboard")}
-            </Link>
-            <Link className="rounded-md px-2 py-1 hover:bg-muted" href={`/${id}/library`}>
-              {t("nav.library")}
-            </Link>
-            <Link className="rounded-md px-2 py-1 hover:bg-muted" href={`/${id}/campaigns`}>
-              {t("nav.campaigns")}
-            </Link>
-            <Link className="rounded-md px-2 py-1 hover:bg-muted" href={`/${id}/calendar`}>
-              {t("nav.calendar")}
-            </Link>
-            <Link className="rounded-md px-2 py-1 hover:bg-muted" href={`/${id}/brand`}>
-              {t("nav.brand")}
-            </Link>
-            <Link className="rounded-md px-2 py-1 hover:bg-muted" href={`/${id}/settings`}>
-              {t("nav.settings")}
-            </Link>
-          </nav>
-          <div className="ml-auto flex items-center gap-2">
+    <SidebarProvider defaultOpen={sidebarOpen}>
+      <AppSidebar current={current} workspaces={workspaces} email={workspace.userEmail ?? ""} />
+      <div className="relative flex min-w-0 flex-1 flex-col bg-background md:m-2 md:ml-0 md:rounded-xl md:border md:shadow-xs">
+        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background px-3 md:rounded-t-xl md:px-4">
+          <SidebarTrigger className="-ml-1" />
+          <Separator orientation="vertical" className="mr-1 data-[orientation=vertical]:h-4" />
+          <SectionCrumb workspace={workspace.id} name={workspace.name} />
+          <div className="ml-auto flex items-center gap-1.5">
+            <CommandPalette current={current} workspaces={workspaces} />
             <NotificationBell workspace={workspace.id} unread={unread} />
-            <LanguageSwitcher />
-            <span
-              className="hidden max-w-40 truncate text-sm text-muted-foreground sm:inline"
-              title={workspace.userEmail}
-              data-testid="account-email"
-            >
-              {workspace.userEmail}
-            </span>
-            <form action={signOut}>
-              <Button type="submit" variant="outline" size="sm">
-                {t("auth.signOut")}
-              </Button>
-            </form>
+            <ThemeMenu />
+            <LanguageSwitcher className="hidden sm:flex" />
           </div>
-        </div>
-      </header>
-      <main id="main" className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-8">{children}</main>
-    </div>
+        </header>
+        <main id="main" className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6 md:px-6 md:py-8">
+          {children}
+        </main>
+      </div>
+    </SidebarProvider>
   );
 }

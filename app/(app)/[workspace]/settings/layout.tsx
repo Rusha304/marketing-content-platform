@@ -9,7 +9,7 @@ export default async function SettingsLayout({
   const t = await getTranslations("settings");
   return (
     <>
-      <h1 className="text-2xl font-semibold tracking-tight">{t("title")}</h1>
+      <h1 className="text-2xl font-medium tracking-tight">{t("title")}</h1>
       <nav aria-label={t("title")} className="flex gap-1 border-b text-sm">
         <Link className="rounded-t-md px-3 py-2 hover:bg-muted" href={`/${workspace}/settings`}>
           {t("general")}

@@ -9,13 +9,17 @@ import { env } from "@/lib/env";
 import { chunkPages, type Page } from "@/lib/ingest/chunk";
 import { detectFileType } from "@/lib/ingest/detect";
 import { readHtml } from "@/lib/ingest/html";
-import { imageDimensions } from "@/lib/ingest/image";
+import { exceedsImageLimits, imageDimensions, IMAGE_LIMITS } from "@/lib/ingest/image";
 import { mediaDurationSeconds } from "@/lib/ingest/media";
 import { readOffice } from "@/lib/ingest/office";
+import { inspectOffice } from "@/lib/ingest/office-safety";
 import { readPdf } from "@/lib/ingest/pdf";
+import { containsEicar, inspectPdf } from "@/lib/ingest/pdf-safety";
 import { PermanentJobError, type FailureCode } from "@/lib/jobs/errors";
 import type { JobContext } from "@/lib/jobs/runner";
+import { hiddenText, isQuarantined, scoreInjection, type InjectionSignal } from "@/lib/security/injection";
 import { localExceptions, safeFetch, SsrfError } from "@/lib/security/ssrf";
+import { checkUrl, ownDomainsFrom, type UrlVerdict } from "@/lib/security/url-check";
 import { afterChunks, loadSource, setSource, SourcePayload, type Source } from "@/lib/jobs/handlers/shared";
 
 /** Larger files cannot be sent to a model inline; they are read without AI. */
@@ -43,8 +47,57 @@ async function readWithModel(db: ServiceClient, source: Source, bytes: Uint8Arra
   );
 }
 
+/** Threats severe enough to tell owners at once. */
+const SEVERE = new Set(["malware", "macros", "embeddedObject", "activeX", "remoteTemplate", "javascript", "launch", "embeddedFile", "polyglot"]);
+
+/** Refuses a file that failed a safety check, and logs it for the owners. */
+async function blockFile(db: ServiceClient, source: Source, threat: string, detail: string): Promise<never> {
+  await db.rpc("record_security_event", {
+    ws: source.workspace_id,
+    what: "file_blocked",
+    level: SEVERE.has(threat) ? "high" : "medium",
+    action_name: "upload",
+    why: threat,
+    entity_kind: "source",
+    entity: source.id,
+    details: { file: fileName(source).slice(0, 200), detail: detail.slice(0, 300) },
+  });
+  return reject(db, source, "unsafeFile", `Blocked: ${threat} (${detail})`, { reason: threat });
+}
+
+/** The business's own sites, from its campaigns and the pages it added: imitations of them are blocked. */
+async function ownDomains(db: ServiceClient, workspace: string): Promise<string[]> {
+  const [campaigns, pages] = await Promise.all([
+    db.from("campaigns").select("target_url").eq("workspace_id", workspace).not("target_url", "is", null).limit(100),
+    db.from("sources").select("url").eq("workspace_id", workspace).eq("kind", "url").limit(100),
+  ]);
+  return ownDomainsFrom([...(campaigns.data ?? []).map((row) => row.target_url), ...(pages.data ?? []).map((row) => row.url)]);
+}
+
+/** Checks the links a document or page carries; blocked ones are logged and listed on the source. */
+async function checkLinks(db: ServiceClient, source: Source, links: string[]): Promise<{ blocked: UrlVerdict[]; warned: UrlVerdict[] }> {
+  if (links.length === 0) return { blocked: [], warned: [] };
+  const own = await ownDomains(db, source.workspace_id);
+  const verdicts = links.slice(0, 200).map((link) => checkUrl(link, own));
+  const blocked = verdicts.filter((verdict) => verdict.verdict === "block");
+  if (blocked.length > 0) {
+    await db.rpc("record_security_event", {
+      ws: source.workspace_id,
+      what: "url_blocked",
+      level: blocked.some((verdict) => verdict.reasons.includes("knownBad") || verdict.reasons.includes("lookalike")) ? "high" : "medium",
+      action_name: "source_links",
+      why: blocked[0]!.reasons[0]!,
+      entity_kind: "source",
+      entity: source.id,
+      details: { links: blocked.slice(0, 5).map((verdict) => ({ url: verdict.url.slice(0, 300), reasons: verdict.reasons })) },
+    });
+  }
+  return { blocked, warned: verdicts.filter((verdict) => verdict.verdict === "warn") };
+}
+
 async function saveChunks(db: ServiceClient, source: Source, pages: Page[]) {
   const chunks = chunkPages(pages);
+  const scores = chunks.map((chunk) => scoreInjection(chunk.content));
   // Replacing rather than adding makes a repeated run harmless.
   const removed = await db.from("source_chunks").delete().eq("source_id", source.id);
   if (removed.error) throw new Error(`Could not clear old chunks: ${removed.error.message}`);
@@ -57,11 +110,15 @@ async function saveChunks(db: ServiceClient, source: Source, pages: Page[]) {
         page: chunk.page,
         content: chunk.content,
         token_estimate: chunk.tokenEstimate,
+        injection_score: scores[chunk.ordinal]?.score ?? 0,
+        quarantined: scores[chunk.ordinal] ? isQuarantined(scores[chunk.ordinal]!) : false,
       })),
     );
     if (inserted.error) throw new Error(`Could not save chunks: ${inserted.error.message}`);
   }
-  return chunks.length;
+  const quarantined = scores.filter(isQuarantined);
+  const signals = [...new Set(quarantined.flatMap((score) => score.signals))] as InjectionSignal[];
+  return { count: chunks.length, quarantined: quarantined.length, signals };
 }
 
 async function addAsset(
@@ -121,7 +178,7 @@ async function validFrames(db: ServiceClient, source: Source) {
     const download = await db.storage.from("assets").download(path);
     const bytes = download.data ? new Uint8Array(await download.data.arrayBuffer()) : null;
     const detected = bytes ? await detectFileType(bytes) : null;
-    if (bytes && detected?.mime === "image/webp" && bytes.byteLength <= limits.upload.imageBytes) {
+    if (bytes && detected?.mime === "image/webp" && bytes.byteLength <= limits.upload.imageBytes && !exceedsImageLimits(imageDimensions(bytes))) {
       frames.push({ path, bytes: bytes.byteLength });
     } else {
       // Not a real keyframe; left for nobody to use, so removed now.
@@ -131,7 +188,10 @@ async function validFrames(db: ServiceClient, source: Source) {
   return frames;
 }
 
-async function extractFile(db: ServiceClient, source: Source): Promise<{ pages: Page[]; title?: string; pageCount?: number; summary?: string }> {
+async function extractFile(
+  db: ServiceClient,
+  source: Source,
+): Promise<{ pages: Page[]; title?: string; pageCount?: number; summary?: string; links?: string[] }> {
   const path = source.storage_path;
   if (!path) throw new PermanentJobError("The source has no file", "uploadMissing", "The upload did not arrive. Try uploading again.");
   const download = await db.storage.from("sources").download(path);
@@ -146,6 +206,21 @@ async function extractFile(db: ServiceClient, source: Source): Promise<{ pages: 
   if (bytes.byteLength > maxUploadBytes(detected.kind)) {
     return reject(db, source, "tooLarge", "This file is larger than allowed for its type.");
   }
+  // Before anything parses it: known malware, then what each format can smuggle.
+  if (containsEicar(bytes)) return blockFile(db, source, "malware", "the EICAR test signature");
+  let links: string[] = [];
+  if (detected.mime === "application/pdf") {
+    const check = inspectPdf(bytes);
+    if (!check.ok) return blockFile(db, source, check.threat, check.detail);
+    links = check.links;
+  } else if (detected.kind === "document") {
+    const check = inspectOffice(bytes);
+    if (!check.ok) return blockFile(db, source, check.threat, check.detail);
+    links = check.links;
+  } else if (detected.kind === "image" && exceedsImageLimits(imageDimensions(bytes))) {
+    return reject(db, source, "imageTooLarge", "This image's dimensions are too large.", { side: IMAGE_LIMITS.side, megapixels: IMAGE_LIMITS.pixels / 1_000_000 });
+  }
+
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   const duplicate = await db
     .from("sources")
@@ -193,17 +268,17 @@ async function extractFile(db: ServiceClient, source: Source): Promise<{ pages: 
   switch (detected.mime) {
     case "application/pdf": {
       const pdf = await readPdf(bytes);
-      if (!pdf.looksScanned) return { pages: pdf.pages, pageCount: pdf.pageCount };
+      if (!pdf.looksScanned) return { pages: pdf.pages, pageCount: pdf.pageCount, links };
       if (bytes.byteLength > INLINE_MODEL_BYTES) {
         return reject(db, source, "scanTooLarge", "This looks like a scan, and it is too large to read. Upload a smaller file or one with selectable text.");
       }
       const reading = await readWithModel(db, source, bytes, detected.mime, sha256);
-      return { pages: reading.pages, title: reading.title, pageCount: pdf.pageCount, summary: reading.summary };
+      return { pages: reading.pages, title: reading.title, pageCount: pdf.pageCount, summary: reading.summary, links };
     }
     case "application/vnd.openxmlformats-officedocument.presentationml.presentation":
     case "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
       const office = await readOffice(bytes);
-      return { pages: office.pages, pageCount: office.kind === "pptx" ? office.pages.length : undefined };
+      return { pages: office.pages, pageCount: office.kind === "pptx" ? office.pages.length : undefined, links };
     }
     case "image/png":
     case "image/jpeg":
@@ -249,6 +324,25 @@ async function extractFile(db: ServiceClient, source: Source): Promise<{ pages: 
 async function extractUrl(db: ServiceClient, source: Source) {
   const e = env();
   const allowLocal = localExceptions(e.URL_FETCH_ALLOW_LOCAL, e.APP_URL);
+  // Addresses and ports are the SSRF guard's job (it knows the local test exceptions);
+  // this check adds the disguises: lookalikes, known-bad hosts, hidden user names.
+  const own = (await ownDomains(db, source.workspace_id)).filter((site) => !(source.url ?? "").includes(site));
+  const checked = checkUrl(source.url ?? "", own);
+  const reasons = checked.reasons.filter((reason) => reason !== "ipLiteral" && reason !== "port");
+  const verdict = { ...checked, reasons, verdict: reasons.some((reason) => !["punycode", "shortener"].includes(reason)) ? "block" : "ok" };
+  if (verdict.verdict === "block") {
+    await db.rpc("record_security_event", {
+      ws: source.workspace_id,
+      what: "url_blocked",
+      level: verdict.reasons.includes("knownBad") || verdict.reasons.includes("lookalike") ? "high" : "medium",
+      action_name: "add_url",
+      why: verdict.reasons[0]!,
+      entity_kind: "source",
+      entity: source.id,
+      details: { url: verdict.url.slice(0, 300), reasons: verdict.reasons },
+    });
+    throw new PermanentJobError(`URL refused: ${verdict.reasons.join(", ")}`, "unsafeLink", "This address looks unsafe.", { reason: verdict.reasons[0]! });
+  }
   let page;
   try {
     page = await safeFetch(source.url ?? "", { allowLocal });
@@ -261,6 +355,8 @@ async function extractUrl(db: ServiceClient, source: Source) {
     throw error;
   }
   const text = page.body.toString("utf8");
+  // Instructions a visitor cannot see but a model reading the page might.
+  const hidden = page.contentType === "text/plain" ? null : scoreInjection(hiddenText(text), { hidden: true });
   const read = page.contentType === "text/plain"
     ? { title: "", pages: [{ page: null, text }], imageUrl: null }
     : readHtml(text, page.url);
@@ -293,7 +389,16 @@ async function extractUrl(db: ServiceClient, source: Source) {
       console.error("Preview image skipped:", error instanceof Error ? error.message : error);
     }
   }
-  return { pages: read.pages, title: read.title };
+  const links = [...text.matchAll(/<a\b[^>]*\bhref\s*=\s*["']([^"']{1,2048})["']/gi)]
+    .map((match) => {
+      try {
+        return new URL(match[1]!, page.url).toString();
+      } catch {
+        return null;
+      }
+    })
+    .filter((link): link is string => link !== null && /^https?:/i.test(link));
+  return { pages: read.pages, title: read.title, links, hidden: hidden && isQuarantined(hidden) ? hidden.signals : [] };
 }
 
 export async function ingestExtract({ db, job }: JobContext) {
@@ -303,7 +408,32 @@ export async function ingestExtract({ db, job }: JobContext) {
   await setSource(db, source, { status: "processing", error: null, error_code: null, error_params: {} });
 
   const result = source.kind === "url" ? await extractUrl(db, source) : await extractFile(db, source);
-  const count = await saveChunks(db, source, result.pages);
+  const saved = await saveChunks(db, source, result.pages);
+  const count = saved.count;
+  const links = await checkLinks(db, source, result.links ?? []);
+  const hiddenSignals = "hidden" in result ? result.hidden : [];
+  if (saved.quarantined > 0 || hiddenSignals.length > 0) {
+    await db.rpc("record_security_event", {
+      ws: source.workspace_id,
+      what: "injection_suspected",
+      level: "high",
+      action_name: "ingest",
+      why: saved.quarantined > 0 ? "quarantined" : "hidden_instructions",
+      entity_kind: "source",
+      entity: source.id,
+      details: { chunks: saved.quarantined, signals: [...new Set([...saved.signals, ...hiddenSignals])] },
+    });
+  }
+  await setSource(db, source, {
+    security: {
+      checked_at: new Date().toISOString(),
+      quarantined: saved.quarantined,
+      signals: [...new Set([...saved.signals, ...hiddenSignals])],
+      hidden_instructions: hiddenSignals.length > 0,
+      links_blocked: links.blocked.slice(0, 20).map((verdict) => ({ url: verdict.url.slice(0, 300), reasons: verdict.reasons })),
+      links_warned: links.warned.slice(0, 20).map((verdict) => ({ url: verdict.url.slice(0, 300), reasons: verdict.reasons })),
+    },
+  });
 
   await setSource(db, source, {
     title: source.title || result.title?.slice(0, 300) || source.title,

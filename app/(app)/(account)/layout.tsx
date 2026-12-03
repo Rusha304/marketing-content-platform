@@ -14,7 +14,7 @@ export default async function AccountLayout({ children }: LayoutProps<"/">) {
     <div className="flex flex-1 flex-col">
       <header className="border-b">
         <div className="mx-auto flex w-full max-w-5xl items-center gap-4 px-4 py-2">
-          <span className="font-semibold">{t("common.appName")}</span>
+          <span className="font-medium">{t("common.appName")}</span>
           <div className="ml-auto flex items-center gap-2">
             <LanguageSwitcher />
             <span className="hidden text-sm text-muted-foreground sm:inline" data-testid="account-email">
