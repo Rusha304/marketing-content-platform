@@ -41,3 +41,11 @@ export function imageDimensions(bytes: Uint8Array): { width: number; height: num
   }
   return null;
 }
+
+/** Decompression bombs: a small file that declares an enormous canvas. Checked from the header, before any decode. */
+export const IMAGE_LIMITS = { side: 12_000, pixels: 40_000_000 } as const;
+
+export function exceedsImageLimits(size: { width: number; height: number } | null): boolean {
+  if (!size) return false;
+  return size.width > IMAGE_LIMITS.side || size.height > IMAGE_LIMITS.side || size.width * size.height > IMAGE_LIMITS.pixels;
+}

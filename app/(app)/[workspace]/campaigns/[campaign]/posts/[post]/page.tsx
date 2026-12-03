@@ -76,7 +76,7 @@ export default async function PostReviewPage({ params }: PageProps<"/[workspace]
       {/* While the copy is checked or rewritten, the page follows along. */}
       <AutoRefresh active={post.checked_at === null || post.busy || dueSoon} />
       <header className="flex flex-col gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]">
+        <h1 className="text-2xl font-medium tracking-tight [overflow-wrap:anywhere]">
           {campaigns(`channels.${post.channel}`)} · {languageName(post.language)}
         </h1>
         <p className="text-sm text-muted-foreground">{campaign.name}</p>

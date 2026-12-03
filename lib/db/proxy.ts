@@ -1,27 +1,22 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import type { Database } from "@/lib/db/types";
+import { isPublic } from "@/lib/auth/public-paths";
 import { env } from "@/lib/env-proxy";
 
 export const LAST_WORKSPACE_COOKIE = "last_workspace";
 
-// /api/jobs checks its own bearer secret.
-const PUBLIC_PATHS = ["/login", "/signup", "/auth", "/privacy", "/api/health", "/api/jobs", "/api/meta"];
 const WORKSPACE_PATH = /^\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/|$)/i;
-
-function isPublic(pathname: string) {
-  return PUBLIC_PATHS.some(
-    (path) => pathname === path || pathname.startsWith(`${path}/`),
-  );
-}
 
 /**
  * Refreshes the session cookie on every request and sends signed-out visitors
  * to sign-in. This is a convenience, not the security boundary: every page and
  * action checks the user itself, and row-level security checks every query.
  */
-export async function updateSession(request: NextRequest) {
-  let response = NextResponse.next({ request });
+export async function updateSession(request: NextRequest, requestHeaders?: Headers) {
+  // Extra request headers (the page's CSP nonce) travel on to the page.
+  const forward = () => NextResponse.next(requestHeaders ? { request: { headers: requestHeaders } } : { request });
+  let response = forward();
 
   const supabase = createServerClient<Database>(
     env.NEXT_PUBLIC_SUPABASE_URL,
@@ -35,7 +30,7 @@ export async function updateSession(request: NextRequest) {
           for (const { name, value } of cookiesToSet) {
             request.cookies.set(name, value);
           }
-          response = NextResponse.next({ request });
+          response = forward();
           for (const { name, value, options } of cookiesToSet) {
             response.cookies.set(name, value, options);
           }

@@ -18,7 +18,7 @@ const HEADING_ID = "notifications-title";
 export default async function NotificationsPage({ params, searchParams }: PageProps<"/[workspace]/notifications">) {
   const workspace = await getWorkspace((await params).workspace);
   const requested = Number((await searchParams).page ?? 1);
-  const [result, unread, t, channels, format, locale] = await Promise.all([
+  const [result, unread, t, channels, format, locale, security] = await Promise.all([
     // A failed load shows in place, under the header, with a way to try again.
     listNotifications(workspace.id, Number.isFinite(requested) ? requested : 1).catch((error: unknown) => {
       unstable_rethrow(error);
@@ -30,6 +30,7 @@ export default async function NotificationsPage({ params, searchParams }: PagePr
     getTranslations("campaigns.channels"),
     getFormatter(),
     getLocale(),
+    getTranslations("security"),
   ]);
   const base = `/${workspace.id}/notifications`;
   const pageHref = (target: number) => (target === 1 ? base : `${base}?page=${target}`);
@@ -44,6 +45,7 @@ export default async function NotificationsPage({ params, searchParams }: PagePr
 
   const sentence = (item: NotificationItem) => {
     if (item.kind === "account_needs_reconnect") return t("accountNeedsReconnect");
+    if (item.kind === "security_alert") return t("securityAlert", { what: item.security ? security(`kinds.${item.security.kind}`) : security("title") });
     if (!item.post) return t("unavailable");
     return t(`sentences.${item.kind}`, {
       actor: item.actorEmail ?? t("someone"),
@@ -58,7 +60,7 @@ export default async function NotificationsPage({ params, searchParams }: PagePr
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
-          <h1 id={HEADING_ID} tabIndex={-1} className="rounded-md text-2xl font-semibold tracking-tight outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+          <h1 id={HEADING_ID} tabIndex={-1} className="rounded-md text-2xl font-medium tracking-tight outline-none focus-visible:ring-3 focus-visible:ring-ring">
             {t("title")}
           </h1>
           <p className="text-muted-foreground">{t("description")}</p>
@@ -162,17 +164,24 @@ function NotificationList({
         const rowClass = "flex gap-3 px-3 py-3 text-sm";
         return (
           <li key={item.id} data-testid="notification" data-kind={item.kind} data-read={item.read}>
-            {item.kind === "account_needs_reconnect" ? (
+            {item.kind === "security_alert" ? (
+              <Link
+                href={`/${workspace}/security`}
+                className={`${rowClass} outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-inset`}
+              >
+                {body}
+              </Link>
+            ) : item.kind === "account_needs_reconnect" ? (
               <Link
                 href={`/${workspace}/settings/accounts`}
-                className={`${rowClass} outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset`}
+                className={`${rowClass} outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-inset`}
               >
                 {body}
               </Link>
             ) : item.post && item.campaign ? (
               <Link
                 href={`/${workspace}/campaigns/${item.campaign.id}/posts/${item.post.id}`}
-                className={`${rowClass} outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset`}
+                className={`${rowClass} outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-inset`}
               >
                 {body}
               </Link>

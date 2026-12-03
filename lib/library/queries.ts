@@ -68,7 +68,7 @@ export async function getSource(workspace: string, id: string) {
   const [source, facts, assets] = await Promise.all([
     supabase
       .from("sources")
-      .select("id, kind, role, title, mime, url, status, error_code, error_params, created_at, page_count, summary")
+      .select("id, kind, role, title, mime, url, status, error_code, error_params, created_at, page_count, summary, security")
       .eq("workspace_id", workspace)
       .eq("id", id)
       .maybeSingle(),
@@ -84,7 +84,9 @@ export async function getSource(workspace: string, id: string) {
       .eq("source_id", id)
       .order("created_at"),
   ]);
-  if (source.error || facts.error || assets.error) throw new Error("Could not load the source");
+  // Text held back from the AI, for an owner to read before releasing it.
+  const held = await supabase.from("source_chunks").select("ordinal, page, content, injection_score").eq("source_id", id).eq("quarantined", true).order("ordinal").limit(10);
+  if (source.error || facts.error || assets.error || held.error) throw new Error("Could not load the source");
   if (!source.data) notFound();
 
   // Short-lived links so the browser can show the images.
@@ -100,6 +102,7 @@ export async function getSource(workspace: string, id: string) {
 
   return {
     source: source.data,
+    quarantined: held.data,
     facts: facts.data,
     assets: assets.data.map((asset) => ({
       ...asset,

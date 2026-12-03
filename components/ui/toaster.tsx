@@ -3,12 +3,13 @@
 import { CircleCheckIcon, InfoIcon, Loader2Icon, OctagonXIcon, TriangleAlertIcon } from "lucide-react";
 import type { CSSProperties } from "react";
 import { Toaster as Sonner } from "sonner";
+import type { Theme } from "@/lib/ui/theme";
 
-/** One toaster for the app. Follows the system light or dark setting. */
-export function Toaster() {
+/** One toaster for the app, in the person's chosen theme. */
+export function Toaster({ theme = "system" }: { theme?: Theme }) {
   return (
     <Sonner
-      theme="system"
+      theme={theme}
       closeButton
       richColors
       icons={{

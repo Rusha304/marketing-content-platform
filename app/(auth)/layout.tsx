@@ -10,7 +10,7 @@ export default async function AuthLayout({ children }: LayoutProps<"/">) {
   return (
     <div className="flex flex-1 flex-col">
       <header className="flex items-center justify-between px-6 py-4">
-        <span className="font-semibold">{t("appName")}</span>
+        <span className="font-medium">{t("appName")}</span>
         <LanguageSwitcher />
       </header>
       <main id="main" className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6 px-6 pb-24">

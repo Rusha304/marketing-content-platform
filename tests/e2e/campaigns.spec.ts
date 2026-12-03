@@ -115,7 +115,7 @@ test("the campaign pages work in Korean", async ({ page }) => {
   await signUp(page, uniqueEmail("campaign-ko"));
   await expect(page).toHaveURL(/\/dashboard$/);
   await page.getByRole("button", { name: "한국어" }).click();
-  await page.getByRole("link", { name: "캠페인" }).click();
+  await page.getByRole("link", { name: "캠페인", exact: true }).click();
   await ready(page);
   await expect(page.getByRole("heading", { name: "캠페인", level: 1 })).toBeVisible();
   await page.getByRole("link", { name: "새 캠페인" }).click();

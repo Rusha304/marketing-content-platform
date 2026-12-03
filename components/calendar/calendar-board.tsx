@@ -276,7 +276,7 @@ function DayHeading({ day, todayLabel }: { day: CalendarDay; todayLabel: string 
       <span
         className={cn(
           "inline-flex min-w-6 justify-center rounded-full px-1.5 text-xs tabular-nums",
-          day.today ? "bg-primary font-semibold text-primary-foreground" : day.inMonth ? "text-foreground" : "text-muted-foreground",
+          day.today ? "bg-primary font-medium text-primary-foreground" : day.inMonth ? "text-foreground" : "text-muted-foreground",
         )}
       >
         <span className="sr-only">{day.label}</span>

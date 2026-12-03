@@ -66,7 +66,7 @@ export default async function CampaignPage({ params }: PageProps<"/[workspace]/c
 
       <header className="flex flex-col gap-2">
         <div className="flex flex-wrap items-start gap-3">
-          <h1 className="min-w-0 flex-1 text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]">{campaign.name}</h1>
+          <h1 className="min-w-0 flex-1 text-2xl font-medium tracking-tight [overflow-wrap:anywhere]">{campaign.name}</h1>
           <CampaignStatus status={campaign.status} />
         </div>
         <p className="text-sm text-muted-foreground">
@@ -101,7 +101,7 @@ export default async function CampaignPage({ params }: PageProps<"/[workspace]/c
 
       {showNext && approvedPosts.length > 0 && (
         <section aria-labelledby="publish-next-title" className="flex flex-col gap-2 rounded-lg border p-4" data-testid="ready-to-publish">
-          <h2 id="publish-next-title" className="text-sm font-semibold">
+          <h2 id="publish-next-title" className="text-sm font-medium">
             {t("page.next.title", { count: approvedPosts.length })}
           </h2>
           <p className="text-sm text-muted-foreground">{t("page.next.help")}</p>
@@ -127,7 +127,7 @@ export default async function CampaignPage({ params }: PageProps<"/[workspace]/c
 
       {brief && (
         <section aria-labelledby="brief-title" className="flex flex-col gap-3 rounded-lg border p-4">
-          <h2 id="brief-title" className="text-lg font-semibold">
+          <h2 id="brief-title" className="text-lg font-medium">
             {t("page.brief")}
           </h2>
           <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[10rem_1fr]">
@@ -190,7 +190,7 @@ export default async function CampaignPage({ params }: PageProps<"/[workspace]/c
         return (
           <section key={language} aria-labelledby={`posts-${language}`} className="flex flex-col gap-3">
             <div className="flex flex-wrap items-baseline gap-3">
-              <h2 id={`posts-${language}`} className="text-lg font-semibold">
+              <h2 id={`posts-${language}`} className="text-lg font-medium">
                 {languageName(language)}
               </h2>
               <span className="text-sm text-muted-foreground" data-testid={`to-check-${language}`}>

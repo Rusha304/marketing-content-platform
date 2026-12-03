@@ -22,6 +22,7 @@ export async function ingestFacts({ db, job }: JobContext) {
     .from("source_chunks")
     .select("id, ordinal, page, content")
     .eq("source_id", source.id)
+    .eq("quarantined", false)
     .gt("ordinal", after)
     .order("ordinal")
     .limit(limits.ingest.factBatchChunks);

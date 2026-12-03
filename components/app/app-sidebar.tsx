@@ -1,0 +1,123 @@
+"use client";
+
+import { LogOutIcon } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useTranslations } from "next-intl";
+import { visibleNav } from "@/components/app/nav";
+import { WorkspaceSwitcher } from "@/components/app/workspace-switcher";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarRail,
+  useSidebar,
+} from "@/components/ui/sidebar";
+import { signOut } from "@/lib/auth/actions";
+import type { WorkspaceSummary } from "@/lib/workspaces/queries";
+
+/** The app's left-hand navigation: the workspace, its sections, and who is signed in. */
+export function AppSidebar({
+  current,
+  workspaces,
+  email,
+}: {
+  current: WorkspaceSummary;
+  workspaces: WorkspaceSummary[];
+  email: string;
+}) {
+  const t = useTranslations();
+  const pathname = usePathname();
+  const { isMobile, setOpenMobile } = useSidebar();
+  const base = `/${current.id}`;
+  const initials = email.slice(0, 2).toUpperCase();
+
+  return (
+    <Sidebar collapsible="icon" variant="inset">
+      <SidebarHeader className="gap-3">
+        <Link
+          href={`${base}/dashboard`}
+          className="flex items-center gap-2 rounded-md px-1.5 py-1 font-medium tracking-tight outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+        >
+          <BrandMark />
+          <span className="line-clamp-2 text-sm leading-tight group-data-[collapsible=icon]:sr-only">{t("common.appName")}</span>
+        </Link>
+        <div className="group-data-[collapsible=icon]:hidden">
+          <WorkspaceSwitcher current={current} workspaces={workspaces} />
+        </div>
+      </SidebarHeader>
+      <SidebarContent>
+        {visibleNav(current.role).map((group) => (
+          <SidebarGroup key={group.key}>
+            <SidebarGroupLabel>{t(`nav.groups.${group.key}`)}</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {group.items.map((item) => {
+                  const href = `${base}/${item.segment}`;
+                  const active = pathname === href || pathname.startsWith(`${href}/`);
+                  return (
+                    <SidebarMenuItem key={item.key}>
+                      <SidebarMenuButton
+                        isActive={active}
+                        tooltip={t(`nav.${item.key}`)}
+                        render={
+                          <Link
+                            href={href}
+                            aria-current={active ? "page" : undefined}
+                            onClick={() => {
+                              if (isMobile) setOpenMobile(false);
+                            }}
+                          />
+                        }
+                      >
+                        <item.icon aria-hidden />
+                        <span>{t(`nav.${item.key}`)}</span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  );
+                })}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ))}
+      </SidebarContent>
+      <SidebarFooter>
+        <div className="flex items-center gap-2 rounded-lg p-1.5 group-data-[collapsible=icon]:p-0">
+          <Avatar className="size-7 shrink-0 group-data-[collapsible=icon]:hidden">
+            <AvatarFallback className="bg-brand-soft text-xs font-medium text-brand-strong">{initials}</AvatarFallback>
+          </Avatar>
+          <span className="min-w-0 flex-1 truncate text-xs text-sidebar-foreground/80 group-data-[collapsible=icon]:hidden" title={email} data-testid="account-email">
+            {email}
+          </span>
+          <form action={signOut}>
+            <Button type="submit" variant="ghost" size="sm" className="gap-1.5 text-xs group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:p-0">
+              <LogOutIcon aria-hidden className="size-3.5" />
+              <span className="group-data-[collapsible=icon]:sr-only">{t("auth.signOut")}</span>
+            </Button>
+          </form>
+        </div>
+      </SidebarFooter>
+      <SidebarRail />
+    </Sidebar>
+  );
+}
+
+/** The product's mark: a speech bubble made of two offset squares in the brand colour. */
+export function BrandMark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden className={className ?? "size-6 shrink-0"}>
+      <rect x="2" y="2" width="15" height="15" rx="4.5" className="fill-brand" />
+      <rect x="7" y="7" width="15" height="15" rx="4.5" className="fill-foreground/90" />
+      <path d="M11 12.5h7M11 16h4.5" className="stroke-background" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}

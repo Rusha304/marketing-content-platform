@@ -1,13 +1,15 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { requireUser } from "@/lib/auth/session";
+import { Landing } from "@/components/marketing/landing";
+import { getUser } from "@/lib/auth/session";
 import { LAST_WORKSPACE_COOKIE } from "@/lib/db/proxy";
 import { listMyWorkspaces } from "@/lib/workspaces/queries";
 
 export const dynamic = "force-dynamic";
 
+/** Signed out: the product page. Signed in: straight to the last workspace. */
 export default async function Home() {
-  await requireUser();
+  if (!(await getUser())) return <Landing />;
   const workspaces = await listMyWorkspaces();
   // Someone removed from every workspace, or who signed up through an invite
   // they have not accepted yet, starts a workspace of their own.
