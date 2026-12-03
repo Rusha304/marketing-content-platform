@@ -869,7 +869,8 @@
       "writeAgainHelp": "Facts were confirmed after these posts were written.",
       "writeAgainErrors": {
         "locked": "A post is already in review or further along, so the posts can't all be written again.",
-        "busy": "The posts are still being written."
+        "busy": "The posts are still being written.",
+        "published": "A post from this campaign has been published, and rewriting would lose its record. Edit the posts instead."
       }
     },
     "post": {

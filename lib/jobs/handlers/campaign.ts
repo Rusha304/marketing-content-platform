@@ -12,9 +12,10 @@ import type { ServiceClient } from "@/lib/db/service";
 import type { Database, Json } from "@/lib/db/types";
 import { readDesign } from "@/lib/design/document";
 import { placeholdersIn, unknownTokens, withoutPlaceholders, type ChecklistField } from "@/lib/facts/placeholders";
-import { unmatchedClaims, type CopyField } from "@/lib/facts/verify";
+import { extractClaims, unmatchedClaims, type CopyField } from "@/lib/facts/verify";
 import { RetryLaterError } from "@/lib/jobs/errors";
 import type { JobContext } from "@/lib/jobs/runner";
+import { checkUrl, ownDomainsFrom } from "@/lib/security/url-check";
 import { detectSignals } from "@/lib/review/signals";
 
 type PostRow = Database["public"]["Tables"]["post_variants"]["Row"];
@@ -323,10 +324,22 @@ export async function checkPost({ db, job }: JobContext) {
       ].filter((value): value is string => Boolean(value)),
     },
   );
-  const claims = [
+  const claims: { text: string; detail: { [key: string]: Json } }[] = [
     ...unmatched.map((claim) => ({ text: claim.text, detail: { kind: claim.kind, part: claim.field } })),
     ...unknownTokens(text).map((token) => ({ text: token, detail: { kind: "token", part: "caption" } })),
   ];
+  // A link the source checks would block (a lookalike of the business's own
+  // site, a hidden user name, an unsafe scheme) is flagged however it got
+  // here, even when a fact backs it: approval waits for a person to look.
+  const own = ownDomainsFrom([campaign.target_url]);
+  for (const part of copy) {
+    const links = part.field === "link" ? [part.text.trim()].filter(Boolean) : extractClaims(part.text).filter((claim) => claim.kind === "url").map((claim) => claim.text);
+    for (const link of links) {
+      const verdict = checkUrl(/^[a-z][a-z0-9+.-]*:/i.test(link) ? link : `https://${link}`, own);
+      if (verdict.verdict !== "block" || claims.some((claim) => claim.text === link)) continue;
+      claims.push({ text: link, detail: { kind: "url", part: part.field, blocked: [...verdict.reasons] } });
+    }
+  }
   const flagged = new Set(flags.data.filter((flag) => flag.kind === "unverified_claim").map((flag) => flag.field));
   for (const claim of claims) {
     const field = claim.text.slice(0, 500);

@@ -13,10 +13,9 @@ import {
   type MetricTarget,
   type MetricValues,
 } from "@/lib/channels/analytics";
-import { analyticsAdapterFor } from "@/lib/channels/analytics/registry";
+import { analyticsAdapterForAccount, isMockAccount } from "@/lib/channels/analytics/registry";
 import type { ServiceClient } from "@/lib/db/service";
 import type { Database, Json } from "@/lib/db/types";
-import { env } from "@/lib/env";
 import { RetryLaterError } from "@/lib/jobs/errors";
 import { accountFrom } from "@/lib/jobs/handlers/publish";
 import type { JobContext } from "@/lib/jobs/runner";
@@ -83,7 +82,7 @@ async function readable(db: ServiceClient, row: AccountRow, adapter: AnalyticsAd
     return null;
   }
   // Mock accounts have every permission; real ones need the insights scopes.
-  if (!env().CHANNELS_MOCK && !hasScopes(row.scopes, adapter.metricsScopes)) {
+  if (!isMockAccount(row) && !hasScopes(row.scopes, adapter.metricsScopes)) {
     await setSync(db, row, { status: "needs_scopes", error_code: "scopes", last_error: null });
     return null;
   }
@@ -151,7 +150,9 @@ export async function syncAccountMedia({ db, job }: JobContext) {
   const loaded = await loadAccount(db, job.workspace_id, payload.account);
   if (!loaded) return;
   const { row, timeZone } = loaded;
-  const adapter = analyticsAdapterFor(row.provider, testDeps.adapters);
+  const adapter = analyticsAdapterForAccount(row, testDeps.adapters);
+  // A real account, and this server in mock mode: left alone.
+  if (!adapter) return;
   const account = await readable(db, row, adapter);
   if (!account) return;
   const sync = await db.from("analytics_syncs").select("unsupported_metrics").eq("social_account_id", row.id).maybeSingle();
@@ -244,7 +245,9 @@ export async function syncMetrics({ db, job }: JobContext) {
   const loaded = await loadAccount(db, job.workspace_id, payload.account);
   if (!loaded) return;
   const { row, timeZone } = loaded;
-  const adapter = analyticsAdapterFor(row.provider, testDeps.adapters);
+  const adapter = analyticsAdapterForAccount(row, testDeps.adapters);
+  // A real account, and this server in mock mode: left alone.
+  if (!adapter) return;
   const account = await readable(db, row, adapter);
   if (!account) return;
   const sync = await db.from("analytics_syncs").select("unsupported_metrics").eq("social_account_id", row.id).maybeSingle();
