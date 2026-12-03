@@ -232,19 +232,40 @@ describe("content type conditions", () => {
     const ws = await team("Content types");
     await saveRule(owner, ws, "Promotional posts need an owner", { content_types: ["promotional"] });
     const [promo, info, unlabelled] = (await posts(ws, [{ channel: "instagram" }, { channel: "facebook" }, { channel: "bluesky" }])) as [string, string, string];
-    // A label always says where it came from.
-    const label = async (post: string, type: "promotional" | "informative" | null) => {
-      const { error } = await db.from("post_variants").update({ content_type: type, content_type_source: type ? "person" : null }).eq("id", post);
+    // What the check leaves: the label (shown and settable) and the classifier's own reading.
+    const label = async (post: string, type: "promotional" | "informative" | null, reading: "promotional" | "informative" | null = type) => {
+      const { error } = await db
+        .from("post_variants")
+        .update({ content_type: type, content_type_source: type ? "classifier" : null, classified_type: reading })
+        .eq("id", post);
       if (error) throw error;
     };
     await label(promo, "promotional");
     await label(info, "informative");
-    await label(unlabelled, null);
+    await label(unlabelled, null, null);
     for (const post of [promo, info, unlabelled]) await move(editor, post, "in_review");
     expect(outcome(await move(reviewer, promo, "approved"))).toBe("rule_requires_owner");
     expect(outcome(await move(reviewer, info, "approved"))).toBe("ok");
     // Unlabelled: the rule still applies, rather than letting the post through unread.
     expect(outcome(await move(reviewer, unlabelled, "approved"))).toBe("rule_requires_owner");
+  });
+
+  it("cannot be dodged by the editor relabelling a promotional post", async () => {
+    const ws = await team("Relabel");
+    await saveRule(owner, ws, "Promotional posts need an owner", { content_types: ["promotional"] });
+    const [post] = (await posts(ws, [{ channel: "instagram" }])) as [string];
+    await db.from("post_variants").update({ content_type: "promotional", content_type_source: "classifier", classified_type: "promotional" }).eq("id", post);
+    // The editor calls it informative, before or after submitting.
+    expect((await editor.client.rpc("set_post_content_type", { post, new_type: "informative" })).error).toBeNull();
+    await move(editor, post, "in_review");
+    expect((await editor.client.rpc("set_post_content_type", { post, new_type: "informative" })).error).toBeNull();
+    expect((await db.from("post_variants").select("content_type, classified_type").eq("id", post).single()).data).toEqual({
+      content_type: "informative",
+      classified_type: "promotional",
+    });
+    // The classifier still reads it as promotional, so the rule holds.
+    expect(outcome(await move(reviewer, post, "approved"))).toBe("rule_requires_owner");
+    expect(outcome(await move(owner, post, "approved"))).toBe("ok");
   });
 });
 

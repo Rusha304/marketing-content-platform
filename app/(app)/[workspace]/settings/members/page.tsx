@@ -31,6 +31,7 @@ export default async function MembersPage({ params }: PageProps<"/[workspace]/se
         <MemberList
           workspace={workspace.id}
           canManage={isOwner}
+          timeZone={workspace.timezone}
           members={members.data.map((member) => ({
             id: member.id,
             email: member.email,

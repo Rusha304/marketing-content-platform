@@ -43,7 +43,7 @@ describe("security alert emails", () => {
     await runAlerts(ws);
     expect(sent.map((email) => email.to).sort()).toEqual([owner.email, second.email].sort());
     expect(sent[0]!.subject).toBe("A security alert in Alerts");
-    expect(sent[0]!.text).toContain("Turned off at the identity provider: idp_revoked");
+    expect(sent[0]!.text).toContain("Turned off at the identity provider: turned off at Google or Microsoft");
     expect(sent[0]!.text).toContain(`/${ws}/security?open=1`);
     expect((await db.from("security_events").select("alerted_at").eq("workspace_id", ws).eq("severity", "high").single()).data?.alerted_at).not.toBeNull();
 

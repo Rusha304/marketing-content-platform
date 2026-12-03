@@ -15,6 +15,7 @@ import ko from "@/messages/ko.json";
  */
 
 const SPACING_MS = 10 * 60_000;
+const DIGEST_SIZE = 50;
 
 type Fetch = Parameters<typeof sendEmail>[1];
 let testFetch: Fetch | undefined;
@@ -33,7 +34,7 @@ export async function emailSecurityAlerts({ db, job }: JobContext) {
     .eq("severity", "high")
     .is("alerted_at", null)
     .order("first_seen")
-    .limit(50);
+    .limit(DIGEST_SIZE);
   if (pending.error) throw new Error(`Could not read alerts: ${pending.error.message}`);
   const events = pending.data;
   if (events.length === 0) return;
@@ -67,7 +68,7 @@ export async function emailSecurityAlerts({ db, job }: JobContext) {
   const lines = events.map((event) =>
     t("securityEmail.line", {
       kind: t(`security.kinds.${event.kind}` as "security.kinds.permission_denied"),
-      reason: event.reason,
+      reason: t.has(`security.reasons.${event.reason}` as "security.reasons.macros") ? t(`security.reasons.${event.reason}` as "security.reasons.macros") : event.reason,
       count: event.count,
       when: when(event.last_seen),
     }),
@@ -82,4 +83,6 @@ export async function emailSecurityAlerts({ db, job }: JobContext) {
     ),
   );
   await done();
+  // More than one digest's worth waiting: come back for the rest after the usual spacing.
+  if (events.length === DIGEST_SIZE) throw new RetryLaterError("More alerts wait for the next digest", SPACING_MS / 1000);
 }

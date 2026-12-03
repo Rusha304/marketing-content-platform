@@ -45,10 +45,12 @@ function MemberItem({
   workspace,
   member,
   canManage,
+  timeZone,
 }: {
   workspace: string;
   member: MemberRow;
   canManage: boolean;
+  timeZone: string;
 }) {
   const t = useTranslations();
   const format = useFormatter();
@@ -102,7 +104,7 @@ function MemberItem({
                 {t("common.save")}
               </Button>
             </form>
-            <MemberActions workspace={workspace} member={member.id} email={member.email} suspended={member.suspended} isYou={member.isYou} />
+            <MemberActions workspace={workspace} member={member.id} email={member.email} suspended={member.suspended} isYou={member.isYou} timeZone={timeZone} />
           </>
         ) : (
           <Badge variant="outline">{t(`roles.${member.role}`)}</Badge>
@@ -117,15 +119,18 @@ export function MemberList({
   workspace,
   members,
   canManage,
+  timeZone,
 }: {
   workspace: string;
   members: MemberRow[];
   canManage: boolean;
+  /** The workspace's time zone, for dates the dialogs show. */
+  timeZone: string;
 }) {
   return (
     <ul className="divide-y rounded-lg border px-4">
       {members.map((member) => (
-        <MemberItem key={member.id} workspace={workspace} member={member} canManage={canManage} />
+        <MemberItem key={member.id} workspace={workspace} member={member} canManage={canManage} timeZone={timeZone} />
       ))}
     </ul>
   );

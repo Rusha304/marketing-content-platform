@@ -5,6 +5,7 @@ import type { Adaptation, PostDraft } from "@/lib/ai/schemas";
 import { generationsToday } from "@/lib/ai/quota";
 import { labelPost } from "@/lib/analytics/label-post";
 import { gatherContext, savedContext, type CampaignRow, type GenerationContext } from "@/lib/campaigns/context";
+import type { FactAttributeName } from "@/lib/campaigns/model";
 import { checkLimits } from "@/lib/channels/limits";
 import { limits } from "@/lib/config";
 import type { ServiceClient } from "@/lib/db/service";
@@ -385,12 +386,32 @@ export async function checkPost({ db, job }: JobContext) {
   }
 
   // What approval rules look at: does the post state a price, a discount or a date?
+  // Every price and discount in the campaign's sources counts, not only those
+  // cleared for writing: a price still waiting for a person is a price all the same.
+  const sourceIds = (await db.from("campaign_sources").select("source_id").eq("campaign_id", campaign.id)).data?.map((row) => row.source_id) ?? [];
+  const money = sourceIds.length
+    ? await db
+        .from("facts")
+        .select("attribute, value_text, value_number")
+        .in("source_id", sourceIds)
+        .in("attribute", ["price", "discount"])
+        .neq("status", "rejected")
+        .limit(500)
+    : { data: [], error: null };
+  if (money.error) throw new Error(`Could not read the campaign's prices: ${money.error.message}`);
   const signals = detectSignals(text, {
     cited: context.facts.filter((fact) => cited.has(fact.id)).map((fact) => fact.attribute),
-    facts: context.facts,
+    facts: [
+      ...context.facts,
+      ...(money.data ?? []).map((fact) => ({ attribute: fact.attribute as FactAttributeName, valueText: fact.value_text, valueNumber: fact.value_number })),
+    ],
     formTexts: [campaign.name, campaign.key_message, campaign.objective_details].filter((value): value is string => Boolean(value)),
     supplied,
   });
+  // A change made while this check ran queued it again: that run stamps the
+  // post, so signals read from the old copy never count as current.
+  const again = await db.from("jobs").select("rerun").eq("id", job.id).maybeSingle();
+  if (again.data?.rerun) return;
   await db.from("post_variants").update({ checked_at: now(), signals }).eq("id", row.id);
   await finishIfComplete(db, campaign);
 }
