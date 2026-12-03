@@ -101,7 +101,8 @@ describe("saved strategies", () => {
 
 describe("recommendations", () => {
   it("are computed from the imported results and find the planted effects", async () => {
-    const recs = await recommendations(ws);
+    // Each account's sync computes again, so a card can drop out of the eight shown (stale) as more data arrives.
+    const recs = (await recommendations(ws)).filter((rec) => rec.status === "active");
     const byKey = new Map(recs.map((rec) => [rec.key, rec]));
     const entertaining = byKey.get("views:content_type=entertaining&language=ko") ?? byKey.get("views:content_type=entertaining");
     expect(entertaining).toMatchObject({ kind: "do_more", status: "active", phrased_by: "template" });
