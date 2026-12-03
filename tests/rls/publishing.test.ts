@@ -68,7 +68,7 @@ async function approvedPost(ws: string, { images = true }: { images?: boolean } 
     .single();
   const id = post.data!.id;
   await editor.client.rpc("transition_post", { post: id, to_status: "in_review" });
-  const version = (await owner.client.rpc("transition_post", { post: id, to_status: "approved" })).data as string;
+  const version = ((await owner.client.rpc("transition_post", { post: id, to_status: "approved" })).data as { version_id: string }).version_id;
   if (images) {
     await db.from("rendered_assets").insert({
       workspace_id: ws,

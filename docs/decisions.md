@@ -988,6 +988,189 @@ content, and shows no invented figures.
 and published in 30 days; next steps chosen by role; the coming week; a
 weekly publishing chart. M16 and M18 add views and recommendations.
 
+## M10. Security foundation and hardening
+
+**Refusals are logged even though nothing else happens.** A refusal that
+raised would roll its own log entry back with everything else. So the
+sensitive functions check permissions before writing anything, and on a
+refusal call `private.deny`, which writes a `security_events` row and
+*returns* `{"ok": false, "denied": reason}`. Validation problems (a wrong
+stage, open flags) still raise. The app's error mappers read both shapes.
+- **One row per repeat.** The same refusal by the same person within a minute
+  is one row with a count (`security_events_merge_key`: workspace, actor,
+  kind, severity, action, reason, entity and minute), so a script hammering
+  an action cannot flood the log.
+- **Owners hear about high-severity events** as a `security_alert`
+  notification, the first time each is seen.
+- **Only owners read the log**; nobody writes to it directly. The job runner
+  writes through `record_security_event` (service role only). Entries older
+  than 180 days are cleaned up nightly.
+
+**Headers.** `proxy.ts` sets a CSP with a fresh nonce per request:
+`'strict-dynamic'` scripts, `object-src 'none'`, `frame-ancestors 'none'`,
+`base-uri 'self'`, and `form-action` limited to the app, Supabase and the
+sign-in and channel providers (OAuth starts are a POST and then a redirect).
+Styles allow `'unsafe-inline'` because Konva and Recharts set inline styles.
+- **Enforced in production builds, Report-Only in development**, so hot
+  reloading keeps working. An e2e test listens for violations on every main
+  page, including the graphic editor's export, and fails on any.
+- `upgrade-insecure-requests` is sent only over https, so a local production
+  build on http still loads its own assets.
+- `next.config.ts` adds HSTS (production), nosniff, Referrer-Policy,
+  Permissions-Policy and COOP.
+
+**Files are inspected before any parser sees them.**
+- **Office files:** the zip is read with fflate first. Macros, macro-enabled
+  content types, OLE and ActiveX parts, and external templates, frames,
+  sub-documents and OLE links are refused. Limits: 2,000 entries, 100 MB
+  inflated in all, and 100:1 per entry past 1 MB, checked again while
+  inflating. A file without `[Content_Types].xml` is not an Office file.
+  External hyperlinks are collected for the URL check.
+- **PDFs:** JavaScript, Launch, embedded files, rich media, XFA, SubmitForm
+  and action-bearing OpenAction or AA are refused, including inside
+  compressed object streams. A stream in a filter the scan cannot decode is
+  refused as too complex rather than skipped. `/URI` links are collected.
+- **Images:** the size is read from the header before anything decodes it,
+  with limits of 12,000 px per side and 40 megapixels. Video keyframes and
+  page preview images are held to the same limits. An image whose size
+  cannot be read is refused.
+- **EICAR** (the antivirus test string) is refused anywhere in a file.
+
+**Links.** `lib/security/url-check.ts` checks addresses offline. It blocks
+unparseable addresses, schemes other than http(s), addresses over 2,048
+characters, user names in the address, lookalikes of the business's own
+domains (within two edits, after folding lookalike letters), mixed scripts
+and known-bad hosts (`*.phish.test`, `*.malware.test` in mock mode).
+Punycode and link shorteners are shown to a person, not blocked. IP literals
+and ports are left to the SSRF guard, which knows the local test exceptions.
+The business's own domains are only the ones its campaigns link to; pages
+added as sources may belong to anyone. No reputation service is called yet:
+Safe Browsing needs a key the owner has not supplied.
+
+**Prompt injection.** Text from sources is scored for instructions aimed at
+the AI (`lib/security/injection.ts`).
+- **Normalised first:** invisible characters and Unicode tag letters are
+  revealed or removed, lookalike letters folded, spaced-out words joined,
+  lines joined (an instruction split across lines is one instruction), and
+  base64 and hex runs decoded.
+- **Pattern families in all six content languages:** instruction overrides,
+  role and system tags, delimiter break-outs, exfiltration requests and
+  markdown-image beacons, tool-call syntax, "put this in every post"
+  manipulation, and personas. Text hidden from readers on a web page counts
+  extra. One weak signal is not enough; a strong one is.
+- **Quarantine:** a chunk scoring 0.5 or more is kept, but never offered to a
+  model, used in retrieval or read for facts or style. The source says why.
+  An owner can read it and release it, which reads the source's facts again
+  and is audited.
+- Stored chunks are stripped of invisible characters, so nothing hidden
+  reaches a model even below the threshold.
+
+**A malicious corpus that is never committed.** `tests/fixtures/malicious`
+builds the attack files in memory (macro and remote-template documents, an
+OLE presentation, a zip bomb, PDFs with JavaScript in every hiding place, an
+enormous PNG header, a PDF/zip polyglot) along with lookalike and metadata
+URLs. The injection set is about 45 attacks and 35 ordinary marketing texts
+across six languages: every attack must be quarantined and no ordinary text
+flagged.
+
+**Security page.** Owners see the events (filterable, acknowledgeable) and
+the quarantined sources at `/security`. M18 builds it into a security center.
+
+### After review
+
+A review of the milestone found eleven ways past the checks, and one
+regression. All are fixed and have regression tests:
+- **Regression:** the proxy handed pages the request from before the session
+  refresh, so a page could read a stale session cookie.
+- **Office:** relationship parts saved as UTF-16, and character references in
+  a relationship's type or mode, slipped past the checks.
+- **PDF:** object streams in filters other than plain Flate were skipped
+  rather than refused, and links inside compressed streams or written as hex
+  strings were missed.
+- **Injection:** instructions split across lines or spelled in tag
+  characters were missed. Two patterns could stall on a crafted page, so
+  hidden text and page links are now read with an HTML parser.
+- **Links:** a source page counted as one of the business's own domains, and
+  a substring test could drop a real domain from the lookalike check.
+- **Images:** preview images skipped the size limits, an unreadable size was
+  trusted, and the JPEG reader stopped at padding bytes.
+
+## M11. Approval rules and role enforcement
+
+**Rules narrow who approves; they never widen it.** Owners can always
+approve. A rule in Settings › Approval rules says which posts only an owner
+may approve, matched on:
+- what the post states: a price, a discount or a date;
+- the channel;
+- the campaign's objective;
+- the language.
+
+Every condition a rule sets must hold. Language tags are stored the way
+campaigns store them ("pt-BR"), compared in any case, and a bare language
+covers its regional forms ("es" covers "es-MX"). Presets cover the common cases
+("Prices and discounts need an owner"), and the form shows how many current
+posts a rule would cover. Only owners write rules (`save_approval_rule`,
+`delete_approval_rule`); anyone else is refused, and the refusal is logged.
+Both are audited. The validator accepts only the conditions the matcher
+reads, so a condition is never silently ignored. Content types join in M15.
+
+**What a post states is read when it is checked.** The post check stores
+`post_variants.signals` (`lib/review/signals.ts`). A rule is only as good as
+this reading, so it errs towards seeing a signal. A post states a price,
+discount or date when:
+- its copy or graphic text has an amount, percentage or date the claim finder
+  reads;
+- it cites a price, discount or promotion date fact;
+- it shows a value a person supplied for one of those checklist fields, in
+  whatever form it was written into the post's language;
+- it repeats as a bare number ("now only 19.99") a price or discount that a
+  fact or the campaign form states.
+
+Every edit clears the check, so signals are current at approval. Posts
+checked before this migration are checked again by it (their `checked_at` is
+cleared and a check queued), so none can be approved with signals unread.
+The claim finder reads English and Korean forms today; the Spanish, Japanese,
+Chinese and Hindi forms it learns in M14 flow into signals with no change
+here.
+
+**Refused steps are logged and reported.** `transition_post` now returns
+`{"ok": true, "version_id"}` or `{"ok": false, "denied", "rule"}` instead of
+raising, so the refusal stays logged:
+- an editor approving (`role_cannot_approve`);
+- a reviewer approving a post a rule reserves for owners
+  (`rule_requires_owner`, with the rule's name);
+- approving your own submission while someone else could (`own_post`).
+
+Approval refusals are high severity, so owners are notified. The review panel
+explains which rule applies and who may approve. A reviewer a rule keeps out
+sees Approve disabled with the reason; the server refuses anyway.
+
+**Only the people who may approve a post are asked to.** Submitting notifies
+the eligible approvers, not every reviewer.
+
+**Self-approval when nobody else can.** Before M11, a workspace of one owner
+and one editor could not approve a post the owner submitted. The rule against
+approving your own submission now applies only while another eligible approver
+exists. Otherwise the owner approves, and it is audited as
+`post.self_approved`. The same applies when a rule leaves the owner as the
+only possible approver. Suspended members (M12) will not count as approvers.
+
+### After review
+
+A review of the milestone confirmed these, all fixed with tests:
+- Posts checked before the migration had no signals, so a new rule skipped
+  them. The migration now checks them again.
+- Signals missed values supplied through the checklist (a date written as
+  "2027年3月31日") and prices repeated as bare numbers.
+- A rule typed as "pt-br" never matched "pt-BR" posts.
+- A list holding a null passed rule validation, which a check constraint
+  lets through; every entry must now be a string.
+- Editors on a post reserved for owners were also told reviewers approve it.
+- Deleting or editing a rule another owner had just deleted reported a
+  logged permission refusal. It now says the rule is gone and refreshes.
+- Review emails went to every reviewer; they now follow the rules, like the
+  in-app notification.
+
 ## M13. Independent fact checks
 
 **Three checks, one status.** Every fact read from a source is checked in

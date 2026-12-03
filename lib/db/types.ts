@@ -25,6 +25,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"approval_rules": {
+                  Row: {
+                    "approver_roles": (Database["public"]['Enums']["workspace_role"])[],"created_at": string,"created_by": string | null,"enabled": boolean,"id": string,"match": NonNullable<Json>,"name": string,"updated_at": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "approver_roles"?: (Database["public"]['Enums']["workspace_role"])[],"created_at"?: string,"created_by"?: string | null,"enabled"?: boolean,"id"?: string,"match"?: NonNullable<Json>,"name": string,"updated_at"?: string,"workspace_id": string
+                  }
+                  Update: {
+                    "approver_roles"?: (Database["public"]['Enums']["workspace_role"])[],"created_at"?: string,"created_by"?: string | null,"enabled"?: boolean,"id"?: string,"match"?: NonNullable<Json>,"name"?: string,"updated_at"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "approval_rules_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"assets": {
                   Row: {
                     "bucket": string,"created_at": string,"description": string | null,"description_edited": boolean,"focal_point": Json | null,"height": number | null,"id": string,"kind": Database["public"]['Enums']["asset_kind"],"mime": string | null,"size_bytes": number | null,"source_id": string | null,"storage_path": string,"width": number | null,"workspace_id": string
@@ -371,14 +391,14 @@ isOneToOne: false
                   ]
                 },"post_variants": {
                   Row: {
-                    "approved_at": string | null,"approved_by": string | null,"approved_version_id": string | null,"asset_id": string | null,"busy": boolean,"campaign_id": string,"caption": string,"channel": Database["public"]['Enums']["channel"],"checked_at": string | null,"claims": NonNullable<Json>,"created_at": string,"cta": string,"error_code": string | null,"format": Database["public"]['Enums']["post_format"],"hashtags": (string)[],"headline": string,"id": string,"language": string,"link": string | null,"reviewer_id": string | null,"shortened": boolean,"slides": NonNullable<Json>,"status": Database["public"]['Enums']["post_status"],"submitted_at": string | null,"submitted_by": string | null,"template_key": string | null,"updated_at": string,"waiting_for_model": boolean,"workspace_id": string
+                    "approved_at": string | null,"approved_by": string | null,"approved_version_id": string | null,"asset_id": string | null,"busy": boolean,"campaign_id": string,"caption": string,"channel": Database["public"]['Enums']["channel"],"checked_at": string | null,"claims": NonNullable<Json>,"created_at": string,"cta": string,"error_code": string | null,"format": Database["public"]['Enums']["post_format"],"hashtags": (string)[],"headline": string,"id": string,"language": string,"link": string | null,"reviewer_id": string | null,"shortened": boolean,"signals": (string)[],"slides": NonNullable<Json>,"status": Database["public"]['Enums']["post_status"],"submitted_at": string | null,"submitted_by": string | null,"template_key": string | null,"updated_at": string,"waiting_for_model": boolean,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "approved_at"?: string | null,"approved_by"?: string | null,"approved_version_id"?: string | null,"asset_id"?: string | null,"busy"?: boolean,"campaign_id": string,"caption"?: string,"channel": Database["public"]['Enums']["channel"],"checked_at"?: string | null,"claims"?: NonNullable<Json>,"created_at"?: string,"cta"?: string,"error_code"?: string | null,"format"?: Database["public"]['Enums']["post_format"],"hashtags"?: (string)[],"headline"?: string,"id"?: string,"language": string,"link"?: string | null,"reviewer_id"?: string | null,"shortened"?: boolean,"slides"?: NonNullable<Json>,"status"?: Database["public"]['Enums']["post_status"],"submitted_at"?: string | null,"submitted_by"?: string | null,"template_key"?: string | null,"updated_at"?: string,"waiting_for_model"?: boolean,"workspace_id": string
+                    "approved_at"?: string | null,"approved_by"?: string | null,"approved_version_id"?: string | null,"asset_id"?: string | null,"busy"?: boolean,"campaign_id": string,"caption"?: string,"channel": Database["public"]['Enums']["channel"],"checked_at"?: string | null,"claims"?: NonNullable<Json>,"created_at"?: string,"cta"?: string,"error_code"?: string | null,"format"?: Database["public"]['Enums']["post_format"],"hashtags"?: (string)[],"headline"?: string,"id"?: string,"language": string,"link"?: string | null,"reviewer_id"?: string | null,"shortened"?: boolean,"signals"?: (string)[],"slides"?: NonNullable<Json>,"status"?: Database["public"]['Enums']["post_status"],"submitted_at"?: string | null,"submitted_by"?: string | null,"template_key"?: string | null,"updated_at"?: string,"waiting_for_model"?: boolean,"workspace_id": string
                   }
                   Update: {
-                    "approved_at"?: string | null,"approved_by"?: string | null,"approved_version_id"?: string | null,"asset_id"?: string | null,"busy"?: boolean,"campaign_id"?: string,"caption"?: string,"channel"?: Database["public"]['Enums']["channel"],"checked_at"?: string | null,"claims"?: NonNullable<Json>,"created_at"?: string,"cta"?: string,"error_code"?: string | null,"format"?: Database["public"]['Enums']["post_format"],"hashtags"?: (string)[],"headline"?: string,"id"?: string,"language"?: string,"link"?: string | null,"reviewer_id"?: string | null,"shortened"?: boolean,"slides"?: NonNullable<Json>,"status"?: Database["public"]['Enums']["post_status"],"submitted_at"?: string | null,"submitted_by"?: string | null,"template_key"?: string | null,"updated_at"?: string,"waiting_for_model"?: boolean,"workspace_id"?: string
+                    "approved_at"?: string | null,"approved_by"?: string | null,"approved_version_id"?: string | null,"asset_id"?: string | null,"busy"?: boolean,"campaign_id"?: string,"caption"?: string,"channel"?: Database["public"]['Enums']["channel"],"checked_at"?: string | null,"claims"?: NonNullable<Json>,"created_at"?: string,"cta"?: string,"error_code"?: string | null,"format"?: Database["public"]['Enums']["post_format"],"hashtags"?: (string)[],"headline"?: string,"id"?: string,"language"?: string,"link"?: string | null,"reviewer_id"?: string | null,"shortened"?: boolean,"signals"?: (string)[],"slides"?: NonNullable<Json>,"status"?: Database["public"]['Enums']["post_status"],"submitted_at"?: string | null,"submitted_by"?: string | null,"template_key"?: string | null,"updated_at"?: string,"waiting_for_model"?: boolean,"workspace_id"?: string
                   }
                   Relationships: [
                     {
@@ -738,6 +758,12 @@ isOneToOne: false
 "add_review_comment":
 { Args: { "comment_body": string,"post": string }; Returns: string
                            },
+"approval_requirements":
+{ Args: { "post": string }; Returns: Json
+                           },
+"approval_rule_matches":
+{ Args: { "conditions": Json,"ws": string }; Returns: number
+                           },
 "begin_publish":
 { Args: { "scheduled": string }; Returns: {
               "ai_generated": boolean,
@@ -820,6 +846,9 @@ isOneToOne: false
                            },
 "create_workspace":
 { Args: { "workspace_name": string }; Returns: string
+                           },
+"delete_approval_rule":
+{ Args: { "rule": string,"ws": string }; Returns: Json
                            },
 "disconnect_social_account":
 { Args: { "account": string }; Returns: undefined
@@ -932,6 +961,9 @@ isOneToOne: false
 "rewrite_post":
 { Args: { "instruction": string,"post": string }; Returns: undefined
                            },
+"save_approval_rule":
+{ Args: { "conditions": Json,"roles": (Database["public"]['Enums']["workspace_role"])[],"rule": string,"rule_enabled": boolean,"rule_name": string,"ws": string }; Returns: Json
+                           },
 "save_brand_kit":
 { Args: { "kit_colors": Json,"kit_fonts": Json,"kit_voice_notes": string,"ws": string }; Returns: undefined
                            },
@@ -959,7 +991,7 @@ isOneToOne: false
 { Args: { "post": string }; Returns: undefined
                            },
 "transition_post":
-{ Args: { "post": string,"to_status": Database["public"]['Enums']["post_status"] }; Returns: string
+{ Args: { "post": string,"to_status": Database["public"]['Enums']["post_status"] }; Returns: Json
                            },
 "workspace_storage_bytes":
 { Args: { "ws": string }; Returns: number
