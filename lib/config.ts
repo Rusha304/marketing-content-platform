@@ -77,3 +77,9 @@ export type AcceptedMime = keyof typeof ACCEPTED_TYPES;
 export function isAcceptedMime(mime: string): mime is AcceptedMime {
   return Object.hasOwn(ACCEPTED_TYPES, mime);
 }
+
+/**
+ * How long a signed link to a private file works. Short, because taking
+ * someone's access away cannot reach a link they already hold.
+ */
+export const SIGNED_URL_SECONDS = 600;

@@ -169,27 +169,13 @@ export async function changeRole(
   if (!workspace || !parsed.success) return { error: "invalid" };
 
   const supabase = await createClient();
-  const { error } = await supabase.rpc("change_member_role", {
+  const { data, error } = await supabase.rpc("change_member_role", {
     member: parsed.data.member,
     new_role: parsed.data.role,
   });
   if (error) return { error: databaseFailure(error) };
-  revalidatePath(`/${workspace}`, "layout");
-  return { ok: true };
-}
-
-export async function removeMember(
-  _previous: ActionState,
-  formData: FormData,
-): Promise<ActionState> {
-  const workspace = workspaceFrom(formData);
-  await requireUser(workspace ? `/${workspace}/settings/members` : "/");
-  const member = workspaceIdSchema.safeParse(formData.get("member"));
-  if (!workspace || !member.success) return { error: "invalid" };
-
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("remove_member", { member: member.data });
-  if (error) return { error: databaseFailure(error) };
+  // A refusal (not an owner) comes back as a logged result rather than an error.
+  if (!(data as { ok?: boolean } | null)?.ok) return { error: "notAllowed" };
   revalidatePath(`/${workspace}`, "layout");
   return { ok: true };
 }

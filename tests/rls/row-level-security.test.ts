@@ -134,9 +134,18 @@ describe("an invitation", () => {
       const unconfirmed = (await insertUser(false)).rows[0];
       if (!owner || !unconfirmed) throw new Error("users were not created");
 
+      // Membership checks need a live session, as a real sign-in has.
+      const sessions = new Map<string, string>();
+      for (const user of [owner, unconfirmed]) {
+        const session = await db.query<{ id: string }>(
+          "insert into auth.sessions (id, user_id, created_at, updated_at) values (gen_random_uuid(), $1, now(), now()) returning id",
+          [user.id],
+        );
+        sessions.set(user.id, session.rows[0]!.id);
+      }
       const actAs = (id: string) =>
         db.query("select set_config('request.jwt.claims', $1, true)", [
-          JSON.stringify({ sub: id, role: "authenticated" }),
+          JSON.stringify({ sub: id, role: "authenticated", session_id: sessions.get(id) }),
         ]);
 
       await db.query("set local role authenticated");

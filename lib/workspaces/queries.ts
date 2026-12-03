@@ -1,8 +1,9 @@
 import "server-only";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { requireUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/db/server";
+import { isBlockedReason } from "@/lib/workspaces/access";
 import { workspaceIdSchema, type Role } from "@/lib/validation";
 
 export interface WorkspaceSummary {
@@ -55,7 +56,13 @@ export const getWorkspace = cache(async (id: string): Promise<WorkspaceContext> 
   if (workspace.error || membership.error) {
     throw new Error("Could not load the workspace");
   }
-  if (!workspace.data || !membership.data) notFound();
+  if (!workspace.data || !membership.data) {
+    // Not a member is a 404. Access taken away (suspended, sessions ended) gets a page that says so.
+    const access = await supabase.rpc("my_access", { ws: id });
+    const reason = (access.data as { reason?: string } | null)?.reason;
+    if (isBlockedReason(reason)) redirect(`/access/${id}`);
+    notFound();
+  }
 
   return {
     id: workspace.data.id,

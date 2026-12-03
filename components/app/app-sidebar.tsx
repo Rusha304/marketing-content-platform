@@ -1,13 +1,13 @@
 "use client";
 
-import { LogOutIcon } from "lucide-react";
+import { LogOutIcon, MonitorSmartphoneIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { visibleNav } from "@/components/app/nav";
 import { WorkspaceSwitcher } from "@/components/app/workspace-switcher";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Sidebar,
   SidebarContent,
@@ -98,6 +98,14 @@ export function AppSidebar({
           <span className="min-w-0 flex-1 truncate text-xs text-sidebar-foreground/80 group-data-[collapsible=icon]:hidden" title={email} data-testid="account-email">
             {email}
           </span>
+          <Link
+            href="/account/sessions"
+            className={buttonVariants({ variant: "ghost", size: "icon-sm", className: "size-7 group-data-[collapsible=icon]:hidden" })}
+            aria-label={t("sessions.link")}
+            title={t("sessions.link")}
+          >
+            <MonitorSmartphoneIcon aria-hidden className="size-3.5" />
+          </Link>
           <form action={signOut}>
             <Button type="submit" variant="ghost" size="sm" className="gap-1.5 text-xs group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:p-0">
               <LogOutIcon aria-hidden className="size-3.5" />
