@@ -93,3 +93,12 @@ describe("theme tokens", () => {
     expect([...themes.dark.keys()].sort()).toEqual([...themes.light.keys()].filter((key) => key !== "radius").sort());
   });
 });
+
+describe("the content-type palette", () => {
+  it("gives every type its own chart colour", async () => {
+    const { CONTENT_TYPE_COLOR } = await import("@/lib/ui/palette");
+    const colours = Object.values(CONTENT_TYPE_COLOR);
+    expect(new Set(colours).size).toBe(colours.length);
+    for (const colour of colours) expect(colour).toMatch(/^var\(--chart-[1-8]\)$/);
+  });
+});

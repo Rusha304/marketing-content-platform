@@ -987,3 +987,74 @@ content, and shows no invented figures.
 **Dashboard v1.** Counts of posts in review, ready to publish, due this week
 and published in 30 days; next steps chosen by role; the coming week; a
 weekly publishing chart. M16 and M18 add views and recommendations.
+
+## M15. Content types
+
+**Taxonomy.** Eight types (informative, entertaining, inspirational,
+promotional, announcement, behind the scenes, social proof, interactive) and an
+optional tone (playful, warm, professional, bold), as enums. Every label keeps
+where it came from: the campaign, the classifier, or a person
+(`label_source`). Approval rules by content type wait for M18, because Track 1
+owns `approval_rules`.
+
+**Data.**
+- `campaigns` gains `content_type`, `tone`, `recommendation_id` and
+  `experiment_arm_id`. The last two get their foreign keys in M17, with the
+  tables they point to.
+- `create_campaign` is dropped and created again with the two new optional
+  parameters. Replacing it in place would leave two overloads, and the Data
+  API cannot choose between them.
+- `post_variants` gains `content_type`, `content_type_source` and
+  `content_type_confidence`. New posts take their campaign's type in a
+  `before insert` trigger, so the generation jobs did not change.
+
+**Generation.**
+- Per-type and per-tone guidance lives in `lib/ai/content-types.ts`. It joins
+  the draft, transcreate and rewrite prompts through one shared function, as
+  instructions and never inside an untrusted block.
+- The entertaining guidance says humour never changes, exaggerates or invents
+  a fact.
+- The offline writer opens each post with a per-type line in English and
+  Korean. The lines carry no numbers, so they can never state a fact; a unit
+  test checks this with the claim finder.
+- Spanish, Japanese, Chinese and Hindi lines come at the M18 integration,
+  after Track 2 splits the offline writer by language.
+
+**Classifier** (`lib/analytics/classify.ts`).
+- Rule-based word lists for English, Korean, Spanish, Japanese, Chinese and
+  Hindi, plus the plan's strong signals:
+  - a question means interactive;
+  - two or more numbered lines mean informative;
+  - money or a percentage means promotional;
+  - a quoted, attributed testimonial or a star rating means social proof.
+- Ties go to a fixed order, so the result never depends on object order.
+- Text is NFKC-normalised first. The word lists go through the same
+  normalisation, because NFKC also changes Korean jamo such as ㅋ.
+- On a hand-written set of 97 captions in six languages it agrees on 95
+  (98%). The same person wrote the set and the word lists, so expect less on
+  real captions. That is why imported captions also go through the AI
+  classifier (M16).
+- `check_post` labels each post with one conditional update. It writes only
+  where the type is unset or came from the classifier, so a person's or the
+  campaign's choice is never replaced, even when the two race.
+
+**AI twin.**
+- `classify_content` runs on the light chain (`AI_CHAIN_VERIFY`), 20 captions
+  a call, cached by their text.
+- Each caption is an untrusted block, so instructions inside one are ignored.
+- The rules are both its offline answer and its fallback when the daily
+  allowance (300, in `lib/ai/quota.ts`) is spent or no model answers.
+  Classifying never waits.
+
+**People.** Owners and editors can change a post's type
+(`set_post_content_type`). The change is audited and shows in the activity
+log, and the classifier leaves it alone from then on.
+
+**Interface.**
+- The campaign form offers the types as labelled choices with a one-line
+  description and the type's colour, plus a tone select.
+- The campaign header, the post cards and the post page show the type. On the
+  post page, owners and editors can change it.
+- M9 did not add the planned `lib/ui/palette.ts`, so this milestone does: one
+  `--chart-n` colour per type, used on every chart and dot. A name always
+  sits next to the colour.

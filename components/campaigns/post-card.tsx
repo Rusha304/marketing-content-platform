@@ -6,6 +6,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { startTransition, useActionState, useId, useRef } from "react";
 import { toast } from "sonner";
 import { CopyText } from "@/components/campaigns/copy-text";
+import { ContentTypeBadge } from "@/components/insights/content-type-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -83,6 +84,7 @@ export function PostCard({
 }) {
   const t = useTranslations("campaigns");
   const statuses = useTranslations("review.status");
+  const types = useTranslations("contentTypes");
   const format = useFormatter();
   const id = useId();
   const card = useRef<HTMLElement>(null);
@@ -118,6 +120,7 @@ export function PostCard({
         <Badge variant={post.status === "approved" ? "secondary" : "outline"} data-testid="post-status">
           {statuses(post.status)}
         </Badge>
+        {post.content_type && <ContentTypeBadge type={post.content_type} label={types(`types.${post.content_type}`)} className="text-xs text-muted-foreground" />}
         {publishable ? (
           <Link href={`${page}#publishing`} className={buttonVariants({ size: "xs" })} data-testid="post-action">
             {t("post.actions.publish")}

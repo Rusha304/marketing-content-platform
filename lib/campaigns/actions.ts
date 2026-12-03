@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { CONTENT_TYPES, TONES } from "@/lib/analytics/taxonomy";
 import { requireUser } from "@/lib/auth/session";
 import { asFact, formatValue, type TypedValue } from "@/lib/campaigns/format";
 import { canonicalLanguage, CHANNELS, DESIRED_ACTIONS, MAX_LANGUAGES, MAX_SOURCES, OBJECTIVES } from "@/lib/campaigns/model";
@@ -46,6 +47,8 @@ const campaignForm = z.object({
   targetUrl: z.union([z.url({ protocol: /^https?$/ }).max(2048), z.literal("")]).transform((value) => value || null),
   keyMessage: optionalText(500),
   sources: z.array(z.uuid()).max(MAX_SOURCES),
+  contentType: z.union([z.enum(CONTENT_TYPES), z.literal("")]).transform((value) => value || null),
+  tone: z.union([z.enum(TONES), z.literal("")]).transform((value) => value || null),
 });
 
 /** The chosen languages, the first one first, each a canonical BCP 47 tag; null when any is not one. */
@@ -73,6 +76,8 @@ export async function createCampaign(_previous: CampaignFormState, formData: For
     targetUrl: formData.get("targetUrl") ?? "",
     keyMessage: formData.get("keyMessage") ?? "",
     sources: formData.getAll("sources"),
+    contentType: formData.get("contentType") ?? "",
+    tone: formData.get("tone") ?? "",
   });
   if (!parsed.success) {
     return { error: formData.getAll("sources").length > MAX_SOURCES ? "tooManySources" : "invalid" };
@@ -95,6 +100,8 @@ export async function createCampaign(_previous: CampaignFormState, formData: For
     campaign_link: form.targetUrl ?? "",
     campaign_message: form.keyMessage ?? "",
     source_ids: form.sources,
+    ...(form.contentType ? { campaign_content_type: form.contentType } : {}),
+    ...(form.tone ? { campaign_tone: form.tone } : {}),
   });
   if (error) return failure(error);
   kickJobRunner();

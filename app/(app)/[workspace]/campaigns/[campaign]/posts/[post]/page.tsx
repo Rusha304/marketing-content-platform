@@ -8,6 +8,7 @@ import { ExportProvider } from "@/components/review/export-images";
 import { ExportPack } from "@/components/review/export-pack";
 import { PublishPanel } from "@/components/review/publish-panel";
 import { PostPreview } from "@/components/review/post-preview";
+import { PostContentType } from "@/components/insights/post-content-type";
 import { ReviewPanel } from "@/components/review/review-panel";
 import { requireUser } from "@/lib/auth/session";
 import { composeText } from "@/lib/channels/limits";
@@ -80,6 +81,14 @@ export default async function PostReviewPage({ params }: PageProps<"/[workspace]
           {campaigns(`channels.${post.channel}`)} · {languageName(post.language)}
         </h1>
         <p className="text-sm text-muted-foreground">{campaign.name}</p>
+        <PostContentType
+          workspace={workspace.id}
+          campaign={campaign.id}
+          post={post.id}
+          type={post.content_type}
+          source={post.content_type_source}
+          canEdit={editsCopy}
+        />
         <nav aria-label={t("languages")} className="flex flex-wrap gap-1">
           {languages.map((language) => {
             const target = review.siblings.find((sibling) => sibling.language === language && sibling.channel === post.channel) ??

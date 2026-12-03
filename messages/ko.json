@@ -445,6 +445,73 @@
       "low": "4.5:1 미만, 읽기 어려움"
     }
   },
+  "contentTypes": {
+    "label": "콘텐츠 유형",
+    "tone": "어조",
+    "automatic": "작성기에 맡기기",
+    "noTone": "특별히 정하지 않음",
+    "types": {
+      "informative": "정보형",
+      "entertaining": "재미형",
+      "inspirational": "영감형",
+      "promotional": "홍보형",
+      "announcement": "공지형",
+      "behind_the_scenes": "비하인드",
+      "social_proof": "고객 후기형",
+      "interactive": "참여형"
+    },
+    "descriptions": {
+      "informative": "팁, 방법, 설명을 담습니다.",
+      "entertaining": "가볍고 재미있게 씁니다. 사실은 그대로 둡니다.",
+      "inspirational": "독자가 바라는 것을 응원합니다.",
+      "promotional": "혜택과 지금 행동할 이유를 전합니다.",
+      "announcement": "새로운 소식과 시작 시점을 알립니다.",
+      "behind_the_scenes": "사람, 공간, 만드는 과정을 보여 줍니다.",
+      "social_proof": "고객의 목소리를 사실 정보에 있는 내용으로만 전합니다.",
+      "interactive": "댓글을 부르는 질문이나 선택지를 던집니다."
+    },
+    "tones": {
+      "playful": "발랄한",
+      "warm": "따뜻한",
+      "professional": "전문적인",
+      "bold": "대담한"
+    },
+    "sources": {
+      "campaign": "캠페인에서 지정",
+      "classifier": "자동으로 감지",
+      "person": "사람이 선택"
+    },
+    "help": "모든 게시물의 문구 방향을 정합니다. 게시물의 유형은 나중에도 바꿀 수 있습니다.",
+    "automaticHelp": "게시물이 작성되면 유형이 자동으로 붙습니다.",
+    "toneValue": "{tone} 어조",
+    "post": {
+      "title": "콘텐츠 유형",
+      "none": "아직 분류되지 않음",
+      "change": "유형 바꾸기",
+      "saving": "저장하는 중…",
+      "saved": "콘텐츠 유형을 저장했습니다",
+      "help": "분석과 추천은 이 유형별로 결과를 묶습니다.",
+      "errors": {
+        "notAllowed": "콘텐츠 유형은 소유자와 편집자만 바꿀 수 있습니다.",
+        "invalid": "콘텐츠 유형 중 하나를 고르세요."
+      }
+    }
+  },
+  "insights": {
+    "dayparts": {
+      "morning": "오전",
+      "afternoon": "오후",
+      "evening": "저녁",
+      "night": "밤"
+    },
+    "mediaKinds": {
+      "reel": "릴스",
+      "video": "동영상",
+      "image": "이미지",
+      "carousel": "캐러셀",
+      "text": "텍스트"
+    }
+  },
   "assets": {
     "title": "소재",
     "description": "자료실의 이미지와 영상으로, 디자인에 쓰입니다. 디자인은 설명을 보고 이미지를 고르므로 중요한 점을 적어 두세요.",
@@ -1207,7 +1274,8 @@
       "account_connected": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} {provider} 계정{hasName, select, yes {({name})} other {}}을 연결했습니다",
       "account_disconnected": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} {provider} 계정{hasName, select, yes {({name})} other {}}의 연결을 해제했습니다",
       "other": "{actorKind, select, member {{actor}님} former {이전 구성원} other {시스템}}: {action}",
-      "source_quarantine_released": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} 보류된 자료 텍스트를 AI가 사용하도록 허용했습니다"
+      "source_quarantine_released": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} 보류된 자료 텍스트를 AI가 사용하도록 허용했습니다",
+      "post_content_type_set": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} 게시물의 콘텐츠 유형을 바꿨습니다"
     }
   },
   "theme": {
