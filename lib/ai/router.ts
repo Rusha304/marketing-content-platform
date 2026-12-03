@@ -17,7 +17,9 @@ export type AiTask =
   | "draft_campaign"
   | "transcreate"
   | "rewrite_post"
-  | "verify_claims";
+  | "verify_claims"
+  | "classify_content"
+  | "phrase_insights";
 
 const CHAIN_VARIABLE: Record<
   AiTask,
@@ -32,6 +34,9 @@ const CHAIN_VARIABLE: Record<
   transcreate: "AI_CHAIN_DRAFT",
   rewrite_post: "AI_CHAIN_DRAFT",
   verify_claims: "AI_CHAIN_VERIFY",
+  // The light chain: short labels and one-line phrasings.
+  classify_content: "AI_CHAIN_VERIFY",
+  phrase_insights: "AI_CHAIN_VERIFY",
 };
 
 /** A job step must finish within a minute; this leaves room for the rest. */

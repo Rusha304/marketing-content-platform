@@ -9,6 +9,7 @@ import type {
   ValidationIssue,
 } from "@/lib/channels/adapter";
 import { ReconnectError } from "@/lib/channels/adapter";
+import { INSTAGRAM_ANALYTICS_SCOPES } from "@/lib/channels/analytics/graph";
 import type { ConnectedAccount, OAuthProvider } from "@/lib/channels/connect";
 import { ConnectError } from "@/lib/channels/connect";
 import { measure } from "@/lib/channels/limits";
@@ -526,8 +527,9 @@ export const instagramOAuth: OAuthProvider = {
   provider: "instagram",
   pkce: false,
   credentials: { id: "INSTAGRAM_APP_ID", secret: "INSTAGRAM_APP_SECRET" },
-  authorizeUrl({ clientId, redirectUri, state }) {
-    const query = new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri, response_type: "code", scope: SCOPES.join(","), state });
+  authorizeUrl({ clientId, redirectUri, state, analytics }) {
+    const scopes = analytics ? [...new Set([...SCOPES, ...INSTAGRAM_ANALYTICS_SCOPES])] : SCOPES;
+    const query = new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri, response_type: "code", scope: scopes.join(","), state });
     return `https://www.instagram.com/oauth/authorize?${query.toString()}`;
   },
   async exchange({ code, redirectUri, clientId, clientSecret, fetch: http }): Promise<ConnectedAccount[]> {

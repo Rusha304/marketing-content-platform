@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
+import { DashboardViews } from "@/components/analytics/dashboard-views";
 import { PublishChart } from "@/components/dashboard/publish-chart";
 import { buttonVariants } from "@/components/ui/button";
 import { dashboardSummary, type DashboardSummary } from "@/lib/dashboard/queries";
@@ -94,6 +95,8 @@ export default async function DashboardPage({ params }: PageProps<"/[workspace]/
           ))}
         </ul>
       </section>
+
+      <DashboardViews workspace={workspace} />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <section aria-labelledby="chart-title" className="flex flex-col gap-3 rounded-xl border bg-card p-5">

@@ -168,3 +168,51 @@ Testing:
 Publishing the app:
 - Requires an app icon (512–1024 px, under 5 MB), a Privacy Policy URL, data deletion URL or callback, a category, and an EU DPO contact if applicable.
 - Becoming a Tech Provider is needed when the app accesses other businesses' assets.
+
+## Analytics (M16)
+
+Checked against the official documentation on 2 December 2026. Real mode is
+built but verified only in mock mode: the owner's app has not yet been given
+`read_insights`.
+
+Sources:
+- [A1] https://developers.facebook.com/documentation/video-api/guides/get-videos.md
+- [A2] https://developers.facebook.com/documentation/video-api/guides/reels-publishing.md
+- [A3] https://developers.facebook.com/docs/graph-api/reference/video/video_insights/
+- [A4] https://developers.facebook.com/documentation/development/graph-api/changelog/version25.0.md and version27.0.md
+- [A5] https://developers.facebook.com/documentation/pages-api/platforminsights/page/deprecated-metrics.md
+- [A6] https://developers.facebook.com/documentation/pages-api/platforminsights/page.md
+
+Permissions: `pages_read_engagement` and `read_insights`, with a Page token
+from someone who can do the ANALYZE task [A6]. The app asks for them only when
+an owner presses "Turn on analytics". With Facebook Login for Business
+(`META_CONFIG_ID`), the configuration itself must include `read_insights`.
+
+Listing videos:
+- Reels come from `GET /{page-id}/video_reels` [A2], other videos from
+  `GET /{page-id}/videos` [A1].
+- The only documented fields are `id`, `description` and `updated_time`. The
+  app also asks for `created_time`, `permalink_url` and `length`, and falls
+  back to the documented three if Graph refuses them.
+- A Reel listed by both edges is imported once.
+
+Metrics, `GET /{video-id}/video_insights` [A3]:
+- Reels: `blue_reels_play_count` (plays without replays),
+  `post_video_avg_time_watched`, `post_video_view_time`,
+  `post_video_likes_by_reaction_type` and `post_video_social_actions` (shares
+  and comments).
+- Other videos: `total_video_views`, `total_video_avg_time_watched`,
+  `total_video_view_total_time` and `total_video_reactions_by_type_total`.
+- Every `total_video_impressions*` metric and `total_video_views_unique` are
+  gone since v26 (29 Jul 2026) [A4], and are never asked for.
+
+App posts, `GET /{post-id}/insights` [A5]:
+- `post_media_view` (which replaced `post_impressions`) and
+  `post_reactions_by_type_total`.
+- Shares and comments come from the post's `shares` and
+  `comments.summary(true)`.
+- All `post_impressions*` metrics are gone in v27 and are never asked for.
+  Page insights need a Page with 100 or more likes.
+
+Errors are read as for Instagram. Rate limits are 80001 with a Page token and
+32 with a user token.

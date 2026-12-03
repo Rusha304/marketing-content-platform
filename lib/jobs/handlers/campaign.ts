@@ -3,6 +3,7 @@ import { checkStatements, draftCampaign, rewritePost, transcreateCampaign } from
 import type { RouterDeps } from "@/lib/ai/router";
 import type { PostDraft } from "@/lib/ai/schemas";
 import { generationsToday } from "@/lib/ai/quota";
+import { labelPost } from "@/lib/analytics/label-post";
 import { gatherContext, savedContext, type CampaignRow, type GenerationContext } from "@/lib/campaigns/context";
 import { checkLimits } from "@/lib/channels/limits";
 import { limits } from "@/lib/config";
@@ -264,6 +265,7 @@ export async function checkPost({ db, job }: JobContext) {
   const now = () => new Date().toISOString();
   const copy = [...copyFields(row), ...((await graphicText(db, [row.id])).get(row.id) ?? [])];
   const text = copy.map((part) => part.text).join("\n");
+  await labelPost(db, row, text);
 
   // Missing details.
   const tokens = placeholdersIn(text);

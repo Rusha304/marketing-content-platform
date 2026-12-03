@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ChannelAdapter, ProviderState, PublishContext, PublishResult, SocialAccount, ValidationIssue } from "@/lib/channels/adapter";
+import { FACEBOOK_ANALYTICS_SCOPES } from "@/lib/channels/analytics/graph";
 import { ConnectError, type ConnectedAccount, type OAuthProvider } from "@/lib/channels/connect";
 import { measure } from "@/lib/channels/limits";
 import { CHANNEL_LIMITS } from "@/lib/channels/specs";
@@ -307,11 +308,12 @@ export function createFacebookOAuth(options: { configId?: string } = {}): OAuthP
     pkce: false,
     credentials: { id: "META_APP_ID", secret: "META_APP_SECRET" },
 
-    authorizeUrl({ clientId, redirectUri, state }) {
+    authorizeUrl({ clientId, redirectUri, state, analytics }) {
       const params = new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri, state, response_type: "code" });
-      // Login for Business takes a configuration instead of scopes, and Meta says not to send both.
+      // Login for Business takes a configuration instead of scopes, and Meta says not to send both:
+      // there the configuration itself must include read_insights.
       if (options.configId) params.set("config_id", options.configId);
-      else params.set("scope", FACEBOOK_SCOPES.join(","));
+      else params.set("scope", (analytics ? [...new Set([...FACEBOOK_SCOPES, ...FACEBOOK_ANALYTICS_SCOPES])] : FACEBOOK_SCOPES).join(","));
       return `${DIALOG}?${params}`;
     },
 

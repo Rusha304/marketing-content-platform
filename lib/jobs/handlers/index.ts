@@ -1,4 +1,5 @@
 import type { Database } from "@/lib/db/types";
+import { classifyContent, syncAccountMedia, syncMetrics } from "@/lib/jobs/handlers/analytics";
 import { crosscheckFacts } from "@/lib/jobs/handlers/crosscheck";
 import { ingestEmbed } from "@/lib/jobs/handlers/embed";
 import { ingestExtract } from "@/lib/jobs/handlers/extract";
@@ -28,4 +29,7 @@ export const handlers: Record<JobType, JobHandler> = {
   check_idp_session: checkIdpSession,
   email_security_alerts: emailSecurityAlerts,
   crosscheck_facts: crosscheckFacts,
+  sync_account_media: syncAccountMedia,
+  sync_metrics: syncMetrics,
+  classify_content: classifyContent,
 };

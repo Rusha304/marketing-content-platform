@@ -199,3 +199,16 @@ Legacy fallback (Share page):
 - There is no sandbox, development mode or test-user system for these products. Posts are real; test with your own account and CONNECTIONS visibility, then DELETE.
 - The Developer Portal token generator (https://www.linkedin.com/developers/tools/oauth/token-generator) can mint a token manually for testing.
 - Postman redirect: https://oauth.pstmn.io/v1/callback
+
+## Analytics (M16)
+
+Checked on 2 December 2026. Post statistics come only from the Community
+Management API:
+- `organizationalEntityShareStatistics` needs `rw_organization_admin`;
+- `memberCreatorPostAnalytics` needs `r_member_postAnalytics`.
+
+LinkedIn lists the Community Management API as a vetted product, and Standard
+access needs a screencast review
+(https://learn.microsoft.com/en-us/linkedin/marketing/community-management/community-management-overview).
+This app does not have it, so LinkedIn accounts show "Metrics not available"
+and are never asked.

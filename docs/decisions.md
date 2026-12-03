@@ -1460,3 +1460,232 @@ the logged refusal shape (X1) comes with M10. `untrusted()` keeps its fixed
 delimiters: the router's cache key hashes the instructions, so a random
 boundary per call would have to be named in the message, not the
 instructions.
+
+## M15. Content types
+
+**Taxonomy.** Eight types (informative, entertaining, inspirational,
+promotional, announcement, behind the scenes, social proof, interactive) and an
+optional tone (playful, warm, professional, bold), as enums. Every label keeps
+where it came from: the campaign, the classifier, or a person
+(`label_source`). Approval rules by content type wait for M18, because Track 1
+owns `approval_rules`.
+
+**Data.**
+- `campaigns` gains `content_type`, `tone`, `recommendation_id` and
+  `experiment_arm_id`. The last two get their foreign keys in M17, with the
+  tables they point to.
+- `create_campaign` is dropped and created again with the two new optional
+  parameters. Replacing it in place would leave two overloads, and the Data
+  API cannot choose between them.
+- `post_variants` gains `content_type`, `content_type_source` and
+  `content_type_confidence`. New posts take their campaign's type in a
+  `before insert` trigger, so the generation jobs did not change.
+
+**Generation.**
+- Per-type and per-tone guidance lives in `lib/ai/content-types.ts`. It joins
+  the draft, transcreate and rewrite prompts through one shared function, as
+  instructions and never inside an untrusted block.
+- The entertaining guidance says humour never changes, exaggerates or invents
+  a fact.
+- The offline writer opens each post with a per-type line in English and
+  Korean. The lines carry no numbers, so they can never state a fact; a unit
+  test checks this with the claim finder.
+- Spanish, Japanese, Chinese and Hindi lines come at the M18 integration,
+  after Track 2 splits the offline writer by language.
+- The social proof line invites what customers say and never claims any
+  approval. The casual announcement line does not say the thing is already
+  here, because a start date may be in the future.
+- The offline writer does not vary by tone. Tone reaches the model's prompts
+  only.
+- A rewrite follows the campaign's type, even when a person chose another type
+  for that post.
+
+**Classifier** (`lib/analytics/classify.ts`).
+- Rule-based word lists for English, Korean, Spanish, Japanese, Chinese and
+  Hindi, plus the plan's strong signals:
+  - a question means interactive;
+  - two or more numbered lines mean informative;
+  - money or a percentage means promotional;
+  - a quoted, attributed testimonial or a star rating means social proof.
+- Ties go to a fixed order, so the result never depends on object order.
+- Text is NFKC-normalised first. The word lists go through the same
+  normalisation, because NFKC also changes Korean jamo such as ㅋ.
+- On a hand-written set of 97 captions in six languages it agrees on 96
+  (99%). The same person wrote the set and the word lists, so expect less on
+  real captions. That is why imported captions also go through the AI
+  classifier (M16).
+- The review found real gaps the set missed, each now covered by a test:
+  - curly apostrophes;
+  - questions in the middle of Chinese or Japanese text;
+  - the English and Spanish lists both counting one word (now one list per
+    language);
+  - dates such as 4/5 read as star ratings, and times read as list numbers;
+  - prices with the currency after the amount;
+  - entries matching inside other words (笑顔, 元旦, 짤막);
+  - slow input (the text is cut to 5,000 characters before anything scans
+    it).
+- `check_post` labels each post with one conditional update. It writes only
+  where the type is unset or came from the classifier, so a person's or the
+  campaign's choice is never replaced, even when the two race.
+
+**AI twin.**
+- `classify_content` runs on the light chain (`AI_CHAIN_VERIFY`), 20 captions
+  a call, cached by their text.
+- Each caption is an untrusted block, so instructions inside one are ignored.
+- The rules are both its offline answer and its fallback when the daily
+  allowance (300, in `lib/ai/quota.ts`) is spent or no model answers.
+  Classifying never waits.
+
+**People.** Owners and editors can change a post's type
+(`set_post_content_type`). The change is audited and shows in the activity
+log, and the classifier leaves it alone from then on.
+
+**Interface.**
+- The campaign form offers the types as labelled choices with a one-line
+  description and the type's colour, plus a tone select.
+- The campaign header, the post cards and the post page show the type. On the
+  post page, owners and editors can change it.
+- M9 did not add the planned `lib/ui/palette.ts`, so this milestone does: one
+  `--chart-n` colour per type, used on every chart and dot. A name always
+  sits next to the colour.
+
+## M16. Analytics: metrics, imports, the board
+
+**Scope change.** The spec left engagement analytics out of scope. The owner
+moved it in for this phase. It covers every post published from the app,
+plus the videos imported, with their views, from connected Instagram and
+Facebook accounts. YouTube is not included.
+
+**Data.**
+- `content_items` holds one row per post or video. It records:
+  - its origin (the app's post, or imported) and its account;
+  - links back to the scheduled post, the post and the campaign;
+  - media kind, caption, link, date and duration;
+  - language and content type, each with where it came from;
+  - the latest metrics.
+- `metric_snapshots` keeps one row per item per day. Old snapshots thin to
+  one a week after 30 days (`metric-snapshots-thin`, daily). The raw answer is
+  capped at 4 KB.
+- `analytics_syncs` holds each account's sync state, its cursor and the
+  metrics it refused.
+- Members read all three. Only jobs write, apart from a person's content type
+  (`set_item_content_type`) and "Sync now" (`request_analytics_sync`, owners
+  and editors, six an hour).
+
+**Tracking the app's own posts.** A trigger on `scheduled_posts` creates the
+item when a post is published, and queues metric reads an hour, a day and a
+week later. The migration backfills posts published before analytics
+existed, such as the owner's first Bluesky post. The publishing job is
+unchanged.
+
+**Deleting data with the account.** A trigger on `social_accounts` handles
+deletion, so the disconnect and Meta revocation functions keep their bodies:
+- disconnecting deletes that account's imported items, their snapshots and its
+  sync state, and stops its queued syncs;
+- a Meta data deletion request (`revoke_meta_accounts(…, wipe)`, which already
+  rewrites `external_id` to `removed:…`) deletes all of the account's items,
+  the app's own posts' numbers included.
+
+**Jobs.**
+- `sync_account_media` reads one page and queues the next with its cursor,
+  for at most 20 pages and 180 days.
+- `sync_metrics` reads one batch and queues the next, or reads a single item.
+- `classify_content` labels up to 20 imported captions.
+- Payloads name `account` and `item`, never `post_id`, `campaign_id` or
+  `source_id`, so a failed sync never marks a post or campaign.
+- A cron job (`analytics-sync`) queues every active account every six hours.
+- Rate limits and server errors wait and retry. A missing permission or
+  expired token is recorded and shown, and the account itself is left alone.
+
+**Adapters** (`lib/channels/analytics.ts`, separate from publishing).
+- Each defines `listMedia`, `fetchMetrics`, `metricsScopes`, `primaryMetric`
+  and `batchSize`.
+- Instagram and Facebook use Meta's current metric names, checked on the
+  build day (see `docs/platforms/*`). The removed metrics are never asked
+  for. A metric refused with error 100 is dropped for that account and the
+  call is repeated.
+- Bluesky reads its public counts. Without views, it is judged by
+  engagements.
+- LinkedIn shows "Metrics not available".
+- An empty answer is stored as null, never as 0.
+
+**Insights permissions are opt-in.** Asking for a permission the Meta app does
+not have yet would make every connect fail. So the ordinary connect asks only
+for what publishing needs. "Turn on analytics", offered to owners on the
+accounts page, connects again with `instagram_business_manage_insights` or
+`read_insights` added. Without them the board shows "Reconnect to turn on
+analytics". Real-mode reading is built and unit-tested against recorded
+answers, but verified only in mock mode until the owner adds those
+permissions.
+
+**Mock data** (`lib/analytics/mock.ts`).
+- A mulberry32 stream seeded from the account id gives 36 Instagram and 24
+  Facebook videos over the 180 days before the account was connected, so
+  their dates never move.
+- Metrics are a pure function of the item and its age. Views level off within
+  about a week.
+- The planted effects are sized for M17's floors:
+  - entertaining Reels in Korean in the evening win views (12 items);
+  - informative videos win saves and watch time;
+  - promotional videos get fewer views.
+- A unit test checks that the classifier reads every mock caption as the type
+  it was written as. A hash test pins the data.
+
+**The board** (`/analytics`).
+- Filters are kept in the URL: period, account, content type, language, media
+  and campaign.
+- Totals show the change from the period before.
+- Charts:
+  - views by week posted, stacked by type;
+  - median views and engagement rate per type, with each type's count, over
+    items at least 14 days old;
+  - a day-by-time heatmap of median lift.
+- Each chart has a summary sentence, a "View as table" toggle, and no
+  animation.
+- A list of posts and videos lets owners and editors correct a type. On
+  phones the control is in the item's details.
+- The item details open in a sheet with its own URL and show a sparkline of
+  daily views.
+- A CSV export uses the same filters. Its cells are neutralised so a caption
+  cannot run as a spreadsheet formula.
+- Mock data is labelled "Demo data".
+- The dashboard gains the views of the last 30 days, and Analytics joins the
+  Overview group in the sidebar.
+- The board loads at most 5,000 items per workspace, newest first, a page at
+  a time. It says so when there are more.
+
+**What the review changed.** An 8-agent review (finders, then sceptics)
+confirmed 18 findings, all fixed with tests:
+- **Database:**
+  - a post's second type change now reaches its items;
+  - an import that was running when its account was disconnected or wiped can
+    no longer write videos, or its sync state, back. A trigger takes a share
+    lock on the account and refuses inactive or wiped accounts;
+  - "Sync now" and the schedule leave an import already under way alone, so
+    its cursor is kept.
+- **Jobs:**
+  - one media item with no insights no longer turns a metric off for the
+    whole account;
+  - Facebook moves on from Reels to other videos at the import window's
+    start, instead of stopping;
+  - the mock lists newest first, as the platforms do, so a late sync imports
+    everything.
+- **Numbers:**
+  - the Data API returns at most 1,000 rows a request, so items are now read
+    a page at a time;
+  - a note says that newer items are still gaining views, which makes the
+    current period look lower than the last;
+  - the type comparison and heatmap look back at least 90 days, since they
+    use items 14 days old;
+  - counts beside a median count only the items it is of;
+  - strategy comparisons can reach "strong" on their p-value;
+  - a tile with nothing earlier says so, without claiming nothing was
+    posted.
+- **Interface:**
+  - after "Sync now" the board refreshes for one minute, then stops;
+  - the item sheet is wide enough on phones, and its sparkline has its table;
+  - "Reconnect to turn on analytics" goes away once the scopes are granted;
+  - the Korean wording is fixed;
+  - words never get the tight tracking meant for figures.
+- **Refuted, so left as is:** the fallback baseline using later posts. It is
+  the documented rule for an account's first posts.
