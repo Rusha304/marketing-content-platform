@@ -30,6 +30,21 @@ test("a document with macros is refused, logged for the owner, and announced", a
   await expect(page.getByTestId("notification-bell")).toHaveAttribute("data-unread", "1");
   await event.getByRole("button", { name: "Mark as reviewed" }).click();
   await expect(event).toContainText("Reviewed");
+
+  // The whole log downloads as CSV, for owners only.
+  const csv = await page.request.get(`/${ws}/security/export`);
+  expect(csv.status()).toBe(200);
+  expect(csv.headers()["content-type"]).toContain("text/csv");
+  const text = await csv.text();
+  expect(text.split("\r\n")[0]).toBe("last_seen,first_seen,kind,severity,action,reason,actor,entity_type,entity_id,count,acknowledged_at");
+  expect(text).toContain(",file_blocked,");
+  // Someone else gets a 404, not the log.
+  const stranger = await page.context().browser()!.newContext();
+  const strangerPage = await stranger.newPage();
+  await signUp(strangerPage, uniqueEmail("csv-stranger"));
+  await expect(strangerPage).toHaveURL(/\/dashboard$/);
+  expect((await strangerPage.request.get(`/${ws}/security/export`)).status()).toBe(404);
+  await stranger.close();
 });
 
 test("instructions hidden in a document are held back from the AI until an owner lets them through", async ({ page }) => {
