@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { alerts, ready, serviceClient, signUp, uniqueEmail, workspaceId } from "./helpers";
+import { TEST_PAGE_PORT } from "./page-server";
 
 async function openLibrary(page: Page) {
   await signUp(page, uniqueEmail("library"));
@@ -146,7 +147,7 @@ test("unsupported files are refused before uploading", async ({ page }) => {
 test.describe("web pages", () => {
   test("a page's main text becomes facts", async ({ page }) => {
     await openLibrary(page);
-    await page.getByLabel("Page address").fill("http://127.0.0.1:3999/autumn");
+    await page.getByLabel("Page address").fill(`http://127.0.0.1:${TEST_PAGE_PORT}/autumn`);
     await page.getByRole("button", { name: "Add page" }).click();
     await waitForStatus(page, "Autumn offer", "ready");
     await expect(row(page, "Autumn offer")).toContainText("Web page");

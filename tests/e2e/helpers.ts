@@ -4,7 +4,8 @@ import { expect, type Browser, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
 
-const MAILPIT = "http://127.0.0.1:54324";
+// MAILPIT_URL points at another local stack when several share this machine.
+const MAILPIT = process.env.MAILPIT_URL ?? "http://127.0.0.1:54324";
 
 export function uniqueEmail(label: string) {
   return `${label}-${randomUUID().slice(0, 8)}@example.test`;
