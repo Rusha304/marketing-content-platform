@@ -15,7 +15,11 @@
       "en": "English",
       "ko": "한국어"
     },
-    "skipToContent": "Skip to content"
+    "skipToContent": "Skip to content",
+    "close": "Close",
+    "commandPalette": "Command menu",
+    "commandPaletteHelp": "Search for a page or an action",
+    "tagline": "Fact-checked marketing posts and graphics in every language, approved by your team and published on schedule."
   },
   "roles": {
     "owner": "Owner",
@@ -55,14 +59,56 @@
     "library": "Library",
     "brand": "Brand",
     "campaigns": "Campaigns",
-    "calendar": "Calendar"
+    "calendar": "Calendar",
+    "groups": {
+      "overview": "Overview",
+      "create": "Create",
+      "publish": "Publish",
+      "workspace": "Workspace"
+    },
+    "sidebarTitle": "Navigation",
+    "sidebarDescription": "Sections of this workspace",
+    "toggleSidebar": "Show or hide the sidebar",
+    "security": "Security"
   },
   "dashboard": {
     "title": "Dashboard",
     "welcome": "Welcome to {workspace}",
     "yourRole": "Your role: {role}",
-    "emptyTitle": "Nothing here yet",
-    "emptyBody": "Campaigns, posts and your publishing calendar will appear here."
+    "newCampaign": "New campaign",
+    "kpiTitle": "At a glance",
+    "kpi": {
+      "inReview": "In review",
+      "approved": "Ready to publish",
+      "dueThisWeek": "Due in the next 7 days",
+      "published": "Published, last 30 days"
+    },
+    "chart": {
+      "title": "Publishing",
+      "window": "Last 8 weeks",
+      "series": "Posts published",
+      "summary": "{total, plural, one {# post} other {# posts}} published in 8 weeks; the busiest week was {week} with {count}.",
+      "summaryNone": "Nothing has been published in the last 8 weeks.",
+      "tableCaption": "Posts published per week",
+      "weekOf": "Week of",
+      "showTable": "Show as a table",
+      "showChart": "Show as a chart"
+    },
+    "steps": {
+      "title": "Next steps",
+      "none": "You're all caught up.",
+      "addSource": "Add your first source: a brochure, menu or web page",
+      "firstCampaign": "Write your first campaign",
+      "review": "{count, plural, one {# post waits} other {# posts wait}} for your review",
+      "publish": "{count, plural, one {# approved post is} other {# approved posts are}} ready to publish",
+      "flags": "{count, plural, one {# detail} other {# details}} to check before approval",
+      "connect": "Connect a channel to publish to"
+    },
+    "week": {
+      "title": "The next 7 days",
+      "openCalendar": "Open the calendar",
+      "empty": "Nothing is scheduled for the next 7 days."
+    }
   },
   "workspace": {
     "defaultName": "My workspace",
@@ -231,7 +277,10 @@
       "scanTooLarge": "This looks like a scan, and it is too large to read. Upload a smaller file or one with selectable text.",
       "urlRefused": "This address could not be added: {reason}",
       "quota": "Your workspace is out of storage space.",
-      "failed": "Processing failed. Try again later."
+      "failed": "Processing failed. Try again later.",
+      "unsafeFile": "Blocked because {reason}.",
+      "unsafeLink": "This address was refused because {reason}.",
+      "imageTooLarge": "This image is too large: at most {side} pixels on a side and {megapixels} megapixels."
     },
     "urlReasons": {
       "blocked": "it is not a public web address.",
@@ -907,7 +956,8 @@
     "errors": {
       "network": "Could not reach the server. Check your connection and try again."
     },
-    "accountNeedsReconnect": "A connected account needs to be connected again"
+    "accountNeedsReconnect": "A connected account needs to be connected again",
+    "securityAlert": "Security alert: {what}"
   },
   "accounts": {
     "title": "Connected accounts",
@@ -1156,7 +1206,241 @@
       "post_published": "{actorKind, select, member {A post scheduled by {actor} was published} former {A post scheduled by a former member was published} other {A scheduled post was published}}",
       "account_connected": "{actorKind, select, member {{actor}} former {A former member} other {The system}} connected a {provider} account{hasName, select, yes { ({name})} other {}}",
       "account_disconnected": "{actorKind, select, member {{actor}} former {A former member} other {The system}} disconnected a {provider} account{hasName, select, yes { ({name})} other {}}",
-      "other": "{actorKind, select, member {{actor}} former {A former member} other {The system}}: {action}"
+      "other": "{actorKind, select, member {{actor}} former {A former member} other {The system}}: {action}",
+      "source_quarantine_released": "{actorKind, select, member {{actor}} former {A former member} other {The system}} let the AI use text that was held back from a source"
+    }
+  },
+  "theme": {
+    "label": "Theme",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "Same as device"
+  },
+  "palette": {
+    "open": "Jump to…",
+    "placeholder": "Type a page or an action…",
+    "empty": "Nothing matches.",
+    "goTo": "Go to",
+    "actions": "Actions",
+    "newCampaign": "New campaign",
+    "addSource": "Add to the library",
+    "connectAccount": "Connect a channel",
+    "invite": "Invite people",
+    "workspaces": "Switch workspace",
+    "preferences": "Preferences",
+    "themeLight": "Light theme",
+    "themeDark": "Dark theme",
+    "themeSystem": "Theme: same as device"
+  },
+  "landing": {
+    "nav": {
+      "label": "Product",
+      "features": "Features",
+      "languages": "Languages",
+      "security": "Security",
+      "signIn": "Sign in",
+      "cta": "Create a workspace"
+    },
+    "hero": {
+      "title": "Fact-checked marketing posts in six languages",
+      "body": "Upload brochures, menus and web pages. Get channel-ready posts and branded graphics, with every price and date checked against your sources before your team approves them.",
+      "primary": "Create a free workspace",
+      "secondary": "Sign in",
+      "fact": "Publishes to Bluesky, LinkedIn, Instagram and Facebook."
+    },
+    "features": {
+      "title": "From brochure to published post",
+      "body": "One workspace for your sources, your brand, your team's approvals and your channels.",
+      "facts": {
+        "title": "Every claim has a source",
+        "body": "Prices, discounts and dates come only from your documents. Anything the app cannot trace is flagged before anyone can approve it."
+      },
+      "languages": {
+        "title": "Written for each culture",
+        "body": "English, Korean, Spanish, Japanese, Chinese and Hindi. Each version follows its market's conventions instead of a word-for-word translation."
+      },
+      "graphics": {
+        "title": "Graphics in every size",
+        "body": "Your colours, fonts and logo, laid out for each channel and editable before export."
+      },
+      "approvals": {
+        "title": "Approval rules",
+        "body": "Decide who may approve what. A post with a discount can require an owner, and every refused attempt is logged."
+      },
+      "publishing": {
+        "title": "Publish or schedule",
+        "body": "Bluesky, LinkedIn, Instagram and Facebook from one calendar, with retries that never post twice."
+      },
+      "analytics": {
+        "title": "Learn what works",
+        "body": "See which kinds of content earn views from your audience, compare strategies and get a suggestion for the next campaign."
+      }
+    },
+    "languages": {
+      "title": "One offer, four cultures",
+      "body": "Each version follows its market's conventions, from politeness to number formats and calls to action, and the app explains what changed and why.",
+      "list": "English, 한국어, Español, 日本語, 中文, हिन्दी",
+      "notes": {
+        "en": "Short, direct sentences",
+        "ko": "Friendly 해요 style",
+        "ja": "Polite です/ます",
+        "es": "A space before %"
+      }
+    },
+    "analytics": {
+      "title": "See what your audience watches",
+      "body": "Import your Instagram and Facebook videos with their views, tag what kind of content each one is, and see which kind wins with which audience.",
+      "chartTitle": "Views by content type",
+      "types": {
+        "entertaining": "Funny",
+        "informative": "Informative",
+        "inspirational": "Inspirational",
+        "promotional": "Promotional"
+      },
+      "suggestion": "Suggested next: a funny campaign for your Korean audience."
+    },
+    "security": {
+      "title": "Built to be hard to fool",
+      "body": "Marketing tools read documents and web pages they cannot trust. This one is built on that assumption.",
+      "files": {
+        "title": "Dangerous files refused",
+        "body": "Macros, scripts inside PDFs, zip bombs and disguised files are blocked before anything reads them."
+      },
+      "prompts": {
+        "title": "Prompt injection screened",
+        "body": "Instructions hidden in sources are detected in six languages and kept away from the AI."
+      },
+      "access": {
+        "title": "Sign-in you control",
+        "body": "Google or Microsoft sign-in, approval rules, and access you can revoke at once."
+      },
+      "rows": {
+        "title": "Every row protected",
+        "body": "The database itself locks each table to its workspace, not only the app."
+      }
+    },
+    "cta": {
+      "title": "Ready when your next campaign is.",
+      "button": "Create your workspace"
+    },
+    "footer": {
+      "copyright": "© {year} {name}",
+      "privacy": "Privacy"
+    },
+    "preview": {
+      "campaign": "Harbor Bakery, spring bread week",
+      "carousel": "Carousel",
+      "approved": "Approved",
+      "graphic": "Spring bread week",
+      "headline": "Fresh sourdough, 20% off",
+      "caption": "Sourdough at ₩6,500, 20% off until April 30. Pre-order and pick up in store.",
+      "checked": "Checked against your sources",
+      "sourceMenu": "menu.pdf p. 2",
+      "sourcePage": "web page",
+      "date": "Apr 30"
+    }
+  },
+  "security": {
+    "title": "Security",
+    "description": "Blocked files and links, text held back from the AI, and refused actions in this workspace. Only owners see this page.",
+    "ownersOnly": "Only owners can see the security log.",
+    "kinds": {
+      "permission_denied": "Action refused",
+      "approval_rule_denied": "Approval refused by a rule",
+      "sso_denied": "Sign-in method refused",
+      "reauth_required": "Signing in again required",
+      "session_ended": "Session ended",
+      "member_suspended": "Member suspended",
+      "idp_revoked": "Turned off at the identity provider",
+      "file_blocked": "File blocked",
+      "url_blocked": "Link blocked",
+      "injection_suspected": "Instructions to the AI found",
+      "rate_limited": "Too many attempts"
+    },
+    "severity": {
+      "low": "low severity",
+      "medium": "medium severity",
+      "high": "high severity"
+    },
+    "reasons": {
+      "macros": "it contains macros",
+      "embeddedObject": "it carries an embedded program",
+      "activeX": "it contains ActiveX controls",
+      "remoteTemplate": "it loads a template from the internet",
+      "zipBomb": "it expands to an unsafe size",
+      "tooManyEntries": "it has too many parts",
+      "unreadable": "it could not be read safely",
+      "javascript": "it contains JavaScript",
+      "launch": "it can start programs",
+      "embeddedFile": "it carries other files",
+      "richMedia": "it embeds media players",
+      "xfa": "it uses XFA forms",
+      "submitForm": "it sends form data elsewhere",
+      "polyglot": "it is disguised as another kind of file",
+      "tooComplex": "it is too complex to check",
+      "malware": "it matches a malware signature",
+      "scheme": "it is not a web address",
+      "tooLong": "it is too long",
+      "credentials": "it hides the real site behind a user name",
+      "port": "it uses an unusual port",
+      "ipLiteral": "it points at a bare IP address",
+      "lookalike": "it imitates one of your own sites",
+      "mixedScript": "it mixes alphabets to imitate another site",
+      "knownBad": "it is on a list of harmful sites",
+      "punycode": "it uses an international domain",
+      "shortener": "it hides its destination behind a link shortener",
+      "unparseable": "it is not a valid address",
+      "quarantined": "text in it gives instructions to the AI",
+      "hidden_instructions": "it hides instructions to the AI from visitors",
+      "unknown": "it failed a safety check"
+    },
+    "signals": {
+      "override": "overriding instructions",
+      "roleTag": "chat control tokens",
+      "roleLabel": "role labels",
+      "breakout": "breaking out of quoted text",
+      "exfiltration": "asking for secrets",
+      "toolCall": "tool commands",
+      "manipulation": "dictating what posts say",
+      "persona": "assigning a persona",
+      "hidden": "hidden from readers"
+    },
+    "events": {
+      "title": "Log",
+      "empty": "Nothing has been logged.",
+      "filterKind": "Kind",
+      "allKinds": "All kinds",
+      "openOnly": "Not yet reviewed",
+      "apply": "Apply",
+      "when": "When",
+      "what": "What",
+      "who": "Who",
+      "times": "Times",
+      "status": "Status",
+      "reviewed": "Reviewed",
+      "markReviewed": "Mark as reviewed",
+      "system": "The app",
+      "formerMember": "A former member",
+      "pagination": "Security log pages"
+    },
+    "quarantine": {
+      "title": "Held back from the AI",
+      "empty": "No source text is being held back.",
+      "chunks": "{count, plural, one {# passage} other {# passages}}",
+      "review": "Review",
+      "release": "Let the AI use it",
+      "released": "{count, plural, one {# passage released} other {# passages released}}. Its facts are being read again."
+    },
+    "source": {
+      "title": "The safety checks found something",
+      "held": "{count, plural, one {# passage was} other {# passages were}} held back from the AI because {count, plural, one {it reads} other {they read}} like instructions to it ({signals}).",
+      "showHeld": "Show the held-back text",
+      "page": "Page {page}",
+      "part": "Part {part}",
+      "releaseHelp": "If this is ordinary text, let the AI use it. Its facts are then read again.",
+      "askOwner": "An owner can review it and let the AI use it.",
+      "hidden": "This page hides text from visitors that gives instructions to an AI. That text was not used.",
+      "linksBlocked": "{count, plural, one {# link in it was} other {# links in it were}} blocked:"
     }
   }
 }

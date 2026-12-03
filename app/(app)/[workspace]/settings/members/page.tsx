@@ -42,12 +42,12 @@ export default async function MembersPage({ params }: PageProps<"/[workspace]/se
       {isOwner && (
         <>
           <section className="flex flex-col gap-3">
-            <h2 className="text-lg font-semibold">{t("inviteTitle")}</h2>
+            <h2 className="text-lg font-medium">{t("inviteTitle")}</h2>
             <p className="text-sm text-muted-foreground">{t("inviteDescription")}</p>
             <InviteForm workspace={workspace.id} />
           </section>
           <section className="flex flex-col gap-3">
-            <h2 className="text-lg font-semibold">{t("pendingTitle")}</h2>
+            <h2 className="text-lg font-medium">{t("pendingTitle")}</h2>
             <PendingInvites
               workspace={workspace.id}
               invites={invites.data.map((invite) => ({

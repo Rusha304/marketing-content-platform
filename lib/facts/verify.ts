@@ -363,6 +363,17 @@ const LOOKALIKE_LETTERS: Record<string, string> = {
   ɴ: "n", ᴏ: "o", ᴘ: "p", ʀ: "r", ꜱ: "s", ᴛ: "t", ᴜ: "u", ᴠ: "v", ᴡ: "w", ʏ: "y", ᴢ: "z",
 };
 
+/**
+ * Every lookalike letter and link character as the plain one it imitates,
+ * after NFKC. For security checks (lookalike domains, disguised instructions),
+ * which want the reading a person would see regardless of the surrounding word.
+ */
+export function foldLookalikes(text: string): string {
+  let out = "";
+  for (const char of text.normalize("NFKC")) out += LOOKALIKE_LETTERS[char] ?? LOOKALIKES[char] ?? char;
+  return out;
+}
+
 /** Number signs Unicode gives no plain form: dingbat and double-circled digits, the keycap ten, the ideographic zero. */
 const NUMBER_SIGNS: Record<string, string> = { "〇": "0", "⓿": "0", "🄋": "0", "🄌": "0", "🔟": "10", "💲": "$" };
 for (let digit = 1; digit <= 10; digit++) {

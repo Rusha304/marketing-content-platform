@@ -104,14 +104,14 @@ export function PostCard({
     <article
       ref={card}
       tabIndex={-1}
-      className="flex min-w-0 flex-col gap-3 rounded-lg border p-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="flex min-w-0 flex-col gap-3 rounded-lg border p-4 outline-none focus-visible:ring-3 focus-visible:ring-ring"
       aria-labelledby={`${id}-title`}
       data-testid="post-card"
       data-channel={post.channel}
       data-language={post.language}
     >
       <header className="flex flex-wrap items-center gap-2">
-        <h3 id={`${id}-title`} className="text-sm font-semibold">
+        <h3 id={`${id}-title`} className="text-sm font-medium">
           {t(`channels.${post.channel}`)}
         </h3>
         <Badge variant="outline">{t(`post.format.${post.format}`)}</Badge>
@@ -160,7 +160,7 @@ export function PostCard({
       )}
 
       <div className="flex flex-col gap-2" lang={post.language}>
-        <CopyText text={post.headline} className="text-base font-semibold" testId="post-headline" />
+        <CopyText text={post.headline} className="text-base font-medium" testId="post-headline" />
         <CopyText text={post.caption} className="text-sm" testId="post-caption" />
         {post.cta && (
           <div className="flex flex-wrap gap-1 text-sm">

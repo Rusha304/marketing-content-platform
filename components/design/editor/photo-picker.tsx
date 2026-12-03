@@ -67,7 +67,7 @@ export function PhotoPicker({
       className="m-auto w-[min(40rem,calc(100vw-2rem))] rounded-lg border bg-background p-0 text-foreground shadow-lg backdrop:bg-black/40"
     >
       <div className="flex max-h-[80vh] flex-col gap-3 p-4">
-        <h2 id={`${id}-title`} className="text-lg font-semibold">
+        <h2 id={`${id}-title`} className="text-lg font-medium">
           {t("changePhoto")}
         </h2>
         <form
@@ -108,7 +108,7 @@ export function PhotoPicker({
                   <button
                     type="button"
                     onClick={() => onChoose(photo)}
-                    className="group flex w-full flex-col gap-1 rounded-md p-1 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                    className="group flex w-full flex-col gap-1 rounded-md p-1 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring"
                     aria-label={`${t("choosePhoto")}: ${photo.description || t("photoNumber", { number: index + 1 })}`}
                   >
                     {/* Signed, short-lived storage links; next/image would need the host configured. Fetched */}

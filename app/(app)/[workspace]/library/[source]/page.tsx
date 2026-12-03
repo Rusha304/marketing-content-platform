@@ -6,6 +6,7 @@ import { FactTable } from "@/components/library/fact-table";
 import { SourceError } from "@/components/library/source-error";
 import { DeleteButton, RetryButton } from "@/components/library/source-actions";
 import { StatusBadge } from "@/components/library/status-badge";
+import { SourceSecurity } from "@/components/security/source-security";
 import { IN_PROGRESS, getSource } from "@/lib/library/queries";
 import { canRetry } from "@/lib/library/retry";
 import { getWorkspace } from "@/lib/workspaces/queries";
@@ -13,7 +14,7 @@ import { getWorkspace } from "@/lib/workspaces/queries";
 export default async function SourcePage({ params }: PageProps<"/[workspace]/library/[source]">) {
   const { workspace: workspaceId, source: sourceId } = await params;
   const workspace = await getWorkspace(workspaceId);
-  const [{ source, facts, assets }, t] = await Promise.all([getSource(workspace.id, sourceId), getTranslations()]);
+  const [{ source, facts, assets, quarantined }, t] = await Promise.all([getSource(workspace.id, sourceId), getTranslations()]);
   const canEdit = workspace.role !== "reviewer";
   const name = source.title || source.url || "—";
 
@@ -31,7 +32,7 @@ export default async function SourcePage({ params }: PageProps<"/[workspace]/lib
 
       <header className="flex flex-col gap-3">
         <div className="flex flex-wrap items-start gap-3">
-          <h1 className="min-w-0 flex-1 text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]">{name}</h1>
+          <h1 className="min-w-0 flex-1 text-2xl font-medium tracking-tight [overflow-wrap:anywhere]">{name}</h1>
           <StatusBadge status={source.status} />
         </div>
         <p className="text-sm text-muted-foreground">
@@ -57,6 +58,8 @@ export default async function SourcePage({ params }: PageProps<"/[workspace]/lib
         )}
       </header>
 
+      <SourceSecurity workspace={workspace.id} source={source.id} security={source.security} held={quarantined} isOwner={workspace.role === "owner"} />
+
       {source.summary && (
         <section className="flex flex-col gap-1">
           <h2 className="text-sm font-medium">{t("library.summary")}</h2>
@@ -67,7 +70,7 @@ export default async function SourcePage({ params }: PageProps<"/[workspace]/lib
       {source.role === "fact_source" && (
         <section className="flex flex-col gap-3" aria-labelledby="facts-title">
           <div className="flex flex-col gap-1">
-            <h2 id="facts-title" className="text-lg font-semibold">{t("facts.title")}</h2>
+            <h2 id="facts-title" className="text-lg font-medium">{t("facts.title")}</h2>
             <p className="text-sm text-muted-foreground">{t("facts.description")}</p>
           </div>
           {facts.length > 0 ? (
@@ -81,7 +84,7 @@ export default async function SourcePage({ params }: PageProps<"/[workspace]/lib
       )}
 
       <section className="flex flex-col gap-3" aria-labelledby="assets-title">
-        <h2 id="assets-title" className="text-lg font-semibold">{t("library.assetsTitle")}</h2>
+        <h2 id="assets-title" className="text-lg font-medium">{t("library.assetsTitle")}</h2>
         {assets.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t("library.noAssets")}</p>
         ) : (

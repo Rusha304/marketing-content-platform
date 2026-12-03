@@ -32,7 +32,7 @@ export function WorkspaceSwitcher({
         className={buttonVariants({ variant: "ghost", className: "max-w-64 justify-between gap-2" })}
       >
         {/* The visible name stays part of the button's name, with what the button does after it. */}
-        <span className="truncate font-semibold">{current.name}</span>{" "}
+        <span className="truncate font-medium">{current.name}</span>{" "}
         <span className="sr-only">{t("nav.switchWorkspace")}</span>
         <ChevronsUpDownIcon aria-hidden className="text-muted-foreground" />
       </DropdownMenuTrigger>

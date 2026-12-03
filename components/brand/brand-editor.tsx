@@ -112,7 +112,7 @@ export function BrandEditor({
           <input type="hidden" name="workspace" value={workspace} />
           <fieldset disabled={!canEdit || pending} className="flex min-w-0 flex-col gap-8">
             <section aria-labelledby={`${id}-colors`} className="flex flex-col gap-4">
-              <h2 id={`${id}-colors`} className="text-lg font-semibold">
+              <h2 id={`${id}-colors`} className="text-lg font-medium">
                 {t("brand.colors.title")}
               </h2>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -151,7 +151,7 @@ export function BrandEditor({
             </section>
 
             <section aria-labelledby={`${id}-fonts`} className="flex flex-col gap-4">
-              <h2 id={`${id}-fonts`} className="text-lg font-semibold">
+              <h2 id={`${id}-fonts`} className="text-lg font-medium">
                 {t("brand.fonts.title")}
               </h2>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -173,7 +173,7 @@ export function BrandEditor({
             </section>
 
             <section aria-labelledby={`${id}-voice`} className="flex flex-col gap-2">
-              <h2 id={`${id}-voice`} className="text-lg font-semibold">
+              <h2 id={`${id}-voice`} className="text-lg font-medium">
                 {t("brand.voice.title")}
               </h2>
               <Label htmlFor={`${id}-notes`}>{t("brand.voice.label")}</Label>
@@ -217,7 +217,7 @@ export function BrandEditor({
 
       <aside aria-labelledby={`${id}-preview`} className="flex flex-col gap-3 lg:sticky lg:top-6 lg:self-start">
         <div className="flex flex-col gap-1">
-          <h2 id={`${id}-preview`} className="text-lg font-semibold">
+          <h2 id={`${id}-preview`} className="text-lg font-medium">
             {t("brand.preview.title")}
           </h2>
           <p className="text-sm text-muted-foreground">{t("brand.preview.help")}</p>

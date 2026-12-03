@@ -142,6 +142,8 @@ async function checkSource(db: ServiceClient, workspaceId: string, sourceId: str
     .from("source_chunks")
     .select("id, ordinal, page, content")
     .eq("source_id", sourceId)
+    // Quarantined text is never offered to a model; no fact is read from it either.
+    .eq("quarantined", false)
     .gt("ordinal", after)
     .order("ordinal")
     .limit(limits.ingest.factBatchChunks);

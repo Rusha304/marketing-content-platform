@@ -86,7 +86,7 @@ export function AssetCard({
     <li
       ref={card}
       tabIndex={-1}
-      className="flex min-w-0 flex-col overflow-hidden rounded-lg border outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="flex min-w-0 flex-col overflow-hidden rounded-lg border outline-none focus-visible:ring-3 focus-visible:ring-ring"
       data-testid="asset-card"
       data-kind={asset.kind}
     >

@@ -10,7 +10,7 @@ export default async function SignupPage({ searchParams }: PageProps<"/signup">)
 
   return (
     <>
-      <h1 className="text-2xl font-semibold tracking-tight">{t("signUpTitle")}</h1>
+      <h1 className="text-2xl font-medium tracking-tight">{t("signUpTitle")}</h1>
       <PasswordForm mode="signUp" action={signUp} next={next} />
       <SwitchLink href={loginHref} prompt={t("haveAccount")} label={t("signIn")} />
     </>

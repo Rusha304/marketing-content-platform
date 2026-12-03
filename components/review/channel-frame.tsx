@@ -129,7 +129,7 @@ export function ChannelFrame({
           />
           <div className="flex flex-col gap-2 px-3">
             <div>
-              <span className="font-semibold">{accountName}</span>{" "}
+              <span className="font-medium">{accountName}</span>{" "}
               <div lang={language} className="inline">
                 <CopyText text={copy.caption} className="inline" />
               </div>
@@ -240,7 +240,7 @@ function Avatar({ name }: { name: string }) {
   return (
     <span
       aria-hidden
-      className="grid size-9 shrink-0 place-items-center rounded-full bg-muted font-semibold text-muted-foreground"
+      className="grid size-9 shrink-0 place-items-center rounded-full bg-muted font-medium text-muted-foreground"
     >
       {Array.from(name.trim())[0]?.toLocaleUpperCase() ?? ""}
     </span>
@@ -250,7 +250,7 @@ function Avatar({ name }: { name: string }) {
 function Name({ name, time }: { name: string; time?: string }) {
   return (
     <div className="flex min-w-0 flex-col">
-      <span className="truncate font-semibold" title={name}>
+      <span className="truncate font-medium" title={name}>
         {name}
       </span>
       {time && <span className="text-xs text-muted-foreground">{time}</span>}
@@ -329,7 +329,7 @@ function ClampedText({ copy, language }: { copy: FrameCopy; language: string }) 
           aria-expanded={expanded}
           aria-controls={`${id}-text`}
           onClick={() => setExpanded(!expanded)}
-          className="rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring"
           data-testid="frame-see-more"
         >
           {expanded ? t("seeLess") : t("seeMore")}
@@ -418,7 +418,7 @@ function SlideControls({
               aria-label={t("goToSlide", { number: index + 1 })}
               aria-current={index === current ? "true" : undefined}
               onClick={() => onSlide(index)}
-              className="grid size-6 place-items-center rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="grid size-6 place-items-center rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring"
             >
               <span
                 className={cn("size-1.5 rounded-full", index === current ? "bg-foreground" : "bg-muted-foreground/40")}

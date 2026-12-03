@@ -18,7 +18,7 @@ export default async function NewCampaignPage({ params }: PageProps<"/[workspace
         {t("page.back")}
       </Link>
       <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">{t("form.title")}</h1>
+        <h1 className="text-2xl font-medium tracking-tight">{t("form.title")}</h1>
         <p className="text-sm text-muted-foreground tabular-nums" data-testid="quota">
           {t("quota", { left: quota.left, limit: quota.limit })}
         </p>

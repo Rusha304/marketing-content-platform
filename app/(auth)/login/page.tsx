@@ -15,7 +15,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
 
   return (
     <>
-      <h1 className="text-2xl font-semibold tracking-tight">{t("auth.signInTitle")}</h1>
+      <h1 className="text-2xl font-medium tracking-tight">{t("auth.signInTitle")}</h1>
       {(linkFailed || failed) && (
         <Alert variant="destructive" role="alert">
           <AlertDescription>

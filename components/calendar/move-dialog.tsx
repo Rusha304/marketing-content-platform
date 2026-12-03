@@ -80,7 +80,7 @@ export function MoveDialog({
       data-testid="move-dialog"
     >
       <form onSubmit={submit} className="flex flex-col gap-3" noValidate>
-        <h2 id={`${id}-title`} className="text-lg font-semibold">
+        <h2 id={`${id}-title`} className="text-lg font-medium">
           {t("move.title")}
         </h2>
         <p id={`${id}-body`} className="text-sm text-muted-foreground">

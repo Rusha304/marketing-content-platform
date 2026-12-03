@@ -118,7 +118,7 @@ export function LogoPanel({
   return (
     <section aria-labelledby={`${id}-title`} className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
-        <h2 id={`${id}-title`} className="text-lg font-semibold">
+        <h2 id={`${id}-title`} className="text-lg font-medium">
           {t("brand.logo.title")}
         </h2>
         <p className="text-sm text-muted-foreground">{t("brand.logo.help", { mb })}</p>
