@@ -39,7 +39,7 @@ function nextSteps(summary: DashboardSummary, role: string, base: string): Step[
   const steps: Step[] = [];
   if (edits && summary.sources === 0) steps.push({ key: "addSource", icon: UploadIcon, href: `${base}/library` });
   if (edits && summary.campaigns === 0) steps.push({ key: "firstCampaign", icon: SparklesIcon, href: `${base}/campaigns/new` });
-  if (approves && summary.inReview > 0) steps.push({ key: "review", icon: ClipboardCheckIcon, href: `${base}/campaigns`, count: summary.inReview });
+  if (approves && summary.toApprove > 0) steps.push({ key: "review", icon: ClipboardCheckIcon, href: `${base}/campaigns`, count: summary.toApprove });
   if (edits && summary.approved > 0) steps.push({ key: "publish", icon: SendIcon, href: `${base}/campaigns`, count: summary.approved });
   if (edits && summary.openFlags > 0) steps.push({ key: "flags", icon: FlagIcon, href: `${base}/campaigns`, count: summary.openFlags });
   if (edits && summary.factsToConfirm > 0) steps.push({ key: "facts", icon: ListChecksIcon, href: `${base}/facts`, count: summary.factsToConfirm });

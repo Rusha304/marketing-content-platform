@@ -302,6 +302,9 @@ describe("a Meta data deletion request", () => {
     expect(error).toBeNull();
     expect(data).toBe(1);
     expect(await items(ws, account)).toEqual([]);
+    // A post already on its way out finishes after the wipe; it brings no item back.
+    await publishedPost(ws, account, "18000000000009998");
+    expect(await items(ws, account)).toEqual([]);
   });
 });
 

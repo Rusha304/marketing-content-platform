@@ -15,6 +15,8 @@ export interface UpcomingPost {
 
 export interface DashboardSummary {
   inReview: number;
+  /** Posts in review that this person may approve: approval rules and the own-submission rule applied. */
+  toApprove: number;
   approved: number;
   openFlags: number;
   dueThisWeek: number;
@@ -68,7 +70,8 @@ export async function dashboardSummary(workspace: string): Promise<DashboardSumm
     const start = new Date(`${bucket.week}T00:00:00Z`);
     return { week: bucket.week, from: start.toISOString(), to: new Date(start.getTime() + 7 * DAY).toISOString() };
   });
-  const [inReview, approved, flags, published30, sources, campaigns, accounts, upcoming, due, facts, alerts, ...weekCounts] = await Promise.all([
+  const [mine, inReview, approved, flags, published30, sources, campaigns, accounts, upcoming, due, facts, alerts, ...weekCounts] = await Promise.all([
+    supabase.rpc("posts_awaiting_my_approval", { ws: workspace }),
     posts("in_review"),
     posts("approved"),
     supabase.from("flags").select("id", { count: "exact", head: true }).eq("workspace_id", workspace).eq("status", "open"),
@@ -124,6 +127,7 @@ export async function dashboardSummary(workspace: string): Promise<DashboardSumm
 
   return {
     inReview: count(inReview, "posts in review"),
+    toApprove: count({ count: mine.data, error: mine.error }, "posts you may approve"),
     approved: count(approved, "approved posts"),
     openFlags: count(flags, "open items"),
     dueThisWeek: count(due, "posts due this week"),

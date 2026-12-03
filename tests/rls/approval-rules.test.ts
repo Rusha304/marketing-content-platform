@@ -182,6 +182,10 @@ describe("approving under a rule", () => {
     expect((await reviewer.client.rpc("approval_requirements", { post: priced })).data).toEqual({ rules: ["Prices need an owner"], roles: ["owner"], eligible: false });
     expect((await owner.client.rpc("approval_requirements", { post: priced })).data).toEqual({ rules: ["Prices need an owner"], roles: ["owner"], eligible: true });
     expect((await reviewer.client.rpc("approval_requirements", { post: plain })).data).toEqual({ rules: [], roles: ["owner", "reviewer"], eligible: true });
+    // The dashboard counts only what each person may approve.
+    expect((await reviewer.client.rpc("posts_awaiting_my_approval", { ws })).data).toBe(1);
+    expect((await owner.client.rpc("posts_awaiting_my_approval", { ws })).data).toBe(2);
+    expect((await editor.client.rpc("posts_awaiting_my_approval", { ws })).data).toBe(0);
 
     const refused = await move(reviewer, priced, "approved");
     expect(refused.data).toEqual({ ok: false, denied: "rule_requires_owner", rule: "Prices need an owner" });
