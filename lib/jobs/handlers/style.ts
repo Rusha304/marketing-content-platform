@@ -26,6 +26,7 @@ export async function ingestStyle({ db, job }: JobContext) {
     .from("source_chunks")
     .select("content")
     .in("source_id", ids)
+    .eq("quarantined", false)
     .order("ordinal")
     .limit(SAMPLE_CHUNKS);
   if (error) throw new Error(`Could not read style material: ${error.message}`);

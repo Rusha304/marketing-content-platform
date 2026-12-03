@@ -14,7 +14,7 @@ export default async function ActivityPage({ params, searchParams }: PageProps<"
 
   const header = (
     <div className="flex flex-col gap-1">
-      <h2 id={HEADING_ID} className="text-lg font-semibold">
+      <h2 id={HEADING_ID} className="text-lg font-medium">
         {t("title")}
       </h2>
       {workspace.role === "owner" && (
@@ -118,7 +118,7 @@ export default async function ActivityPage({ params, searchParams }: PageProps<"
                 {entry.post && (
                   <Link
                     href={`/${workspace.id}/campaigns/${entry.post.campaignId}/posts/${entry.post.id}`}
-                    className="min-w-0 truncate rounded-sm underline underline-offset-2 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+                    className="min-w-0 truncate rounded-sm underline underline-offset-2 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring"
                     title={entry.post.campaignName ?? undefined}
                     data-testid="activity-post-link"
                   >

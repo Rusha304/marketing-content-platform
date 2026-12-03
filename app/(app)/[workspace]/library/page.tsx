@@ -26,7 +26,7 @@ export default async function LibraryPage({ params, searchParams }: PageProps<"/
   return (
     <>
       <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">{t("title")}</h1>
+        <h1 className="text-2xl font-medium tracking-tight">{t("title")}</h1>
         <p className="text-muted-foreground">{t("description")}</p>
       </div>
       <LibraryTabs workspace={workspace.id} current="sources" />

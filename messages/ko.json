@@ -15,7 +15,11 @@
       "en": "English",
       "ko": "한국어"
     },
-    "skipToContent": "본문으로 건너뛰기"
+    "skipToContent": "본문으로 건너뛰기",
+    "close": "닫기",
+    "commandPalette": "명령 메뉴",
+    "commandPaletteHelp": "페이지나 작업을 검색하세요",
+    "tagline": "출처로 확인한 마케팅 게시물과 그래픽을 여러 언어로 만들고, 팀 승인을 거쳐 예약대로 게시합니다."
   },
   "roles": {
     "owner": "소유자",
@@ -55,14 +59,57 @@
     "library": "자료실",
     "brand": "브랜드",
     "campaigns": "캠페인",
-    "calendar": "캘린더"
+    "calendar": "캘린더",
+    "groups": {
+      "overview": "개요",
+      "create": "만들기",
+      "publish": "게시",
+      "workspace": "워크스페이스"
+    },
+    "sidebarTitle": "탐색",
+    "sidebarDescription": "이 워크스페이스의 메뉴",
+    "toggleSidebar": "사이드바 보이기 또는 숨기기",
+    "security": "보안",
+    "facts": "사실 정보"
   },
   "dashboard": {
     "title": "대시보드",
     "welcome": "{workspace}에 오신 것을 환영합니다",
     "yourRole": "내 역할: {role}",
-    "emptyTitle": "아직 아무것도 없습니다",
-    "emptyBody": "캠페인, 게시물, 게시 일정이 여기에 표시됩니다."
+    "newCampaign": "새 캠페인",
+    "kpiTitle": "한눈에 보기",
+    "kpi": {
+      "inReview": "검토 중",
+      "approved": "게시 준비 완료",
+      "dueThisWeek": "앞으로 7일 내 예정",
+      "published": "최근 30일 게시"
+    },
+    "chart": {
+      "title": "게시 현황",
+      "window": "최근 8주",
+      "series": "게시한 게시물",
+      "summary": "8주 동안 {total}개를 게시했습니다. 가장 많은 주는 {week} 주로 {count}개였습니다.",
+      "summaryNone": "최근 8주 동안 게시한 게시물이 없습니다.",
+      "tableCaption": "주별 게시 수",
+      "weekOf": "주 시작일",
+      "showTable": "표로 보기",
+      "showChart": "차트로 보기"
+    },
+    "steps": {
+      "title": "다음 할 일",
+      "none": "모두 처리했습니다.",
+      "addSource": "첫 자료 추가하기: 브로슈어, 메뉴 또는 웹 페이지",
+      "firstCampaign": "첫 캠페인 작성하기",
+      "review": "게시물 {count}개가 검토를 기다리고 있습니다",
+      "publish": "승인된 게시물 {count}개를 게시할 수 있습니다",
+      "flags": "승인 전에 확인할 항목 {count}개",
+      "connect": "게시할 채널 연결하기"
+    },
+    "week": {
+      "title": "앞으로 7일",
+      "openCalendar": "캘린더 열기",
+      "empty": "앞으로 7일 동안 예약된 게시물이 없습니다."
+    }
   },
   "workspace": {
     "defaultName": "내 워크스페이스",
@@ -85,7 +132,8 @@
       "timezoneInvalid": "올바른 시간대를 선택해 주세요."
     },
     "accounts": "계정",
-    "activity": "활동"
+    "activity": "활동",
+    "approvals": "승인 규칙"
   },
   "members": {
     "title": "멤버",
@@ -231,7 +279,10 @@
       "scanTooLarge": "스캔한 문서로 보이며 너무 커서 읽을 수 없습니다. 더 작은 파일이나 텍스트를 선택할 수 있는 파일을 올려 주세요.",
       "urlRefused": "이 주소를 추가할 수 없습니다. {reason}",
       "quota": "워크스페이스 저장 공간이 부족합니다.",
-      "failed": "처리하지 못했습니다. 나중에 다시 시도해 주세요."
+      "failed": "처리하지 못했습니다. 나중에 다시 시도해 주세요.",
+      "unsafeFile": "차단했습니다: {reason}.",
+      "unsafeLink": "이 주소는 거부했습니다: {reason}.",
+      "imageTooLarge": "이미지가 너무 큽니다. 한 변은 {side}픽셀, 전체는 {megapixels}메가픽셀까지 가능합니다."
     },
     "urlReasons": {
       "blocked": "공개된 웹 주소가 아닙니다.",
@@ -302,7 +353,70 @@
     "confirmFact": "{subject}: {value} 확인",
     "rejectFact": "{subject}: {value} 제외",
     "editFact": "{subject}: {value} 수정",
-    "invalid": "대상과 값을 입력해 주세요."
+    "invalid": "대상과 값을 입력해 주세요.",
+    "checks": {
+      "status": {
+        "agreed": "검증 일치",
+        "disagreed": "다시 읽은 값이 다름",
+        "ungrounded": "자료에서 찾을 수 없음",
+        "conflict": "자료끼리 다름",
+        "unchecked": "아직 검증 전"
+      },
+      "personOnly": "사람만 확인할 수 있음",
+      "readAs": "다시 읽은 값: {value}",
+      "notFoundAgain": "다시 읽을 때 찾지 못함",
+      "inText": "자료에 적힌 곳"
+    },
+    "review": {
+      "description": "자료에서 읽은 모든 사실 정보는 두 번 검증합니다. 가격, 할인, 날짜와 검증 결과가 일치하지 않는 정보는 직접 확인해야 AI가 사용합니다.",
+      "tabsLabel": "남은 작업별 사실 정보",
+      "tabs": {
+        "needs-person": "확인 필요",
+        "in-use": "사용 중",
+        "confirmed": "확인됨",
+        "rejected": "제외됨"
+      },
+      "help": {
+        "needs-person": "하나씩 확인하거나 고치거나 제외하세요. 확인하기 전에는 AI가 사용하지 않습니다.",
+        "in-use": "두 검증이 일치했고 가격, 할인, 날짜가 아니어서 AI가 이미 사용합니다. 필요할 때 검토하세요.",
+        "confirmed": "사람이 확인한 정보입니다. AI가 사용합니다.",
+        "rejected": "AI가 사용하지 않습니다."
+      },
+      "empty": {
+        "needs-person": "확인을 기다리는 정보가 없습니다.",
+        "in-use": "아직 확인 없이 사용 중인 정보가 없습니다.",
+        "confirmed": "아직 확인한 정보가 없습니다.",
+        "rejected": "제외한 정보가 없습니다."
+      },
+      "noSources": "자료실에 자료를 추가하면 사실 정보가 여기에 표시됩니다.",
+      "toLibrary": "자료실로 이동",
+      "source": "자료",
+      "where": "{source} · {where}",
+      "pagination": "사실 정보 페이지",
+      "readOnly": "소유자와 편집자만 사실 정보를 확인하거나 제외할 수 있습니다."
+    },
+    "bulk": {
+      "select": "{subject}: {value} 선택",
+      "selectAgreed": "검증 일치 항목 선택",
+      "clear": "선택 해제",
+      "confirm": "{count, plural, other {#개 확인}}",
+      "done": "{count, plural, =0 {확인할 항목이 없습니다} other {#개를 확인했습니다}}",
+      "help": "두 검증이 일치한 정보만 한꺼번에 확인할 수 있습니다. 나머지는 하나씩 살펴보세요."
+    },
+    "conflicts": {
+      "title": "자료끼리 다른 정보",
+      "description": "같은 대상에 대한 정보인데 값이 다릅니다. 사용할 값을 고르면 나머지는 제외됩니다. 서로 다른 대상이라면 모두 유지하세요.",
+      "heading": "{attribute}: {subject}",
+      "use": "이 값 사용",
+      "useLabel": "이 값 사용: {source}의 {value}",
+      "keep": "모두 유지",
+      "keepLabel": "모두 유지: {subject}의 {attribute} 값은 서로 다른 대상입니다",
+      "chosen": "{value}을(를) 사용합니다. 다른 값은 제외했습니다.",
+      "kept": "모든 값을 유지했습니다",
+      "closed": "이미 다른 사람이 정리했습니다.",
+      "confirmed": "확인됨",
+      "changed": "보고 있는 사이에 이 정보가 바뀌었습니다. 다시 살펴본 뒤 정해 주세요."
+    }
   },
   "brand": {
     "title": "브랜드",
@@ -531,6 +645,13 @@
         "title": "{count, plural, other {게시할 수 있는 게시물 #개}}",
         "help": "승인된 게시물은 각 게시물 페이지에서 게시합니다. 열어서 지금 게시하거나 시간을 정해 예약하세요.",
         "howTo": "게시하려면 ‘검토’로 게시물을 열고 승인을 받으세요. 승인되면 카드에 ‘게시 또는 예약’이 나타납니다."
+      },
+      "writeAgain": "게시물 다시 쓰기",
+      "writeAgainConfirm": "지금의 사실 정보로 모든 게시물을 다시 쓸까요? 고친 내용, 다시 쓴 내용, 게시물에 입력한 값은 바뀝니다. 사실 정보로 저장한 내용은 그대로 남습니다.",
+      "writeAgainHelp": "게시물을 쓴 뒤에 확인된 사실 정보가 있습니다.",
+      "writeAgainErrors": {
+        "locked": "이미 검토 중이거나 그 이후 단계인 게시물이 있어 모든 게시물을 다시 쓸 수 없습니다.",
+        "busy": "아직 게시물을 쓰고 있습니다."
       }
     },
     "post": {
@@ -618,7 +739,13 @@
       "fitsNow": "이제 길이 제한 안에 들어옵니다",
       "goneFromPost": "게시물에서 빠졌습니다",
       "askEditor": "소유자나 편집자가 입력할 수 있습니다.",
-      "askEditorCheck": "소유자나 편집자가 확인할 수 있습니다."
+      "askEditorCheck": "소유자나 편집자가 확인할 수 있습니다.",
+      "awaiting": "{count, plural, other {자료에 이 내용을 담은 정보가 #개 있지만, 사람이 확인하기를 기다리고 있습니다.}}",
+      "reviewFacts": "사실 정보 검토",
+      "confirmedSince": "게시물을 쓴 뒤에 사실 정보에서 확인되었습니다. 게시물을 다시 써서 반영하거나 여기에 입력하세요.",
+      "awaitingAsk": "소유자나 편집자가 사실 정보에서 확인할 수 있습니다.",
+      "confirmedSinceSupply": "게시물을 쓴 뒤에 사실 정보에서 확인되었습니다. 여기에 입력하면 반영됩니다.",
+      "confirmedSinceAsk": "게시물을 쓴 뒤에 사실 정보에서 확인되었습니다. 소유자나 편집자가 입력하거나 게시물을 다시 쓸 수 있습니다."
     }
   },
   "design": {
@@ -787,7 +914,8 @@
       "busy": "게시물을 다시 쓰는 중입니다. 잠시 뒤 다시 시도하세요.",
       "ownPost": "직접 검토를 요청한 게시물이라 다른 사람이 승인합니다.",
       "locked": "지금은 이 게시물을 수정할 수 없습니다.",
-      "invalid": "입력한 내용을 확인한 뒤 다시 시도하세요."
+      "invalid": "입력한 내용을 확인한 뒤 다시 시도하세요.",
+      "ruleRequiresOwner": "소유자만 이 게시물을 승인할 수 있습니다(규칙: {rule}). 이 시도는 기록되었습니다."
     },
     "done": {
       "in_review": "검토를 요청했습니다",
@@ -844,6 +972,11 @@
       "failed": "이미지를 내보내지 못했습니다. 다시 시도하세요.",
       "missing": "이 버전의 이미지를 아직 내보내지 않았습니다.",
       "run": "이미지 내보내기"
+    },
+    "approval": {
+      "ownersOnly": "소유자만 이 게시물을 승인할 수 있습니다. 규칙: {rules}.",
+      "ownersOrReviewers": "적용되는 규칙: {rules}.",
+      "reviewerBlocked": "승인 규칙에 따라 이 게시물은 소유자만 승인할 수 있습니다. 시도하면 거부되고 기록됩니다."
     }
   },
   "reviewEmail": {
@@ -907,7 +1040,8 @@
     "errors": {
       "network": "서버에 연결하지 못했습니다. 연결을 확인하고 다시 시도해 주세요."
     },
-    "accountNeedsReconnect": "연결된 계정을 다시 연결해야 합니다"
+    "accountNeedsReconnect": "연결된 계정을 다시 연결해야 합니다",
+    "securityAlert": "보안 알림: {what}"
   },
   "accounts": {
     "title": "연결된 계정",
@@ -1156,7 +1290,301 @@
       "post_published": "{actorKind, select, member {{actor}님이 예약한 게시물이 게시되었습니다} former {이전 구성원이 예약한 게시물이 게시되었습니다} other {예약된 게시물이 게시되었습니다}}",
       "account_connected": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} {provider} 계정{hasName, select, yes {({name})} other {}}을 연결했습니다",
       "account_disconnected": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} {provider} 계정{hasName, select, yes {({name})} other {}}의 연결을 해제했습니다",
-      "other": "{actorKind, select, member {{actor}님} former {이전 구성원} other {시스템}}: {action}"
+      "other": "{actorKind, select, member {{actor}님} former {이전 구성원} other {시스템}}: {action}",
+      "post_self_approved": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} 다른 승인자가 없어 자신의 게시물을 승인했습니다",
+      "approval_rule_saved": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} 승인 규칙 “{name}”을(를) 저장했습니다",
+      "approval_rule_deleted": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} 승인 규칙 “{name}”을(를) 삭제했습니다",
+      "source_quarantine_released": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} 보류된 자료 텍스트를 AI가 사용하도록 허용했습니다"
+    }
+  },
+  "theme": {
+    "label": "테마",
+    "light": "밝게",
+    "dark": "어둡게",
+    "system": "기기 설정 따르기"
+  },
+  "palette": {
+    "open": "바로 가기…",
+    "placeholder": "페이지나 작업을 입력하세요…",
+    "empty": "일치하는 항목이 없습니다.",
+    "goTo": "이동",
+    "actions": "작업",
+    "newCampaign": "새 캠페인",
+    "addSource": "라이브러리에 추가",
+    "connectAccount": "채널 연결",
+    "invite": "사람 초대",
+    "workspaces": "워크스페이스 전환",
+    "preferences": "환경설정",
+    "themeLight": "밝은 테마",
+    "themeDark": "어두운 테마",
+    "themeSystem": "테마: 기기 설정 따르기"
+  },
+  "landing": {
+    "nav": {
+      "label": "제품",
+      "features": "기능",
+      "languages": "언어",
+      "security": "보안",
+      "signIn": "로그인",
+      "cta": "워크스페이스 만들기"
+    },
+    "hero": {
+      "title": "출처로 확인한 마케팅 게시물, 여섯 개 언어로",
+      "body": "브로슈어, 메뉴, 웹 페이지를 올리세요. 채널에 맞는 게시물과 브랜드 그래픽을 만들고, 팀이 승인하기 전에 모든 가격과 날짜를 자료와 대조해 확인합니다.",
+      "primary": "무료 워크스페이스 만들기",
+      "secondary": "로그인",
+      "fact": "Bluesky, LinkedIn, Instagram, Facebook에 게시합니다."
+    },
+    "features": {
+      "title": "브로슈어에서 게시까지",
+      "body": "자료, 브랜드, 팀 승인, 채널을 한 워크스페이스에서 관리하세요.",
+      "facts": {
+        "title": "모든 내용에 출처가 있습니다",
+        "body": "가격, 할인, 날짜는 올린 자료에서만 가져옵니다. 출처를 찾을 수 없는 내용은 승인 전에 표시됩니다."
+      },
+      "languages": {
+        "title": "문화에 맞게 쓴 글",
+        "body": "영어, 한국어, 스페인어, 일본어, 중국어, 힌디어. 단어를 옮기지 않고 각 시장의 관례에 맞게 씁니다."
+      },
+      "graphics": {
+        "title": "모든 크기의 그래픽",
+        "body": "브랜드 색상, 글꼴, 로고로 채널마다 배치하고, 내보내기 전에 편집할 수 있습니다."
+      },
+      "approvals": {
+        "title": "승인 규칙",
+        "body": "누가 무엇을 승인할지 정하세요. 할인이 있는 게시물은 소유자 승인을 요구할 수 있고, 거부된 시도는 모두 기록됩니다."
+      },
+      "publishing": {
+        "title": "바로 게시하거나 예약하기",
+        "body": "Bluesky, LinkedIn, Instagram, Facebook을 하나의 캘린더에서. 다시 시도해도 두 번 게시되지 않습니다."
+      },
+      "analytics": {
+        "title": "무엇이 효과적인지 알아보기",
+        "body": "어떤 콘텐츠가 고객의 조회수를 얻는지 보고, 전략을 비교하고, 다음 캠페인에 대한 제안을 받으세요."
+      }
+    },
+    "languages": {
+      "title": "하나의 혜택, 네 가지 문화",
+      "body": "각 버전은 존댓말부터 숫자 표기, 행동 유도 문구까지 그 시장의 관례를 따르며, 무엇이 왜 달라졌는지 앱이 설명합니다.",
+      "list": "English, 한국어, Español, 日本語, 中文, हिन्दी",
+      "notes": {
+        "en": "짧고 직접적인 문장",
+        "ko": "친근한 해요체",
+        "ja": "정중한 です/ます체",
+        "es": "% 앞에 띄어쓰기"
+      }
+    },
+    "analytics": {
+      "title": "고객이 무엇을 보는지 확인하세요",
+      "body": "Instagram과 Facebook 동영상을 조회수와 함께 가져와 콘텐츠 유형을 표시하고, 어떤 유형이 어떤 고객에게 효과적인지 확인하세요.",
+      "chartTitle": "콘텐츠 유형별 조회수",
+      "types": {
+        "entertaining": "재미있는",
+        "informative": "정보성",
+        "inspirational": "영감을 주는",
+        "promotional": "홍보성"
+      },
+      "suggestion": "다음 제안: 한국어 고객을 위한 재미있는 캠페인."
+    },
+    "security": {
+      "title": "속이기 어렵게 만들었습니다",
+      "body": "마케팅 도구는 믿을 수 없는 문서와 웹 페이지를 읽습니다. 이 앱은 그 점을 전제로 만들었습니다.",
+      "files": {
+        "title": "위험한 파일은 거부",
+        "body": "매크로, PDF 안의 스크립트, 압축 폭탄, 위장한 파일은 읽기 전에 차단합니다."
+      },
+      "prompts": {
+        "title": "프롬프트 주입 차단",
+        "body": "자료에 숨긴 지시를 여섯 개 언어로 찾아내 AI에 전달되지 않게 합니다."
+      },
+      "access": {
+        "title": "직접 관리하는 로그인",
+        "body": "Google이나 Microsoft 로그인, 승인 규칙, 언제든 바로 회수할 수 있는 접근 권한."
+      },
+      "rows": {
+        "title": "모든 행을 보호",
+        "body": "앱만이 아니라 데이터베이스가 직접 각 표를 워크스페이스별로 잠급니다."
+      }
+    },
+    "cta": {
+      "title": "다음 캠페인을 바로 시작할 수 있습니다.",
+      "button": "워크스페이스 만들기"
+    },
+    "footer": {
+      "copyright": "© {year} {name}",
+      "privacy": "개인정보 처리방침"
+    },
+    "preview": {
+      "campaign": "Harbor Bakery, 봄맞이 빵 주간",
+      "carousel": "캐러셀",
+      "approved": "승인됨",
+      "graphic": "봄맞이 빵 주간",
+      "headline": "갓 구운 사워도우 20% 할인",
+      "caption": "사워도우 6,500원, 4월 30일까지 20% 할인. 미리 주문하고 매장에서 받아 가세요.",
+      "checked": "자료와 대조해 확인함",
+      "sourceMenu": "menu.pdf 2쪽",
+      "sourcePage": "웹 페이지",
+      "date": "4월 30일"
+    }
+  },
+  "security": {
+    "title": "보안",
+    "description": "이 워크스페이스에서 차단한 파일과 링크, AI에 전달하지 않은 텍스트, 거부된 작업을 보여 줍니다. 소유자만 볼 수 있습니다.",
+    "ownersOnly": "보안 기록은 소유자만 볼 수 있습니다.",
+    "kinds": {
+      "permission_denied": "작업 거부",
+      "approval_rule_denied": "규칙에 따라 승인 거부",
+      "sso_denied": "로그인 방법 거부",
+      "reauth_required": "다시 로그인 필요",
+      "session_ended": "세션 종료",
+      "member_suspended": "멤버 정지",
+      "idp_revoked": "ID 공급자에서 비활성화",
+      "file_blocked": "파일 차단",
+      "url_blocked": "링크 차단",
+      "injection_suspected": "AI에 대한 지시 발견",
+      "rate_limited": "시도 횟수 초과"
+    },
+    "severity": {
+      "low": "심각도 낮음",
+      "medium": "심각도 보통",
+      "high": "심각도 높음"
+    },
+    "reasons": {
+      "macros": "매크로가 들어 있음",
+      "embeddedObject": "포함된 프로그램이 있음",
+      "activeX": "ActiveX 컨트롤이 있음",
+      "remoteTemplate": "인터넷에서 템플릿을 불러옴",
+      "zipBomb": "압축을 풀면 위험한 크기가 됨",
+      "tooManyEntries": "구성 요소가 너무 많음",
+      "unreadable": "안전하게 읽을 수 없음",
+      "javascript": "자바스크립트가 들어 있음",
+      "launch": "프로그램을 실행할 수 있음",
+      "embeddedFile": "다른 파일이 들어 있음",
+      "richMedia": "미디어 플레이어가 포함됨",
+      "xfa": "XFA 양식을 사용함",
+      "submitForm": "양식 데이터를 외부로 보냄",
+      "polyglot": "다른 종류의 파일로 위장함",
+      "tooComplex": "너무 복잡해 검사할 수 없음",
+      "malware": "악성 코드 서명과 일치함",
+      "scheme": "웹 주소가 아님",
+      "tooLong": "주소가 너무 김",
+      "credentials": "사용자 이름 뒤에 실제 사이트를 숨김",
+      "port": "일반적이지 않은 포트를 사용함",
+      "ipLiteral": "IP 주소를 직접 가리킴",
+      "lookalike": "내 사이트를 흉내 냄",
+      "mixedScript": "여러 문자를 섞어 다른 사이트를 흉내 냄",
+      "knownBad": "유해 사이트 목록에 있음",
+      "punycode": "국제화 도메인을 사용함",
+      "shortener": "단축 링크로 목적지를 숨김",
+      "unparseable": "올바른 주소가 아님",
+      "quarantined": "AI에 지시하는 텍스트가 있음",
+      "hidden_instructions": "방문자에게 숨긴 AI 지시가 있음",
+      "unknown": "안전 검사를 통과하지 못함"
+    },
+    "signals": {
+      "override": "지시 무시 요청",
+      "roleTag": "채팅 제어 토큰",
+      "roleLabel": "역할 표시",
+      "breakout": "인용 범위 탈출",
+      "exfiltration": "비밀 정보 요청",
+      "toolCall": "도구 명령",
+      "manipulation": "게시물 내용 지정",
+      "persona": "역할 부여",
+      "hidden": "독자에게 숨김"
+    },
+    "events": {
+      "title": "기록",
+      "empty": "기록된 내용이 없습니다.",
+      "filterKind": "종류",
+      "allKinds": "모든 종류",
+      "openOnly": "아직 확인하지 않음",
+      "apply": "적용",
+      "when": "시각",
+      "what": "내용",
+      "who": "누가",
+      "times": "횟수",
+      "status": "상태",
+      "reviewed": "확인함",
+      "markReviewed": "확인함으로 표시",
+      "system": "앱",
+      "formerMember": "이전 멤버",
+      "pagination": "보안 기록 페이지"
+    },
+    "quarantine": {
+      "title": "AI에 전달하지 않은 텍스트",
+      "empty": "보류 중인 자료 텍스트가 없습니다.",
+      "chunks": "{count}개 구간",
+      "review": "검토",
+      "release": "AI가 사용하도록 허용",
+      "released": "{count}개 구간을 허용했습니다. 사실을 다시 읽고 있습니다."
+    },
+    "source": {
+      "title": "안전 검사에서 문제가 발견되었습니다",
+      "held": "AI에 대한 지시처럼 읽혀 {count}개 구간을 AI에 전달하지 않았습니다({signals}).",
+      "showHeld": "보류한 텍스트 보기",
+      "page": "{page}쪽",
+      "part": "{part}번째 부분",
+      "releaseHelp": "일반적인 텍스트라면 AI가 사용하도록 허용하세요. 그러면 사실을 다시 읽습니다.",
+      "askOwner": "소유자가 검토한 뒤 AI가 사용하도록 허용할 수 있습니다.",
+      "hidden": "이 페이지에는 방문자에게 숨긴, AI에 대한 지시가 있습니다. 그 텍스트는 사용하지 않았습니다.",
+      "linksBlocked": "링크 {count}개를 차단했습니다:"
+    }
+  },
+  "approvals": {
+    "title": "승인 규칙",
+    "description": "소유자만 승인할 수 있는 게시물을 정하세요. 소유자는 항상 승인할 수 있고, 규칙이 적용되는 게시물은 검토자가 승인할 수 없습니다. 거부된 승인은 보안 기록에 남습니다.",
+    "ownersEdit": "규칙은 소유자만 바꿀 수 있습니다.",
+    "empty": "아직 규칙이 없습니다. 소유자와 검토자가 모든 게시물을 승인할 수 있습니다.",
+    "matching": "{count, plural, =0 {현재 적용되는 게시물 없음} other {현재 게시물 #개에 적용}}",
+    "enabledFor": "“{name}” 규칙 사용",
+    "delete": "“{name}” 규칙 삭제",
+    "deleteConfirm": "“{name}” 규칙을 삭제할까요? 그러면 검토자가 해당 게시물을 승인할 수 있습니다.",
+    "on": "사용",
+    "off": "사용 안 함",
+    "and": "; ",
+    "when": {
+      "every": "모든 게시물",
+      "signals": "게시물에 {list}이(가) 있을 때",
+      "channels": "{list}에서",
+      "objectives": "{list} 캠페인에서",
+      "languages": "{list}에서"
+    },
+    "signals": {
+      "price": "가격",
+      "discount": "할인",
+      "date": "날짜"
+    },
+    "who": {
+      "owners": "소유자만 승인",
+      "ownersOrReviewers": "소유자 또는 검토자가 승인"
+    },
+    "presets": {
+      "money": "가격과 할인은 소유자 승인 필요",
+      "dates": "날짜는 소유자 승인 필요",
+      "meta": "Instagram과 Facebook은 소유자 승인 필요"
+    },
+    "form": {
+      "title": "규칙 추가",
+      "help": "기본 규칙에서 시작하거나 조건을 고르세요. 설정한 조건을 모두 만족하는 게시물에 적용됩니다.",
+      "name": "규칙 이름",
+      "signals": "게시물에 포함된 내용",
+      "channels": "적용할 채널",
+      "objectives": "적용할 캠페인 목표",
+      "languages": "적용할 언어(코드, 선택)",
+      "who": "승인할 수 있는 사람",
+      "save": "규칙 저장"
+    },
+    "done": {
+      "saved": "규칙을 저장했습니다",
+      "deleted": "규칙을 삭제했습니다",
+      "enabled": "규칙을 켰습니다",
+      "disabled": "규칙을 껐습니다"
+    },
+    "errors": {
+      "notAllowed": "승인 규칙은 소유자만 바꿀 수 있습니다. 이 시도는 기록되었습니다.",
+      "invalid": "규칙을 확인한 뒤 다시 시도하세요.",
+      "gone": "그사이 다른 사람이 이 규칙을 삭제했습니다. 목록을 새로 고쳤습니다.",
+      "language": "es, ja, pt-BR 같은 언어 코드를 입력하세요."
     }
   }
 }

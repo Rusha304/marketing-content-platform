@@ -27,6 +27,10 @@ const SENTENCE_KEYS = {
   "post.published": "post_published",
   "account.connected": "account_connected",
   "account.disconnected": "account_disconnected",
+  "post.self_approved": "post_self_approved",
+  "approval_rule.saved": "approval_rule_saved",
+  "approval_rule.deleted": "approval_rule_deleted",
+  "source.quarantine_released": "source_quarantine_released",
 } as const;
 
 export type ActivitySentence = (typeof SENTENCE_KEYS)[keyof typeof SENTENCE_KEYS];

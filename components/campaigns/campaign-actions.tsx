@@ -4,7 +4,14 @@ import { useTranslations } from "next-intl";
 import { startTransition, useActionState, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { rejectConfirmedFact, retryCampaign, type CampaignFormState, type PostActionState } from "@/lib/campaigns/actions";
+import {
+  rejectConfirmedFact,
+  retryCampaign,
+  writeCampaignAgain,
+  type CampaignFormState,
+  type PostActionState,
+  type WriteAgainState,
+} from "@/lib/campaigns/actions";
 import { reach } from "@/lib/reach";
 
 /**
@@ -108,6 +115,74 @@ export function StopUsingFact({ workspace, campaign, fact }: { workspace: string
       <Button type="submit" variant="ghost" size="xs" disabled={pending}>
         {t("stopUsing")}
       </Button>
+    </form>
+  );
+}
+
+/**
+ * Writes every post of a ready campaign again from the facts as they are now,
+ * after a person confirmed what was waiting. Every post is replaced, so it
+ * asks first.
+ */
+export function WriteAgain({ workspace, campaign, emphasis }: { workspace: string; campaign: string; emphasis: boolean }) {
+  const t = useTranslations("campaigns");
+  const common = useTranslations("common");
+  const network = useTranslations("library.fileErrors");
+  const [confirming, setConfirming] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const [, action, pending] = useActionState(async (previous: WriteAgainState, formData: FormData) => {
+    const result = await reach(() => writeCampaignAgain(previous, formData));
+    if (!result) toast.error(network("network"));
+    else if (result.error === "locked" || result.error === "busy") toast.error(t(`page.writeAgainErrors.${result.error}`));
+    else if (result.error) toast.error(result.error === "rateLimited" ? t("form.errors.rateLimited") : common("unexpectedError"));
+    setConfirming(false);
+    return result ?? previous;
+  }, {});
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!confirming) {
+          setConfirming(true);
+          return;
+        }
+        const data = new FormData(event.currentTarget);
+        startTransition(() => action(data));
+      }}
+      className="flex flex-wrap items-center gap-2"
+      data-testid="write-again"
+    >
+      <input type="hidden" name="workspace" value={workspace} />
+      <input type="hidden" name="campaign" value={campaign} />
+      {confirming ? (
+        <>
+          <span role="alert" className="text-sm">
+            {t("page.writeAgainConfirm")}
+          </span>
+          <Button type="submit" size="sm" disabled={pending} autoFocus>
+            {t("page.writeAgain")}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setConfirming(false);
+              requestAnimationFrame(() => opener.current?.focus());
+            }}
+          >
+            {common("cancel")}
+          </Button>
+        </>
+      ) : (
+        <>
+          {emphasis && <span className="text-sm text-muted-foreground">{t("page.writeAgainHelp")}</span>}
+          <Button ref={opener} type="submit" variant={emphasis ? "default" : "outline"} size="sm" disabled={pending}>
+            {t("page.writeAgain")}
+          </Button>
+        </>
+      )}
     </form>
   );
 }

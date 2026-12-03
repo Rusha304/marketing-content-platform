@@ -36,7 +36,7 @@ export default async function AssetsPage({ params, searchParams }: PageProps<"/[
   return (
     <>
       <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">{library("title")}</h1>
+        <h1 className="text-2xl font-medium tracking-tight">{library("title")}</h1>
         <p className="text-muted-foreground">{library("description")}</p>
       </div>
       <LibraryTabs workspace={workspace.id} current="assets" />

@@ -1,27 +1,28 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import type { Database } from "@/lib/db/types";
+import { isPublic } from "@/lib/auth/public-paths";
 import { env } from "@/lib/env-proxy";
 
 export const LAST_WORKSPACE_COOKIE = "last_workspace";
 
-// /api/jobs checks its own bearer secret.
-const PUBLIC_PATHS = ["/login", "/signup", "/auth", "/privacy", "/api/health", "/api/jobs", "/api/meta"];
 const WORKSPACE_PATH = /^\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/|$)/i;
-
-function isPublic(pathname: string) {
-  return PUBLIC_PATHS.some(
-    (path) => pathname === path || pathname.startsWith(`${path}/`),
-  );
-}
 
 /**
  * Refreshes the session cookie on every request and sends signed-out visitors
  * to sign-in. This is a convenience, not the security boundary: every page and
  * action checks the user itself, and row-level security checks every query.
  */
-export async function updateSession(request: NextRequest) {
-  let response = NextResponse.next({ request });
+export async function updateSession(request: NextRequest, extraHeaders?: Record<string, string>) {
+  // The page gets the request as it is now (with a refreshed session's
+  // cookies, once set below) plus any extra headers, such as the CSP nonce.
+  const forward = () => {
+    if (!extraHeaders) return NextResponse.next({ request });
+    const headers = new Headers(request.headers);
+    for (const [name, value] of Object.entries(extraHeaders)) headers.set(name, value);
+    return NextResponse.next({ request: { headers } });
+  };
+  let response = forward();
 
   const supabase = createServerClient<Database>(
     env.NEXT_PUBLIC_SUPABASE_URL,
@@ -35,7 +36,7 @@ export async function updateSession(request: NextRequest) {
           for (const { name, value } of cookiesToSet) {
             request.cookies.set(name, value);
           }
-          response = NextResponse.next({ request });
+          response = forward();
           for (const { name, value, options } of cookiesToSet) {
             response.cookies.set(name, value, options);
           }

@@ -15,7 +15,11 @@
       "en": "English",
       "ko": "한국어"
     },
-    "skipToContent": "Skip to content"
+    "skipToContent": "Skip to content",
+    "close": "Close",
+    "commandPalette": "Command menu",
+    "commandPaletteHelp": "Search for a page or an action",
+    "tagline": "Fact-checked marketing posts and graphics in every language, approved by your team and published on schedule."
   },
   "roles": {
     "owner": "Owner",
@@ -55,14 +59,57 @@
     "library": "Library",
     "brand": "Brand",
     "campaigns": "Campaigns",
-    "calendar": "Calendar"
+    "calendar": "Calendar",
+    "groups": {
+      "overview": "Overview",
+      "create": "Create",
+      "publish": "Publish",
+      "workspace": "Workspace"
+    },
+    "sidebarTitle": "Navigation",
+    "sidebarDescription": "Sections of this workspace",
+    "toggleSidebar": "Show or hide the sidebar",
+    "security": "Security",
+    "facts": "Facts"
   },
   "dashboard": {
     "title": "Dashboard",
     "welcome": "Welcome to {workspace}",
     "yourRole": "Your role: {role}",
-    "emptyTitle": "Nothing here yet",
-    "emptyBody": "Campaigns, posts and your publishing calendar will appear here."
+    "newCampaign": "New campaign",
+    "kpiTitle": "At a glance",
+    "kpi": {
+      "inReview": "In review",
+      "approved": "Ready to publish",
+      "dueThisWeek": "Due in the next 7 days",
+      "published": "Published, last 30 days"
+    },
+    "chart": {
+      "title": "Publishing",
+      "window": "Last 8 weeks",
+      "series": "Posts published",
+      "summary": "{total, plural, one {# post} other {# posts}} published in 8 weeks; the busiest week was {week} with {count}.",
+      "summaryNone": "Nothing has been published in the last 8 weeks.",
+      "tableCaption": "Posts published per week",
+      "weekOf": "Week of",
+      "showTable": "Show as a table",
+      "showChart": "Show as a chart"
+    },
+    "steps": {
+      "title": "Next steps",
+      "none": "You're all caught up.",
+      "addSource": "Add your first source: a brochure, menu or web page",
+      "firstCampaign": "Write your first campaign",
+      "review": "{count, plural, one {# post waits} other {# posts wait}} for your review",
+      "publish": "{count, plural, one {# approved post is} other {# approved posts are}} ready to publish",
+      "flags": "{count, plural, one {# detail} other {# details}} to check before approval",
+      "connect": "Connect a channel to publish to"
+    },
+    "week": {
+      "title": "The next 7 days",
+      "openCalendar": "Open the calendar",
+      "empty": "Nothing is scheduled for the next 7 days."
+    }
   },
   "workspace": {
     "defaultName": "My workspace",
@@ -85,7 +132,8 @@
       "timezoneInvalid": "Choose a valid time zone."
     },
     "accounts": "Accounts",
-    "activity": "Activity"
+    "activity": "Activity",
+    "approvals": "Approval rules"
   },
   "members": {
     "title": "Members",
@@ -231,7 +279,10 @@
       "scanTooLarge": "This looks like a scan, and it is too large to read. Upload a smaller file or one with selectable text.",
       "urlRefused": "This address could not be added: {reason}",
       "quota": "Your workspace is out of storage space.",
-      "failed": "Processing failed. Try again later."
+      "failed": "Processing failed. Try again later.",
+      "unsafeFile": "Blocked because {reason}.",
+      "unsafeLink": "This address was refused because {reason}.",
+      "imageTooLarge": "This image is too large: at most {side} pixels on a side and {megapixels} megapixels."
     },
     "urlReasons": {
       "blocked": "it is not a public web address.",
@@ -302,7 +353,70 @@
     "confirmFact": "Confirm {subject}: {value}",
     "rejectFact": "Reject {subject}: {value}",
     "editFact": "Edit {subject}: {value}",
-    "invalid": "Enter what the fact is about and its value."
+    "invalid": "Enter what the fact is about and its value.",
+    "checks": {
+      "status": {
+        "agreed": "Checks agree",
+        "disagreed": "Second reading differs",
+        "ungrounded": "Not in its text",
+        "conflict": "Sources disagree",
+        "unchecked": "Not checked yet"
+      },
+      "personOnly": "Only a person can check",
+      "readAs": "Read again as {value}",
+      "notFoundAgain": "A second reading did not find it",
+      "inText": "Where it is written"
+    },
+    "review": {
+      "description": "Every fact read from your sources is checked twice. Prices, discounts and dates, and anything the checks don't agree on, wait for you before the AI uses them.",
+      "tabsLabel": "Facts by what is left to do",
+      "tabs": {
+        "needs-person": "Needs a person",
+        "in-use": "In use",
+        "confirmed": "Confirmed",
+        "rejected": "Rejected"
+      },
+      "help": {
+        "needs-person": "Confirm, fix or reject each one. The AI uses none of these until you do.",
+        "in-use": "Both checks agreed and these aren't prices, discounts or dates, so the AI already uses them. Review them when you like.",
+        "confirmed": "Confirmed by a person. The AI uses these.",
+        "rejected": "The AI never uses these."
+      },
+      "empty": {
+        "needs-person": "Nothing is waiting for you.",
+        "in-use": "No facts are in use without a person yet.",
+        "confirmed": "No confirmed facts yet.",
+        "rejected": "No rejected facts."
+      },
+      "noSources": "Facts appear here once you add material to the library.",
+      "toLibrary": "Go to the library",
+      "source": "Source",
+      "where": "{source} · {where}",
+      "pagination": "Fact pages",
+      "readOnly": "Only owners and editors can confirm or reject facts."
+    },
+    "bulk": {
+      "select": "Select {subject}: {value}",
+      "selectAgreed": "Select the agreed ones",
+      "clear": "Clear selection",
+      "confirm": "{count, plural, one {Confirm # fact} other {Confirm # facts}}",
+      "done": "{count, plural, =0 {Nothing left to confirm} one {Confirmed # fact} other {Confirmed # facts}}",
+      "help": "Facts both checks agreed on can be confirmed together. Look at the rest one by one."
+    },
+    "conflicts": {
+      "title": "Sources disagree",
+      "description": "These facts are about the same thing but give different values. Choose the one to use and the others are rejected, or keep both if they are about different things.",
+      "heading": "{attribute}: {subject}",
+      "use": "Use this value",
+      "useLabel": "Use this value: {value} from {source}",
+      "keep": "Keep both",
+      "keepLabel": "Keep both: the {attribute} values for {subject} are about different things",
+      "chosen": "Using {value}. The other values are rejected.",
+      "kept": "Kept every value",
+      "closed": "Someone has already settled this.",
+      "confirmed": "Confirmed",
+      "changed": "This conflict changed while you were looking at it. Look at it again before deciding."
+    }
   },
   "brand": {
     "title": "Brand",
@@ -531,6 +645,13 @@
         "title": "{count, plural, one {# post ready to publish} other {# posts ready to publish}}",
         "help": "Approved posts go out from their own page. Open one to publish it now or pick a time.",
         "howTo": "To publish a post, open it with Review and get it approved. Then “Publish or schedule” appears on its card."
+      },
+      "writeAgain": "Write the posts again",
+      "writeAgainConfirm": "Write every post again from the facts as they are now? Edits, rewrites and values typed into posts are replaced. Details saved as facts stay.",
+      "writeAgainHelp": "Facts were confirmed after these posts were written.",
+      "writeAgainErrors": {
+        "locked": "A post is already in review or further along, so the posts can't all be written again.",
+        "busy": "The posts are still being written."
       }
     },
     "post": {
@@ -618,7 +739,13 @@
       "fitsNow": "Now within the limit",
       "goneFromPost": "No longer in the post",
       "askEditor": "An owner or editor can supply it.",
-      "askEditorCheck": "An owner or editor can check it."
+      "askEditorCheck": "An owner or editor can check it.",
+      "awaiting": "{count, plural, one {A fact in your sources gives this, but it waits for a person to confirm it.} other {# facts in your sources give this, but they wait for a person to confirm them.}}",
+      "reviewFacts": "Review facts",
+      "confirmedSince": "Confirmed in Facts after these posts were written. Write the posts again to use it, or supply it here.",
+      "awaitingAsk": "An owner or editor can confirm it in Facts.",
+      "confirmedSinceSupply": "Confirmed in Facts after these posts were written. Supply it here to use it.",
+      "confirmedSinceAsk": "Confirmed in Facts after these posts were written. An owner or editor can supply it or write the posts again."
     }
   },
   "design": {
@@ -787,7 +914,8 @@
       "busy": "The post is being rewritten. Try again in a moment.",
       "ownPost": "You submitted this post, so someone else approves it.",
       "locked": "This post can't be edited now.",
-      "invalid": "Check the fields and try again."
+      "invalid": "Check the fields and try again.",
+      "ruleRequiresOwner": "Only an owner can approve this post (rule: {rule}). The attempt was logged."
     },
     "done": {
       "in_review": "Submitted for review",
@@ -844,6 +972,11 @@
       "failed": "The images couldn't be exported. Try again.",
       "missing": "This version's images haven't been exported yet.",
       "run": "Export images"
+    },
+    "approval": {
+      "ownersOnly": "Only an owner can approve this post. Rule: {rules}.",
+      "ownersOrReviewers": "Rule that applies: {rules}.",
+      "reviewerBlocked": "An approval rule reserves this post for an owner. If you try, it is refused and logged."
     }
   },
   "reviewEmail": {
@@ -907,7 +1040,8 @@
     "errors": {
       "network": "Could not reach the server. Check your connection and try again."
     },
-    "accountNeedsReconnect": "A connected account needs to be connected again"
+    "accountNeedsReconnect": "A connected account needs to be connected again",
+    "securityAlert": "Security alert: {what}"
   },
   "accounts": {
     "title": "Connected accounts",
@@ -1156,7 +1290,301 @@
       "post_published": "{actorKind, select, member {A post scheduled by {actor} was published} former {A post scheduled by a former member was published} other {A scheduled post was published}}",
       "account_connected": "{actorKind, select, member {{actor}} former {A former member} other {The system}} connected a {provider} account{hasName, select, yes { ({name})} other {}}",
       "account_disconnected": "{actorKind, select, member {{actor}} former {A former member} other {The system}} disconnected a {provider} account{hasName, select, yes { ({name})} other {}}",
-      "other": "{actorKind, select, member {{actor}} former {A former member} other {The system}}: {action}"
+      "other": "{actorKind, select, member {{actor}} former {A former member} other {The system}}: {action}",
+      "post_self_approved": "{actorKind, select, member {{actor}} former {A former member} other {The system}} approved their own post, as no one else could",
+      "approval_rule_saved": "{actorKind, select, member {{actor}} former {A former member} other {The system}} saved the approval rule “{name}”",
+      "approval_rule_deleted": "{actorKind, select, member {{actor}} former {A former member} other {The system}} deleted the approval rule “{name}”",
+      "source_quarantine_released": "{actorKind, select, member {{actor}} former {A former member} other {The system}} let the AI use text that was held back from a source"
+    }
+  },
+  "theme": {
+    "label": "Theme",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "Same as device"
+  },
+  "palette": {
+    "open": "Jump to…",
+    "placeholder": "Type a page or an action…",
+    "empty": "Nothing matches.",
+    "goTo": "Go to",
+    "actions": "Actions",
+    "newCampaign": "New campaign",
+    "addSource": "Add to the library",
+    "connectAccount": "Connect a channel",
+    "invite": "Invite people",
+    "workspaces": "Switch workspace",
+    "preferences": "Preferences",
+    "themeLight": "Light theme",
+    "themeDark": "Dark theme",
+    "themeSystem": "Theme: same as device"
+  },
+  "landing": {
+    "nav": {
+      "label": "Product",
+      "features": "Features",
+      "languages": "Languages",
+      "security": "Security",
+      "signIn": "Sign in",
+      "cta": "Create a workspace"
+    },
+    "hero": {
+      "title": "Fact-checked marketing posts in six languages",
+      "body": "Upload brochures, menus and web pages. Get channel-ready posts and branded graphics, with every price and date checked against your sources before your team approves them.",
+      "primary": "Create a free workspace",
+      "secondary": "Sign in",
+      "fact": "Publishes to Bluesky, LinkedIn, Instagram and Facebook."
+    },
+    "features": {
+      "title": "From brochure to published post",
+      "body": "One workspace for your sources, your brand, your team's approvals and your channels.",
+      "facts": {
+        "title": "Every claim has a source",
+        "body": "Prices, discounts and dates come only from your documents. Anything the app cannot trace is flagged before anyone can approve it."
+      },
+      "languages": {
+        "title": "Written for each culture",
+        "body": "English, Korean, Spanish, Japanese, Chinese and Hindi. Each version follows its market's conventions instead of a word-for-word translation."
+      },
+      "graphics": {
+        "title": "Graphics in every size",
+        "body": "Your colours, fonts and logo, laid out for each channel and editable before export."
+      },
+      "approvals": {
+        "title": "Approval rules",
+        "body": "Decide who may approve what. A post with a discount can require an owner, and every refused attempt is logged."
+      },
+      "publishing": {
+        "title": "Publish or schedule",
+        "body": "Bluesky, LinkedIn, Instagram and Facebook from one calendar, with retries that never post twice."
+      },
+      "analytics": {
+        "title": "Learn what works",
+        "body": "See which kinds of content earn views from your audience, compare strategies and get a suggestion for the next campaign."
+      }
+    },
+    "languages": {
+      "title": "One offer, four cultures",
+      "body": "Each version follows its market's conventions, from politeness to number formats and calls to action, and the app explains what changed and why.",
+      "list": "English, 한국어, Español, 日本語, 中文, हिन्दी",
+      "notes": {
+        "en": "Short, direct sentences",
+        "ko": "Friendly 해요 style",
+        "ja": "Polite です/ます",
+        "es": "A space before %"
+      }
+    },
+    "analytics": {
+      "title": "See what your audience watches",
+      "body": "Import your Instagram and Facebook videos with their views, tag what kind of content each one is, and see which kind wins with which audience.",
+      "chartTitle": "Views by content type",
+      "types": {
+        "entertaining": "Funny",
+        "informative": "Informative",
+        "inspirational": "Inspirational",
+        "promotional": "Promotional"
+      },
+      "suggestion": "Suggested next: a funny campaign for your Korean audience."
+    },
+    "security": {
+      "title": "Built to be hard to fool",
+      "body": "Marketing tools read documents and web pages they cannot trust. This one is built on that assumption.",
+      "files": {
+        "title": "Dangerous files refused",
+        "body": "Macros, scripts inside PDFs, zip bombs and disguised files are blocked before anything reads them."
+      },
+      "prompts": {
+        "title": "Prompt injection screened",
+        "body": "Instructions hidden in sources are detected in six languages and kept away from the AI."
+      },
+      "access": {
+        "title": "Sign-in you control",
+        "body": "Google or Microsoft sign-in, approval rules, and access you can revoke at once."
+      },
+      "rows": {
+        "title": "Every row protected",
+        "body": "The database itself locks each table to its workspace, not only the app."
+      }
+    },
+    "cta": {
+      "title": "Ready when your next campaign is.",
+      "button": "Create your workspace"
+    },
+    "footer": {
+      "copyright": "© {year} {name}",
+      "privacy": "Privacy"
+    },
+    "preview": {
+      "campaign": "Harbor Bakery, spring bread week",
+      "carousel": "Carousel",
+      "approved": "Approved",
+      "graphic": "Spring bread week",
+      "headline": "Fresh sourdough, 20% off",
+      "caption": "Sourdough at ₩6,500, 20% off until April 30. Pre-order and pick up in store.",
+      "checked": "Checked against your sources",
+      "sourceMenu": "menu.pdf p. 2",
+      "sourcePage": "web page",
+      "date": "Apr 30"
+    }
+  },
+  "security": {
+    "title": "Security",
+    "description": "Blocked files and links, text held back from the AI, and refused actions in this workspace. Only owners see this page.",
+    "ownersOnly": "Only owners can see the security log.",
+    "kinds": {
+      "permission_denied": "Action refused",
+      "approval_rule_denied": "Approval refused by a rule",
+      "sso_denied": "Sign-in method refused",
+      "reauth_required": "Signing in again required",
+      "session_ended": "Session ended",
+      "member_suspended": "Member suspended",
+      "idp_revoked": "Turned off at the identity provider",
+      "file_blocked": "File blocked",
+      "url_blocked": "Link blocked",
+      "injection_suspected": "Instructions to the AI found",
+      "rate_limited": "Too many attempts"
+    },
+    "severity": {
+      "low": "low severity",
+      "medium": "medium severity",
+      "high": "high severity"
+    },
+    "reasons": {
+      "macros": "it contains macros",
+      "embeddedObject": "it carries an embedded program",
+      "activeX": "it contains ActiveX controls",
+      "remoteTemplate": "it loads a template from the internet",
+      "zipBomb": "it expands to an unsafe size",
+      "tooManyEntries": "it has too many parts",
+      "unreadable": "it could not be read safely",
+      "javascript": "it contains JavaScript",
+      "launch": "it can start programs",
+      "embeddedFile": "it carries other files",
+      "richMedia": "it embeds media players",
+      "xfa": "it uses XFA forms",
+      "submitForm": "it sends form data elsewhere",
+      "polyglot": "it is disguised as another kind of file",
+      "tooComplex": "it is too complex to check",
+      "malware": "it matches a malware signature",
+      "scheme": "it is not a web address",
+      "tooLong": "it is too long",
+      "credentials": "it hides the real site behind a user name",
+      "port": "it uses an unusual port",
+      "ipLiteral": "it points at a bare IP address",
+      "lookalike": "it imitates one of your own sites",
+      "mixedScript": "it mixes alphabets to imitate another site",
+      "knownBad": "it is on a list of harmful sites",
+      "punycode": "it uses an international domain",
+      "shortener": "it hides its destination behind a link shortener",
+      "unparseable": "it is not a valid address",
+      "quarantined": "text in it gives instructions to the AI",
+      "hidden_instructions": "it hides instructions to the AI from visitors",
+      "unknown": "it failed a safety check"
+    },
+    "signals": {
+      "override": "overriding instructions",
+      "roleTag": "chat control tokens",
+      "roleLabel": "role labels",
+      "breakout": "breaking out of quoted text",
+      "exfiltration": "asking for secrets",
+      "toolCall": "tool commands",
+      "manipulation": "dictating what posts say",
+      "persona": "assigning a persona",
+      "hidden": "hidden from readers"
+    },
+    "events": {
+      "title": "Log",
+      "empty": "Nothing has been logged.",
+      "filterKind": "Kind",
+      "allKinds": "All kinds",
+      "openOnly": "Not yet reviewed",
+      "apply": "Apply",
+      "when": "When",
+      "what": "What",
+      "who": "Who",
+      "times": "Times",
+      "status": "Status",
+      "reviewed": "Reviewed",
+      "markReviewed": "Mark as reviewed",
+      "system": "The app",
+      "formerMember": "A former member",
+      "pagination": "Security log pages"
+    },
+    "quarantine": {
+      "title": "Held back from the AI",
+      "empty": "No source text is being held back.",
+      "chunks": "{count, plural, one {# passage} other {# passages}}",
+      "review": "Review",
+      "release": "Let the AI use it",
+      "released": "{count, plural, one {# passage released} other {# passages released}}. Its facts are being read again."
+    },
+    "source": {
+      "title": "The safety checks found something",
+      "held": "{count, plural, one {# passage was} other {# passages were}} held back from the AI because {count, plural, one {it reads} other {they read}} like instructions to it ({signals}).",
+      "showHeld": "Show the held-back text",
+      "page": "Page {page}",
+      "part": "Part {part}",
+      "releaseHelp": "If this is ordinary text, let the AI use it. Its facts are then read again.",
+      "askOwner": "An owner can review it and let the AI use it.",
+      "hidden": "This page hides text from visitors that gives instructions to an AI. That text was not used.",
+      "linksBlocked": "{count, plural, one {# link in it was} other {# links in it were}} blocked:"
+    }
+  },
+  "approvals": {
+    "title": "Approval rules",
+    "description": "Decide which posts only an owner may approve. Owners can always approve; a rule takes reviewers out for the posts it covers. A refused approval is logged in Security.",
+    "ownersEdit": "Only owners can change these rules.",
+    "empty": "No rules yet: owners and reviewers can approve any post.",
+    "matching": "{count, plural, =0 {Applies to no current posts} one {Applies to # current post} other {Applies to # current posts}}",
+    "enabledFor": "Use the rule “{name}”",
+    "delete": "Delete the rule “{name}”",
+    "deleteConfirm": "Delete the rule “{name}”? Reviewers can then approve the posts it covered.",
+    "on": "On",
+    "off": "Off",
+    "and": "; ",
+    "when": {
+      "every": "Every post",
+      "signals": "When the post states a {list}",
+      "channels": "On {list}",
+      "objectives": "In {list} campaigns",
+      "languages": "In {list}"
+    },
+    "signals": {
+      "price": "price",
+      "discount": "discount",
+      "date": "date"
+    },
+    "who": {
+      "owners": "Only owners approve",
+      "ownersOrReviewers": "Owners or reviewers approve"
+    },
+    "presets": {
+      "money": "Prices and discounts need an owner",
+      "dates": "Dates need an owner",
+      "meta": "Instagram and Facebook need an owner"
+    },
+    "form": {
+      "title": "Add a rule",
+      "help": "Start from a preset or choose the conditions. A post matches when it meets every condition you set.",
+      "name": "Rule name",
+      "signals": "The post states a",
+      "channels": "On these channels",
+      "objectives": "In these campaigns",
+      "languages": "In these languages (codes, optional)",
+      "who": "Who approves",
+      "save": "Save rule"
+    },
+    "done": {
+      "saved": "Rule saved",
+      "deleted": "Rule deleted",
+      "enabled": "Rule turned on",
+      "disabled": "Rule turned off"
+    },
+    "errors": {
+      "notAllowed": "Only owners can change approval rules. The attempt was logged.",
+      "invalid": "Check the rule and try again.",
+      "gone": "Someone deleted this rule meanwhile. The list is up to date now.",
+      "language": "Use language codes like es, ja or pt-BR."
     }
   }
 }

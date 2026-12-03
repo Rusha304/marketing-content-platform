@@ -1,5 +1,8 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { ready, signUp, uniqueEmail, workspaceId } from "./helpers";
+import { confirmAgreedFacts, ready, signUp, uniqueEmail, workspaceId } from "./helpers";
+
+// Reading a source, confirming its facts and writing a campaign take longer than the default 30 seconds on a busy machine.
+test.describe.configure({ timeout: 120_000 });
 
 /** Signs up, adds notes.docx as a fact source (a price and contact details, but no end date or terms) and waits for it. */
 async function withFacts(page: Page) {
@@ -12,6 +15,8 @@ async function withFacts(page: Page) {
   await expect(page.getByTestId("source-row").locator("[data-status]")).toHaveAttribute("data-status", "ready", {
     timeout: 45_000,
   });
+  // Prices wait for a person: confirm what the checks agreed on, as the owner would.
+  await confirmAgreedFacts(page, ws);
   return ws;
 }
 
@@ -115,7 +120,7 @@ test("the campaign pages work in Korean", async ({ page }) => {
   await signUp(page, uniqueEmail("campaign-ko"));
   await expect(page).toHaveURL(/\/dashboard$/);
   await page.getByRole("button", { name: "한국어" }).click();
-  await page.getByRole("link", { name: "캠페인" }).click();
+  await page.getByRole("link", { name: "캠페인", exact: true }).click();
   await ready(page);
   await expect(page.getByRole("heading", { name: "캠페인", level: 1 })).toBeVisible();
   await page.getByRole("link", { name: "새 캠페인" }).click();

@@ -9,6 +9,7 @@ import {
   needsPerson,
   ruleBasedReading,
   sameFactValue,
+  statesMoneyOrDate,
   subjectSimilarity,
   type CheckedFact,
   type SecondFact,
@@ -214,5 +215,63 @@ describe("the status shown", () => {
     expect(needsPerson(fact({ attribute: "other", valueText: "May 1", valueDate: "2027-05-01" }), "agreed")).toBe(true);
     expect(needsPerson(fact({ attribute: "contact", valueText: "hi@example.test" }), "agreed")).toBe(false);
     expect(needsPerson(fact({ attribute: "contact", valueText: "hi@example.test" }), "unchecked")).toBe(true);
+  });
+});
+
+describe("after review", () => {
+  it("does not let equal numbers hide a negation, another unit or other wording", () => {
+    const terms = (valueText: string) => fact({ attribute: "terms", valueText });
+    expect(sameFactValue(terms("Refundable within 30 days"), terms("Not refundable within 30 days"))).toBe(false);
+    expect(sameFactValue(terms("Free delivery within 30 days"), terms("Free delivery within 30 minutes"))).toBe(false);
+    expect(sameFactValue(fact({ attribute: "feature", valueText: "Waterproof" }), fact({ attribute: "feature", valueText: "Not waterproof" }))).toBe(false);
+    expect(sameFactValue(fact({ attribute: "feature", valueText: "送料無料" }), fact({ attribute: "feature", valueText: "送料" }))).toBe(false);
+    expect(sameFactValue(terms("Refundable within 30 days"), terms("Refundable within 30 days."))).toBe(true);
+  });
+
+  it("lets only the most alike subject's reading decide", () => {
+    const price = fact({ attribute: "price", subject: "Pro plan", valueText: "$39", valueNumber: 39, currency: "USD" });
+    const text = "Pro plan: $49. Pro plan for teams: $39.";
+    const read = (subject: string, valueText: string, evidence: string): SecondFact => ({
+      subject,
+      attribute: "price",
+      valueText,
+      valueNumber: Number(valueText.slice(1)),
+      currency: "USD",
+      valueDate: null,
+      evidence,
+    });
+    expect(
+      compareSecondReading(price, [read("Pro plan for teams", "$39", "Pro plan for teams: $39."), read("Pro plan", "$49", "Pro plan: $49.")], text),
+    ).toMatchObject({ verdict: "disagreed", value: "$49" });
+  });
+
+  it("disagrees when a sentence gives two contacts of one kind", () => {
+    expect(ruleBasedReading(fact({ attribute: "contact", valueText: "02-111-1111" }), "Call 02-111-1111 or 02-222-2222.").verdict).toBe("disagreed");
+    expect(ruleBasedReading(fact({ attribute: "contact", valueText: "02-111-1111" }), "Call 02-111-1111 or see example.test.").verdict).toBe("agreed");
+  });
+
+  it("holds the filed currency and year to the words", () => {
+    const euros = fact({ attribute: "price", subject: "Pro plan", valueText: "$39", valueNumber: 39, currency: "EUR" });
+    expect(ruleBasedReading(euros, "Pro plan: $39.").verdict).toBe("disagreed");
+    expect(sameFactValue(euros, fact({ attribute: "price", valueText: "$39", valueNumber: 39, currency: "USD" }))).toBe(false);
+    const thisYear = fact({ attribute: "promo_end_date", valueText: "March 31", valueDate: "2027-03-31" });
+    const nextYear = fact({ attribute: "promo_end_date", valueText: "March 31", valueDate: "2028-03-31" });
+    expect(sameFactValue(thisYear, nextYear)).toBe(false);
+  });
+
+  it("gives a date without a year the year it is meant in", () => {
+    const text = "The offer runs from December 20 to January 5, 2027.";
+    expect(ruleBasedReading(fact({ attribute: "promo_end_date", valueText: "January 5, 2027", valueDate: "2027-01-05" }), text).verdict).toBe("agreed");
+    expect(ruleBasedReading(fact({ attribute: "promo_start_date", valueText: "December 20", valueDate: "2026-12-20" }), text).verdict).toBe("agreed");
+    expect(ruleBasedReading(fact({ attribute: "promo_end_date", valueText: "December 20", valueDate: "2026-12-20" }), text).verdict).toBe("disagreed");
+    const noYears = "Open from December 20 to January 5.";
+    expect(ruleBasedReading(fact({ attribute: "promo_end_date", valueText: "January 5", valueDate: "2027-01-05" }), noYears).verdict).toBe("agreed");
+  });
+
+  it("knows which values state money or a date, whatever their attribute", () => {
+    expect(statesMoneyOrDate(fact({ attribute: "other", valueText: "20% off" }))).toBe(true);
+    expect(statesMoneyOrDate(fact({ attribute: "terms", valueText: "Until March 31", valueDate: "2027-03-31" }))).toBe(true);
+    expect(statesMoneyOrDate(fact({ attribute: "hours", valueText: "10:00 to 19:00" }))).toBe(false);
+    expect(statesMoneyOrDate(fact({ attribute: "contact", valueText: "+82 2 1234 5678" }))).toBe(false);
   });
 });

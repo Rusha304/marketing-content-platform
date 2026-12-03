@@ -15,7 +15,7 @@ import { CHANNEL_IMAGES } from "@/lib/channels/specs";
 import { frameKinds } from "@/lib/design/compose";
 import { env } from "@/lib/env";
 import { postPublishing } from "@/lib/publishing/queries";
-import { postReview } from "@/lib/review/queries";
+import { approvalRequirements, postReview } from "@/lib/review/queries";
 import { getWorkspace } from "@/lib/workspaces/queries";
 import { cn } from "cn";
 
@@ -32,7 +32,10 @@ export default async function PostReviewPage({ params }: PageProps<"/[workspace]
   const review = await postReview(workspace.id, campaignId, postId);
   const [t, campaigns, locale, format] = await Promise.all([getTranslations("review"), getTranslations("campaigns"), getLocale(), getFormatter()]);
   const { post, campaign, design } = review;
-  const publishing = await postPublishing(workspace.id, post.id, post.channel, post.approved_version_id);
+  const [publishing, approval] = await Promise.all([
+    postPublishing(workspace.id, post.id, post.channel, post.approved_version_id),
+    approvalRequirements(post.id),
+  ]);
 
   const names = new Intl.DisplayNames([locale], { type: "language" });
   const languageName = (tag: string) => {
@@ -76,7 +79,7 @@ export default async function PostReviewPage({ params }: PageProps<"/[workspace]
       {/* While the copy is checked or rewritten, the page follows along. */}
       <AutoRefresh active={post.checked_at === null || post.busy || dueSoon} />
       <header className="flex flex-col gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]">
+        <h1 className="text-2xl font-medium tracking-tight [overflow-wrap:anywhere]">
           {campaigns(`channels.${post.channel}`)} · {languageName(post.language)}
         </h1>
         <p className="text-sm text-muted-foreground">{campaign.name}</p>
@@ -138,6 +141,7 @@ export default async function PostReviewPage({ params }: PageProps<"/[workspace]
               submitterEmail={review.submitterEmail}
               approvedVersion={approved ? { id: approved.id, version: approved.version, rendered: approved.rendered } : null}
               imagesNeeded={slides * CHANNEL_IMAGES[post.channel].ratios.length}
+              approval={approval}
             />
 
             <PublishPanel

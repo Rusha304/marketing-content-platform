@@ -32,6 +32,8 @@ export function imageDimensions(bytes: Uint8Array): { width: number; height: num
     let offset = 2;
     while (offset + 9 < bytes.length) {
       if (bytes[offset] !== 0xff) return null;
+      // Any number of 0xFF fill bytes may come before a marker.
+      while (bytes[offset + 1] === 0xff && offset + 2 < bytes.length) offset += 1;
       const marker = bytes[offset + 1]!;
       const length = view.getUint16(offset + 2);
       const isFrame = marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker);
@@ -40,4 +42,12 @@ export function imageDimensions(bytes: Uint8Array): { width: number; height: num
     }
   }
   return null;
+}
+
+/** Decompression bombs: a small file that declares an enormous canvas. Checked from the header, before any decode. */
+export const IMAGE_LIMITS = { side: 12_000, pixels: 40_000_000 } as const;
+
+export function exceedsImageLimits(size: { width: number; height: number } | null): boolean {
+  if (!size) return false;
+  return size.width > IMAGE_LIMITS.side || size.height > IMAGE_LIMITS.side || size.width * size.height > IMAGE_LIMITS.pixels;
 }

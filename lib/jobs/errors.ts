@@ -8,6 +8,9 @@ export type FailureCode =
   | "uploadMissing"
   | "scanTooLarge"
   | "urlRefused"
+  | "unsafeFile"
+  | "unsafeLink"
+  | "imageTooLarge"
   | "quota"
   | "failed";
 

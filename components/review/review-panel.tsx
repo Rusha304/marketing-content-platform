@@ -25,6 +25,7 @@ export function ReviewPanel({
   submitterEmail,
   approvedVersion,
   imagesNeeded,
+  approval,
 }: {
   workspace: string;
   campaign: string;
@@ -36,6 +37,8 @@ export function ReviewPanel({
   /** The version publishing would use, with how many of its images exist. */
   approvedVersion: { id: string; version: number; rendered: number } | null;
   imagesNeeded: number;
+  /** Which approval rules apply, who may approve, and whether the viewer can now. */
+  approval: { rules: string[]; roles: Role[]; eligible: boolean };
 }) {
   const t = useTranslations("review");
   const common = useTranslations("common");
@@ -53,7 +56,10 @@ export function ReviewPanel({
   const canSubmit = editsCopy && !solo && (post.status === "draft" || post.status === "changes_requested");
   const canApprove = solo
     ? viewer.role === "owner" && ["draft", "in_review", "changes_requested"].includes(post.status)
-    : reviews && post.status === "in_review" && !ownSubmission;
+    : post.status === "in_review" && approval.eligible;
+  // A reviewer an approval rule keeps out: the button stays, disabled, with the reason.
+  const ruleBlocks = !solo && viewer.role === "reviewer" && post.status === "in_review" && !approval.roles.includes("reviewer");
+  const ownersOnly = !approval.roles.includes("reviewer");
   const canRequestChanges = !solo && reviews && post.status === "in_review";
   const canTakeBack = !solo && editsCopy && post.status === "in_review";
   const canReopen = editsCopy && ["approved", "scheduled", "failed"].includes(post.status);
@@ -62,6 +68,7 @@ export function ReviewPanel({
   const report = (result: ReviewResult | null, done: string) => {
     if (!result) toast.error(common("unexpectedError"));
     else if (result.ok) toast.success(done);
+    else if (result.error === "ruleRequiresOwner") toast.error(t("errors.ruleRequiresOwner", { rule: result.rule ?? "" }));
     else if (result.error && result.error !== "unexpected") toast.error(t(`errors.${result.error}`));
     else toast.error(common("unexpectedError"));
   };
@@ -108,8 +115,21 @@ export function ReviewPanel({
           {approveBlockedBy === "openFlags" ? t("blocked.openFlags", { count: openFlags }) : t(`blocked.${approveBlockedBy}`)}
         </p>
       )}
-      {!solo && reviews && post.status === "in_review" && ownSubmission && <p className="text-sm text-muted-foreground">{t("blocked.ownPost")}</p>}
-      {!solo && viewer.role === "editor" && post.status === "in_review" && (
+      {!solo && post.status === "in_review" && approval.rules.length > 0 && (
+        <p className="text-sm" data-testid="approval-rule">
+          {t(ownersOnly ? "approval.ownersOnly" : "approval.ownersOrReviewers", { rules: approval.rules.join(", ") })}
+        </p>
+      )}
+      {!solo && reviews && post.status === "in_review" && ownSubmission && !approval.eligible && (
+        <p className="text-sm text-muted-foreground">{t("blocked.ownPost")}</p>
+      )}
+      {ruleBlocks && (
+        <p id={`${id}-rule`} className="text-sm text-muted-foreground">
+          {t("approval.reviewerBlocked")}
+        </p>
+      )}
+      {/* With a rule reserving the post for owners, the rule's own line above says who approves. */}
+      {!solo && viewer.role === "editor" && post.status === "in_review" && !ownersOnly && (
         <p className="text-sm text-muted-foreground">{t("blocked.reviewersApprove")}</p>
       )}
 
@@ -163,6 +183,11 @@ export function ReviewPanel({
           )}
           {canApprove && (
             <Button ref={canSubmit ? undefined : firstButton} type="button" size="sm" disabled={pending || approveBlockedBy !== null} onClick={() => move("approved")}>
+              {t("approve")}
+            </Button>
+          )}
+          {ruleBlocks && (
+            <Button type="button" size="sm" disabled aria-describedby={`${id}-rule`} data-testid="approve-blocked">
               {t("approve")}
             </Button>
           )}

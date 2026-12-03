@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { unzipSync } from "fflate";
 import { IMAGE_SIZES, type ImageRatio } from "@/lib/channels/specs";
-import { addMember, ready, signUp, uniqueEmail, workspaceId } from "./helpers";
+import { addMember, confirmAgreedFacts, ready, signUp, uniqueEmail, workspaceId } from "./helpers";
 
 /** Signs up, adds notes.docx as a fact source and writes a campaign in mock mode. */
 async function campaign(page: Page, languages: ("English" | "Korean")[] = ["English"]) {
@@ -13,6 +13,7 @@ async function campaign(page: Page, languages: ("English" | "Korean")[] = ["Engl
   await ready(page);
   await page.getByTestId("file-input").setInputFiles("tests/fixtures/notes.docx");
   await expect(page.getByTestId("source-row").locator("[data-status]")).toHaveAttribute("data-status", "ready", { timeout: 45_000 });
+  await confirmAgreedFacts(page, ws);
   await page.goto(`/${ws}/campaigns/new`);
   await ready(page);
   await page.getByLabel("Campaign name").fill("Spring sale");

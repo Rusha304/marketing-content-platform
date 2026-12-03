@@ -92,3 +92,14 @@ export async function postReview(workspace: string, campaignId: string, postId: 
     accountName: workspaceRow.data?.name ?? "",
   };
 }
+
+
+/** Which approval rules apply to a post, who may approve it, and whether the signed-in person can now. */
+export async function approvalRequirements(post: string): Promise<{ rules: string[]; roles: ("owner" | "editor" | "reviewer")[]; eligible: boolean }> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("approval_requirements", { post });
+  // A guess here would explain the wrong thing (or hide a self-approval the server allows), so fail loudly.
+  if (error || !data) throw new Error(`Could not read the approval requirements: ${error?.message ?? "no result"}`);
+  const value = data as { rules?: string[]; roles?: ("owner" | "editor" | "reviewer")[]; eligible?: boolean };
+  return { rules: value.rules ?? [], roles: value.roles ?? [], eligible: value.eligible === true };
+}

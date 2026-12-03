@@ -13,6 +13,7 @@ import { placeholdersIn, unknownTokens, withoutPlaceholders, type ChecklistField
 import { unmatchedClaims, type CopyField } from "@/lib/facts/verify";
 import { RetryLaterError } from "@/lib/jobs/errors";
 import type { JobContext } from "@/lib/jobs/runner";
+import { detectSignals } from "@/lib/review/signals";
 
 type PostRow = Database["public"]["Tables"]["post_variants"]["Row"];
 type PostInsert = Database["public"]["Tables"]["post_variants"]["Insert"];
@@ -154,6 +155,22 @@ export async function generateCampaign({ db, job }: JobContext) {
   // waited for: facts it has not reached simply stay gated.
   if (await factChecksUnderway(db, campaign)) throw new RetryLaterError("Waiting for the sources' facts to be checked", 5);
   await generating(db, campaign);
+
+  // Writing every post again replaces them. A post that went to review or further meanwhile is never
+  // deleted: the campaign is handed back as it was (write_campaign_again also marks them busy, which review
+  // refuses, so this only guards against a path that missed that).
+  const reviewed = await db
+    .from("post_variants")
+    .select("id")
+    .eq("campaign_id", campaign.id)
+    .not("status", "in", "(draft,changes_requested)")
+    .limit(1);
+  if (reviewed.error) throw new Error(`Could not read posts: ${reviewed.error.message}`);
+  if (reviewed.data.length > 0) {
+    await db.from("post_variants").update({ busy: false }).eq("campaign_id", campaign.id);
+    await db.from("campaigns").update({ status: "ready", error_code: null, error_params: {} }).eq("id", campaign.id);
+    return;
+  }
 
   const { context, snapshot } = await gatherContext(db, campaign);
   const [primary, ...others] = campaign.languages;
@@ -365,7 +382,14 @@ export async function checkPost({ db, job }: JobContext) {
       .in("field", fitting);
   }
 
-  await db.from("post_variants").update({ checked_at: now() }).eq("id", row.id);
+  // What approval rules look at: does the post state a price, a discount or a date?
+  const signals = detectSignals(text, {
+    cited: context.facts.filter((fact) => cited.has(fact.id)).map((fact) => fact.attribute),
+    facts: context.facts,
+    formTexts: [campaign.name, campaign.key_message, campaign.objective_details].filter((value): value is string => Boolean(value)),
+    supplied,
+  });
+  await db.from("post_variants").update({ checked_at: now(), signals }).eq("id", row.id);
   await finishIfComplete(db, campaign);
 }
 

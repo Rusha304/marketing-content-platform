@@ -61,25 +61,43 @@ const VALUE_KIND: Partial<Record<FactAttributeName, ReadValue["kind"][]>> = {
   contact: ["phone", "url"],
 };
 
-/** What the fact states: its value as written, plus the number, currency and date it was filed with. */
+/**
+ * What the fact states: its value as written, plus the number, currency and
+ * date it was filed with when the words do not state exactly those (a filed
+ * €39 beside a written "$39", or a filed 2027-03-31 beside "March 31"), so a
+ * check of the words alone cannot vouch for a filed value they do not give.
+ * A written date without a year takes the filed year, so the year is compared too.
+ */
 export function factValues(fact: Pick<FactValue, "attribute" | "valueText" | "valueNumber" | "currency" | "valueDate">): ReadValue[] {
   // Where each value is written does not matter here; ReadValue leaves it out.
   const values: ReadValue[] = [...readValues(fact.valueText)];
   if (fact.valueNumber !== null && Number.isFinite(fact.valueNumber)) {
     const n = fact.valueNumber;
-    const shown = values.some((value) => "value" in value && Math.abs(value.value - n) < 0.005);
-    if (!shown) {
-      if (fact.attribute === "price" || fact.currency) values.push({ kind: "amount", value: n, currencies: fact.currency ? [fact.currency] : null });
-      else if (fact.attribute === "discount") values.push({ kind: "percent", value: n });
-      else values.push({ kind: "number", value: n });
-    }
+    const filed: ReadValue =
+      fact.attribute === "price" || fact.currency
+        ? { kind: "amount", value: n, currencies: fact.currency ? [fact.currency] : null }
+        : fact.attribute === "discount"
+          ? { kind: "percent", value: n }
+          : { kind: "number", value: n };
+    if (!values.some((value) => sameValue(filed, value))) values.push(filed);
   }
   const date = fact.valueDate ? /^(\d{4})-(\d{2})-(\d{2})/.exec(fact.valueDate) : null;
   if (date) {
-    const filed: ReadValue = { kind: "date", year: Number(date[1]), month: Number(date[2]), day: Number(date[3]) };
-    if (!values.some((value) => sameValue(value, filed))) values.push(filed);
+    const filed = { kind: "date" as const, year: Number(date[1]), month: Number(date[2]), day: Number(date[3]) };
+    let written = false;
+    values.forEach((value, i) => {
+      if (value.kind !== "date" || value.month !== filed.month || value.day !== filed.day) return;
+      if (value.year === null) values[i] = filed;
+      if (value.year === null || value.year === filed.year) written = true;
+    });
+    if (!written) values.push(filed);
   }
   return values;
+}
+
+/** Whether the fact states an amount, a percentage or a date, whatever its attribute: such a fact waits for a person. */
+export function statesMoneyOrDate(fact: Pick<FactValue, "attribute" | "valueText" | "valueNumber" | "currency" | "valueDate">): boolean {
+  return factValues(fact).some((value) => value.kind === "amount" || value.kind === "percent" || value.kind === "date");
 }
 
 /** The values that decide whether two facts agree: those of the attribute's kind when it has one, else all. */
@@ -157,13 +175,36 @@ export function sameFactValue(
   a: Pick<FactValue, "attribute" | "valueText" | "valueNumber" | "currency" | "valueDate">,
   b: Pick<FactValue, "attribute" | "valueText" | "valueNumber" | "currency" | "valueDate">,
 ): boolean {
-  return sameValues(decisive(a), decisive(b), a.valueText, b.valueText);
+  return sameValues(decisive(a), decisive(b), a.valueText, b.valueText, isWording(a) || isWording(b));
 }
 
-function sameValues(left: ReadValue[], right: ReadValue[], leftText: string, rightText: string): boolean {
+/** A feature, terms, hours, a location or anything else that is said in words rather than as one value. */
+const isWording = (fact: Pick<FactValue, "attribute" | "valueDate">) => !fact.valueDate && !VALUE_KIND[fact.attribute];
+
+/**
+ * Words that turn a statement around, in each content language: "not",
+ * "non-", "un-limited", 안/못/없, ない/ません, 不/無/非/没/无/未, sin, नहीं.
+ * Matched loosely: a false match only makes two facts differ, which waits for a person.
+ */
+const NEGATION =
+  /(?<!\p{L})(?:not|no|non|never|without|none|nothing|cannot|excluding|except|sin|nunca|ning[uú]n[oa]?|नहीं|बिना|न)(?!\p{L})|n['’]t(?!\p{L})|(?<!\p{L})un(?=\p{L})|않|못|없|안\s|불가|아니|ない|ません|不|無|非|没|无|未/iu;
+const negated = (text: string) => NEGATION.test(foldForSearch(text).text);
+
+/** The word after each number ("30 days", "30일"): "within 30 days" and "within 30 minutes" state different things. */
+function unitWords(text: string): string {
+  return [...plain(text).matchAll(/\d+(?:\s\d+)*\s*(\p{L}+)?/gu)].map((match) => match[1] ?? "").join("|");
+}
+
+function sameValues(left: ReadValue[], right: ReadValue[], leftText: string, rightText: string, wording: boolean): boolean {
+  if (wording) {
+    // For something said in words, equal numbers are not enough: "Not refundable within 30 days" is not
+    // "Refundable within 30 days", nor "30 minutes" "30 days", and the wording itself must read alike.
+    if (negated(leftText) !== negated(rightText) || unitWords(leftText) !== unitWords(rightText)) return false;
+    if (dice(plain(leftText), plain(rightText)) < SAME_SUBJECT) return false;
+  }
   if (left.length && right.length) return covers(left, right) && covers(right, left);
   if (left.length || right.length) return false;
-  return dice(plain(leftText), plain(rightText)) >= SAME_SUBJECT;
+  return wording || dice(plain(leftText), plain(rightText)) >= SAME_SUBJECT;
 }
 
 /** Whether the fact has a value that can be compared exactly (an amount, a date, a phone number...). */
@@ -220,9 +261,14 @@ export interface SecondFact {
  */
 export function compareSecondReading(fact: FactValue, second: SecondFact[], text: string): SecondReading {
   const honest = second.filter((other) => locate(other.evidence, text) && ground(other, text).ok);
-  const candidates = honest.filter(
-    (other) => other.attribute === fact.attribute && subjectSimilarity(other.subject, fact.subject) >= SAME_SUBJECT,
-  );
+  const scored = honest
+    .filter((other) => other.attribute === fact.attribute)
+    .map((other) => ({ other, score: subjectSimilarity(other.subject, fact.subject) }))
+    .filter(({ score }) => score >= SAME_SUBJECT);
+  // Only the readings of the most alike subject decide: a similar but different subject ("Pro plan" beside
+  // "Pro plan for teams") that happens to agree must not outvote the closest one.
+  const best = Math.max(...scored.map(({ score }) => score));
+  const candidates = scored.filter(({ score }) => score >= best - 1e-9).map(({ other }) => other);
   const agreeing = candidates.find((other) => sameFactValue(fact, other));
   if (agreeing) return { by: "model", verdict: "agreed", evidence: agreeing.evidence.slice(0, 300) };
   const differing = candidates[0];
@@ -271,27 +317,57 @@ export function ruleBasedReading(fact: FactValue, text: string): SecondReading {
   const evidence = words.slice(0, 300);
   const stated = readValues(text.slice(sentence.start, sentence.end)).filter(sameKind(kinds));
   if (stated.length === 0) return { by: "rules", verdict: "missing" };
-  const other = (accepted: typeof stated) => stated.find((value) => !accepted.includes(value));
 
   if (kinds.includes("date")) {
-    const dates = stated.filter((value) => value.kind === "date");
-    const order = (value: (typeof dates)[number]) =>
-      value.kind === "date" ? (value.year ?? 0) * 10_000 + value.month * 100 + value.day : 0;
-    const sorted = [...dates].sort((a, b) => order(a) - order(b));
+    const dates = withYears(stated.filter((value) => value.kind === "date"));
+    const sorted = [...dates].sort((a, b) => a.order - b.order);
     const expected =
       fact.attribute === "promo_end_date" ? sorted.at(-1) : fact.attribute === "promo_start_date" ? sorted[0] : undefined;
-    const ok = expected ? mine.some((value) => sameValue(value, expected)) : mine.some((value) => dates.some((date) => sameValue(value, date)));
+    const ok = expected
+      ? mine.some((value) => sameValue(value, expected.resolved))
+      : mine.some((value) => dates.some((date) => sameValue(value, date.resolved)));
     if (ok) return { by: "rules", verdict: "agreed", evidence };
     const found = expected ?? dates[0];
-    return { by: "rules", verdict: "disagreed", value: found?.text, evidence };
+    return { by: "rules", verdict: "disagreed", value: found?.value.text, evidence };
   }
 
+  // Every value the fact states must be stated here, and nothing else of the same kind: two prices, or two
+  // phone numbers, in one sentence leave a reader unable to tell which one the fact means.
   const matching = stated.filter((value) => mine.some((known) => sameValue(known, value)));
-  // A contact may sit beside another way to reach the business; it only has to be there.
-  if (fact.attribute === "contact" && matching.length > 0) return { by: "rules", verdict: "agreed", evidence };
-  const extra = other(matching);
-  if (matching.length > 0 && !extra) return { by: "rules", verdict: "agreed", evidence };
+  const kindsMatched = new Set(matching.map((value) => value.kind));
+  const extra = stated.find((value) => !matching.includes(value) && (kindsMatched.size === 0 || kindsMatched.has(value.kind)));
+  if (matching.length > 0 && covers(mine, matching) && !extra) return { by: "rules", verdict: "agreed", evidence };
   return { by: "rules", verdict: "disagreed", value: extra?.text, evidence };
+}
+
+type WrittenDate = Extract<ReturnType<typeof readValues>[number], { kind: "date" }>;
+
+/**
+ * The dates of one sentence with the years they are meant in. A date written
+ * without one takes the year of the nearest dated date (the year before when
+ * it comes earlier in the text but later in the calendar, the year after in
+ * the opposite case: "December 20 to January 5, 2027"). With no year anywhere,
+ * a date that falls before the one written ahead of it is in the next year.
+ */
+function withYears(dates: WrittenDate[]): { value: WrittenDate; resolved: ReadValue; order: number }[] {
+  const day = (date: WrittenDate) => date.month * 100 + date.day;
+  const anyYear = dates.some((date) => date.year !== null);
+  let walking = 0;
+  let previous = -1;
+  return dates.map((date, i) => {
+    let year = date.year;
+    if (year === null && anyYear) {
+      const after = dates.slice(i + 1).find((other) => other.year !== null);
+      const before = [...dates.slice(0, i)].reverse().find((other) => other.year !== null);
+      if (after) year = after.year! - (day(date) > day(after) ? 1 : 0);
+      else if (before) year = before.year! + (day(date) < day(before) ? 1 : 0);
+    } else if (year === null) {
+      if (day(date) < previous) walking += 1;
+      previous = day(date);
+    }
+    const order = (year ?? walking) * 10_000 + day(date);
+    return { value: date, resolved: { kind: "date", year, month: date.month, day: date.day }, order };
+  });
 }
 
 // ---------------------------------------------------------------- 3. across sources
@@ -335,7 +411,11 @@ export function findConflicts(facts: CheckedFact[]): ConflictGroup[] {
       const disagree = indexes.some((a, n) =>
         indexes
           .slice(n + 1)
-          .some((b) => list[a]!.sourceId !== list[b]!.sourceId && !sameValues(values[a]!, values[b]!, list[a]!.valueText, list[b]!.valueText)),
+          .some(
+            (b) =>
+              list[a]!.sourceId !== list[b]!.sourceId &&
+              !sameValues(values[a]!, values[b]!, list[a]!.valueText, list[b]!.valueText, isWording(list[a]!) || isWording(list[b]!)),
+          ),
       );
       if (!disagree) continue;
       const counts = new Map<string, number>();

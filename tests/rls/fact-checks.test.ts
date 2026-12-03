@@ -191,11 +191,14 @@ describe("conflicts between sources", () => {
     expect(moved.error?.code ?? moved.data).toEqual("42501");
 
     // Only owners and editors choose; a value outside the conflict is refused.
-    const choose = (user: TestUser, fact: string) => user.client.rpc("resolve_fact_conflict", { conflict: twenty.conflict_id!, fact });
+    const shown = [twenty.id, twentyFive!.id];
+    const choose = (user: TestUser, fact: string, seen = shown) => user.client.rpc("resolve_fact_conflict", { conflict: twenty.conflict_id!, fact, seen });
     expect((await choose(reviewer, twenty.id)).error?.message).toBe("not_allowed");
     expect((await choose(stranger, twenty.id)).error?.message).toBe("not_allowed");
     const other = (await factsOf(brochure)).find((fact) => fact.value_text === "$39")!;
     expect((await choose(editor, other.id)).error?.message).toBe("invalid_value");
+    // Shown only one side (the conflict changed since): nothing is decided.
+    expect((await choose(editor, twenty.id, [twenty.id])).error?.message).toBe("conflict_changed");
 
     expect((await choose(editor, twenty.id)).error).toBeNull();
     expect((await choose(editor, twenty.id)).error?.message).toBe("conflict_closed");
@@ -213,6 +216,28 @@ describe("conflicts between sources", () => {
     const [thirty] = await factsOf(poster);
     expect(thirty).toMatchObject({ check_status: "conflict" });
     expect(thirty!.conflict_id).not.toBe(twenty.conflict_id);
+
+    // A rejected value sent back to review is not silently usable: it is in conflict again.
+    expect((await editor.client.from("facts").update({ status: "extracted" }).eq("id", twentyFive!.id)).error).toBeNull();
+    await drain(ws);
+    expect((await factsOf(flyer))[0]).toMatchObject({ status: "extracted", check_status: "conflict", needs_person: true });
+  });
+
+  it("confirm every fact stating the chosen value, and reject only the others", async () => {
+    const ws = await team("Same value");
+    const a = await readSource(ws, "Shop A", "Gift box: $20 each.");
+    const b = await readSource(ws, "Shop B", "Gift box: $20 each, wrapped.");
+    const c = await readSource(ws, "Shop C", "Gift box: $25 each.");
+    await drain(ws);
+    const [fromA] = await factsOf(a);
+    const [fromB] = await factsOf(b);
+    const [fromC] = await factsOf(c);
+    expect(fromA!.conflict_id).toBeTruthy();
+    expect([fromB!.conflict_id, fromC!.conflict_id]).toEqual([fromA!.conflict_id, fromA!.conflict_id]);
+    const seen = [fromA!.id, fromB!.id, fromC!.id];
+    expect((await owner.client.rpc("resolve_fact_conflict", { conflict: fromA!.conflict_id!, fact: fromA!.id, seen })).error).toBeNull();
+    await drain(ws);
+    expect([(await factsOf(a))[0]!.status, (await factsOf(b))[0]!.status, (await factsOf(c))[0]!.status]).toEqual(["confirmed", "confirmed", "rejected"]);
   });
 
   it("can be kept when the facts are about different things, and close when a source goes", async () => {
@@ -223,7 +248,12 @@ describe("conflicts between sources", () => {
     const [first] = await factsOf(a);
     expect(first).toMatchObject({ check_status: "conflict" });
 
-    expect((await owner.client.rpc("resolve_fact_conflict", { conflict: first!.conflict_id!, fact: null as unknown as string })).error).toBeNull();
+    const [second] = await factsOf(b);
+    const keep = (seen: string[]) => owner.client.rpc("resolve_fact_conflict", { conflict: first!.conflict_id!, seen });
+    // Keeping both needs to know what was shown; a value nobody saw is never kept with it.
+    expect((await owner.client.rpc("resolve_fact_conflict", { conflict: first!.conflict_id! })).error?.message).toBe("conflict_changed");
+    expect((await keep([first!.id])).error?.message).toBe("conflict_changed");
+    expect((await keep([first!.id, second!.id])).error).toBeNull();
     await drain(ws);
     // Kept: nobody's status changed, and the same two values do not open it again.
     expect((await factsOf(a))[0]).toMatchObject({ status: "extracted", check_status: "agreed" });
@@ -335,6 +365,9 @@ describe("the gate on what the AI may use", () => {
     expect((await reviewer.client.rpc("write_campaign_again", { campaign: id })).error?.message).toBe("not_allowed");
     expect((await editor.client.rpc("write_campaign_again", { campaign: id })).error).toBeNull();
     expect((await editor.client.rpc("write_campaign_again", { campaign: id })).error?.message).toBe("campaign_busy");
+    // The posts are busy until they are replaced, so none can go to review or be approved meanwhile.
+    expect((await db.from("post_variants").select("busy").eq("campaign_id", id)).data!.every((post) => post.busy)).toBe(true);
+    expect((await owner.client.rpc("transition_post", { post: posts![0]!.id, to_status: "in_review" })).error?.message).toBe("post_busy");
     await drain(ws);
     const { data: again } = await db.from("post_variants").select("id, caption, claims").eq("campaign_id", id);
     expect(again!.every((post) => (post.claims as { factId: string | null }[]).some((claim) => claim.factId === discount.id))).toBe(true);
@@ -344,6 +377,99 @@ describe("the gate on what the AI may use", () => {
     // Once a post has gone to review, writing every post again is refused.
     expect((await owner.client.rpc("transition_post", { post: again![0]!.id, to_status: "in_review" })).error).toBeNull();
     expect((await editor.client.rpc("write_campaign_again", { campaign: id })).error?.message).toBe("post_locked");
+  });
+
+  it("never writes over a post that went past draft", async () => {
+    const ws = await team("Past draft");
+    const source = await readSource(ws, "Brochure", BROCHURE);
+    await drain(ws);
+    const id = await campaign(ws, [source]);
+    await drain(ws);
+    const { data: posts } = await db.from("post_variants").select("id").eq("campaign_id", id).order("id");
+
+    // Asked-for changes are a reviewer's work too: writing every post again is refused.
+    await db.from("post_variants").update({ status: "changes_requested" }).eq("id", posts![0]!.id);
+    expect((await editor.client.rpc("write_campaign_again", { campaign: id })).error?.message).toBe("post_locked");
+
+    // A post that got past draft by a path that missed the busy mark is never deleted: the campaign is handed back.
+    await db.from("post_variants").update({ status: "draft" }).eq("id", posts![0]!.id);
+    expect((await editor.client.rpc("write_campaign_again", { campaign: id })).error).toBeNull();
+    await db.from("post_variants").update({ status: "in_review", busy: false }).eq("id", posts![0]!.id);
+    await drain(ws);
+    expect((await db.from("campaigns").select("status").eq("id", id).single()).data).toEqual({ status: "ready" });
+    const { data: after } = await db.from("post_variants").select("id, busy").eq("campaign_id", id).order("id");
+    expect(after!.map((post) => post.id)).toEqual(posts!.map((post) => post.id));
+    expect(after!.every((post) => !post.busy)).toBe(true);
+  });
+
+  it("holds a value that states money or a date for a person, whatever its attribute", async () => {
+    const ws = await team("Money in words");
+    const text = "Spring sale: 20% off.\nStudio hours: 10:00 to 19:00.";
+    const source = await db
+      .from("sources")
+      .insert({ workspace_id: ws, kind: "url", role: "fact_source", url: `https://example.test/${crypto.randomUUID()}`, title: "Notes", status: "ready" })
+      .select("id")
+      .single();
+    const chunk = await db.from("source_chunks").insert({ workspace_id: ws, source_id: source.data!.id, ordinal: 0, content: text }).select("id").single();
+    await db.from("facts").insert([
+      { workspace_id: ws, source_id: source.data!.id, chunk_id: chunk.data!.id, subject: "Spring sale", attribute: "other", value_text: "20% off" },
+      { workspace_id: ws, source_id: source.data!.id, chunk_id: chunk.data!.id, subject: "Studio hours", attribute: "hours", value_text: "10:00 to 19:00" },
+    ]);
+    // A model whose second reading agrees on both.
+    const facts = [
+      { subject: "Spring sale", attribute: "other", valueText: "20% off", evidence: "Spring sale: 20% off." },
+      { subject: "Studio hours", attribute: "hours", valueText: "10:00 to 19:00", evidence: "Studio hours: 10:00 to 19:00." },
+    ].map((fact) => ({ ...fact, valueNumber: null, currency: null, valueDate: null, chunkOrdinal: 0 }));
+    const model = new MockLanguageModelV4({
+      doGenerate: async () => ({
+        content: [{ type: "text" as const, text: JSON.stringify({ facts }) }],
+        finishReason: { unified: "stop" as const, raw: undefined },
+        usage: { inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 1, text: 1, reasoning: 0 } },
+        warnings: [],
+      }),
+    });
+    setCrosscheckDepsForTests({ chain: [{ provider: "google", model: "second" }], model: () => model, mockMode: false });
+    await db.rpc("enqueue_job", { ws, job: "crosscheck_facts", job_payload: { source: source.data!.id, after: -1 }, key: `crosscheck_facts:${source.data!.id}:-1` });
+    await drain(ws);
+    expect(await factsOf(source.data!.id)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ value_text: "20% off", check_status: "agreed", needs_person: true }),
+        expect.objectContaining({ value_text: "10:00 to 19:00", check_status: "agreed", needs_person: false }),
+      ]),
+    );
+  });
+
+  it("checks posts again when a fact they cite falls into a conflict", async () => {
+    const ws = await team("Cited conflict");
+    const first = await readSource(ws, "Card", "Questions: 02-111-1111");
+    await drain(ws);
+    const id = await campaign(ws, [first]);
+    await drain(ws);
+    const [phone] = await factsOf(first);
+    const { data: posts } = await db.from("post_variants").select("claims").eq("campaign_id", id);
+    expect(posts!.some((post) => (post.claims as { factId: string | null }[]).some((claim) => claim.factId === phone!.id))).toBe(true);
+    expect((await db.from("flags").select("id").eq("campaign_id", id).eq("kind", "unverified_claim")).data).toEqual([]);
+
+    // Another source gives another number for the same thing: the posts that cite the first are checked again.
+    await readSource(ws, "Flyer", "Questions: 02-222-2222");
+    await drain(ws);
+    expect((await factsOf(first))[0]).toMatchObject({ check_status: "conflict", needs_person: true });
+    const { data: flags } = await db.from("flags").select("field").eq("campaign_id", id).eq("kind", "unverified_claim").eq("status", "open");
+    expect(flags!.map((flag) => flag.field)).toContain("02-111-1111");
+  });
+
+  it("checks posts again when a person rejects a fact they cite", async () => {
+    const ws = await team("Cited rejection");
+    const card = await readSource(ws, "Card", "Questions: 02-111-1111");
+    await drain(ws);
+    const id = await campaign(ws, [card]);
+    await drain(ws);
+    const [phone] = await factsOf(card);
+    expect((await db.from("flags").select("id").eq("campaign_id", id).eq("kind", "unverified_claim")).data).toEqual([]);
+    expect((await editor.client.from("facts").update({ status: "rejected" }).eq("id", phone!.id)).error).toBeNull();
+    await drain(ws);
+    const { data: flags } = await db.from("flags").select("field").eq("campaign_id", id).eq("kind", "unverified_claim").eq("status", "open");
+    expect(flags!.map((flag) => flag.field)).toContain("02-111-1111");
   });
 
   it("drafts only once the campaign's facts have been checked", async () => {
