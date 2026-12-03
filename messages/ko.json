@@ -131,7 +131,8 @@
       "timezoneInvalid": "올바른 시간대를 선택해 주세요."
     },
     "accounts": "계정",
-    "activity": "활동"
+    "activity": "활동",
+    "approvals": "승인 규칙"
   },
   "members": {
     "title": "멤버",
@@ -903,7 +904,8 @@
       "busy": "게시물을 다시 쓰는 중입니다. 잠시 뒤 다시 시도하세요.",
       "ownPost": "직접 검토를 요청한 게시물이라 다른 사람이 승인합니다.",
       "locked": "지금은 이 게시물을 수정할 수 없습니다.",
-      "invalid": "입력한 내용을 확인한 뒤 다시 시도하세요."
+      "invalid": "입력한 내용을 확인한 뒤 다시 시도하세요.",
+      "ruleRequiresOwner": "소유자만 이 게시물을 승인할 수 있습니다(규칙: {rule}). 이 시도는 기록되었습니다."
     },
     "done": {
       "in_review": "검토를 요청했습니다",
@@ -960,6 +962,11 @@
       "failed": "이미지를 내보내지 못했습니다. 다시 시도하세요.",
       "missing": "이 버전의 이미지를 아직 내보내지 않았습니다.",
       "run": "이미지 내보내기"
+    },
+    "approval": {
+      "ownersOnly": "소유자만 이 게시물을 승인할 수 있습니다. 규칙: {rules}.",
+      "ownersOrReviewers": "적용되는 규칙: {rules}.",
+      "reviewerBlocked": "승인 규칙에 따라 이 게시물은 소유자만 승인할 수 있습니다. 시도하면 거부되고 기록됩니다."
     }
   },
   "reviewEmail": {
@@ -1274,6 +1281,9 @@
       "account_connected": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} {provider} 계정{hasName, select, yes {({name})} other {}}을 연결했습니다",
       "account_disconnected": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} {provider} 계정{hasName, select, yes {({name})} other {}}의 연결을 해제했습니다",
       "other": "{actorKind, select, member {{actor}님} former {이전 구성원} other {시스템}}: {action}",
+      "post_self_approved": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} 다른 승인자가 없어 자신의 게시물을 승인했습니다",
+      "approval_rule_saved": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} 승인 규칙 “{name}”을(를) 저장했습니다",
+      "approval_rule_deleted": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} 승인 규칙 “{name}”을(를) 삭제했습니다",
       "source_quarantine_released": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} 보류된 자료 텍스트를 AI가 사용하도록 허용했습니다",
       "post_content_type_set": "{actorKind, select, member {{actor}님이} former {이전 구성원이} other {시스템이}} 게시물의 콘텐츠 유형을 바꿨습니다"
     }
@@ -1509,6 +1519,63 @@
       "askOwner": "소유자가 검토한 뒤 AI가 사용하도록 허용할 수 있습니다.",
       "hidden": "이 페이지에는 방문자에게 숨긴, AI에 대한 지시가 있습니다. 그 텍스트는 사용하지 않았습니다.",
       "linksBlocked": "링크 {count}개를 차단했습니다:"
+    }
+  },
+  "approvals": {
+    "title": "승인 규칙",
+    "description": "소유자만 승인할 수 있는 게시물을 정하세요. 소유자는 항상 승인할 수 있고, 규칙이 적용되는 게시물은 검토자가 승인할 수 없습니다. 거부된 승인은 보안 기록에 남습니다.",
+    "ownersEdit": "규칙은 소유자만 바꿀 수 있습니다.",
+    "empty": "아직 규칙이 없습니다. 소유자와 검토자가 모든 게시물을 승인할 수 있습니다.",
+    "matching": "{count, plural, =0 {현재 적용되는 게시물 없음} other {현재 게시물 #개에 적용}}",
+    "enabledFor": "“{name}” 규칙 사용",
+    "delete": "“{name}” 규칙 삭제",
+    "deleteConfirm": "“{name}” 규칙을 삭제할까요? 그러면 검토자가 해당 게시물을 승인할 수 있습니다.",
+    "on": "사용",
+    "off": "사용 안 함",
+    "and": "; ",
+    "when": {
+      "every": "모든 게시물",
+      "signals": "게시물에 {list}이(가) 있을 때",
+      "channels": "{list}에서",
+      "objectives": "{list} 캠페인에서",
+      "languages": "{list}에서"
+    },
+    "signals": {
+      "price": "가격",
+      "discount": "할인",
+      "date": "날짜"
+    },
+    "who": {
+      "owners": "소유자만 승인",
+      "ownersOrReviewers": "소유자 또는 검토자가 승인"
+    },
+    "presets": {
+      "money": "가격과 할인은 소유자 승인 필요",
+      "dates": "날짜는 소유자 승인 필요",
+      "meta": "Instagram과 Facebook은 소유자 승인 필요"
+    },
+    "form": {
+      "title": "규칙 추가",
+      "help": "기본 규칙에서 시작하거나 조건을 고르세요. 설정한 조건을 모두 만족하는 게시물에 적용됩니다.",
+      "name": "규칙 이름",
+      "signals": "게시물에 포함된 내용",
+      "channels": "적용할 채널",
+      "objectives": "적용할 캠페인 목표",
+      "languages": "적용할 언어(코드, 선택)",
+      "who": "승인할 수 있는 사람",
+      "save": "규칙 저장"
+    },
+    "done": {
+      "saved": "규칙을 저장했습니다",
+      "deleted": "규칙을 삭제했습니다",
+      "enabled": "규칙을 켰습니다",
+      "disabled": "규칙을 껐습니다"
+    },
+    "errors": {
+      "notAllowed": "승인 규칙은 소유자만 바꿀 수 있습니다. 이 시도는 기록되었습니다.",
+      "invalid": "규칙을 확인한 뒤 다시 시도하세요.",
+      "gone": "그사이 다른 사람이 이 규칙을 삭제했습니다. 목록을 새로 고쳤습니다.",
+      "language": "es, ja, pt-BR 같은 언어 코드를 입력하세요."
     }
   }
 }

@@ -15,11 +15,8 @@ export async function proxy(request: NextRequest) {
   const policy = contentSecurityPolicy({ nonce, supabaseUrl: env.NEXT_PUBLIC_SUPABASE_URL, dev, https });
   const header = dev ? "Content-Security-Policy-Report-Only" : "Content-Security-Policy";
 
-  const requestHeaders = new Headers(request.headers);
-  requestHeaders.set("x-nonce", nonce);
-  requestHeaders.set("Content-Security-Policy", policy);
-
-  const response = await updateSession(request, requestHeaders);
+  // Next reads the nonce from the request's CSP header and stamps its own scripts with it.
+  const response = await updateSession(request, { "x-nonce": nonce, "Content-Security-Policy": policy });
   response.headers.set(header, policy);
   for (const [name, value] of hardeningHeaders({ https })) response.headers.set(name, value);
   return response;

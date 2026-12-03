@@ -13,9 +13,15 @@ const WORKSPACE_PATH = /^\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9
  * to sign-in. This is a convenience, not the security boundary: every page and
  * action checks the user itself, and row-level security checks every query.
  */
-export async function updateSession(request: NextRequest, requestHeaders?: Headers) {
-  // Extra request headers (the page's CSP nonce) travel on to the page.
-  const forward = () => NextResponse.next(requestHeaders ? { request: { headers: requestHeaders } } : { request });
+export async function updateSession(request: NextRequest, extraHeaders?: Record<string, string>) {
+  // The page gets the request as it is now (with a refreshed session's
+  // cookies, once set below) plus any extra headers, such as the CSP nonce.
+  const forward = () => {
+    if (!extraHeaders) return NextResponse.next({ request });
+    const headers = new Headers(request.headers);
+    for (const [name, value] of Object.entries(extraHeaders)) headers.set(name, value);
+    return NextResponse.next({ request: { headers } });
+  };
   let response = forward();
 
   const supabase = createServerClient<Database>(

@@ -1453,3 +1453,15 @@ export function unmatchedClaims(fields: CopyField[], known: Known): FoundClaim[]
   }
   return found;
 }
+
+/**
+ * Each claim in a text with its kind and, for amounts, percentages and plain
+ * numbers, the value read. Approval rules use it to tell a price written as a
+ * bare number ("now only 19.99") from any other number.
+ */
+export function claimValues(text: string): { kind: ClaimKind; value: number | null }[] {
+  return read(text).map((claim) => ({
+    kind: reportedKind(claim),
+    value: claim.kind === "amount" || claim.kind === "percent" || claim.kind === "number" ? claim.value : null,
+  }));
+}

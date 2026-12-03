@@ -83,36 +83,68 @@ function inflate(data: Uint8Array, budget: { left: number }): Uint8Array | null 
   return out;
 }
 
+/** Link targets written as literal (…) or hex <…> strings. */
+function linksIn(text: string): string[] {
+  const literal = [...text.matchAll(/\/URI\s*\(([^)]{1,2048})\)/g)].map((match) => (match[1] ?? "").replace(/\\(.)/g, "$1"));
+  const hex = [...text.matchAll(/\/URI\s*<([0-9A-Fa-f\s]{2,4096})>/g)].map((match) => {
+    const digits = (match[1] ?? "").replace(/\s+/g, "");
+    let out = "";
+    for (let at = 0; at + 1 < digits.length; at += 2) out += String.fromCharCode(parseInt(digits.slice(at, at + 2), 16));
+    return out;
+  });
+  return [...literal, ...hex];
+}
+
+/** The filter names on a stream's dictionary, in order: "/Filter /FlateDecode" or "/Filter [/A /B]". */
+function filtersOf(dictionary: string): string[] {
+  const match = /\/Filter\s*(\[[^\]]*\]|\/[^\s/<>[\]()]+)/.exec(dictionary);
+  if (!match) return [];
+  return [...(match[1] ?? "").matchAll(/\/([^\s/<>[\]()]+)/g)].map((name) => name[1] ?? "");
+}
+
 export function inspectPdf(bytes: Uint8Array): PdfCheck {
   const text = latin1(bytes);
+  const links: string[] = [];
   try {
     // A PDF that is also a zip (or carries one at its end) is a disguise.
     const tail = text.slice(-65_557);
     if (tail.includes("PK\u0005\u0006") || text.startsWith("PK\u0003\u0004")) throw new Refused("polyglot", "zip archive inside the PDF");
 
     scan(text, "the file");
+    links.push(...linksIn(text));
 
-    // Compressed object streams: a dictionary with /ObjStm and /FlateDecode, then "stream".
+    // Object streams pack many objects into one compressed stream, where the
+    // keys above could hide. Each stream's dictionary is everything since its
+    // "obj" keyword, so nested dictionaries do not matter. One the scan cannot
+    // decode completely is refused rather than trusted.
     const budget = { left: PDF_LIMITS.inflatedBytes };
     let count = 0;
-    const streams = /<<((?:(?!>>)[\s\S]){0,2000}?\/FlateDecode[\s\S]{0,2000}?)>>\s*stream\r?\n/g;
-    for (const match of text.matchAll(streams)) {
-      const dictionary = decodeNames(match[1] ?? "");
+    for (const match of text.matchAll(/stream\r?\n/g)) {
+      const at = match.index ?? 0;
+      if (text.slice(Math.max(0, at - 3), at) === "end") continue;
+      const object = text.lastIndexOf(" obj", at);
+      if (object < 0) continue;
+      const dictionary = decodeNames(text.slice(object, at));
       if (!/\/Type\s*\/ObjStm\b/.test(dictionary)) continue;
       count += 1;
       if (count > PDF_LIMITS.objectStreams) throw new Refused("tooComplex", "too many object streams");
-      const start = (match.index ?? 0) + match[0].length;
-      const end = text.indexOf("endstream", start);
-      if (end < 0) continue;
-      const inflated = inflate(bytes.subarray(start, end), budget);
-      if (inflated) scan(latin1(inflated), "a compressed object stream");
+      const startOfData = at + match[0].length;
+      const end = text.indexOf("endstream", startOfData);
+      if (end < 0) throw new Refused("tooComplex", "an object stream never ends");
+      const filters = filtersOf(dictionary);
+      let decoded: Uint8Array | null;
+      if (filters.length === 0) decoded = bytes.subarray(startOfData, end);
+      else if (filters.length === 1 && filters[0] === "FlateDecode" && !/\/Predictor\s*[2-9]/.test(dictionary)) decoded = inflate(bytes.subarray(startOfData, end), budget);
+      else throw new Refused("tooComplex", `an object stream encoded with ${filters.join(", ") || "a predictor"}`);
+      if (!decoded) throw new Refused("tooComplex", "an object stream that does not decode");
+      const inner = latin1(decoded);
+      scan(inner, "a compressed object stream");
+      links.push(...linksIn(inner));
     }
   } catch (error) {
     if (error instanceof Refused) return { ok: false, threat: error.threat, detail: error.detail };
     throw error;
   }
-
-  const links = [...text.matchAll(/\/URI\s*\(([^)]{1,2048})\)/g)].map((match) => (match[1] ?? "").replace(/\\(.)/g, "$1"));
   return { ok: true, links: [...new Set(links)].slice(0, 200) };
 }
 

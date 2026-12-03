@@ -1,3 +1,4 @@
+import { parseHTML } from "linkedom";
 import { foldLookalikes } from "@/lib/facts/verify";
 
 /**
@@ -100,14 +101,29 @@ function decodedRuns(text: string): string[] {
   return out;
 }
 
+/** More characters that show nothing but split words: fillers, variation selectors, tag delimiters. */
+const MORE_INVISIBLE = new RegExp("[\\u034F\\u115F\\u1160\\u3164\\uFE00-\\uFE0F\\uFFA0]|\\u{E0001}|\\u{E007F}|[\\u{E0100}-\\u{E01EF}]", "gu");
+
+/** Unicode tag characters (U+E0020 to U+E007E) spell ASCII invisibly. */
+const TAGS = new RegExp("[\\u{E0020}-\\u{E007E}]", "gu");
+
+/** Without tag characters and invisible marks: how chunks are stored, so nothing hidden reaches a model. */
+export function stripInvisible(text: string): string {
+  return text.replace(TAGS, "").replace(INVISIBLE, "").replace(MORE_INVISIBLE, "");
+}
+
 /** The text as a model would effectively read it. */
 export function normaliseForScan(text: string): string {
-  const plain = foldLookalikes(text.replace(INVISIBLE, ""))
+  // Tag characters read as the letters they encode.
+  const revealed = text.replace(TAGS, (char) => String.fromCodePoint((char.codePointAt(0) ?? 0xe0020) - 0xe0000));
+  const plain = foldLookalikes(revealed.replace(INVISIBLE, "").replace(MORE_INVISIBLE, ""))
     .toLowerCase()
     // "i g n o r e" and "i-g-n-o-r-e" style spacing.
     .replace(/\b(?:[a-z][\s._-]){3,}[a-z]\b/g, (spread) => spread.replace(/[\s._-]/g, ""))
     .replace(/[ \t]+/g, " ");
-  return [plain, ...decodedRuns(text).map((decoded) => decoded.toLowerCase())].join("\n");
+  // A phrase broken across lines is still one instruction; the line version stays for "system:" labels.
+  const joined = plain.replace(/\s*\n\s*/g, " ");
+  return [plain, joined, ...decodedRuns(revealed).map((decoded) => decoded.toLowerCase())].join("\n");
 }
 
 export function scoreInjection(text: string, options: { hidden?: boolean } = {}): InjectionScore {
@@ -125,11 +141,47 @@ export function isQuarantined(score: InjectionScore): boolean {
   return score.score >= INJECTION_THRESHOLD;
 }
 
-/** Text a reader would not see in a web page: comments and elements hidden by style or attribute. */
+const HIDDEN_STYLE = /display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?![.\d]*[1-9])|opacity\s*:\s*0(?![.\d]*[1-9])/i;
+
+/**
+ * Text a reader would not see in a web page: comments, and elements hidden by
+ * attribute or style. A parser and indexOf, never backtracking patterns, so a
+ * crafted page cannot stall the job runner.
+ */
 export function hiddenText(html: string): string {
+  const source = html.slice(0, 5_000_000);
   const parts: string[] = [];
-  for (const match of html.matchAll(/<!--([\s\S]*?)-->/g)) parts.push(match[1] ?? "");
-  const hidden = /<(\w+)\b[^>]*(?:\bhidden\b|aria-hidden="true"|style="[^"]*(?:display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0|opacity\s*:\s*0)[^"]*")[^>]*>([\s\S]*?)<\/\1>/gi;
-  for (const match of html.matchAll(hidden)) parts.push((match[2] ?? "").replace(/<[^>]+>/g, " "));
+  let from = 0;
+  while (parts.length < 500) {
+    const open = source.indexOf("<!--", from);
+    if (open < 0) break;
+    const close = source.indexOf("-->", open + 4);
+    if (close < 0) break;
+    parts.push(source.slice(open + 4, Math.min(close, open + 4 + 20_000)));
+    from = close + 3;
+  }
+  const { document } = parseHTML(source);
+  for (const element of document.querySelectorAll("[hidden], [aria-hidden='true'], [style]")) {
+    if (element.hasAttribute("hidden") || element.getAttribute("aria-hidden") === "true" || HIDDEN_STYLE.test(element.getAttribute("style") ?? "")) {
+      parts.push((element.textContent ?? "").slice(0, 20_000));
+    }
+    if (parts.length >= 1_000) break;
+  }
   return parts.join("\n").slice(0, 100_000);
+}
+
+/** The http(s) links a page carries, resolved against its address. */
+export function pageLinks(html: string, base: string): string[] {
+  const { document } = parseHTML(html.slice(0, 5_000_000));
+  const links = new Set<string>();
+  for (const anchor of document.querySelectorAll("a[href]")) {
+    try {
+      const url = new URL(anchor.getAttribute("href") ?? "", base);
+      if (url.protocol === "http:" || url.protocol === "https:") links.add(url.toString());
+    } catch {
+      // Not a link; nothing to check.
+    }
+    if (links.size >= 500) break;
+  }
+  return [...links];
 }

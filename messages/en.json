@@ -131,7 +131,8 @@
       "timezoneInvalid": "Choose a valid time zone."
     },
     "accounts": "Accounts",
-    "activity": "Activity"
+    "activity": "Activity",
+    "approvals": "Approval rules"
   },
   "members": {
     "title": "Members",
@@ -903,7 +904,8 @@
       "busy": "The post is being rewritten. Try again in a moment.",
       "ownPost": "You submitted this post, so someone else approves it.",
       "locked": "This post can't be edited now.",
-      "invalid": "Check the fields and try again."
+      "invalid": "Check the fields and try again.",
+      "ruleRequiresOwner": "Only an owner can approve this post (rule: {rule}). The attempt was logged."
     },
     "done": {
       "in_review": "Submitted for review",
@@ -960,6 +962,11 @@
       "failed": "The images couldn't be exported. Try again.",
       "missing": "This version's images haven't been exported yet.",
       "run": "Export images"
+    },
+    "approval": {
+      "ownersOnly": "Only an owner can approve this post. Rule: {rules}.",
+      "ownersOrReviewers": "Rule that applies: {rules}.",
+      "reviewerBlocked": "An approval rule reserves this post for an owner. If you try, it is refused and logged."
     }
   },
   "reviewEmail": {
@@ -1274,6 +1281,9 @@
       "account_connected": "{actorKind, select, member {{actor}} former {A former member} other {The system}} connected a {provider} account{hasName, select, yes { ({name})} other {}}",
       "account_disconnected": "{actorKind, select, member {{actor}} former {A former member} other {The system}} disconnected a {provider} account{hasName, select, yes { ({name})} other {}}",
       "other": "{actorKind, select, member {{actor}} former {A former member} other {The system}}: {action}",
+      "post_self_approved": "{actorKind, select, member {{actor}} former {A former member} other {The system}} approved their own post, as no one else could",
+      "approval_rule_saved": "{actorKind, select, member {{actor}} former {A former member} other {The system}} saved the approval rule “{name}”",
+      "approval_rule_deleted": "{actorKind, select, member {{actor}} former {A former member} other {The system}} deleted the approval rule “{name}”",
       "source_quarantine_released": "{actorKind, select, member {{actor}} former {A former member} other {The system}} let the AI use text that was held back from a source",
       "post_content_type_set": "{actorKind, select, member {{actor}} former {A former member} other {The system}} changed the content type of a post"
     }
@@ -1509,6 +1519,63 @@
       "askOwner": "An owner can review it and let the AI use it.",
       "hidden": "This page hides text from visitors that gives instructions to an AI. That text was not used.",
       "linksBlocked": "{count, plural, one {# link in it was} other {# links in it were}} blocked:"
+    }
+  },
+  "approvals": {
+    "title": "Approval rules",
+    "description": "Decide which posts only an owner may approve. Owners can always approve; a rule takes reviewers out for the posts it covers. A refused approval is logged in Security.",
+    "ownersEdit": "Only owners can change these rules.",
+    "empty": "No rules yet: owners and reviewers can approve any post.",
+    "matching": "{count, plural, =0 {Applies to no current posts} one {Applies to # current post} other {Applies to # current posts}}",
+    "enabledFor": "Use the rule “{name}”",
+    "delete": "Delete the rule “{name}”",
+    "deleteConfirm": "Delete the rule “{name}”? Reviewers can then approve the posts it covered.",
+    "on": "On",
+    "off": "Off",
+    "and": "; ",
+    "when": {
+      "every": "Every post",
+      "signals": "When the post states a {list}",
+      "channels": "On {list}",
+      "objectives": "In {list} campaigns",
+      "languages": "In {list}"
+    },
+    "signals": {
+      "price": "price",
+      "discount": "discount",
+      "date": "date"
+    },
+    "who": {
+      "owners": "Only owners approve",
+      "ownersOrReviewers": "Owners or reviewers approve"
+    },
+    "presets": {
+      "money": "Prices and discounts need an owner",
+      "dates": "Dates need an owner",
+      "meta": "Instagram and Facebook need an owner"
+    },
+    "form": {
+      "title": "Add a rule",
+      "help": "Start from a preset or choose the conditions. A post matches when it meets every condition you set.",
+      "name": "Rule name",
+      "signals": "The post states a",
+      "channels": "On these channels",
+      "objectives": "In these campaigns",
+      "languages": "In these languages (codes, optional)",
+      "who": "Who approves",
+      "save": "Save rule"
+    },
+    "done": {
+      "saved": "Rule saved",
+      "deleted": "Rule deleted",
+      "enabled": "Rule turned on",
+      "disabled": "Rule turned off"
+    },
+    "errors": {
+      "notAllowed": "Only owners can change approval rules. The attempt was logged.",
+      "invalid": "Check the rule and try again.",
+      "gone": "Someone deleted this rule meanwhile. The list is up to date now.",
+      "language": "Use language codes like es, ja or pt-BR."
     }
   }
 }

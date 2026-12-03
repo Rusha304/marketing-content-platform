@@ -70,6 +70,9 @@ async function posts(ws: string, channels: ("instagram" | "facebook" | "bluesky"
 }
 
 const move = (user: TestUser, post: string, to: string) => user.client.rpc("transition_post", { post, to_status: to as never });
+/** A member's refused step comes back as a result (so the refusal stays logged), not an error. */
+const deniedFor = (result: { data: unknown; error: unknown }) => (result.error ? "error" : ((result.data as { denied?: string } | null)?.denied ?? null));
+const versionOf = (result: { data: unknown }) => (result.data as { version_id: string }).version_id;
 const status = async (post: string) => (await db.from("post_variants").select("status").eq("id", post).single()).data?.status;
 async function quiet(ws: string) {
   await db.from("jobs").update({ status: "done" }).eq("workspace_id", ws).eq("status", "queued");
@@ -84,7 +87,7 @@ describe("submitting for review", () => {
     const ws = await team("Submit");
     const { ids } = await posts(ws, ["instagram", "facebook", "bluesky"]);
     const [post, unchecked, busy] = ids as [string, string, string];
-    expect((await move(reviewer, post, "in_review")).error?.code).toBe(DENIED);
+    expect(deniedFor(await move(reviewer, post, "in_review"))).toBe("role_cannot_submit");
     expect((await move(stranger, post, "in_review")).error?.code).toBe(DENIED);
     await db.from("post_variants").update({ checked_at: null }).eq("id", unchecked);
     expect((await move(editor, unchecked, "in_review")).error?.message).toBe("not_checked");
@@ -116,12 +119,12 @@ describe("approving", () => {
     expect((await move(reviewer, post, "approved")).error?.message).toBe("open_flags");
     expect(await status(post)).toBe("in_review");
     await db.from("flags").update({ status: "resolved" }).eq("id", flag!.id);
-    expect((await move(editor, post, "approved")).error?.code).toBe(DENIED);
-    expect((await move(editor, post, "approved")).error?.code).toBe(DENIED);
+    expect(deniedFor(await move(editor, post, "approved"))).toBe("role_cannot_approve");
+    expect(deniedFor(await move(editor, post, "approved"))).toBe("role_cannot_approve");
 
     // The owner submits a post of their own: someone else must approve it.
     await move(owner, own, "in_review");
-    expect((await move(owner, own, "approved")).error?.message).toBe("own_post");
+    expect(deniedFor(await move(owner, own, "approved"))).toBe("own_post");
     expect((await move(reviewer, own, "approved")).error).toBeNull();
     expect(await status(own)).toBe("approved");
   });
@@ -133,7 +136,7 @@ describe("approving", () => {
     await move(editor, post, "in_review");
     const approved = await move(reviewer, post, "approved");
     expect(approved.error).toBeNull();
-    const versionId = approved.data as string;
+    const versionId = versionOf(approved);
     const { data: row } = await db.from("post_variants").select("status, approved_version_id, approved_by").eq("id", post).single();
     expect(row).toEqual({ status: "approved", approved_version_id: versionId, approved_by: reviewer.id });
     const { data: version } = await editor.client.from("post_versions").select("version, snapshot, content_hash, created_by").eq("id", versionId).single();
@@ -163,13 +166,13 @@ describe("changes and new versions", () => {
     const { ids } = await posts(ws);
     const post = ids[0]!;
     await move(editor, post, "in_review");
-    expect((await move(editor, post, "changes_requested")).error?.code).toBe(DENIED);
+    expect(deniedFor(await move(editor, post, "changes_requested"))).toBe("role_cannot_review");
     expect((await move(reviewer, post, "changes_requested")).error).toBeNull();
     expect(await status(post)).toBe("changes_requested");
     expect((await notified(editor, ws)).map((n) => n.kind)).toEqual(["changes_requested"]);
 
     expect((await move(editor, post, "in_review")).error).toBeNull();
-    const first = (await move(reviewer, post, "approved")).data as string;
+    const first = versionOf(await move(reviewer, post, "approved"));
     // An approved post is locked until it is reopened.
     expect((await editor.client.rpc("edit_post", { post, new_headline: "x", new_caption: "", new_cta: "", new_link: "", new_hashtags: [], new_slides: [] })).error?.message).toBe("post_locked");
     expect((await reviewer.client.rpc("reopen_post", { post })).error?.code).toBe(DENIED);
@@ -177,7 +180,7 @@ describe("changes and new versions", () => {
     expect(await status(post)).toBe("draft");
 
     await move(editor, post, "in_review");
-    const second = (await move(reviewer, post, "approved")).data as string;
+    const second = versionOf(await move(reviewer, post, "approved"));
     expect(second).not.toBe(first);
     const { data: versions } = await db.from("post_versions").select("id, version").eq("post_variant_id", post).order("version");
     expect(versions).toEqual([
@@ -190,7 +193,7 @@ describe("changes and new versions", () => {
     const ws = await team("Withdraw");
     const { ids } = await posts(ws);
     await move(editor, ids[0]!, "in_review");
-    expect((await move(reviewer, ids[0]!, "draft")).error?.code).toBe(DENIED);
+    expect(deniedFor(await move(reviewer, ids[0]!, "draft"))).toBe("role_cannot_submit");
     expect((await move(editor, ids[0]!, "draft")).error).toBeNull();
     expect(await status(ids[0]!)).toBe("draft");
     // Nobody moves a post to publishing states by hand.
@@ -313,7 +316,7 @@ describe("versions and exported images", () => {
     const { ids } = await posts(ws);
     const post = ids[0]!;
     await move(editor, post, "in_review");
-    const version = (await move(reviewer, post, "approved")).data as string;
+    const version = versionOf(await move(reviewer, post, "approved"));
 
     const write = await owner.client.from("post_versions").update({ content_hash: "0".repeat(64) }).eq("id", version).select("id");
     expect(write.error?.code).toBe(DENIED);
