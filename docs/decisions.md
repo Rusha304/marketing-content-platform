@@ -1258,3 +1258,107 @@ log, and the classifier leaves it alone from then on.
 - M9 did not add the planned `lib/ui/palette.ts`, so this milestone does: one
   `--chart-n` colour per type, used on every chart and dot. A name always
   sits next to the colour.
+
+## M16. Analytics: metrics, imports, the board
+
+**Scope change.** The spec left engagement analytics out of scope. The owner
+moved it in for this phase. It covers every post published from the app,
+plus the videos imported, with their views, from connected Instagram and
+Facebook accounts. YouTube is not included.
+
+**Data.**
+- `content_items` holds one row per post or video. It records:
+  - its origin (the app's post, or imported) and its account;
+  - links back to the scheduled post, the post and the campaign;
+  - media kind, caption, link, date and duration;
+  - language and content type, each with where it came from;
+  - the latest metrics.
+- `metric_snapshots` keeps one row per item per day. Old snapshots thin to
+  one a week after 30 days (`metric-snapshots-thin`, daily). The raw answer is
+  capped at 4 KB.
+- `analytics_syncs` holds each account's sync state, its cursor and the
+  metrics it refused.
+- Members read all three. Only jobs write, apart from a person's content type
+  (`set_item_content_type`) and "Sync now" (`request_analytics_sync`, owners
+  and editors, six an hour).
+
+**Tracking the app's own posts.** A trigger on `scheduled_posts` creates the
+item when a post is published, and queues metric reads an hour, a day and a
+week later. The migration backfills posts published before analytics
+existed, such as the owner's first Bluesky post. The publishing job is
+unchanged.
+
+**Deleting data with the account.** A trigger on `social_accounts` handles
+deletion, so the disconnect and Meta revocation functions keep their bodies:
+- disconnecting deletes that account's imported items, their snapshots and its
+  sync state, and stops its queued syncs;
+- a Meta data deletion request (`revoke_meta_accounts(…, wipe)`, which already
+  rewrites `external_id` to `removed:…`) deletes all of the account's items,
+  the app's own posts' numbers included.
+
+**Jobs.**
+- `sync_account_media` reads one page and queues the next with its cursor,
+  for at most 20 pages and 180 days.
+- `sync_metrics` reads one batch and queues the next, or reads a single item.
+- `classify_content` labels up to 20 imported captions.
+- Payloads name `account` and `item`, never `post_id`, `campaign_id` or
+  `source_id`, so a failed sync never marks a post or campaign.
+- A cron job (`analytics-sync`) queues every active account every six hours.
+- Rate limits and server errors wait and retry. A missing permission or
+  expired token is recorded and shown, and the account itself is left alone.
+
+**Adapters** (`lib/channels/analytics.ts`, separate from publishing).
+- Each defines `listMedia`, `fetchMetrics`, `metricsScopes`, `primaryMetric`
+  and `batchSize`.
+- Instagram and Facebook use Meta's current metric names, checked on the
+  build day (see `docs/platforms/*`). The removed metrics are never asked
+  for. A metric refused with error 100 is dropped for that account and the
+  call is repeated.
+- Bluesky reads its public counts. Without views, it is judged by
+  engagements.
+- LinkedIn shows "Metrics not available".
+- An empty answer is stored as null, never as 0.
+
+**Insights permissions are opt-in.** Asking for a permission the Meta app does
+not have yet would make every connect fail. So the ordinary connect asks only
+for what publishing needs. "Turn on analytics", offered to owners on the
+accounts page, connects again with `instagram_business_manage_insights` or
+`read_insights` added. Without them the board shows "Reconnect to turn on
+analytics". Real-mode reading is built and unit-tested against recorded
+answers, but verified only in mock mode until the owner adds those
+permissions.
+
+**Mock data** (`lib/analytics/mock.ts`).
+- A mulberry32 stream seeded from the account id gives 36 Instagram and 24
+  Facebook videos over the 180 days before the account was connected, so
+  their dates never move.
+- Metrics are a pure function of the item and its age. Views level off within
+  about a week.
+- The planted effects are sized for M17's floors:
+  - entertaining Reels in Korean in the evening win views (12 items);
+  - informative videos win saves and watch time;
+  - promotional videos get fewer views.
+- A unit test checks that the classifier reads every mock caption as the type
+  it was written as. A hash test pins the data.
+
+**The board** (`/analytics`).
+- Filters are kept in the URL: period, account, content type, language, media
+  and campaign.
+- Totals show the change from the period before.
+- Charts:
+  - views by week posted, stacked by type;
+  - median views and engagement rate per type, with each type's count, over
+    items at least 14 days old;
+  - a day-by-time heatmap of median lift.
+- Each chart has a summary sentence, a "View as table" toggle, and no
+  animation.
+- A list of posts and videos lets owners and editors correct a type. On
+  phones the control is in the item's details.
+- The item details open in a sheet with its own URL and show a sparkline of
+  daily views.
+- A CSV export uses the same filters. Its cells are neutralised so a caption
+  cannot run as a spreadsheet formula.
+- Mock data is labelled "Demo data".
+- The dashboard gains the views of the last 30 days, and Analytics joins the
+  Overview group in the sidebar.
+- The board loads at most 5,000 items per workspace, newest first.

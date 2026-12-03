@@ -7,6 +7,7 @@ import type { Job } from "@/lib/jobs/runner";
 import { RetryLaterError } from "@/lib/jobs/errors";
 import { encrypt } from "@/lib/security/crypto";
 import { addMember, createUser, createWorkspace, deleteCreatedUsers, serviceClient, type TestUser } from "./clients";
+import { inRolledBackTransaction } from "./database";
 import { drain } from "./insights-helpers";
 
 const db = serviceClient();
@@ -302,4 +303,42 @@ describe("a Meta data deletion request", () => {
     expect(data).toBe(1);
     expect(await items(ws, account)).toEqual([]);
   });
+});
+
+describe("housekeeping", () => {
+  it("syncs every account every six hours and thins old snapshots to one a week", () =>
+    inRolledBackTransaction(async (pg) => {
+      const jobs = await pg.query("select jobname, schedule from cron.job where jobname in ('analytics-sync', 'metric-snapshots-thin') order by jobname");
+      expect(jobs.rows).toEqual([
+        { jobname: "analytics-sync", schedule: "41 */6 * * *" },
+        { jobname: "metric-snapshots-thin", schedule: "29 4 * * *" },
+      ]);
+      const ws = (await pg.query("insert into public.workspaces (name) values ('Thin') returning id")).rows[0].id;
+      const account = (
+        await pg.query(
+          "insert into public.social_accounts (workspace_id, provider, external_id, display_name) values ($1, 'instagram', 'thin', 'x') returning id",
+          [ws],
+        )
+      ).rows[0].id;
+      const item = (
+        await pg.query(
+          "insert into public.content_items (workspace_id, origin, social_account_id, provider, external_id, media_kind, published_at) values ($1, 'imported', $2, 'instagram', 'v1', 'reel', now() - interval '90 days') returning id",
+          [ws, account],
+        )
+      ).rows[0].id;
+      // Daily readings for the last 80 days.
+      await pg.query(
+        "insert into public.metric_snapshots (content_item_id, workspace_id, day, views) select $1, $2, current_date - d, 100 + d from generate_series(0, 79) d",
+        [item, ws],
+      );
+      await pg.query("select private.thin_metric_snapshots()");
+      const kept = (await pg.query("select day from public.metric_snapshots where content_item_id = $1 order by day", [item])).rows.map((row) => row.day as Date);
+      const recent = kept.filter((day) => day.getTime() >= Date.now() - 31 * 86_400_000);
+      const old = kept.filter((day) => day.getTime() < Date.now() - 31 * 86_400_000);
+      expect(recent.length).toBeGreaterThanOrEqual(30);
+      // At most one reading per ISO week once older than 30 days.
+      const weeks = new Set(old.map((day) => { const d = new Date(day); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); }));
+      expect(old.length).toBe(weeks.size);
+      expect(old.length).toBeGreaterThan(3);
+    }));
 });

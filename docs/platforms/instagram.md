@@ -200,3 +200,58 @@ Idempotency:
 - Webhooks require the app to be published [N]; they are not needed for publishing.
 
 Clean-up note: the changelog lists enable_fb_login and force_authentication as deprecated (14 Jun 2025), but also lists enable_fb_login support added on 6 Feb 2026. Treat enable_fb_login as optional and current per [A].
+
+## Analytics (M16)
+
+Checked against the official documentation on 2 December 2026. Real mode is
+built but verified only in mock mode: the owner's app has not yet been given
+`instagram_business_manage_insights`.
+
+Sources:
+- [Q1] https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media/insights.md
+- [Q2] https://developers.facebook.com/documentation/instagram-platform/changelog.md
+- [Q3] https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media.md
+- [Q4] https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media.md
+- [Q5] https://developers.facebook.com/docs/graph-api/overview/rate-limiting/
+
+Permissions: `instagram_business_basic` and `instagram_business_manage_insights`
+[Q1]. The app asks for the second one only when an owner presses "Turn on
+analytics". A plain connect never asks for it, so connecting keeps working
+before the permission is added to the Meta app.
+
+Listing media [Q3][Q4]:
+- `GET /{ig-user-id}/media` returns the 10,000 most recent media, without
+  stories. Paging uses cursors.
+- The app imports only `media_type = VIDEO`.
+- `caption` and `media_product_type` are marked "Facebook Login only". The app
+  asks for them and, if Graph refuses with error 100, asks again without them.
+  It then reads every video with the feed metrics, which every video supports.
+- There is no duration field.
+
+Metrics, `GET /{media-id}/insights?metric=...` [Q1]:
+- Reels: `views`, `reach`, `likes`, `comments`, `shares`, `saved`,
+  `total_interactions`, `ig_reels_avg_watch_time` and
+  `ig_reels_video_view_total_time` (both in milliseconds).
+- Feed media: `views`, `reach`, `likes`, `comments`, `shares`, `saved` and
+  `total_interactions`.
+- `follows` and `profile_visits` are feed-only and not used.
+- Removed, and never asked for [Q2]:
+  - `video_views`: v21 and later from 2 Oct 2024, every version from 8 Jan 2025.
+  - `plays`, `clips_replays_count`, `ig_reels_aggregated_all_plays_count` and
+    `impressions`: v22 and later from 21 Jan 2025, every version from 21 Apr 2025.
+- The answer is `data[]` with `name` and `values[0].value` (or
+  `total_value.value`). An empty `data` means no data yet, and is stored as
+  null, never 0.
+- Data can lag up to 48 hours. There is no follower minimum for media
+  insights.
+
+Errors:
+- Which code an unsupported metric returns is not documented. The app treats
+  error 100 on an insights call as "a metric was refused": it asks for each
+  metric alone, drops the refused ones for that account
+  (`analytics_syncs.unsupported_metrics`) and asks again.
+- 190 and subcodes 460, 463 and 467 mean the token is gone.
+- 10 and 200–299 mean the permission is missing.
+- 4, 17, 32, 613 and 80002 are rate limits. The wait comes from
+  `X-Business-Use-Case-Usage.estimated_time_to_regain_access` when it is
+  present [Q5].

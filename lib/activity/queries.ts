@@ -32,6 +32,7 @@ const SENTENCE_KEYS = {
   "approval_rule.deleted": "approval_rule_deleted",
   "source.quarantine_released": "source_quarantine_released",
   "post.content_type_set": "post_content_type_set",
+  "content.content_type_set": "content_type_set",
 } as const;
 
 export type ActivitySentence = (typeof SENTENCE_KEYS)[keyof typeof SENTENCE_KEYS];
