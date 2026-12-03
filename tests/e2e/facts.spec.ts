@@ -52,7 +52,10 @@ test("facts are checked twice, and show what each check found", async ({ page })
   // Every badge colour, light and dark, in English and Korean, passes the scan.
   await page.emulateMedia({ reducedMotion: "reduce" });
   expect(await axe(page)).toEqual([]);
+  // Loaded in dark, as on a dark device: switched live, the colours fade over 150 ms and a scan can catch them halfway.
   await page.emulateMedia({ colorScheme: "dark" });
+  await page.reload();
+  await expect(page.getByTestId("bulk-confirm")).toBeVisible();
   expect(await axe(page)).toEqual([]);
   await page.emulateMedia({ colorScheme: "light" });
 
@@ -94,8 +97,12 @@ test("a disagreement between sources is settled, the posts are written again and
   await page.emulateMedia({ reducedMotion: "reduce" });
   expect(await axe(page)).toEqual([]);
   await page.emulateMedia({ colorScheme: "dark" });
+  await page.reload();
+  await expect(conflict).toBeVisible();
   expect(await axe(page)).toEqual([]);
   await page.emulateMedia({ colorScheme: "light" });
+  await page.reload();
+  await expect(conflict).toBeVisible();
   await conflict.getByTestId("conflict-fact").filter({ hasText: "20% off" }).getByRole("button", { name: /^Use this value: 20% off from / }).click();
   await expect(page.getByText("Using 20% off. The other values are rejected.")).toBeVisible();
   await expect(page.getByTestId("conflicts")).toHaveCount(0);
