@@ -44,3 +44,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# design gallery: sample photos made from macOS wallpapers, screenshots, and
+# the separate build folder its dev server uses (scripts/gallery-photos.sh)
+/.gallery-photos/
+/.gallery-shots/
+/.next-gallery/

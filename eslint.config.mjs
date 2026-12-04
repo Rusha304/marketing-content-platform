@@ -34,6 +34,8 @@ const eslintConfig = defineConfig([
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
+    // Separate build folder for the design gallery's dev server.
+    ".next-gallery/**",
     "out/**",
     "build/**",
     "next-env.d.ts",

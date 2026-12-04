@@ -6,6 +6,15 @@ import { env } from "@/lib/env-proxy";
 
 export const LAST_WORKSPACE_COOKIE = "last_workspace";
 
+/**
+ * The design gallery and its photos need no sign-in, so screenshots can be
+ * taken without an account. They show only sample copy, and outside mock
+ * mode on this machine they answer 404 themselves (lib/dev/gallery.ts).
+ */
+function isDevGallery(pathname: string) {
+  return pathname === "/dev/gallery" || pathname.startsWith("/dev/gallery/");
+}
+
 const WORKSPACE_PATH = /^\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/|$)/i;
 
 /**
@@ -60,7 +69,7 @@ export async function updateSession(request: NextRequest, extraHeaders?: Record<
   // reaches its action, whose own sign-in check sends a proper redirect;
   // redirecting the POST here would break the action and lose the input.
   const isRead = request.method === "GET" || request.method === "HEAD";
-  if (!signedIn && isRead && !isPublic(pathname)) {
+  if (!signedIn && isRead && !isPublic(pathname) && !isDevGallery(pathname)) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = "";
