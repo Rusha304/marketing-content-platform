@@ -134,9 +134,10 @@ export function AppSidebar({
 export function BrandMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" aria-hidden className={className ?? "size-6 shrink-0"}>
-      <rect x="2" y="2" width="15" height="15" rx="4.5" className="fill-brand" />
-      <rect x="7" y="7" width="15" height="15" rx="4.5" className="fill-foreground/90" />
-      <path d="M11 12.5h7M11 16h4.5" className="stroke-background" strokeWidth="1.8" strokeLinecap="round" />
+      {/* Aurelle: an "A" whose crossbar is a rising arc, on a warm tile. */}
+      <rect x="1.5" y="1.5" width="21" height="21" rx="6" className="fill-brand" />
+      <path d="M7 18 L12 5.8 L17 18" className="stroke-background" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M8.9 14.2 Q12 12 15.1 14.2" className="stroke-background" fill="none" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
   );
 }

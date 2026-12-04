@@ -84,7 +84,7 @@ export const envSchema = z.object({
   RESEND_API_KEY: optionalString,
   EMAIL_FROM: z.preprocess(
     blankToUndefined,
-    z.string().min(3).default("Marketing Content Platform <onboarding@resend.dev>"),
+    z.string().min(3).default("Aurelle <onboarding@resend.dev>"),
   ),
 });
 

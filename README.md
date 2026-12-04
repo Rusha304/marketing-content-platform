@@ -1,4 +1,4 @@
-# Marketing Content Platform
+# Aurelle
 
 A web app where a business uploads its own marketing material, describes a
 campaign, and gets channel-ready posts with branded graphics it can edit,
