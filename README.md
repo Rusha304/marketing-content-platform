@@ -352,47 +352,99 @@ eval then fails. Stop the dev server, or run the eval again.
 
 ## Deploy (Vercel Hobby and Supabase free)
 
-Everything below stays on free plans. Do it in this order.
+Everything below stays on free plans. Vercel's Hobby plan is for personal or
+non-commercial use; a business running the app needs Vercel Pro. Do it in this
+order.
 
-1. **Supabase project.** Create a free project at https://supabase.com. In
-   Database > Extensions, enable `vector`, `pg_cron` and `pg_net`. From
-   Project Settings > API copy the project URL, the publishable key and the
-   secret key.
-2. **Database.** From a clone of this repository:
+1. **Supabase project.** Create a free project at https://supabase.com. Keep
+   "Enable Data API" on and leave both "automatically" options off: the
+   migrations grant access and turn on row-level security table by table.
+   Save the database password. No extensions need enabling by hand; the
+   migrations create `vector`, `pg_net` and `pgcrypto` in the `extensions`
+   schema, and `pg_cron`. If you enable one in the dashboard anyway, keep the
+   schema `extensions`.
+2. **Secrets.** Generate two new random values, one for `CRON_SECRET` and one
+   for `TOKEN_ENCRYPTION_KEY` (not the ones in `.env.local`):
+   ```bash
+   openssl rand -base64 32
+   ```
+   Keep them; the encryption key can never change once accounts are connected.
+3. **Database.** From a clone of this repository. Supabase CLI 3 works on the
+   local database unless a command says `--remote`:
    ```bash
    pnpm install
    pnpm exec supabase login
    pnpm exec supabase link --project-ref <project-ref>
-   pnpm exec supabase db push
+   pnpm exec supabase db push --remote --skip-vault --dry-run
+   pnpm exec supabase db push --remote --skip-vault
    ```
-   `db push` applies every migration in `supabase/migrations`, including the
-   storage buckets and the scheduled jobs.
-3. **Secrets.** Generate two random values:
-   ```bash
-   openssl rand -base64 32
-   ```
-   one for `CRON_SECRET` and one for `TOKEN_ENCRYPTION_KEY`. Keep them; the
-   encryption key can never change once accounts are connected.
-4. **Vercel project.** Import the repository at https://vercel.com/new (Hobby
-   plan, framework Next.js, default build settings). Add the environment
-   variables from `.env.example`: at least `NEXT_PUBLIC_SUPABASE_URL`,
-   `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `APP_URL`
-   (the deployment's https address, no trailing slash), `CRON_SECRET`,
-   `TOKEN_ENCRYPTION_KEY`, and either `AI_MOCK=1` and `CHANNELS_MOCK=1` for a
-   mock-mode deployment or the AI keys and chains and the channel ids and
-   secrets. Deploy.
-5. **Scheduler.** In the Supabase SQL editor, tell the database where the job
-   runner is (it calls it every minute with `pg_cron` and `pg_net`):
+   The project ref is the Project ID under Settings > General. The dry run
+   should list every file in `supabase/migrations`. The real push asks before
+   changing the hosted database and defaults to No, so type `y`. Always pass
+   `--skip-vault` to a remote push: without it the CLI copies the local
+   `CRON_SECRET` and `JOBS_TICK_URL` from `.env.local` into the hosted vault.
+   Never run `supabase config push`; `config.jsonc` holds local addresses.
+
+   Straight after the push, in the Supabase SQL editor:
    ```sql
-   select vault.create_secret('https://<your-app>/api/jobs/tick', 'jobs_tick_url');
    select vault.create_secret('<CRON_SECRET>', 'cron_secret');
+   select count(*) from cron.job; -- 12
    ```
-   The same `cron_secret` also lets only this app's server queue Meta's
-   deauthorize and data deletion requests, so it must match `CRON_SECRET`
-   in Vercel.
-6. **Auth.** In Authentication > URL Configuration set the Site URL to
-   `APP_URL` and add `<APP_URL>/auth/confirm` to the redirect URLs, so
-   sign-in and invitation links come back to the app.
+   Until `cron_secret` exists, the database accepts Meta's deauthorize and data
+   deletion requests from anyone, so don't leave it for later.
+4. **Vercel project.** Import the repository at https://vercel.com/new (Hobby
+   plan, framework Next.js, default build settings). Hobby deploys private
+   repositories only from a personal GitHub account. Pick the project name
+   first: the production address is usually `https://<project-name>.vercel.app`.
+   Before deploying, add these environment variables by hand. Don't import
+   `.env.example` or `.env.local`: their mock flags, local addresses and
+   test-only settings don't belong in production.
+
+   | Variable | Value |
+   | --- | --- |
+   | `NEXT_PUBLIC_SUPABASE_URL` | `https://<project-ref>.supabase.co` |
+   | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | the `sb_publishable_…` key from Settings > API Keys |
+   | `SUPABASE_SECRET_KEY` | a `sb_secret_…` key from the same page |
+   | `APP_URL` | the production address: https, no trailing slash |
+   | `CRON_SECRET`, `TOKEN_ENCRYPTION_KEY` | the two values from step 2 |
+   | `AI_MOCK`, `CHANNELS_MOCK` | `0` for real models and channels, `1` for a mock-mode deployment |
+   | `GOOGLE_GENERATIVE_AI_API_KEY` and the `AI_CHAIN_*` values under "Mock mode" | only with `AI_MOCK=0` |
+
+   Leave out `AUTH_MOCK`, `AUTH_MOCK_SECRET`, `JOBS_TICK_URL` and
+   `URL_FETCH_ALLOW_LOCAL`. Channel ids, `GOOGLE_OAUTH_*`, `AZURE_OAUTH_*` and
+   `RESEND_API_KEY` come later with their own steps; a client ID without its
+   secret stops the app from starting. Deploy, then check the project's
+   domains: if the production address differs from `APP_URL`, correct
+   `APP_URL` and redeploy. Functions run in Washington, D.C. by default; if
+   the Supabase project is elsewhere, pick the nearest region under
+   Settings > Functions.
+5. **Auth.** In the Supabase dashboard:
+   - Authentication > URL Configuration: set the Site URL to exactly
+     `APP_URL` and add `<APP_URL>/auth/confirm` to the redirect URLs.
+   - Email templates: `db push` does not upload them, and Supabase only lets
+     you edit them once custom SMTP is set up (below). Until then its own
+     templates are sent, and an email link only works in the browser that
+     asked for it. With SMTP in place, paste
+     `supabase/templates/confirmation.html` into "Confirm signup" and
+     `supabase/templates/magic_link.html` into "Magic Link" under
+     Authentication > Emails (the subjects are in `supabase/config.jsonc`).
+   - Hosted projects ask new users to confirm their email, and Supabase's
+     built-in mailer only sends to members of your Supabase organization,
+     about 2 an hour. Create the first owner under Authentication > Users >
+     Add user, with "Auto Confirm User" ticked, then sign in at
+     `<APP_URL>/login`. Before anyone else signs up, set custom SMTP (for
+     example Resend's) under Authentication > Emails > SMTP Settings.
+     Invitations are links the owner copies, so they need no email.
+6. **Scheduler.** In the SQL editor, tell the database where the job runner
+   is (it calls it every minute with `pg_cron` and `pg_net`). Use the
+   production address, not a per-deployment one:
+   ```sql
+   select vault.create_secret('<APP_URL>/api/jobs/tick', 'jobs_tick_url');
+   ```
+   If a push ever ran without `--skip-vault`, both names already exist; set
+   the value with
+   `select vault.update_secret((select id from vault.secrets where name = '<name>'), '<value>');`
+   instead. `cron_secret` must match `CRON_SECRET` in Vercel exactly.
 7. **Google and Microsoft sign-in (optional).** Follow `docs/sso.md`: the
    app registrations, the providers in Supabase Auth, `<APP_URL>/auth/callback`
    in the redirect URLs, and `GOOGLE_OAUTH_*` / `AZURE_OAUTH_*` in Vercel.
@@ -403,14 +455,12 @@ Everything below stays on free plans. Do it in this order.
    `<APP_URL>/api/meta/deauthorize`, the data deletion callback
    `<APP_URL>/api/meta/data-deletion`, and the privacy policy `<APP_URL>/privacy`.
 
-Check it: open `<APP_URL>/api/health`, sign up, and with mock mode on run the
-end-to-end tests against the deployment, with `.env.local` pointing at the
-hosted project (some tests read the database directly):
-```bash
-BASE_URL=<APP_URL> pnpm test:e2e --grep-invert "magic link|magic-link"
-```
-The excluded tests read emails from the local mail catcher, which a hosted
-project does not have.
+Check it: `<APP_URL>/api/health` should answer `{"database":"ready",…}`, with
+`"aiMock":false` in real mode. A couple of minutes after step 6,
+`select status_code from net._http_response order by created desc limit 5;`
+in the SQL editor should show 202. The end-to-end tests sign up throwaway
+accounts and refuse a server that isn't in mock mode, so run them only
+against a mock-mode deployment with email confirmation off.
 
 ### When Supabase pauses the project
 
