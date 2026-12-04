@@ -115,10 +115,14 @@ export const Adaptation = z.object({
     .array(
       z.object({
         aspect: z.enum(ADAPTATION_ASPECTS),
-        /** A model's note, in English. */
-        note: z.string().trim().min(1).max(300).optional(),
-        /** The offline writer's note: a message key the interface words in the reader's language. */
-        template: z.string().regex(/^[a-z]{2}(?:-[A-Za-z]+)?\.[a-zA-Z]+$/).optional(),
+        /** A model's note, in English. One that is too long is dropped, not refused. */
+        note: z.string().trim().min(1).max(300).optional().catch(undefined),
+        /**
+         * The offline writer's note: a message key the interface words in the
+         * reader's language. Models sometimes write prose here; that is dropped
+         * rather than refusing the posts that came with it.
+         */
+        template: z.string().regex(/^[a-z]{2}(?:-[A-Za-z]+)?\.[a-zA-Z]+$/).optional().catch(undefined),
       }),
     )
     .max(6),
@@ -135,13 +139,19 @@ export const CampaignDraft = z.object({
   }),
   posts: z.array(PostDraft).min(1).max(CHANNELS.length),
   missing: z.array(z.object({ field: z.string().max(60), reason: z.string().max(500) })).max(20),
-  /** How the first language's posts were adapted to its readers. Optional, so a model that leaves it out is not refused. */
-  adaptation: Adaptation.optional(),
+  /**
+   * How the first language's posts were adapted to its readers. Optional, and
+   * a malformed one is dropped, so the notes never cost the posts.
+   */
+  adaptation: Adaptation.optional().catch(undefined),
 });
 export type CampaignDraft = z.infer<typeof CampaignDraft>;
 
 /** Posts written natively in one more language, from the brief and the facts. */
-export const Transcreation = z.object({ posts: z.array(PostDraft).min(1).max(CHANNELS.length), adaptation: Adaptation.optional() });
+export const Transcreation = z.object({
+  posts: z.array(PostDraft).min(1).max(CHANNELS.length),
+  adaptation: Adaptation.optional().catch(undefined),
+});
 export type Transcreation = z.infer<typeof Transcreation>;
 
 /** One post written again, to an instruction ("shorter, more formal"). */

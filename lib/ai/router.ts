@@ -39,8 +39,15 @@ const CHAIN_VARIABLE: Record<
   phrase_insights: "AI_CHAIN_VERIFY",
 };
 
-/** A job step must finish within a minute; this leaves room for the rest. */
+/** Most calls answer in seconds; this leaves a job step room for the rest. */
 const CALL_TIMEOUT_MS = 45_000;
+/**
+ * Writing a whole language's posts takes a stronger model over a minute
+ * (gemini-3.6-flash took about 64 s for four channels). The tick may run for
+ * 300 s, so one long call still fits.
+ */
+const WRITING_TIMEOUT_MS = 110_000;
+const WRITING_TASKS: ReadonlySet<AiTask> = new Set(["draft_campaign", "transcreate", "rewrite_post"]);
 const CACHE_DAYS = 30;
 
 export interface TaskRequest<S extends z.ZodType> {
@@ -96,6 +103,15 @@ function classify(error: unknown): Failure {
     if (status === undefined || status === 408 || status === 409 || status >= 500) return "transient";
   }
   return "permanent";
+}
+
+/** The error for the log; for a refused answer, also which fields were wrong. */
+function describe(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  if (NoObjectGeneratedError.isInstance(error) && error.cause) {
+    return `${error.message} ${String(error.cause instanceof Error ? error.cause.message : error.cause).replace(/\s+/g, " ")}`;
+  }
+  return error.message;
 }
 
 /**
@@ -179,7 +195,7 @@ export async function runTask<S extends z.ZodType>(request: TaskRequest<S>, deps
           // Bounds are checked after the answer arrives; see forModel.
           output: Output.object({ schema: forModel(request.schema) }),
           maxRetries: 0,
-          timeout: CALL_TIMEOUT_MS,
+          timeout: WRITING_TASKS.has(request.task) ? WRITING_TIMEOUT_MS : CALL_TIMEOUT_MS,
           providerOptions: providerOptions(link),
         });
         const output = result.output as z.output<S>;
@@ -195,7 +211,7 @@ export async function runTask<S extends z.ZodType>(request: TaskRequest<S>, deps
         lastError = error;
         const latencyMs = Date.now() - started;
         if (NoObjectGeneratedError.isInstance(error) && attempt === 0) {
-          await log(link, "invalid_output", { latencyMs, error: error.message });
+          await log(link, "invalid_output", { latencyMs, error: describe(error) });
           // One more try on the same model, told what was wrong.
           messages = [
             ...request.messages,
@@ -212,7 +228,7 @@ export async function runTask<S extends z.ZodType>(request: TaskRequest<S>, deps
         await log(
           link,
           failure === "rate_limited" ? "rate_limited" : NoObjectGeneratedError.isInstance(error) ? "invalid_output" : "error",
-          { latencyMs, error: error instanceof Error ? error.message : String(error) },
+          { latencyMs, error: describe(error) },
         );
         break; // next provider
       }
