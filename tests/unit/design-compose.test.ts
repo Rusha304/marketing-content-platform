@@ -195,6 +195,21 @@ describe("frame edits", () => {
     expect(resolveColor("black", kit)).toBe("#000000");
   });
 
+  it("paints a recoloured gradient in the chosen colour, keeping a glow's fade", () => {
+    const doc = setLayerColor(setLayerColor(base, 0, "1:1", "background", "secondary"), 0, "1:1", "glow", "accent");
+    const scene = composeScene(doc, inputs(), 0, "1:1");
+    const background = layer(scene, "background");
+    // A gradient would paint over the fill, so a solid one replaces it.
+    expect(background?.type === "shape" && background.style.gradient).toBeFalsy();
+    expect(background).toMatchObject({ style: { fill: DEFAULT_COLORS.secondary } });
+    const glow = layer(scene, "glow");
+    expect(glow?.type).toBe("shape");
+    if (glow?.type !== "shape") return;
+    expect(glow.style.fill).toBe(DEFAULT_COLORS.accent);
+    expect(glow.style.gradient?.stops.map((stop) => stop.color)).toEqual([DEFAULT_COLORS.accent, DEFAULT_COLORS.accent]);
+    expect(glow.style.gradient?.stops.at(-1)?.opacity).toBe(0);
+  });
+
   it("removes hidden layers until they are shown again", () => {
     const hidden = setLayerHidden(base, 0, "1:1", "subhead", true);
     expect(layer(composeScene(hidden, inputs(), 0, "1:1"), "subhead")).toBeUndefined();

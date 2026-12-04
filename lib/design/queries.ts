@@ -1,5 +1,6 @@
 import "server-only";
 import type { BrandColors, BrandFonts } from "@/lib/brand/defaults";
+import { colorsFromPalette } from "@/lib/brand/palette";
 import { getBrandKit } from "@/lib/brand/queries";
 import { defaultTemplate, TEMPLATE_KEYS, type Channel, type TemplateKey } from "@/lib/campaigns/model";
 import { createClient } from "@/lib/db/server";
@@ -158,9 +159,19 @@ export async function imageLinks(workspace: string, ids: (string | null | undefi
   return links;
 }
 
+/**
+ * The colours, fonts and logo designs are drawn with. Until an owner saves a
+ * brand kit, the colours come from the palette read off the business's own
+ * material, when it names enough of them, rather than the app's defaults.
+ */
 export async function designLook(workspace: string): Promise<DesignLook> {
   const kit = await getBrandKit(workspace);
-  return { colors: kit.colors, fonts: kit.fonts, logoUrl: kit.logo.state === "ready" ? kit.logo.url : null };
+  const logoUrl = kit.logo.state === "ready" ? kit.logo.url : null;
+  if (kit.saved) return { colors: kit.colors, fonts: kit.fonts, logoUrl };
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("style_profiles").select("visual").eq("workspace_id", workspace).maybeSingle();
+  if (error) throw new Error(`Could not read the style profile: ${error.message}`);
+  return { colors: colorsFromPalette(data?.visual) ?? kit.colors, fonts: kit.fonts, logoUrl };
 }
 
 const POST_COLUMNS =

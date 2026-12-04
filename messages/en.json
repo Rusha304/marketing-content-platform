@@ -67,6 +67,8 @@
     "brand": "Brand",
     "campaigns": "Campaigns",
     "calendar": "Calendar",
+    "review": "Review",
+    "reviewWaiting": "{count, plural, one {# post waits} other {# posts wait}} for your approval",
     "groups": {
       "overview": "Overview",
       "create": "Create",
@@ -326,6 +328,7 @@
     "assetsTitle": "Images and video",
     "noAssets": "No images or video from this source.",
     "backToLibrary": "Back to the library",
+    "openFile": "Open file",
     "updating": "Updating…",
     "readOnly": "Only owners and editors can change the library.",
     "sourceErrors": {
@@ -872,7 +875,7 @@
       "writeAgainConfirm": "Write every post again from the facts as they are now? Edits, rewrites and values typed into posts are replaced. Details saved as facts stay.",
       "writeAgainHelp": "Facts were confirmed after these posts were written.",
       "writeAgainErrors": {
-        "locked": "A post is already in review or further along, so the posts can't all be written again.",
+        "locked": "A post is already in review or further along, so the posts can't all be written again. Open each one and use “Take back” (or “Edit approved post” if it's approved) until they're all drafts, then try again.",
         "busy": "The posts are still being written.",
         "published": "A post from this campaign has been published, and rewriting would lose its record. Edit the posts instead."
       }
@@ -900,7 +903,7 @@
         "invalid": "Check the instruction and try again.",
         "notAllowed": "Only owners and editors can change posts.",
         "rateLimited": "Too many rewrites in the last hour. Try again later.",
-        "locked": "This post is in review and cannot be changed.",
+        "locked": "This post is in review, so it can't be changed. Open it and use “Take back” to take it back from review, change it, then submit it again. If it's approved, use “Edit approved post” instead.",
         "busy": "This post is being rewritten. Try again when it is done.",
         "noPlaceholder": "No post has a place for this value. Save it as a confirmed fact, or rewrite the posts."
       },
@@ -1062,7 +1065,7 @@
     "title": "Graphic",
     "back": "Back to the campaign",
     "readOnly": "You can view and download this graphic. Owners and editors can change it.",
-    "locked": "This post is in review or approved, so its graphic cannot be changed.",
+    "locked": "This post is in review or approved, so its graphic can't be changed. To change it, open the post and use “Take back” (or “Edit approved post” if it's approved), then submit it again.",
     "busy": "This post is being rewritten. Its graphic can be changed once that finishes.",
     "save": "Save",
     "saving": "Saving…",
@@ -1073,7 +1076,7 @@
     "leaveWarning": "You have unsaved changes to this graphic.",
     "errors": {
       "stale": "Someone else saved this graphic since you opened it. Reload to see their version, then make your change again.",
-      "locked": "This post can no longer be changed.",
+      "locked": "This post was submitted for review or approved, so it can't be changed. Open the post and use “Take back” (or “Edit approved post” if it's approved), then submit it again.",
       "busy": "This post is being rewritten. Try again in a moment.",
       "invalid": "This graphic could not be saved. Undo the last change and try again.",
       "tooLarge": "This graphic has too many changes to save. Reset a size you no longer need.",
@@ -1096,7 +1099,11 @@
       "announcement": "Announcement",
       "offer-badge": "Offer badge",
       "quote": "Quote",
-      "carousel": "Carousel set"
+      "carousel": "Carousel set",
+      "offer-poster": "Offer poster",
+      "editorial": "Editorial",
+      "spotlight": "Spotlight",
+      "sticker": "Sticker"
     },
     "carouselTemplate": "Carousels use the carousel set: a cover, content slides and a closing slide.",
     "layers": "Layers",
@@ -1223,7 +1230,7 @@
       "notChecked": "Wait until the copy has been checked.",
       "busy": "The post is being rewritten. Try again in a moment.",
       "ownPost": "You submitted this post, so someone else approves it.",
-      "locked": "This post can't be edited now.",
+      "locked": "This post is in review or approved, so it can't be edited. Use “Take back” (or “Edit approved post” if it's approved) on this page, then submit it again.",
       "invalid": "Check the fields and try again.",
       "ruleRequiresOwner": "Only an owner can approve this post (rule: {rule}). The attempt was logged."
     },
@@ -1288,6 +1295,40 @@
       "ownersOrReviewers": "Rule that applies: {rules}.",
       "reviewerBlocked": "An approval rule reserves this post for an owner. If you try, it is refused and logged."
     }
+  },
+  "reviewQueue": {
+    "title": "Review",
+    "intro": "Every post on its way to publishing, by where it is in review.",
+    "introEditor": "The posts you submitted, by where they are in review.",
+    "tabsLabel": "Review stages",
+    "tabs": {
+      "waiting": "Waiting for review",
+      "changes": "Changes requested",
+      "approved": "Approved",
+      "done": "Scheduled & published"
+    },
+    "empty": {
+      "waiting": "Nothing is waiting for review. Posts show up here when someone submits them.",
+      "changes": "No posts have been sent back for changes.",
+      "approved": "No approved posts are waiting to be scheduled.",
+      "done": "Nothing has been scheduled or published yet."
+    },
+    "emptyEditor": {
+      "waiting": "None of your posts are waiting for review. Submit a post from its page and it shows up here.",
+      "changes": "None of your posts have been sent back for changes.",
+      "approved": "None of your approved posts are waiting to be scheduled.",
+      "done": "None of your posts have been scheduled or published yet."
+    },
+    "submitted": "Submitted by {person} {when}",
+    "updated": "Updated {when}",
+    "you": "you",
+    "someone": "someone",
+    "openFlags": "{count, plural, one {# item to check} other {# items to check}}",
+    "noFlags": "Nothing to check",
+    "openPost": "Open post",
+    "noGraphic": "No graphic yet",
+    "more": "Showing the newest {shown} of {total}.",
+    "loading": "Loading…"
   },
   "reviewEmail": {
     "review_requested": {

@@ -246,6 +246,8 @@ test("layers resize from the keyboard, and typing on the canvas edits text witho
   // Double-click the headline on the canvas and type: arrow keys move the caret, not the layer.
   const x = Number(await left.inputValue());
   const y = Number(await page.getByTestId("properties").getByRole("spinbutton", { name: "Top" }).inputValue());
+  // The layer list is long enough that focusing Width scrolls the canvas up under the header.
+  await page.getByTestId("design-canvas").scrollIntoViewIfNeeded();
   const box = (await page.getByTestId("design-canvas").boundingBox())!;
   await page.mouse.dblclick(box.x + box.width * (x / 100 + 0.02), box.y + box.height * (y / 100 + 0.02));
   const inline = page.getByTestId("inline-text");
@@ -314,9 +316,10 @@ test("a photo from the asset library can be swapped in, saved and exported", asy
   await openGraphic(page, "facebook");
   await page.getByLabel("Template").selectOption("photo-overlay");
   await page.getByTestId("layer-list").getByRole("button", { name: "Photo", exact: true }).click();
-  // No photo yet: the photo's place is a block of the brand's primary colour.
+  // No photo yet: the photo's place is a field in the brand's colours, plain
+  // primary at the right edge below the art (the glow and blob sit higher up).
   const primary = [0x1e, 0x3a, 0x5f];
-  await expect.poll(async () => distance(await canvasPixel(page, 0.97, 0.5), primary)).toBeLessThan(10);
+  await expect.poll(async () => distance(await canvasPixel(page, 0.97, 0.62), primary)).toBeLessThan(10);
 
   await page.getByTestId("properties").getByRole("button", { name: "Change photo" }).click();
   await page.getByTestId("photo-choices").getByRole("button").first().click();

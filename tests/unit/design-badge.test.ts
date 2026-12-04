@@ -26,6 +26,22 @@ describe("the offer badge", () => {
     expect(pickBadge([{ text: "{{confirm:terms}}", factId: "discount" }], facts, "{{confirm:terms}}")).toBeNull();
   });
 
+  it("only uses a claim that carries a figure: a number, a currency sign or a percent sign", () => {
+    // A discount claim that names the plan, not the offer, is no badge.
+    expect(pickBadge([{ text: "Pro plan", factId: "discount" }], facts, "Pro plan now 20% off")).toBeNull();
+    // It is skipped, not the end of the search: a later discount claim, then a price claim, still count.
+    const claims = [
+      { text: "Pro plan", factId: "discount" },
+      { text: "$39", factId: "price" },
+    ];
+    expect(pickBadge(claims, facts, "Pro plan from $39")).toBe("$39");
+    expect(pickBadge([...claims, { text: "20% off", factId: "discount" }], facts, "Pro plan from $39, now 20% off")).toBe("20% off");
+    // Figures in other scripts and signs count too.
+    expect(pickBadge([{ text: "3만원 할인", factId: "discount" }], facts, "지금 3만원 할인")).toBe("3만원 할인");
+    expect(pickBadge([{ text: "₩29,000", factId: "price" }], facts, "단 ₩29,000")).toBe("₩29,000");
+    expect(pickBadge([{ text: "５０％オフ", factId: "discount" }], facts, "今だけ５０％オフ")).toBe("５０％オフ");
+  });
+
   it("skips facts a person rejected, other kinds of fact and long claims", () => {
     expect(pickBadge([{ text: "30% off", factId: "rejected" }], facts, "30% off")).toBeNull();
     expect(pickBadge([{ text: "New customers", factId: "terms" }], facts, "New customers")).toBeNull();

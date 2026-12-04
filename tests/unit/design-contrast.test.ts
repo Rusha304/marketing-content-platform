@@ -193,6 +193,45 @@ describe("adding scrims to a scene", () => {
   });
 });
 
+describe("the colour behind text, with styled shapes", () => {
+  const style = (extra: Partial<ShapeLayer["style"]>): Partial<ShapeLayer> => ({ style: { fill: "#000000", radius: 0, opacity: 1, ...extra } });
+
+  it("reads a gradient as the stop the text reads worst on", () => {
+    const stops = [
+      { at: 0, color: "#111111" },
+      { at: 1, color: "#d4d4d4" },
+    ];
+    const layers = [shape(style({ fill: "#111111", gradient: { type: "linear", angle: 90, stops } })), text()];
+    // White text: the light end is the worst, though `fill` names the dark one.
+    expect(backdropColor(scene(layers), 1)).toBe("#d4d4d4");
+    const dark = text({ style: { ...text().style, color: "#111111" } });
+    expect(backdropColor(scene([layers[0]!, dark]), 1)).toBe("#111111");
+  });
+
+  it("mixes a see-through stop with what is under it", () => {
+    const glow = shape(style({ fill: "#000000", gradient: { type: "radial", stops: [{ at: 0, color: "#000000" }, { at: 1, color: "#000000", opacity: 0 }] } }));
+    // The fade to nothing shows the white background, which white text cannot be read on.
+    expect(backdropColor(scene([glow, text()], "#ffffff"), 1)).toBe("#ffffff");
+    expect(withScrims(scene([glow, text()], "#ffffff")).layers.some((layer) => layer.type === "shape" && layer.scrimFor === "headline")).toBe(true);
+    // Over a photo whose tone is unknown, a see-through gradient is unknown too.
+    expect(backdropColor(scene([photo(), glow, text()]), 2)).toBeNull();
+  });
+
+  it("never takes a pattern, ring or blob as the backdrop", () => {
+    for (const kind of ["dots", "lines", "grid", "ring", "blob"] as const) {
+      expect(backdropColor(scene([shape(style({ kind })), text()], "#123456"), 1)).toBe("#123456");
+    }
+  });
+
+  it("takes a burst or ellipse only when its box covers the text", () => {
+    for (const kind of ["burst", "ellipse"] as const) {
+      expect(backdropColor(scene([shape(style({ kind, fill: "#0f766e" })), text()]), 1)).toBe("#0f766e");
+      const small = shape({ ...style({ kind, fill: "#0f766e" }), x: 0.4, y: 0.4, width: 0.2, height: 0.2 });
+      expect(backdropColor(scene([small, text()], "#eeeeee"), 1)).toBe("#eeeeee");
+    }
+  });
+});
+
 describe("averaging pixels", () => {
   it("weights by alpha and skips transparent pixels", () => {
     expect(averagePixels([255, 0, 0, 255, 0, 0, 255, 255])).toBe("#800080");

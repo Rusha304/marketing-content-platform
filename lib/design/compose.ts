@@ -1,7 +1,7 @@
 import type { BrandColors } from "@/lib/brand/defaults";
 import { frameKey, textKey, type ColorRef, type DesignDoc, type FrameEdits, type LayerPatch, type TextSlot } from "@/lib/design/document";
 import type { DesignInputs } from "@/lib/design/inputs";
-import type { Layer, Ratio, Scene } from "@/lib/design/scene";
+import type { Layer, Ratio, Scene, ShapeLayer } from "@/lib/design/scene";
 import { buildScene, type FrameKind, type TemplateContent } from "@/lib/design/templates";
 
 /**
@@ -123,8 +123,21 @@ function patched(layer: Layer, patch: LayerPatch, colors: BrandColors): Layer {
   if (!patch.color) return moved;
   const color = resolveColor(patch.color, colors);
   if (moved.type === "text") return { ...moved, style: { ...moved.style, color } };
-  if (moved.type === "shape") return { ...moved, style: { ...moved.style, fill: color } };
+  if (moved.type === "shape") return { ...moved, style: recoloured(moved.style, color) };
   return moved;
+}
+
+/**
+ * A shape in one chosen colour. A gradient would otherwise paint over the new
+ * fill, so it goes, except where it fades out (a glow): there every stop takes
+ * the colour and keeps its see-through edge, rather than the glow turning into
+ * a solid block.
+ */
+function recoloured(style: ShapeLayer["style"], color: string): ShapeLayer["style"] {
+  const { gradient, ...rest } = style;
+  const fades = gradient?.stops.some((stop) => (stop.opacity ?? 1) < 1);
+  if (!gradient || !fades) return { ...rest, fill: color };
+  return { ...rest, fill: color, gradient: { ...gradient, stops: gradient.stops.map((stop) => ({ ...stop, color })) } };
 }
 
 /** Listed layers first (bottom up), then the rest in template order above them. */

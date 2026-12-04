@@ -1,3 +1,4 @@
+import { colorsFromPalette } from "@/lib/brand/palette";
 import { z } from "zod";
 import { DEFAULT_COLORS, DEFAULT_FONTS } from "@/lib/brand/defaults";
 import { brandColorsSchema, brandFontsSchema } from "@/lib/brand/schema";
@@ -28,7 +29,7 @@ const Snapshot = z.object({
     template_key: z.string().nullable().optional(),
   }),
   design: z.unknown(),
-  brand: z.object({ colors: z.unknown(), fonts: z.unknown(), logo: z.unknown() }).partial(),
+  brand: z.object({ colors: z.unknown(), fonts: z.unknown(), logo: z.unknown(), palette: z.unknown() }).partial(),
   facts: z.record(z.string(), z.object({ attribute: z.string(), status: z.string() })).catch({}),
 });
 export type Snapshot = z.infer<typeof Snapshot>;
@@ -65,7 +66,7 @@ export function snapshotInputs(snapshot: Snapshot, placeholder: DesignInputs["pl
       assetId: post.asset_id,
     },
     badge: pickBadge(claims, new Map(Object.entries(snapshot.facts)), copy),
-    brand: { colors: colors.success ? colors.data : DEFAULT_COLORS, fonts: fonts.success ? fonts.data : DEFAULT_FONTS, hasLogo },
+    brand: { colors: colors.success ? colors.data : (colorsFromPalette(snapshot.brand.palette) ?? DEFAULT_COLORS), fonts: fonts.success ? fonts.data : DEFAULT_FONTS, hasLogo },
     placeholder,
   };
 }

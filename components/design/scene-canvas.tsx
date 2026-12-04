@@ -2,17 +2,31 @@
 
 import "@/components/design/brand-fonts";
 import { useEffect, useRef, useState } from "react";
-import { Image as KonvaImage, Layer, Rect, Stage, Text } from "react-konva";
+import { Ellipse, Image as KonvaImage, Layer, Line, Rect, Ring, Shape, Stage, Star, Text } from "react-konva";
 import { prepareInBrowser } from "@/lib/design/browser/export";
 import { fontStack, fontWeight } from "@/lib/design/fonts";
 import { nodeSpecs, type NodeSpec, type PreparedScene, type SceneImages } from "@/lib/design/render";
 import { RATIOS, type Scene } from "@/lib/design/scene";
 
-/** Draws one spec; the export draws the same specs with plain Konva. */
+/**
+ * Draws one spec; the export draws the same specs with plain Konva (see
+ * `konvaNode`). Each kind is one Konva class given the spec's attributes as
+ * they are, so any change to how a layer looks belongs in `nodeSpecs`.
+ */
 export function SpecNode({ spec }: { spec: NodeSpec }) {
   switch (spec.kind) {
     case "rect":
       return <Rect id={spec.id} {...spec.attrs} />;
+    case "ellipse":
+      return <Ellipse id={spec.id} {...spec.attrs} />;
+    case "star":
+      return <Star id={spec.id} {...spec.attrs} />;
+    case "ring":
+      return <Ring id={spec.id} {...spec.attrs} />;
+    case "blob":
+      return <Line id={spec.id} {...spec.attrs} />;
+    case "pattern":
+      return <Shape id={spec.id} {...spec.attrs} />;
     case "image":
       return <KonvaImage id={spec.id} {...spec.attrs} />;
     case "text":

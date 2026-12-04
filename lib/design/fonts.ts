@@ -1,9 +1,11 @@
 /**
- * Fonts a brand kit can use. Each covers Korean and Latin, ships with the app
- * (no request to a font service when building or rendering) and is loaded by
- * `components/design/brand-fonts.ts`. The keys are also listed in the
- * database (`private.brand_heading_fonts`, `private.brand_body_fonts`); a test
- * keeps the lists equal.
+ * Fonts a brand kit can use. Each ships with the app (no request to a font
+ * service when building or rendering) and is loaded by
+ * `components/design/brand-fonts.ts`. Most cover Korean and Latin; the two
+ * Latin display faces at the end draw Hangul in Noto Sans KR (see
+ * `fontStack`). The keys are also listed in the database
+ * (`private.brand_heading_fonts`, `private.brand_body_fonts`) in this order;
+ * a test keeps the lists equal, so new fonts go at the end.
  */
 export const BRAND_FONTS = [
   { key: "noto-sans-kr", family: "Noto Sans KR", category: "sans", weights: [400, 700], body: true },
@@ -12,7 +14,23 @@ export const BRAND_FONTS = [
   { key: "gowun-dodum", family: "Gowun Dodum", category: "rounded", weights: [400], body: true },
   // A display face: bold by design, for headings only.
   { key: "black-han-sans", family: "Black Han Sans", category: "display", weights: [400], body: false },
+  // Latin-only variable faces: `face` is the name their stylesheet registers,
+  // and Korean falls back to Noto Sans KR. A characterful grotesque, for
+  // headings only (it reads loud at body sizes)...
+  {
+    key: "bricolage-grotesque",
+    family: "Bricolage Grotesque",
+    face: "Bricolage Grotesque Variable",
+    category: "display",
+    weights: [400, 700],
+    body: false,
+  },
+  // ...and an editorial serif whose regular weight reads well as body text.
+  { key: "fraunces", family: "Fraunces", face: "Fraunces Variable", category: "serif", weights: [400, 700], body: true },
 ] as const;
+
+/** What draws Hangul for a kit font that has none. */
+const KOREAN_FALLBACK = "Noto Sans KR";
 
 export type BrandFont = (typeof BRAND_FONTS)[number];
 export type FontKey = BrandFont["key"];
@@ -52,9 +70,10 @@ export function scriptFallback(text: string, language?: string): { family: strin
 /** A CSS font-family value for drawing `text` in the kit's font, with its script's face and a generic fallback. */
 export function fontStack(key: FontKey, text = "", language?: string): string {
   const font = brandFont(key);
-  const brand = `"${font.family}"`;
+  // A Latin-only face is followed by Noto Sans KR, so Hangul in it still draws in a kit-quality face.
+  const brand = "face" in font ? [`"${font.face}"`, `"${KOREAN_FALLBACK}"`] : [`"${font.family}"`];
   const extra = scriptFallback(text, language);
-  const families = extra ? (extra.first ? [`"${extra.family}"`, brand] : [brand, `"${extra.family}"`]) : [brand];
+  const families = extra ? (extra.first ? [`"${extra.family}"`, ...brand] : [...brand, `"${extra.family}"`]) : brand;
   return `${families.join(", ")}, ${GENERIC[font.category]}`;
 }
 

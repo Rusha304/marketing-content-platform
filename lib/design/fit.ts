@@ -27,6 +27,8 @@ export interface FitStyle {
   maxLines?: number;
   /** Extra space after each character, as a multiple of the size (so it shrinks with the text). */
   letterSpacing?: number;
+  /** An outline drawn round the letters, this thick as a multiple of the size; half of it lies outside them. */
+  outline?: number;
 }
 
 export interface FitResult {
@@ -187,13 +189,29 @@ function wrap(text: string, fits: Fits): Wrapped {
   return { lines, split };
 }
 
-/** Measures a whole line, adding letter spacing between characters as the canvas library draws it. */
-function lineWidth(font: FitFont, measure: Measure, letterSpacingPx: number): (line: string) => number {
-  return (line) => {
-    if (!line) return 0;
-    const width = measure(line, font);
-    return letterSpacingPx ? width + letterSpacingPx * Math.max(0, graphemes(line).length - 1) : width;
-  };
+/**
+ * The width a line takes when drawn. With letter spacing, Konva draws one
+ * character at a time, each measured on its own, and aligns the line as if
+ * every character (the last too) were followed by the spacing; the wider of
+ * that and the whole line's width is taken, so neither the drawn letters nor
+ * the alignment ever pass the box. An outline adds half its thickness on each
+ * side. Fitting, scrims and the renderer all use this, so they agree.
+ */
+export function measureLine(line: string, font: FitFont, measure: Measure, extra: { letterSpacingPx?: number; outlinePx?: number } = {}): number {
+  if (!line) return 0;
+  const spacing = extra.letterSpacingPx ?? 0;
+  let width = measure(line, font);
+  if (spacing) {
+    // Konva splits a line with Intl.Segmenter, without the conjunct rule `graphemes` adds.
+    const parts = Array.from(graphemeSegmenter.segment(line), ({ segment }) => segment);
+    const apart = parts.reduce((sum, part) => sum + measure(part, font), 0);
+    width = Math.max(width, apart) + spacing * parts.length;
+  }
+  return width + Math.max(0, extra.outlinePx ?? 0);
+}
+
+function lineWidth(font: FitFont, measure: Measure, extra: { letterSpacingPx?: number; outlinePx?: number }): (line: string) => number {
+  return (line) => measureLine(line, font, measure, extra);
 }
 
 /**
@@ -203,7 +221,7 @@ function lineWidth(font: FitFont, measure: Measure, letterSpacingPx: number): (l
  */
 export function breakLines(text: string, width: number, font: FitFont, measure: Measure): string[] {
   if (!(width > 0)) return [];
-  const widthOf = lineWidth(font, measure, 0);
+  const widthOf = lineWidth(font, measure, {});
   return wrap(text, (line) => widthOf(line) <= width + EPSILON).lines;
 }
 
@@ -245,7 +263,10 @@ export function fitText(
 
   const maxLines = style.maxLines ?? Number.POSITIVE_INFINITY;
   const layoutAt = (size: number) => {
-    const widthOf = lineWidth({ family: style.family, weight: style.weight, size }, measure, (style.letterSpacing ?? 0) * size);
+    const widthOf = lineWidth({ family: style.family, weight: style.weight, size }, measure, {
+      letterSpacingPx: (style.letterSpacing ?? 0) * size,
+      outlinePx: (style.outline ?? 0) * size,
+    });
     const fits: Fits = (line) => widthOf(line) <= box.width + EPSILON;
     return { fits, wrapped: wrap(text, fits) };
   };

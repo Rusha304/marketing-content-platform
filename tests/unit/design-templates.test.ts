@@ -46,12 +46,38 @@ const TEXT_SLOTS: Record<string, string[]> = {
   announcement: ["headline", "subhead", "cta", "badge"],
   "offer-badge": ["headline", "subhead", "cta", "badge"],
   quote: ["headline", "subhead", "cta"],
+  "offer-poster": ["headline", "subhead", "cta", "badge"],
+  editorial: ["headline", "subhead", "cta", "badge"],
+  spotlight: ["headline", "subhead", "cta", "badge"],
+  sticker: ["headline", "subhead", "cta", "badge"],
   cover: ["headline", "subhead", "badge"],
   content: ["headline", "body"],
   closing: ["headline", "body", "cta"],
 };
 
-const WITH_PHOTO = new Set(["photo-overlay", "split", "cover"]);
+const WITH_PHOTO = new Set(["photo-overlay", "split", "editorial", "spotlight", "sticker", "cover"]);
+
+/** A second kit, unlike the default in every colour. */
+const TEAL: BrandColors = { primary: "#0f766e", secondary: "#a16207", accent: "#7c3aed", background: "#fefce8", text: "#1c1917" };
+
+/** Every colour a scene draws: its background, fills, gradient stops, outlines and text. */
+function coloursOf(scene: Scene): string[] {
+  const colours = [scene.background];
+  for (const layer of scene.layers) {
+    if (layer.type === "shape") {
+      colours.push(layer.style.fill, ...(layer.style.gradient?.stops.map((stop) => stop.color) ?? []));
+      if (layer.style.stroke) colours.push(layer.style.stroke.color);
+    }
+    if (layer.type === "text") {
+      colours.push(layer.style.color);
+      if (layer.style.shadow) colours.push(layer.style.shadow.color);
+    }
+  }
+  return colours;
+}
+
+/** Text drawn as ornament rather than read: the quote mark and the offer poster's outlined echo. */
+const DISPLAY_TEXT = new Set(["quote-mark", "badge-echo"]);
 
 const texts = (scene: Scene): TextLayer[] => scene.layers.filter((layer): layer is TextLayer => layer.type === "text");
 const textSlots = (scene: Scene) => texts(scene).flatMap((layer) => (layer.slot ? [layer.slot] : []));
@@ -124,13 +150,19 @@ describe.each(CASES)("$template as a $kind frame at $ratio", ({ template, kind, 
     }
   });
 
-  it("sets headlines in the heading font and everything else in the body font", () => {
+  it("sets headlines in the heading font and reading text in the body font", () => {
+    const fonts = DEFAULT_FONTS;
+    // Different defaults, so a slip from one font to the other shows.
+    expect(fonts.body).not.toBe(fonts.heading);
     for (const { scene } of scenes) {
       for (const layer of texts(scene)) {
         if (layer.slot === "headline") {
-          expect(layer.style).toMatchObject({ font: DEFAULT_FONTS.heading, weight: 700 });
+          expect(layer.style).toMatchObject({ font: fonts.heading, weight: 700 });
+        } else if (layer.slot === "badge" || DISPLAY_TEXT.has(layer.id)) {
+          // An offer, its echo and a quote mark are display type: either font suits them.
+          expect([fonts.heading, fonts.body], layer.id).toContain(layer.style.font);
         } else {
-          expect(layer.style.font).toBe(DEFAULT_FONTS.body);
+          expect(layer.style.font, layer.id).toBe(fonts.body);
         }
       }
     }
@@ -170,23 +202,33 @@ describe.each(CASES)("$template as a $kind frame at $ratio", ({ template, kind, 
       } else {
         expect(photo?.type).toBe("shape");
         if (photo?.type === "shape") {
-          expect([DEFAULT_COLORS.primary, DEFAULT_COLORS.secondary]).toContain(photo.style.fill);
           expect(photo.style.opacity).toBe(1);
+          // Brand colour: the stand-in changes with the kit.
+          const teal = buildScene(template, kind, ratio, look({ colors: TEAL, hasLogo: variant.hasLogo }), {
+            ...FULL,
+            photo: null,
+            badge: variant.withBadge ? FULL.badge : null,
+          }).layers.find((layer) => layer.id === "photo");
+          expect(teal?.type).toBe("shape");
+          if (teal?.type === "shape") expect(teal.style.fill).not.toBe(photo.style.fill);
         }
       }
     }
   });
 
   it("takes every colour from the kit", () => {
-    const kit: BrandColors = { primary: "#0f766e", secondary: "#a16207", accent: "#7c3aed", background: "#fefce8", text: "#1c1917" };
-    const original = buildScene(template, kind, ratio, look(), FULL);
-    const recoloured = buildScene(template, kind, ratio, look({ colors: kit }), FULL);
-    expect(recoloured).not.toEqual(original);
-    const allowed = [...Object.values(kit), "#ffffff"];
-    expect(allowed).toContain(recoloured.background);
-    for (const layer of recoloured.layers) {
-      if (layer.type === "shape") expect(allowed).toContain(layer.style.fill);
-      if (layer.type === "text") expect(allowed).toContain(layer.style.color);
+    // Tints and shades of kit colours are fine, so instead of a fixed list
+    // the scene is built with two unlike kits: any colour both builds share
+    // was not derived from the kit, and only white and black may be that.
+    for (const content of [FULL, { ...FULL, photo: null }, { ...FULL, badge: null }]) {
+      const original = buildScene(template, kind, ratio, look(), content);
+      const recoloured = buildScene(template, kind, ratio, look({ colors: TEAL }), content);
+      expect(recoloured).not.toEqual(original);
+      const before = coloursOf(original);
+      const after = coloursOf(recoloured);
+      for (const colour of [...before, ...after]) expect(colour).toMatch(/^#[0-9a-f]{6}$/);
+      const shared = new Set(after.filter((colour) => before.includes(colour)));
+      for (const colour of shared) expect(["#ffffff", "#000000"], colour).toContain(colour);
     }
   });
 });
@@ -206,11 +248,19 @@ describe("templates across ratios", () => {
   );
 
   it("puts the split photo beside the text when wide and above it when tall", () => {
-    const photoOf = (ratio: Ratio) => buildScene("split", "single", ratio, look(), FULL).layers.find((layer) => layer.id === "photo");
-    expect(photoOf("1.91:1")).toMatchObject({ x: 0, y: 0, height: 1 });
-    expect(photoOf("1.91:1")?.width).toBeLessThan(0.6);
-    expect(photoOf("9:16")).toMatchObject({ x: 0, y: 0, width: 1 });
-    expect(photoOf("9:16")?.height).toBeLessThan(0.6);
+    const parts = (ratio: Ratio) => {
+      const scene = buildScene("split", "single", ratio, look(), FULL);
+      const find = (id: string) => scene.layers.find((layer) => layer.id === id);
+      return { photo: find("photo"), text: [find("headline"), find("subhead"), find("cta")] };
+    };
+    const wide = parts("1.91:1");
+    for (const layer of wide.text) expect(layer!.x).toBeGreaterThanOrEqual(wide.photo!.x + wide.photo!.width);
+    expect(wide.photo!.width).toBeLessThan(0.6);
+    expect(wide.photo!.height).toBeGreaterThan(0.6);
+    const tall = parts("9:16");
+    for (const layer of tall.text) expect(layer!.y).toBeGreaterThanOrEqual(tall.photo!.y + tall.photo!.height);
+    expect(tall.photo!.height).toBeLessThan(0.6);
+    expect(tall.photo!.width).toBeGreaterThan(0.6);
   });
 
   it("draws a single carousel image as an announcement, and every template's slides as the carousel set", () => {

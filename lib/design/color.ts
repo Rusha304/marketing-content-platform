@@ -36,3 +36,19 @@ export function bestTextOn(background: string, candidates: string[]): string {
     contrastRatio(candidate, background) > contrastRatio(best, background) ? candidate : best,
   );
 }
+
+/**
+ * `a` mixed with `b`: t = 0 is all `a`, 1 is all `b`. Designs make their tints
+ * and shades this way (a kit colour mixed with white, black or another kit
+ * colour), so every colour still follows the kit.
+ */
+export function mix(a: string, b: string, t: number): string {
+  const from = Number.parseInt(a.slice(1), 16);
+  const to = Number.parseInt(b.slice(1), 16);
+  const part = (shift: number) => {
+    const x = (from >> shift) & 255;
+    const y = (to >> shift) & 255;
+    return Math.round(x + (y - x) * Math.min(1, Math.max(0, t)));
+  };
+  return `#${[16, 8, 0].map((shift) => part(shift).toString(16).padStart(2, "0")).join("")}`;
+}

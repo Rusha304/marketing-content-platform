@@ -72,12 +72,20 @@ function listable(doc: DesignDoc, key: string): DesignDoc {
   return { ...doc, text, frames: { ...doc.frames, [key]: { ...frame, layers } } };
 }
 
-/** Template layers without a slot are named by what they are. */
-const SHAPE_NAMES: Record<string, "background" | "panel" | "rule" | "badgeShape" | "button" | "quote"> = {
+/**
+ * Template layers without a slot are named by what they are. Designs name
+ * their backdrop and panels differently, so each spelling maps to one name;
+ * pure decoration (glows, dots, rings) is listed as a shape.
+ */
+const SHAPE_NAMES: Record<string, "background" | "panel" | "rule" | "badge" | "badgeShape" | "button" | "quote"> = {
   background: "background",
+  field: "background",
   panel: "panel",
+  card: "panel",
   rule: "rule",
   "badge-shape": "badgeShape",
+  sticker: "badgeShape",
+  "badge-echo": "badge",
   "cta-button": "button",
   "quote-mark": "quote",
 };

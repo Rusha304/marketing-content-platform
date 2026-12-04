@@ -3,6 +3,8 @@
  * database (the same values are enums in the campaigns migration).
  */
 
+import type { ContentType, Tone } from "@/lib/analytics/taxonomy";
+
 export const CHANNELS = ["bluesky", "linkedin", "instagram", "facebook"] as const;
 export type Channel = (typeof CHANNELS)[number];
 
@@ -15,13 +17,70 @@ export type DesiredAction = (typeof DESIRED_ACTIONS)[number];
 export const POST_FORMATS = ["single", "carousel"] as const;
 export type PostFormat = (typeof POST_FORMATS)[number];
 
-/** Design templates (built in M5). A draft names one per post. */
-export const TEMPLATE_KEYS = ["photo-overlay", "split", "announcement", "offer-badge", "quote", "carousel"] as const;
+/**
+ * Design templates. Every post starts on one (chooseTemplate picks it) and a
+ * person can switch in the editor. The list is also in the database
+ * (`private.template_keys`); keep the two equal.
+ */
+export const TEMPLATE_KEYS = [
+  "photo-overlay",
+  "split",
+  "announcement",
+  "offer-badge",
+  "quote",
+  "carousel",
+  "offer-poster",
+  "editorial",
+  "spotlight",
+  "sticker",
+] as const;
 export type TemplateKey = (typeof TEMPLATE_KEYS)[number];
 
+/** The template for a post when nothing else is known about it (an unreadable design, an old row). */
 export function defaultTemplate(format: PostFormat, hasImage: boolean): TemplateKey {
   if (format === "carousel") return "carousel";
   return hasImage ? "photo-overlay" : "announcement";
+}
+
+export interface TemplateChoice {
+  format: PostFormat;
+  /** Whether the post has a photo of its own. */
+  hasImage: boolean;
+  /** The campaign's content type, when one was chosen. */
+  contentType: ContentType | null;
+  /** The campaign's tone. Not used yet: every template takes its colours from the kit whatever the tone. */
+  tone: Tone | null;
+  /** Whether the post states an offer a fact backs (a badge can be drawn for it, see pickBadge). */
+  hasOffer: boolean;
+}
+
+/**
+ * The template a new post starts on, from what the post is for rather than
+ * what the model asks for, so the same kind of post always looks the same
+ * way. An offer is the hero when there is one; a photo, when there is one,
+ * gets a template that shows it.
+ */
+export function chooseTemplate({ format, hasImage, contentType, hasOffer }: TemplateChoice): TemplateKey {
+  if (format === "carousel") return "carousel";
+  switch (contentType) {
+    case "promotional":
+      if (hasOffer) return hasImage ? "offer-badge" : "offer-poster";
+      return hasImage ? "photo-overlay" : "spotlight";
+    case "announcement":
+      return hasImage ? "split" : "announcement";
+    case "social_proof":
+      return "quote";
+    case "entertaining":
+    case "interactive":
+      return "sticker";
+    case "inspirational":
+      return hasImage ? "photo-overlay" : "editorial";
+    case "behind_the_scenes":
+    case "informative":
+      return hasImage ? "split" : "editorial";
+    case null:
+      return hasImage ? "photo-overlay" : "announcement";
+  }
 }
 
 /** At most this many languages per campaign; the first is the one drafted first. Each costs one writing call. */

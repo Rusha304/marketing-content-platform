@@ -9,6 +9,10 @@ import "@fontsource/nanum-myeongjo/400.css";
 import "@fontsource/nanum-myeongjo/700.css";
 import "@fontsource/gowun-dodum/400.css";
 import "@fontsource/black-han-sans/400.css";
+// Variable faces (one file per unicode slice covers every weight); Latin only,
+// so their Hangul comes from Noto Sans KR above.
+import "@fontsource-variable/bricolage-grotesque/wght.css";
+import "@fontsource-variable/fraunces/wght.css";
 // Faces for scripts the kit's fonts lack or draw in Korean forms (see scriptFallback in lib/design/fonts.ts).
 import "@fontsource/noto-sans-jp/400.css";
 import "@fontsource/noto-sans-jp/700.css";

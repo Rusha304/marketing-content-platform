@@ -1,4 +1,5 @@
 import { fontStack, fontWeight, type FontKey } from "@/lib/design/fonts";
+import { drawnText } from "@/lib/design/render";
 import type { Scene } from "@/lib/design/scene";
 import { ELLIPSIS } from "@/lib/design/fit";
 
@@ -21,7 +22,8 @@ export async function loadSceneFonts(scene: Scene, timeoutMs = 4000): Promise<vo
     if (layer.type !== "text" || !layer.text.trim()) continue;
     const { font: key, weight } = layer.style;
     const font = `${fontWeight(key, weight, layer.text, scene.language)} 32px ${fontStack(key, layer.text, scene.language)}`;
-    const text = layer.text + ELLIPSIS;
+    // The characters drawn (capitals, for an uppercase style) are the ones whose slices are needed.
+    const text = drawnText(layer, scene.language) + ELLIPSIS;
     requests.set(`${font}\u0000${text}`, { font, text });
   }
   if (requests.size === 0) return;

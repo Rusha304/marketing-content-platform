@@ -31,6 +31,36 @@ interface LayerBase {
   slot?: SlotName;
 }
 
+/**
+ * Shapes beyond the rectangle. "ellipse" fills its box; "burst" is a starburst
+ * sticker; "ring" is an outlined circle; "dots", "lines" and "grid" are
+ * patterns tiled over the box; "blob" is a soft organic shape.
+ */
+export const SHAPE_KINDS = ["rect", "ellipse", "burst", "ring", "dots", "lines", "grid", "blob"] as const;
+export type ShapeKind = (typeof SHAPE_KINDS)[number];
+
+/** A colour stop: `at` from 0 to 1 along the gradient. */
+export interface GradientStop {
+  at: number;
+  /** A #rrggbb colour. */
+  color: string;
+  /** 1 if absent. */
+  opacity?: number;
+}
+
+/**
+ * A linear gradient runs across the layer's box at `angle` degrees (0 is left
+ * to right, 90 top to bottom). A radial one spreads from `center` (fractions
+ * of the box) out to `radius` (a fraction of the box's longer side).
+ */
+export interface Gradient {
+  type: "linear" | "radial";
+  angle?: number;
+  center?: { x: number; y: number };
+  radius?: number;
+  stops: GradientStop[];
+}
+
 export interface TextStyle {
   font: FontKey;
   weight: 400 | 700;
@@ -44,6 +74,16 @@ export interface TextStyle {
   lineHeight: number;
   /** At most this many lines, if set. */
   maxLines?: number;
+  /** Extra space between characters, as a fraction of the font size (0.08 is airy caps). */
+  letterSpacing?: number;
+  /** Drawn in capitals (applied before fitting, so the fit measures what is drawn). */
+  uppercase?: boolean;
+  /** Draws only the letters' outline, in `color`, this thick as a fraction of the font size. */
+  outline?: number;
+  /** Degrees clockwise about the box's centre. Fitting and safe-area checks use the unrotated box. */
+  rotation?: number;
+  /** A soft drop shadow, for text over photos. */
+  shadow?: { color: string; opacity: number; blur: number };
 }
 
 export interface TextLayer extends LayerBase {
@@ -55,10 +95,34 @@ export interface TextLayer extends LayerBase {
 export interface ShapeLayer extends LayerBase {
   type: "shape";
   style: {
+    /**
+     * The solid colour. With `gradient` set the renderer ignores it and
+     * contrast checks read every stop instead (the one text reads worst on),
+     * so designs set it to the darkest stop: the one colour a swatch or a
+     * one-colour summary of the shape should show.
+     */
     fill: string;
-    /** Corner radius as a fraction of the shorter side; 0.5 makes a pill or circle. */
+    /** Corner radius as a fraction of the shorter side; 0.5 makes a pill or circle. Rectangles only. */
     radius: number;
     opacity: number;
+    /** What is drawn in the box. Absent means "rect". */
+    kind?: ShapeKind;
+    /** Replaces `fill` when set. */
+    gradient?: Gradient;
+    /** An outline, this thick as a fraction of the canvas width. */
+    stroke?: { color: string; width: number };
+    /** Degrees clockwise about the box's centre. */
+    rotation?: number;
+    /** A burst's number of points (8 to 40). */
+    points?: number;
+    /** A burst's inner radius, or a ring's thickness, as a share of the outer radius (0 to 1). */
+    depth?: number;
+    /** A pattern's spacing as a fraction of the canvas width; its dots or lines are a fifth of that. */
+    spacing?: number;
+    /** How it mixes with what is below; "normal" if absent. */
+    blend?: "normal" | "multiply" | "screen" | "overlay" | "soft-light";
+    /** A blob's shape: the same seed always draws the same blob. */
+    seed?: number;
   };
   /** Set on a scrim added behind text for contrast. */
   scrimFor?: string;
@@ -72,6 +136,10 @@ export interface ImageLayer extends LayerBase {
     fit: "cover" | "contain";
     /** The point to keep in view when cropping, from 0 to 1 on each axis. */
     focus: { x: number; y: number };
+    /** Corner radius as a fraction of the shorter side; 0.5 makes a circle. */
+    radius?: number;
+    /** Degrees clockwise about the box's centre. */
+    rotation?: number;
   };
 }
 

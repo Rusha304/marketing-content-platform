@@ -5,11 +5,12 @@ import type { Adaptation, PostDraft } from "@/lib/ai/schemas";
 import { generationsToday } from "@/lib/ai/quota";
 import { labelPost } from "@/lib/analytics/label-post";
 import { gatherContext, savedContext, type CampaignRow, type GenerationContext } from "@/lib/campaigns/context";
-import type { FactAttributeName } from "@/lib/campaigns/model";
+import { chooseTemplate, type FactAttributeName, type TemplateKey } from "@/lib/campaigns/model";
 import { checkLimits } from "@/lib/channels/limits";
 import { limits } from "@/lib/config";
 import type { ServiceClient } from "@/lib/db/service";
 import type { Database, Json } from "@/lib/db/types";
+import { pickBadge } from "@/lib/design/badge";
 import { readDesign } from "@/lib/design/document";
 import { placeholdersIn, unknownTokens, withoutPlaceholders, type ChecklistField } from "@/lib/facts/placeholders";
 import { extractClaims, unmatchedClaims, type CopyField } from "@/lib/facts/verify";
@@ -88,11 +89,42 @@ function draftOf(row: PostRow): PostDraft {
   };
 }
 
+/**
+ * The template each post starts on (see chooseTemplate). The model's own pick
+ * is not used: the campaign's content type, the post's format and photo, and
+ * whether it states an offer decide. An offer counts only when a badge can be
+ * drawn for it (the same test the graphic uses), so an offer template always
+ * has its offer to show.
+ */
+async function startingTemplates(db: ServiceClient, campaign: CampaignRow, posts: PostDraft[]): Promise<TemplateKey[]> {
+  const ids = [...new Set(posts.flatMap((post) => post.claims.flatMap((claim) => (claim.factId ? [claim.factId] : []))))];
+  const facts = new Map<string, { attribute: string; status: string }>();
+  if (ids.length > 0) {
+    const { data, error } = await db.from("facts").select("id, attribute, status").in("id", ids);
+    if (error) throw new Error(`Could not read the posts' facts: ${error.message}`);
+    for (const fact of data) facts.set(fact.id, { attribute: fact.attribute, status: fact.status });
+  }
+  return posts.map((post) => {
+    const claims = post.claims.flatMap((claim) => (claim.factId ? [{ text: claim.text, factId: claim.factId }] : []));
+    const slides = (post.slides ?? []).flatMap((slide) => [slide.headline ?? "", slide.body ?? ""]);
+    const copy = [post.headline, post.caption, post.cta, ...slides].join("\n");
+    return chooseTemplate({
+      format: post.format,
+      hasImage: post.assetId !== null,
+      contentType: campaign.content_type,
+      tone: campaign.tone,
+      hasOffer: pickBadge(claims, facts, copy) !== null,
+    });
+  });
+}
+
 /** Replaces one language's posts (so running a step twice is harmless) and queues their checks. */
 async function savePosts(db: ServiceClient, campaign: CampaignRow, language: string, posts: PostDraft[]) {
+  const templates = await startingTemplates(db, campaign, posts);
   const removed = await db.from("post_variants").delete().eq("campaign_id", campaign.id).eq("language", language);
   if (removed.error) throw new Error(`Could not clear old posts: ${removed.error.message}`);
-  const inserted = await db.from("post_variants").insert(posts.map((post) => postRow(campaign, post))).select("id");
+  const rows = posts.map((post, index) => ({ ...postRow(campaign, post), template_key: templates[index]! }));
+  const inserted = await db.from("post_variants").insert(rows).select("id");
   if (inserted.error) throw new Error(`Could not save posts: ${inserted.error.message}`);
   for (const post of inserted.data) {
     await enqueue(db, campaign.workspace_id, "check_post", { post_id: post.id, campaign_id: campaign.id }, `check_post:${post.id}`);

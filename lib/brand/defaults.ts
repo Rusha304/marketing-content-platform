@@ -15,6 +15,6 @@ export const DEFAULT_COLORS: BrandColors = {
   text: "#111827",
 };
 
-export const DEFAULT_FONTS: BrandFonts = { heading: "noto-sans-kr", body: "noto-sans-kr" };
+export const DEFAULT_FONTS: BrandFonts = { heading: "bricolage-grotesque", body: "noto-sans-kr" };
 
 export const VOICE_NOTES_MAX = 2000;

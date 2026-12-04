@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { breakLines, fitText, type FitFont, type FitStyle, type Measure } from "@/lib/design/fit";
+import { breakLines, fitText, measureLine, type FitFont, type FitStyle, type Measure } from "@/lib/design/fit";
 
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
@@ -150,10 +150,29 @@ describe("fitting text", () => {
 
   it("adds letter spacing to the width", () => {
     const plain = fitText("Spacing", { width: 120, height: 100 }, style({ size: 20, minSize: 10 }), measure);
-    // 0.5 em adds 10 px after each of the first six letters: 77 + 60 px.
+    // 0.5 em adds 10 px after each of the seven letters (Konva aligns as if the last had it too): 77 + 70 px.
     const spaced = fitText("Spacing", { width: 120, height: 100 }, style({ size: 20, minSize: 10, letterSpacing: 0.5 }), measure);
     expect(plain.size).toBe(20);
     expect(spaced.size).toBeLessThan(20);
+  });
+
+  it("counts spacing after every character, as Konva aligns the line", () => {
+    expect(measureLine("Spacing", font(20), measure, { letterSpacingPx: 10 })).toBeCloseTo(77 + 70);
+    // Exactly as wide as the box with the spacing counted: it fits at full size, one px less and it does not.
+    const exact = fitText("Spacing", { width: 147, height: 100 }, style({ size: 20, minSize: 10, letterSpacing: 0.5 }), measure);
+    expect(exact).toMatchObject({ size: 20, lines: ["Spacing"] });
+    const tight = fitText("Spacing", { width: 146, height: 100 }, style({ size: 20, minSize: 10, letterSpacing: 0.5 }), measure);
+    expect(tight.size).toBeLessThan(20);
+  });
+
+  it("keeps every spaced or outlined line inside the box", () => {
+    const text = "Limited time offer on every spring collection item";
+    const extras: Pick<FitStyle, "letterSpacing" | "outline">[] = [{ letterSpacing: 0.12 }, { outline: 0.04 }, { letterSpacing: 0.3, outline: 0.02 }];
+    for (const extra of extras) {
+      const fit = fitText(text, { width: 180, height: 200 }, style({ size: 30, minSize: 12, ...extra }), measure);
+      const px = { letterSpacingPx: (extra.letterSpacing ?? 0) * fit.size, outlinePx: (extra.outline ?? 0) * fit.size };
+      for (const line of fit.lines) expect(measureLine(line, font(fit.size), measure, px)).toBeLessThanOrEqual(180.001);
+    }
   });
 });
 

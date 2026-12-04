@@ -1,5 +1,5 @@
 import { contrastRatio, MIN_TEXT_CONTRAST } from "@/lib/design/color";
-import { RATIOS, type ImageLayer, type Layer, type Scene, type ShapeLayer, type TextLayer } from "@/lib/design/scene";
+import { RATIOS, type ImageLayer, type Layer, type Scene, type ShapeKind, type ShapeLayer, type TextLayer } from "@/lib/design/scene";
 
 /**
  * Keeps text readable: works out the colour behind each text layer and, when
@@ -21,6 +21,8 @@ export interface Area {
  * part of the canvas the text covers, so the sampler may crop to it.
  */
 export type SampleImage = (layer: ImageLayer, area: Area) => string | null;
+
+const BLACK = "#000000";
 
 function rgb(hex: string): [number, number, number] {
   const n = Number.parseInt(hex.slice(1), 16);
@@ -63,17 +65,57 @@ function imageTone(layer: ImageLayer, area: Area, sample: SampleImage | undefine
   return sample(layer, area);
 }
 
-/** The colour seen through `layers[0..top)` at `area`; null when an image's tone is unknown. */
-function colourBelow(scene: Scene, top: number, area: Area, sample: SampleImage | undefined): string | null {
+/**
+ * Shape kinds that are decoration, never a backdrop: patterns are mostly gaps,
+ * and a ring or blob rarely fills a text's box even when its own box does.
+ */
+const DECORATION = new Set<ShapeKind>(["dots", "lines", "grid", "ring", "blob"]);
+
+/** The colours a shape can show over `below`: each gradient stop, or its fill, mixed by its opacity. */
+function shapeColours(layer: ShapeLayer, below: () => string | null): string[] | null {
+  const { style } = layer;
+  const paints =
+    style.gradient && style.gradient.stops.length > 0
+      ? style.gradient.stops.map((stop) => ({ color: stop.color, alpha: style.opacity * (stop.opacity ?? 1) }))
+      : [{ color: style.fill, alpha: style.opacity }];
+  const colours: string[] = [];
+  for (const { color, alpha } of paints) {
+    if (alpha >= 1) {
+      colours.push(color);
+      continue;
+    }
+    const under = below();
+    // A see-through part over an unknown photo: its colour is unknown too.
+    if (under === null) return null;
+    colours.push(blendOver(color, Math.max(0, alpha), under));
+  }
+  return colours;
+}
+
+/** Of `colours`, the one the text reads worst on. */
+function worstFor(textColor: string | undefined, colours: string[]): string {
+  if (!textColor) return colours[0] ?? BLACK;
+  return colours.reduce((worst, colour) => (contrastRatio(textColor, colour) < contrastRatio(textColor, worst) ? colour : worst));
+}
+
+/**
+ * The colour seen through `layers[0..top)` at `area`; null when an image's
+ * tone is unknown. Where several colours may show (a gradient), it is the one
+ * `textColor` reads worst on.
+ */
+function colourBelow(scene: Scene, top: number, area: Area, sample: SampleImage | undefined, textColor?: string): string | null {
   const inner = middle(area);
   for (let i = top - 1; i >= 0; i -= 1) {
     const layer = scene.layers[i];
     if (!layer) continue;
     if (layer.type === "shape") {
+      if (DECORATION.has(layer.style.kind ?? "rect")) continue;
       if (!(layer.style.opacity > 0) || !covers(layer, inner)) continue;
-      if (layer.style.opacity >= 1) return layer.style.fill;
-      const below = colourBelow(scene, i, area, sample);
-      return below === null ? null : blendOver(layer.style.fill, layer.style.opacity, below);
+      // What is below is only worked out when a see-through part needs it, and then once.
+      let under: string | null | undefined;
+      const below = () => (under === undefined ? (under = colourBelow(scene, i, area, sample, textColor)) : under);
+      const colours = shapeColours(layer, below);
+      return colours === null ? null : worstFor(textColor, colours);
     }
     // An image layer without a photo draws nothing, so what is under it shows.
     if (layer.type === "image" && layer.assetId !== null && coversCentre(layer, area)) return imageTone(layer, area, sample);
@@ -84,17 +126,18 @@ function colourBelow(scene: Scene, top: number, area: Area, sample: SampleImage 
 /**
  * The colour behind the text layer at `textIndex`: the topmost shape below it
  * that covers the text's middle 80% (translucent ones mixed with what is
- * under them), an image under its centre, or the background. Null means the
- * colour is not known, so callers should assume the worst.
+ * under them; for a gradient, the stop the text reads worst on), an image
+ * under its centre, or the background. Patterns, rings and blobs are
+ * decoration and never count. Blend modes are not modelled: a blended shape
+ * counts as if drawn normally. Null means the colour is not known, so
+ * callers should assume the worst.
  */
 export function backdropColor(scene: Scene, textIndex: number, sample?: SampleImage): string | null {
   const layer = scene.layers[textIndex];
   if (!layer) return null;
   const { x, y, width, height } = layer;
-  return colourBelow(scene, textIndex, { x, y, width, height }, sample);
+  return colourBelow(scene, textIndex, { x, y, width, height }, sample, layer.type === "text" ? layer.style.color : undefined);
 }
-
-const BLACK = "#000000";
 const WHITE = "#ffffff";
 const STEP = 0.05;
 const MAX_STEPS = 17; // 0.85
