@@ -10,9 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { reach } from "@/lib/reach";
 import { movePost, reopenPost, type ReviewResult } from "@/lib/review/actions";
-
-type Status = "draft" | "in_review" | "changes_requested" | "approved" | "scheduled" | "publishing" | "published" | "failed";
-type Role = "owner" | "editor" | "reviewer";
+import { reviewSteps, type MemberRole as Role, type PostStatus as Status } from "@/lib/review/steps";
 
 /** Where a post is in review, and the steps the viewer may take from there. */
 export function ReviewPanel({
@@ -49,21 +47,17 @@ export function ReviewPanel({
   const firstButton = useRef<HTMLButtonElement>(null);
   const exporter = usePageExporter();
 
-  const solo = memberCount === 1;
-  const editsCopy = viewer.role === "owner" || viewer.role === "editor";
-  const reviews = viewer.role === "owner" || viewer.role === "reviewer";
-  const ownSubmission = !solo && post.submittedBy === viewer.id;
-  const canSubmit = editsCopy && !solo && (post.status === "draft" || post.status === "changes_requested");
-  const canApprove = solo
-    ? viewer.role === "owner" && ["draft", "in_review", "changes_requested"].includes(post.status)
-    : post.status === "in_review" && approval.eligible;
-  // A reviewer an approval rule keeps out: the button stays, disabled, with the reason.
-  const ruleBlocks = !solo && viewer.role === "reviewer" && post.status === "in_review" && !approval.roles.includes("reviewer");
-  const ownersOnly = !approval.roles.includes("reviewer");
-  const canRequestChanges = !solo && reviews && post.status === "in_review";
-  const canTakeBack = !solo && editsCopy && post.status === "in_review";
-  const canReopen = editsCopy && ["approved", "scheduled", "failed"].includes(post.status);
-  const approveBlockedBy = !post.checked ? "notChecked" : post.busy ? "busy" : openFlags > 0 ? "openFlags" : null;
+  const { solo, reviews, ownSubmission, canSubmit, canApprove, ruleBlocks, ownersOnly, canRequestChanges, canTakeBack, canReopen, approveBlockedBy } =
+    reviewSteps({
+      status: post.status,
+      viewer,
+      submittedBy: post.submittedBy,
+      memberCount,
+      checked: post.checked,
+      busy: post.busy,
+      openFlags,
+      approval,
+    });
 
   const report = (result: ReviewResult | null, done: string) => {
     if (!result) toast.error(common("unexpectedError"));

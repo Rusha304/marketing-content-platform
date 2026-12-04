@@ -8,18 +8,20 @@ import { ThemeMenu } from "@/components/app/theme-menu";
 import { Separator } from "@/components/ui/separator";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { unreadCount } from "@/lib/notifications/queries";
+import { awaitingMyApproval } from "@/lib/review/queue";
 import { getWorkspace, listMyWorkspaces } from "@/lib/workspaces/queries";
 
 export default async function WorkspaceLayout({ children, params }: LayoutProps<"/[workspace]">) {
   const { workspace: id } = await params;
   const [workspace, workspaces, unread, jar] = await Promise.all([getWorkspace(id), listMyWorkspaces(), unreadCount(id), cookies()]);
+  const toReview = await awaitingMyApproval(workspace.id, workspace.role);
   const current = { id: workspace.id, name: workspace.name, role: workspace.role };
   // The sidebar remembers whether it was collapsed.
   const sidebarOpen = jar.get("sidebar_state")?.value !== "false";
 
   return (
     <SidebarProvider defaultOpen={sidebarOpen}>
-      <AppSidebar current={current} workspaces={workspaces} email={workspace.userEmail ?? ""} />
+      <AppSidebar current={current} workspaces={workspaces} email={workspace.userEmail ?? ""} toReview={toReview} />
       <div className="relative flex min-w-0 flex-1 flex-col bg-background md:m-2 md:ml-0 md:rounded-xl md:border md:shadow-xs">
         <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background px-3 md:rounded-t-xl md:px-4">
           <SidebarTrigger className="-ml-1" />

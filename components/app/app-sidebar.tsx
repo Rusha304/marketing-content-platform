@@ -17,6 +17,7 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
@@ -30,10 +31,13 @@ export function AppSidebar({
   current,
   workspaces,
   email,
+  toReview = 0,
 }: {
   current: WorkspaceSummary;
   workspaces: WorkspaceSummary[];
   email: string;
+  /** Posts waiting for this member's approval, shown on the Review item. */
+  toReview?: number;
 }) {
   const t = useTranslations();
   const pathname = usePathname();
@@ -64,11 +68,12 @@ export function AppSidebar({
                 {group.items.map((item) => {
                   const href = `${base}/${item.segment}`;
                   const active = pathname === href || pathname.startsWith(`${href}/`);
+                  const badge = item.key === "review" && toReview > 0 ? toReview : null;
                   return (
                     <SidebarMenuItem key={item.key}>
                       <SidebarMenuButton
                         isActive={active}
-                        tooltip={t(`nav.${item.key}`)}
+                        tooltip={badge ? t("nav.reviewWaiting", { count: badge }) : t(`nav.${item.key}`)}
                         render={
                           <Link
                             href={href}
@@ -81,7 +86,13 @@ export function AppSidebar({
                       >
                         <item.icon aria-hidden />
                         <span>{t(`nav.${item.key}`)}</span>
+                        {badge && <span className="sr-only">{t("nav.reviewWaiting", { count: badge })}</span>}
                       </SidebarMenuButton>
+                      {badge && (
+                        <SidebarMenuBadge aria-hidden data-testid="review-badge" className="bg-brand-soft text-brand-strong">
+                          {badge > 99 ? "99+" : badge}
+                        </SidebarMenuBadge>
+                      )}
                     </SidebarMenuItem>
                   );
                 })}
