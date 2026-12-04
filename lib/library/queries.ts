@@ -62,6 +62,44 @@ export async function listSources(workspace: string, requestedPage = 1): Promise
   };
 }
 
+/**
+ * Whether the uploaded file itself can be opened. Only once its bytes have
+ * passed the safety checks: ready, or read and waiting for an AI model. A
+ * blocked file fails, and its bytes are deleted.
+ */
+export function canOpenFile(source: { kind: string; status: string }) {
+  return source.kind === "file" && (source.status === "ready" || source.status === "needs_model");
+}
+
+/** How long a link to an uploaded file works. */
+const FILE_LINK_SECONDS = 600;
+
+/** Opened in the browser; anything else (Word, PowerPoint, QuickTime) is downloaded. */
+const SHOWN_INLINE = new Set(["application/pdf", "image/png", "image/jpeg", "image/webp", "video/mp4"]);
+
+/**
+ * A short-lived link to a source's uploaded file, or null when there is none
+ * to give. Read with the person's own client, so the database's rules decide
+ * whether they may see it.
+ */
+export async function sourceFileLink(workspace: string, id: string): Promise<string | null> {
+  if (!z.uuid().safeParse(id).success) return null;
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("sources")
+    .select("kind, status, mime, title, storage_path")
+    .eq("workspace_id", workspace)
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw new Error(`Could not load the source: ${error.message}`);
+  if (!data?.storage_path || !canOpenFile(data)) return null;
+  const inline = data.mime !== null && SHOWN_INLINE.has(data.mime);
+  const signed = await supabase.storage
+    .from("sources")
+    .createSignedUrl(data.storage_path, FILE_LINK_SECONDS, inline ? undefined : { download: data.title || true });
+  return signed.data?.signedUrl ?? null;
+}
+
 export async function getSource(workspace: string, id: string) {
   if (!z.uuid().safeParse(id).success) notFound();
   const supabase = await createClient();

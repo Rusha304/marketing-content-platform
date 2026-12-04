@@ -1,4 +1,4 @@
-import { ArrowLeftIcon } from "lucide-react";
+import { ArrowLeftIcon, ExternalLinkIcon } from "lucide-react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { AutoRefresh } from "@/components/library/auto-refresh";
@@ -7,7 +7,8 @@ import { SourceError } from "@/components/library/source-error";
 import { DeleteButton, RetryButton } from "@/components/library/source-actions";
 import { StatusBadge } from "@/components/library/status-badge";
 import { SourceSecurity } from "@/components/security/source-security";
-import { IN_PROGRESS, getSource } from "@/lib/library/queries";
+import { buttonVariants } from "@/components/ui/button";
+import { IN_PROGRESS, canOpenFile, getSource } from "@/lib/library/queries";
 import { canRetry } from "@/lib/library/retry";
 import { getWorkspace } from "@/lib/workspaces/queries";
 
@@ -17,6 +18,7 @@ export default async function SourcePage({ params }: PageProps<"/[workspace]/lib
   const [{ source, facts, assets, quarantined }, t] = await Promise.all([getSource(workspace.id, sourceId), getTranslations()]);
   const canEdit = workspace.role !== "reviewer";
   const name = source.title || source.url || "—";
+  const openable = canOpenFile(source);
 
   return (
     <>
@@ -48,12 +50,25 @@ export default async function SourcePage({ params }: PageProps<"/[workspace]/lib
           <SourceError code={source.error_code} params={source.error_params} className="text-sm text-destructive" />
         )}
         {source.status === "needs_model" && <p className="text-sm text-muted-foreground">{t("library.statusHelp.needs_model")}</p>}
-        {canEdit && (
-          <div className="flex gap-2">
-            {canRetry({ status: source.status, kind: source.kind, errorCode: source.error_code, errorParams: source.error_params }) && (
-              <RetryButton workspace={workspace.id} source={source.id} />
+        {(canEdit || openable) && (
+          <div className="flex flex-wrap gap-2">
+            {openable && (
+              // A plain link, not next/link: prefetching it would mint storage links nobody asked for.
+              <a
+                href={`/${workspace.id}/library/${source.id}/file`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={buttonVariants({ variant: "outline", size: "sm" })}
+              >
+                <ExternalLinkIcon aria-hidden data-icon="inline-start" />
+                {t("library.openFile")}
+              </a>
             )}
-            <DeleteButton workspace={workspace.id} source={source.id} name={name} />
+            {canEdit &&
+              canRetry({ status: source.status, kind: source.kind, errorCode: source.error_code, errorParams: source.error_params }) && (
+                <RetryButton workspace={workspace.id} source={source.id} />
+              )}
+            {canEdit && <DeleteButton workspace={workspace.id} source={source.id} name={name} />}
           </div>
         )}
       </header>
