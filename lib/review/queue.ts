@@ -108,13 +108,19 @@ export async function reviewQueue(workspace: string, viewer: { id: string; role:
   for (const flag of flags.data ?? []) openByPost.set(flag.post_variant_id, (openByPost.get(flag.post_variant_id) ?? 0) + 1);
   const emailOf = new Map((emails.data ?? []).map((row) => [row.user_id, row.email]));
   const graphicOf = new Map(designs.flatMap((set) => set.entries.map((entry) => [entry.post.id, entry] as const)));
+  // Colours, fonts and logo are the workspace's, the same in every set. Focal
+  // points are read per campaign for its own images, so every campaign's are
+  // kept (by asset id) and each thumbnail crops as its post page does.
+  const look: DesignLook | null = designs[0]
+    ? { ...designs[0].look, focus: Object.assign({}, ...designs.map((set) => set.look.focus)) as NonNullable<DesignLook["focus"]> }
+    : null;
 
   return {
     tab,
     counts: tabCounts,
     memberCount: members.data.length,
     images: Object.assign({}, ...designs.map((set) => set.images)) as Record<string, string>,
-    look: designs[0]?.look ?? null,
+    look,
     rows: rows.data.map<QueueRow>((row, index) => {
       const campaign = row.campaigns as { name: string } | { name: string }[] | null;
       return {

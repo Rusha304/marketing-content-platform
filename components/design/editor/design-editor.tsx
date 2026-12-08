@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { EditCanvas, pickable, type Geometry } from "@/components/design/editor/edit-canvas";
+import { layerLabels, layerNameKey } from "@/components/design/editor/layer-names";
 import { PhotoPicker } from "@/components/design/editor/photo-picker";
 import { SceneCanvas, usePreparedScene } from "@/components/design/scene-canvas";
 import { useDesignInputs } from "@/components/design/use-design-inputs";
@@ -29,10 +30,12 @@ import {
   resetFrame,
   setLayerColor,
   setLayerHidden,
+  setLayout,
   setPhoto,
   setTemplate,
   setText,
 } from "@/lib/design/edits";
+import type { Composition } from "@/lib/design/layout/schema";
 import type { DesignLook, DesignPost, PostDesign } from "@/lib/design/queries";
 import { RATIO_KEYS, type Layer, type Ratio } from "@/lib/design/scene";
 import { reach } from "@/lib/reach";
@@ -53,6 +56,8 @@ const RATIO_NAMES: Record<Ratio, "square" | "portrait" | "landscape" | "story"> 
   "9:16": "story",
 };
 const NUDGE = 0.005;
+/** The template picker's value for the layout the AI composed; no template key looks like it. */
+const AI_LAYOUT = "ai-layout";
 
 /** The brand colour a palette entry stands for. */
 function paletteHex(ref: ColorRef, colors: DesignLook["colors"]): string {
@@ -70,31 +75,6 @@ function listable(doc: DesignDoc, key: string): DesignDoc {
   if (!frame) return { ...doc, text };
   const layers = Object.fromEntries(Object.entries(frame.layers).map(([id, patch]) => [id, { ...patch, hidden: undefined }]));
   return { ...doc, text, frames: { ...doc.frames, [key]: { ...frame, layers } } };
-}
-
-/**
- * Template layers without a slot are named by what they are. Designs name
- * their backdrop and panels differently, so each spelling maps to one name;
- * pure decoration (glows, dots, rings) is listed as a shape.
- */
-const SHAPE_NAMES: Record<string, "background" | "panel" | "rule" | "badge" | "badgeShape" | "button" | "quote"> = {
-  background: "background",
-  field: "background",
-  panel: "panel",
-  card: "panel",
-  rule: "rule",
-  "badge-shape": "badgeShape",
-  sticker: "badgeShape",
-  "badge-echo": "badge",
-  "cta-button": "button",
-  "quote-mark": "quote",
-};
-
-function layerNameKey(layer: Layer) {
-  if (layer.slot) return layer.slot;
-  if (layer.type === "image") return "photo";
-  if (layer.type === "logo") return "logo";
-  return SHAPE_NAMES[layer.id] ?? "shape";
 }
 
 function fileStem(campaign: string, post: DesignPost) {
@@ -139,6 +119,10 @@ export function DesignEditor({
 
   const [history, setHistory] = useState<History>({ past: [], present: design.doc, future: [] });
   const doc = history.present;
+  // The layout the AI composed, kept for this visit so a person who tries a
+  // template can come back to it. Taken once, when the editor opens: once a
+  // template choice is saved the page's data no longer has it.
+  const [composed] = useState<Composition | null>(design.doc.layout ?? null);
   // Read when a save starts, so a save asked for from a stale render still sends the latest revision.
   const revisionRef = useRef(design.revision);
   const savingRef = useRef(false);
@@ -270,19 +254,40 @@ export function DesignEditor({
     };
   }, [dirty, t]);
 
-  // A photo the graphic shows but has no link for yet (the post's own, after "Use the post's photo"): fetch one.
+  // A photo the graphic shows but has no link for yet (the post's own, after
+  // "Use the post's photo", or the art direction's generated background): fetch one.
   const asked = useRef(new Set<string>());
   const shownPhoto = content.photo;
+  const background = doc.art?.background ?? null;
   useEffect(() => {
-    if (!shownPhoto || shownPhoto in photoUrls || asked.current.has(shownPhoto)) return;
-    asked.current.add(shownPhoto);
-    reach(() => photoLinks({ workspace, ids: [shownPhoto] })).then((links) => {
+    const missing = [shownPhoto, background].filter((id): id is string => !!id && !(id in photoUrls) && !asked.current.has(id));
+    if (missing.length === 0) return;
+    for (const id of missing) asked.current.add(id);
+    reach(() => photoLinks({ workspace, ids: missing })).then((links) => {
       if (links && Object.keys(links).length > 0) setPhotoUrls((urls) => ({ ...urls, ...links }));
     });
-  }, [shownPhoto, photoUrls, workspace]);
+  }, [shownPhoto, background, photoUrls, workspace]);
 
   const selectedLayer = allLayers.find((layer) => layer.id === selected) ?? null;
-  const layerName = (layer: Layer) => t(`layerNames.${layerNameKey(layer)}`);
+  const labels = useMemo(
+    () => layerLabels(allLayers, (name) => t(`layerNames.${name}`), (name, number) => t("layerNumbered", { name, number })),
+    [allLayers, t],
+  );
+  const layerName = (layer: Layer) => labels.get(layer.id) ?? t(`layerNames.${layerNameKey(layer)}`);
+
+  // A carousel's slides all use the carousel set, so its only other choice is the AI layout.
+  const carousel = post.copy.format === "carousel" && kinds.length > 1;
+  const designChoice = doc.layout ? AI_LAYOUT : carousel ? "carousel" : doc.template;
+  const chooseDesign = (choice: string) => {
+    if (choice === AI_LAYOUT) {
+      if (composed) commit((value) => setLayout(value, composed));
+    } else {
+      // On a carousel this keeps the stored template and only drops the layout.
+      commit((value) => setTemplate(value, carousel ? value.template : (choice as TemplateKey)));
+    }
+    setSelected(null);
+    setEditing(null);
+  };
 
   /** Moves or resizes the selected layer by fractions of the canvas. */
   const adjust = (change: Partial<Geometry>) => {
@@ -530,24 +535,31 @@ export function DesignEditor({
         <aside className="flex flex-col gap-5" aria-label={t("layers")}>
           <div className="flex flex-col gap-2">
             <Label htmlFor={`${id}-template`}>{t("template")}</Label>
-            {post.copy.format === "carousel" && kinds.length > 1 ? (
+            {carousel && !composed && !doc.layout ? (
               <p className="text-sm text-muted-foreground">{t("carouselTemplate")}</p>
             ) : (
-              <NativeSelect
-                id={`${id}-template`}
-                value={doc.template}
-                disabled={!editable}
-                onChange={(event) => {
-                  commit((value) => setTemplate(value, event.target.value as TemplateKey));
-                  setSelected(null);
-                }}
-              >
-                {TEMPLATE_KEYS.filter((key) => key !== "carousel").map((key) => (
-                  <option key={key} value={key}>
-                    {t(`templates.${key}`)}
+              <>
+                <NativeSelect
+                  id={`${id}-template`}
+                  value={designChoice}
+                  disabled={!editable}
+                  aria-describedby={`${id}-template-help`}
+                  data-testid="design-choice"
+                  onChange={(event) => chooseDesign(event.target.value)}
+                >
+                  <option value={AI_LAYOUT} disabled={!composed && !doc.layout}>
+                    {t("aiLayout")}
                   </option>
-                ))}
-              </NativeSelect>
+                  {(carousel ? (["carousel"] as const) : TEMPLATE_KEYS.filter((key) => key !== "carousel")).map((key) => (
+                    <option key={key} value={key}>
+                      {t(`templates.${key}`)}
+                    </option>
+                  ))}
+                </NativeSelect>
+                <p id={`${id}-template-help`} className="text-xs text-muted-foreground">
+                  {doc.layout ? t("aiLayoutHelp") : composed ? t("aiLayoutBack") : t("aiLayoutNone")}
+                </p>
+              </>
             )}
           </div>
 

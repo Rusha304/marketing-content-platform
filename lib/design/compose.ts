@@ -1,6 +1,9 @@
 import type { BrandColors } from "@/lib/brand/defaults";
+import { applyArt, artLook, seatArtLayers, washesFollowPhotos } from "@/lib/design/art";
+import type { ArtDirection } from "@/lib/design/art-schema";
 import { frameKey, textKey, type ColorRef, type DesignDoc, type FrameEdits, type LayerPatch, type TextSlot } from "@/lib/design/document";
 import type { DesignInputs } from "@/lib/design/inputs";
+import { buildComposed } from "@/lib/design/layout/engine";
 import type { Layer, Ratio, Scene, ShapeLayer } from "@/lib/design/scene";
 import { buildScene, type FrameKind, type TemplateContent } from "@/lib/design/templates";
 
@@ -66,20 +69,32 @@ function leadKeepingTokens(caption: string): string {
   return `${lead.slice(0, open).replace(/[\s,;:.!?\-–—]+$/u, "")}…`;
 }
 
+/** Words written for the graphic, when there are any. */
+const written = (value: string | null | undefined): string | undefined =>
+  typeof value === "string" && value.trim() !== "" ? value : undefined;
+
 /**
  * Each text slot of one frame as written, placeholders kept: typed text wins
- * over the post's own. Null means the slot shows nothing. This is what the
- * editor offers for editing, so a detail still to supply stays a placeholder
- * (and stays flagged) rather than becoming its label in plain text.
+ * over the graphic's own words (`imageText`), which win over the post's. Null
+ * means the slot shows nothing. This is what the editor offers for editing,
+ * so a detail still to supply stays a placeholder (and stays flagged) rather
+ * than becoming its label in plain text.
  */
 export function frameText(doc: DesignDoc, inputs: DesignInputs, slide: number): Record<TextSlot, string | null> {
   const kinds = frameKinds(doc, inputs);
   const index = frameIndex(kinds, slide);
   const kind = kinds[index] ?? "single";
   const { post } = inputs;
+  const image = post.imageText;
   const fromPost: Record<TextSlot, string | null> =
     kind === "single"
-      ? { headline: post.headline, subhead: leadKeepingTokens(post.caption), body: "", cta: post.cta, badge: inputs.badge }
+      ? {
+          headline: written(image?.headline) ?? post.headline,
+          subhead: written(image?.subline) ?? leadKeepingTokens(post.caption),
+          body: "",
+          cta: written(image?.cta) ?? post.cta,
+          badge: written(image?.badge) ?? inputs.badge,
+        }
       : {
           headline: post.slides[index]?.headline ?? "",
           subhead: "",
@@ -160,10 +175,47 @@ export function applyFrameEdits(scene: Scene, edits: FrameEdits | undefined, col
   return { ...scene, layers: reordered(layers, edits.order) };
 }
 
-/** The scene for one slide at one ratio, as the editor shows it and the export draws it. */
+/** A composed frame as a scene: its layers without the gaps a builder may leave. */
+function builtScene(ratio: Ratio, built: { background: string; layers: (Layer | null)[] }): Scene {
+  return { ratio, background: built.background, layers: built.layers.filter((layer): layer is Layer => layer !== null) };
+}
+
+/**
+ * The art direction that still applies on top of a composed layout. The
+ * layout already decides where everything goes and what decorates it, so the
+ * parts of art direction that rearrange a template are set aside: it is not
+ * mirrored, the logo stays where the layout put it, the layout's motif is
+ * kept whole (decoration "geometric" drops nothing), extra shapes and a
+ * generated background are left out (the layout has its own motif and its
+ * "generated" page). Colour mode, accent, fonts and the photo's treatment
+ * still apply.
+ */
+export function layoutArt(doc: DesignDoc): ArtDirection | undefined {
+  if (!doc.layout || !doc.art) return doc.art;
+  return { ...doc.art, mirror: false, logo: "auto", decor: "geometric", extras: [], background: null };
+}
+
+/**
+ * The scene for one slide at one ratio, as the editor shows it and the export
+ * draws it: the template built in the art direction's colours and fonts, the
+ * art direction applied on top, then the person's own edits. Colours a person
+ * picked stay the brand's own.
+ */
 export function composeScene(doc: DesignDoc, inputs: DesignInputs, slide: number, ratio: Ratio): Scene {
   const kinds = frameKinds(doc, inputs);
   const index = frameIndex(kinds, slide);
-  const scene = buildScene(doc.template, kinds[index] ?? "single", ratio, inputs.brand, frameContent(doc, inputs, index));
-  return { ...applyFrameEdits(scene, doc.frames[frameKey(index, ratio)], inputs.brand.colors), language: inputs.post.language };
+  const art = layoutArt(doc);
+  const look = artLook(inputs.brand, art);
+  const kind = kinds[index] ?? "single";
+  const content = frameContent(doc, inputs, index);
+  const built = doc.layout ? builtScene(ratio, buildComposed(doc.layout, kind, ratio, look, content)) : buildScene(doc.template, kind, ratio, look, content);
+  const scene = applyArt(built, art, {
+    colors: look.colors,
+    hasLogo: look.hasLogo,
+    logoTone: inputs.brand.logoTone ?? null,
+    photoFocus: inputs.photoFocus,
+  });
+  const frame = doc.frames[frameKey(index, ratio)];
+  const edited = seatArtLayers(applyFrameEdits(scene, frame, inputs.brand.colors), scene, frame?.order);
+  return { ...washesFollowPhotos(edited), language: inputs.post.language };
 }

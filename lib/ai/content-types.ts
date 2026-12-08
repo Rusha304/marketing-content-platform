@@ -32,7 +32,7 @@ export const CONTENT_TYPE_GUIDANCE: Record<ContentType, string> = {
 
 export const TONE_GUIDANCE: Record<Tone, string> = {
   playful: "Tone: playful. Light, upbeat, a little cheeky; emoji are fine where the channel suits them.",
-  warm: "Tone: warm. Friendly and caring, like a neighbour recommending something.",
+  warm: "Tone: warm. Friendly and caring, yet the first sentence still says what matters; never a greeting on its own (\"Hey friends!\").",
   professional: "Tone: professional. Clear, confident and polite; no slang or emoji.",
   bold: "Tone: bold. Short, punchy sentences and a confident call to action, without overstating any fact.",
 };

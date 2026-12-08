@@ -4,7 +4,8 @@ import type { ChecklistField } from "@/lib/facts/placeholders";
 /**
  * Which details a campaign needs, by objective and desired action. A
  * requirement is met by any one of its alternatives; when none is available
- * its field is missing and must be confirmed by a person.
+ * (and the owner left none out) its field is missing and must be confirmed by
+ * a person.
  */
 interface Requirement {
   field: ChecklistField;
@@ -51,16 +52,26 @@ export function requirements(objective: Objective, action: DesiredAction): Requi
   return all.filter((requirement, i) => all.findIndex((other) => other.field === requirement.field) === i);
 }
 
-/** The required details that neither the facts nor the campaign form provide. */
+/**
+ * The required details that neither the facts nor the campaign form provide.
+ * A detail the owner chose to leave out of the posts is not required: when
+ * they switched off a kind of fact that could give it (`excluded`, "prices"),
+ * or switched off a fact that would have given it (`leftOut`). Asking for it
+ * anyway would have the writer put a placeholder for something the owner said
+ * never to mention, and a person asked to fill in what they just switched off.
+ */
 export function missingFields(
   objective: Objective,
   action: DesiredAction,
-  facts: { attribute: FactAttributeName }[],
+  facts: readonly { attribute: FactAttributeName }[],
   targetLink: string | null,
+  excluded: readonly FactAttributeName[] = [],
+  leftOut: readonly { attribute: FactAttributeName }[] = [],
 ): ChecklistField[] {
   const have = new Set<FactAttributeName | "target_link">(facts.map((fact) => fact.attribute));
   if (targetLink) have.add("target_link");
+  const off = new Set<string>([...excluded, ...leftOut.map((fact) => fact.attribute)]);
   return requirements(objective, action)
-    .filter((requirement) => !requirement.anyOf.some((option) => have.has(option)))
+    .filter((requirement) => !requirement.anyOf.some((option) => have.has(option) || off.has(option)))
     .map((requirement) => requirement.field);
 }

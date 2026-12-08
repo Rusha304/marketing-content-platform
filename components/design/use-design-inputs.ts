@@ -23,8 +23,9 @@ export function useDesignInputs(post: DesignPost, look: DesignLook): DesignInput
     () => ({
       post: post.copy,
       badge: post.badge,
-      brand: { colors: look.colors, fonts: look.fonts, hasLogo: Boolean(look.logoUrl) },
+      brand: { colors: look.colors, fonts: look.fonts, hasLogo: Boolean(look.logoUrl), logoTone: look.logoTone ?? null },
       placeholder,
+      ...(look.focus ? { photoFocus: look.focus } : {}),
     }),
     [post, look, placeholder],
   );

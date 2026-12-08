@@ -294,6 +294,37 @@
   animation: hero-fade-up 520ms var(--ease-entrance) both;
 }
 
+/* A soft light sweeping across a placeholder while its post is being made. */
+@keyframes aurelle-shimmer {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+@utility aurelle-shimmer {
+  background-image: linear-gradient(
+    100deg,
+    transparent 30%,
+    color-mix(in oklch, var(--foreground) 6%, transparent) 50%,
+    transparent 70%
+  );
+  background-size: 200% 100%;
+  animation: aurelle-shimmer 1.6s ease-in-out infinite;
+}
+
+/* A finished post arriving on the campaign page. */
+@keyframes post-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.99);
+  }
+}
+@utility animate-post-arrive {
+  animation: post-arrive 420ms var(--ease-entrance) both;
+}
+
 /* A quiet grid behind the landing page's hero. */
 @utility bg-grid {
   background-image:

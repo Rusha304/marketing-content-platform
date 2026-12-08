@@ -39,12 +39,27 @@ export interface GenerationContext {
     languages: string[];
     contentType: ContentType | null;
     tone: Tone | null;
+    /** Facts, and kinds of fact, the owner chose to leave out of the posts. */
+    excludedFactIds: string[];
+    excludedAttributes: FactAttributeName[];
   };
   facts: ContextFact[];
+  /**
+   * The source facts the owner left out: posts must never state them (checked
+   * in check_post), and their values are taken out of what the writer reads.
+   */
+  excluded: ContextFact[];
   chunks: { id: string; sourceId: string; page: number | null; content: string }[];
   style: { tone: Json; visual: Json } | null;
   voiceNotes: string;
-  assets: { id: string; description: string | null }[];
+  /**
+   * Photos the posts may use: never the logo, never an image an image model
+   * made, except the post's own illustration when the context was read for
+   * one post (savedContext's `post`).
+   */
+  assets: ContextAsset[];
+  /** Backgrounds an image model made in the brand's look (textures, never another post's illustration). */
+  backgrounds: ContextAsset[];
   missing: ChecklistField[];
   /** Values people typed in for missing details, as written in each language. */
   supplied: { field: ChecklistField; language: string; value: string }[];
@@ -55,6 +70,14 @@ export interface GenerationContext {
    * the posts were written ("confirmed_since").
    */
   waiting?: Partial<Record<ChecklistField, MissingReason>>;
+}
+
+export interface ContextAsset {
+  id: string;
+  description: string | null;
+  role: string | null;
+  focus: { x: number; y: number } | null;
+  colors: string[];
 }
 
 export interface MissingReason {
@@ -121,7 +144,38 @@ export function campaignOf(row: CampaignRow): GenerationContext["campaign"] {
     languages: row.languages,
     contentType: row.content_type,
     tone: row.tone,
+    excludedFactIds: row.excluded_fact_ids ?? [],
+    excludedAttributes: (row.excluded_attributes ?? []) as FactAttributeName[],
   };
+}
+
+/** Whether the owner left this fact out of the campaign's posts. */
+export function isExcluded(campaign: CampaignRow, fact: { id: string; attribute: string }): boolean {
+  return (campaign.excluded_fact_ids ?? []).includes(fact.id) || (campaign.excluded_attributes ?? []).includes(fact.attribute);
+}
+
+/** The campaign's source facts the owner left out, so the check can catch any that slips into a post. */
+async function excludedFacts(db: ServiceClient, campaign: CampaignRow): Promise<ContextFact[]> {
+  const ids = campaign.excluded_fact_ids ?? [];
+  const attributes = campaign.excluded_attributes ?? [];
+  if (ids.length === 0 && attributes.length === 0) return [];
+  const sources = await db.from("campaign_sources").select("source_id").eq("campaign_id", campaign.id);
+  if (sources.error) throw new Error(`Could not read the campaign's sources: ${sources.error.message}`);
+  const sourceIds = sources.data.map((row) => row.source_id);
+  const filters = [
+    ids.length ? `id.in.(${ids.join(",")})` : null,
+    attributes.length && sourceIds.length ? `and(source_id.in.(${sourceIds.join(",")}),attribute.in.(${attributes.join(",")}))` : null,
+  ].filter(Boolean);
+  if (filters.length === 0) return [];
+  const { data, error } = await db
+    .from("facts")
+    .select("id, source_id, subject, attribute, value_text, value_number, currency, value_date, page")
+    .eq("workspace_id", campaign.workspace_id)
+    .neq("status", "rejected")
+    .or(filters.join(","))
+    .limit(500);
+  if (error) throw new Error(`Could not read the facts left out: ${error.message}`);
+  return data.map((row) => toFact(row as FactRow));
 }
 
 type FactRow = {
@@ -148,22 +202,87 @@ const toFact = (row: FactRow): ContextFact => ({
   page: row.page,
 });
 
-async function surroundings(db: ServiceClient, campaign: CampaignRow) {
-  const [style, kit, assets] = await Promise.all([
+function asAsset(row: { id: string; description: string | null; tags: Json }): ContextAsset {
+  const tags = (row.tags ?? {}) as { role?: unknown; focus?: { x?: unknown; y?: unknown }; colors?: unknown };
+  const focus =
+    tags.focus && typeof tags.focus.x === "number" && typeof tags.focus.y === "number" ? { x: tags.focus.x, y: tags.focus.y } : null;
+  return {
+    id: row.id,
+    description: row.description,
+    role: typeof tags.role === "string" ? tags.role : null,
+    focus,
+    colors: Array.isArray(tags.colors) ? tags.colors.filter((color): color is string => typeof color === "string").slice(0, 5) : [],
+  };
+}
+
+/** What an asset's tags say about who made it and for what. */
+const madeBy = (tags: Json) => {
+  const value = (tags ?? {}) as { generated?: unknown; role?: unknown; post?: unknown };
+  return { generated: value.generated === true, role: typeof value.role === "string" ? value.role : null, post: typeof value.post === "string" ? value.post : null };
+};
+
+/**
+ * The workspace's style, voice and images. Images an image model made are
+ * kept apart from the photos: generated backgrounds are offered as textures
+ * only, and an illustration made for one post is that post's alone, offered
+ * (as a photo) only when `post` is that post, so a redesign can keep it and no
+ * other post ever shows it. They are left out in the query, not after it, so
+ * however many the app makes they never crowd real photos out of the window.
+ */
+async function surroundings(db: ServiceClient, campaign: CampaignRow, post?: string) {
+  const [style, kit, assets, textures, own] = await Promise.all([
     db.from("style_profiles").select("tone, visual").eq("workspace_id", campaign.workspace_id).maybeSingle(),
-    db.from("brand_kits").select("voice_notes").eq("workspace_id", campaign.workspace_id).maybeSingle(),
+    db.from("brand_kits").select("voice_notes, logo_source_id").eq("workspace_id", campaign.workspace_id).maybeSingle(),
     db
       .from("assets")
-      .select("id, description")
+      .select("id, description, tags, source_id")
       .eq("workspace_id", campaign.workspace_id)
       .eq("kind", "image")
+      .not("tags", "cs", JSON.stringify({ generated: true }))
       .order("created_at", { ascending: false })
-      .limit(MAX_ASSETS),
+      .limit(MAX_ASSETS * 2),
+    db
+      .from("assets")
+      .select("id, description, tags, source_id")
+      .eq("workspace_id", campaign.workspace_id)
+      .eq("kind", "image")
+      .is("source_id", null)
+      .contains("tags", { generated: true, role: "texture" })
+      .order("created_at", { ascending: false })
+      .limit(6),
+    post
+      ? db
+          .from("assets")
+          .select("id, description, tags, source_id")
+          .eq("workspace_id", campaign.workspace_id)
+          .eq("kind", "image")
+          .is("source_id", null)
+          .contains("tags", { generated: true, role: "illustration", post })
+          .order("created_at", { ascending: false })
+          .limit(1)
+      : Promise.resolve({ data: [], error: null }),
   ]);
+  if (assets.error || textures.error || own.error) throw new Error("Could not read the workspace's images");
+  const logoSource = kit.data?.logo_source_id ?? null;
+  const rows = assets.data.map((row) => ({ ...asAsset(row), sourceId: row.source_id, ...madeBy(row.tags) }));
+  // The brand logo is drawn in its own place, whole: it is never offered as a post's photo.
+  const photos = rows.filter((row) => !row.generated && row.role !== "logo" && row.role !== "texture" && (logoSource === null || row.sourceId !== logoSource));
+  const strip = (row: { id: string; description: string | null; role: string | null; focus: ContextAsset["focus"]; colors: string[] }): ContextAsset => ({
+    id: row.id,
+    description: row.description,
+    role: row.role,
+    focus: row.focus,
+    colors: row.colors,
+  });
+  // Belt and braces: only this post's own illustration, whatever the query matched.
+  const ownIllustration = (own.data ?? [])
+    .map((row) => ({ ...asAsset(row), ...madeBy(row.tags) }))
+    .filter((row) => row.generated && row.role === "illustration" && row.post === post);
   return {
     style: style.data ? { tone: style.data.tone, visual: style.data.visual } : null,
     voiceNotes: kit.data?.voice_notes ?? "",
-    assets: assets.data ?? [],
+    assets: [...ownIllustration, ...photos.slice(0, MAX_ASSETS)].map(strip),
+    backgrounds: textures.data.map(asAsset).filter((row) => row.role === "texture").map(strip),
   };
 }
 
@@ -196,12 +315,23 @@ export async function gatherContext(
   const ordered = [...facts.data].sort(
     (a, b) => (a.distance ?? Number.POSITIVE_INFINITY) - (b.distance ?? Number.POSITIVE_INFINITY),
   );
-  const contextFacts = ordered.map((row) => toFact(row as FactRow));
-  const missing = missingFields(campaign.objective, campaign.desired_action, contextFacts, campaign.target_url);
+  // What the owner left out is never given to the writer.
+  const contextFacts = ordered.map((row) => toFact(row as FactRow)).filter((fact) => !isExcluded(campaign, fact));
+  const excluded = await excludedFacts(db, campaign);
+  // ...and a detail only a left-out fact would give is not missing either.
+  const missing = missingFields(
+    campaign.objective,
+    campaign.desired_action,
+    contextFacts,
+    campaign.target_url,
+    (campaign.excluded_attributes ?? []) as FactAttributeName[],
+    excluded,
+  );
   const awaiting = await awaitingFacts(db, campaign, missing);
   const context: GenerationContext = {
     campaign: campaignOf(campaign),
     facts: contextFacts,
+    excluded,
     chunks: chunks.data.map((chunk) => ({ id: chunk.id, sourceId: chunk.source_id, page: chunk.page, content: chunk.content })),
     ...around,
     missing,
@@ -222,15 +352,18 @@ export async function gatherContext(
   };
 }
 
-/** The same grounding again, from the snapshot generation saved. */
-export async function savedContext(db: ServiceClient, campaign: CampaignRow): Promise<GenerationContext> {
+/**
+ * The same grounding again, from the snapshot generation saved. Read for one
+ * post (`post`), it also offers that post's own illustration as a photo.
+ */
+export async function savedContext(db: ServiceClient, campaign: CampaignRow, options: { post?: string } = {}): Promise<GenerationContext> {
   const snapshot = campaign.context as Partial<ContextSnapshot> | null;
   const factIds = snapshot?.factIds ?? [];
   const chunkIds = snapshot?.chunkIds ?? [];
   const awaited = snapshot?.awaiting ?? {};
   // Facts that waited for a person when the posts were written count once they may be used.
   const usableIds = [...new Set([...factIds, ...Object.values(awaited).flat()])];
-  const [facts, manual, chunks, around, resolved] = await Promise.all([
+  const [facts, manual, chunks, around, resolved, excluded] = await Promise.all([
     usableIds.length
       ? db
           .from("facts")
@@ -247,7 +380,7 @@ export async function savedContext(db: ServiceClient, campaign: CampaignRow): Pr
     chunkIds.length
       ? db.from("source_chunks").select("id, source_id, page, content").in("id", chunkIds).eq("quarantined", false)
       : Promise.resolve({ data: [], error: null }),
-    surroundings(db, campaign),
+    surroundings(db, campaign, options.post),
     db
       .from("flags")
       .select("field, resolution_value, post_variants(language)")
@@ -255,6 +388,7 @@ export async function savedContext(db: ServiceClient, campaign: CampaignRow): Pr
       .eq("kind", "missing_fact")
       .eq("status", "resolved")
       .not("resolution_value", "is", null),
+    excludedFacts(db, campaign),
   ]);
   if (facts.error || manual.error || chunks.error || resolved.error) throw new Error("Could not read the campaign's grounding");
   const supplied = new Map<string, { field: ChecklistField; language: string; value: string }>();
@@ -265,9 +399,17 @@ export async function savedContext(db: ServiceClient, campaign: CampaignRow): Pr
   }
   const byId = new Map<string, ContextFact>();
   for (const row of [...(facts.data ?? []), ...(manual.data ?? [])]) byId.set(row.id, toFact(row as FactRow));
-  const contextFacts = [...byId.values()];
-  // Required details are worked out again, so a confirmed one is no longer missing.
-  const missing = missingFields(campaign.objective, campaign.desired_action, contextFacts, campaign.target_url);
+  const contextFacts = [...byId.values()].filter((fact) => !isExcluded(campaign, fact));
+  // Required details are worked out again, so a confirmed one is no longer
+  // missing; one only a left-out fact would give never is.
+  const missing = missingFields(
+    campaign.objective,
+    campaign.desired_action,
+    contextFacts,
+    campaign.target_url,
+    (campaign.excluded_attributes ?? []) as FactAttributeName[],
+    excluded,
+  );
   const waiting: Partial<Record<ChecklistField, MissingReason>> = {};
   for (const [field, facts] of Object.entries(await awaitingFacts(db, campaign, missing))) {
     waiting[field as ChecklistField] = { reason: "awaiting_confirmation", facts };
@@ -281,6 +423,7 @@ export async function savedContext(db: ServiceClient, campaign: CampaignRow): Pr
   return {
     campaign: campaignOf(campaign),
     facts: contextFacts,
+    excluded,
     chunks: (chunks.data ?? []).map((chunk) => ({ id: chunk.id, sourceId: chunk.source_id, page: chunk.page, content: chunk.content })),
     ...around,
     missing,

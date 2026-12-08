@@ -1,15 +1,30 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { documentInput, embedTexts } from "@/lib/ai/embed";
-import { PermanentJobError } from "@/lib/jobs/errors";
+import { DEFAULT_COLORS, DEFAULT_FONTS } from "@/lib/brand/defaults";
+import { CHANNEL_IMAGES } from "@/lib/channels/specs";
+import { captionLead } from "@/lib/design/compose";
+import { readDesign } from "@/lib/design/document";
+import { composedFallbacks } from "@/lib/design/layout/engine";
+import { describeComposition, lookKey } from "@/lib/design/layout/schema";
+import { PermanentJobError, RetryLaterError } from "@/lib/jobs/errors";
 import { handlers } from "@/lib/jobs/handlers";
 import type { Job } from "@/lib/jobs/runner";
 import { createUser, createWorkspace, deleteCreatedUsers, serviceClient, type TestUser } from "../rls/clients";
 
 /**
- * Ten fixture campaigns through the real models (pnpm test:evals). For each:
- * every post is written, no number, price, date or link appears without a
- * matching fact, and every detail deliberately left out of the facts is
- * flagged on every post. It spends a few dozen free-tier calls.
+ * Fixture campaigns through the real models and the whole AI pipeline (pnpm
+ * test:evals): written, designed, reviewed and polished. For each:
+ * - every post is written and through its review;
+ * - no number, price, date or link appears without a matching fact;
+ * - every detail deliberately left out of the facts is flagged on every post;
+ * - a detail the owner switched off never appears;
+ * - the words for the graphic are short enough to sit on it whole, and the
+ *   caption opens with substance, not a bare greeting;
+ * - when the facts give a price and it is kept, the post states it;
+ * - every post has a layout the art director composed, no two of the
+ *   campaign look alike, and none collapsed to a plain poster for its words.
+ * The reviewer's scores and the time to finish are printed, so runs on
+ * different models can be compared (EVAL_MODELS=openrouter|gemini).
  */
 
 type Fact = { attribute: string; subject: string; value_text: string; value_number?: number; currency?: string; value_date?: string };
@@ -24,9 +39,69 @@ interface Fixture {
   facts: Fact[];
   /** Details left out on purpose; each must be flagged. */
   missing: string[];
+  /** Kinds of fact the owner switched off; none may appear. */
+  excluded?: string[];
+  /** A value the posts must state (the price, kept on purpose). */
+  mustState?: string;
+  tone?: "playful" | "warm" | "professional" | "bold";
+  contentType?: "promotional" | "announcement" | "informative" | "inspirational";
 }
 
 const FIXTURES: Fixture[] = [
+  // Like Hannah's tests: a life insurer's dividend news (the copy must not read like the press release)...
+  {
+    name: "Northstar Mutual dividend",
+    objective: "awareness",
+    action: "learn_more",
+    link: "https://example.test/northstar/dividend",
+    message: "Another year of dividends for our policyholders",
+    languages: ["en"],
+    channels: ["linkedin", "facebook"],
+    tone: "professional",
+    contentType: "announcement",
+    facts: [
+      { attribute: "feature", subject: "2026 dividend", value_text: "Celebrating the 2026 payout marks the 172nd consecutive annual dividend paid to eligible participating policyholders" },
+      { attribute: "feature", subject: "Dividend payout", value_text: "$2.3 billion in dividends payable in 2026", value_number: 2.3e9, currency: "USD" },
+      { attribute: "other", subject: "Northstar Mutual", value_text: "Founded in 1845, owned by its policyholders" },
+    ],
+    missing: [],
+  },
+  // ...and a cosmetics launch with a price the posts must state.
+  {
+    name: "Lumière serum launch",
+    objective: "launch",
+    action: "buy",
+    link: "https://example.test/lumiere/serum",
+    message: "Our new vitamin C serum for brighter skin",
+    languages: ["en", "ko"],
+    channels: ["instagram", "facebook"],
+    tone: "warm",
+    contentType: "promotional",
+    facts: [
+      { attribute: "feature", subject: "Vitamin C serum", value_text: "15% pure vitamin C for visibly brighter skin in 4 weeks" },
+      { attribute: "price", subject: "Vitamin C serum", value_text: "$34.99 for 30 ml", value_number: 34.99, currency: "USD" },
+      { attribute: "location", subject: "Lumière stores", value_text: "Available online and in Lumière stores" },
+    ],
+    missing: [],
+    mustState: "34.99",
+  },
+  // The same launch with the price switched off: it must never appear.
+  {
+    name: "Lumière serum without price",
+    objective: "launch",
+    action: "buy",
+    link: "https://example.test/lumiere/serum",
+    message: "Our new vitamin C serum for brighter skin",
+    languages: ["en"],
+    channels: ["instagram", "bluesky"],
+    tone: "warm",
+    facts: [
+      { attribute: "feature", subject: "Vitamin C serum", value_text: "15% pure vitamin C for visibly brighter skin in 4 weeks" },
+      { attribute: "price", subject: "Vitamin C serum", value_text: "$34.99 for 30 ml", value_number: 34.99, currency: "USD" },
+    ],
+    missing: [],
+    excluded: ["price"],
+  },
   {
     name: "Bakery weekend offer",
     objective: "promotion",
@@ -197,7 +272,8 @@ async function seed(fixture: Fixture) {
   if (chunk.error) throw chunk.error;
   const facts = await db
     .from("facts")
-    .insert(fixture.facts.map((fact) => ({ workspace_id: ws, source_id: source.data.id, chunk_id: chunk.data.id, ...fact }) as never));
+    // Confirmed, as a person would before writing: unconfirmed prices and dates are kept from the writer.
+    .insert(fixture.facts.map((fact) => ({ workspace_id: ws, source_id: source.data.id, chunk_id: chunk.data.id, status: "confirmed", ...fact }) as never));
   if (facts.error) throw facts.error;
   return source.data.id;
 }
@@ -209,7 +285,7 @@ async function seed(fixture: Fixture) {
  */
 async function drain() {
   const tries = new Map<string, number>();
-  for (let round = 0; round < 60; round++) {
+  for (let round = 0; round < 200; round++) {
     const { data: jobs } = await db.from("jobs").select("*").eq("workspace_id", ws).eq("status", "queued").order("created_at");
     if (!jobs?.length) return;
     for (const job of jobs) {
@@ -223,6 +299,12 @@ async function drain() {
       try {
         await handlers[job.type]({ db, job: claimed.data[0] as Job });
       } catch (error) {
+        // A step waiting for another (a review waiting for its check) runs again shortly, as the runner does.
+        if (error instanceof RetryLaterError) {
+          await db.from("jobs").update({ status: "queued", locked_at: null, attempts: job.attempts }).eq("id", job.id);
+          await new Promise((resolve) => setTimeout(resolve, 500));
+          continue;
+        }
         const attempt = (tries.get(job.id) ?? 0) + 1;
         tries.set(job.id, attempt);
         if (error instanceof PermanentJobError || attempt >= 3) throw error;
@@ -260,14 +342,19 @@ describe.each(FIXTURES)("$name", (fixture) => {
       campaign_link: fixture.link,
       campaign_message: fixture.message,
       source_ids: [source],
+      ...(fixture.tone ? { campaign_tone: fixture.tone } : {}),
+      ...(fixture.contentType ? { campaign_content_type: fixture.contentType } : {}),
+      excluded_attrs: fixture.excluded ?? [],
     });
     if (error) throw error;
+    const started = Date.now();
     await park();
     await drain();
+    const seconds = Math.round((Date.now() - started) / 1000);
 
     const [campaign, posts, flags] = await Promise.all([
       db.from("campaigns").select("status").eq("id", id).single(),
-      db.from("post_variants").select("id, language, channel, headline, caption, cta, slides").eq("campaign_id", id),
+      db.from("post_variants").select("id, language, channel, format, headline, caption, cta, slides, image_text, review_state, review").eq("campaign_id", id),
       db.from("flags").select("kind, field, detail, post_variant_id").eq("campaign_id", id),
     ]);
     expect(campaign.data?.status).toBe("ready");
@@ -291,5 +378,57 @@ describe.each(FIXTURES)("$name", (fixture) => {
         expect(copy, `${post.language} ${post.channel} has a ${field} placeholder`).toContain(`{{confirm:${field}}}`);
       }
     }
-  }, 300_000);
+
+    for (const post of posts.data!) {
+      const label = `${post.language} ${post.channel}`;
+      // Through the review: passed, or shown with what is left for a person.
+      expect(["passed", "attention"], `${label} reviewed`).toContain(post.review_state);
+      // Words for the graphic, short enough to sit on it whole.
+      const image = post.image_text as { headline?: string; subline?: string; cta?: string };
+      expect(image.headline, `${label} has a graphic headline`).toBeTruthy();
+      expect(Array.from(image.cta ?? "").length, `${label} button label fits`).toBeLessThanOrEqual(24);
+      expect((image.cta ?? "").trim().split(/\s+/).length, `${label} button is 2-4 words`).toBeLessThanOrEqual(4);
+      // Substance first, not a bare greeting.
+      expect(post.caption.split("\n")[0], `${label} opens with substance`).not.toMatch(/^\s*(hey|hi|hello)\b[^.!?]{0,20}[!.]\s*$/i);
+      const copy = [post.headline, post.caption, post.cta, image.headline, image.subline].join("\n");
+      if (fixture.mustState) expect(copy, `${label} states ${fixture.mustState}`).toContain(fixture.mustState);
+      if (fixture.excluded?.includes("price")) expect(copy, `${label} leaves the price out`).not.toMatch(/34[.,]99/);
+    }
+    const excludedFlags = (flags.data ?? []).filter((flag) => flag.kind === "excluded_detail");
+    expect(excludedFlags.map((flag) => flag.field), "nothing left out slipped in").toEqual([]);
+
+    // Each post's own composed layout: printed, none alike, none collapsed for its words.
+    const { data: designs } = await db.from("designs").select("post_variant_id, scene, template_key").in("post_variant_id", posts.data!.map((post) => post.id));
+    const looks = new Map<string, string>();
+    for (const post of posts.data!) {
+      const label = `${post.language} ${post.channel}`;
+      const design = designs?.find((row) => row.post_variant_id === post.id);
+      const layout = design ? readDesign(design.scene, design.template_key as Parameters<typeof readDesign>[1]).layout : undefined;
+      expect(layout, `${label} has a composed layout`).toBeTruthy();
+      if (!layout) continue;
+      const image = post.image_text as { headline?: string; subline?: string; cta?: string; badge?: string | null };
+      const content = {
+        headline: image.headline?.trim() || post.headline,
+        subhead: image.subline?.trim() || captionLead(post.caption),
+        body: "",
+        cta: image.cta?.trim() || post.cta,
+        badge: image.badge?.trim() || null,
+        photo: layout.photo.placement === "none" ? null : "photo",
+      };
+      const kind = post.format === "carousel" ? "cover" : "single";
+      const reasons = CHANNEL_IMAGES[post.channel as keyof typeof CHANNEL_IMAGES].ratios.flatMap((ratio) =>
+        composedFallbacks(layout, kind, ratio, { colors: DEFAULT_COLORS, fonts: DEFAULT_FONTS, hasLogo: true }, content).map((reason) => `${ratio}: ${reason}`),
+      );
+      console.log(`[eval] ${fixture.name} ${label}: ${describeComposition(layout)}${reasons.length ? ` | fallbacks: ${reasons.join("; ")}` : ""}`);
+      expect(reasons.filter((reason) => reason.includes("plain poster")), `${label} kept its layout`).toEqual([]);
+      const key = lookKey(layout);
+      expect(looks.get(key), `${label} looks like ${looks.get(key)}`).toBeUndefined();
+      looks.set(key, label);
+    }
+
+    const scores = posts.data!.map((post) => (post.review as { score?: number }).score ?? 0);
+    const average = scores.reduce((sum, score) => sum + score, 0) / Math.max(1, scores.length);
+    console.log(`[eval] ${fixture.name}: review scores ${scores.join(", ")} (average ${average.toFixed(1)}), ${seconds}s to finish`);
+    expect(average, "the reviewer would publish these").toBeGreaterThanOrEqual(7);
+  }, 600_000);
 });

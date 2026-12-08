@@ -3,7 +3,8 @@ import { IMAGE_SIZES } from "@/lib/channels/specs";
 import { withScrims, type SampleImage } from "@/lib/design/contrast";
 import { fitText, measureLine, type FitResult, type Measure } from "@/lib/design/fit";
 import { fontStack, fontWeight } from "@/lib/design/fonts";
-import type { Gradient, ImageLayer, Layer, LogoLayer, Ratio, Scene, ShapeLayer, TextLayer } from "@/lib/design/scene";
+import { clipOutline } from "@/lib/design/layout/outline";
+import type { Clip, Gradient, ImageLayer, Layer, LogoLayer, Ratio, Scene, ShapeLayer, TextLayer } from "@/lib/design/scene";
 
 /**
  * Turns a scene into what Konva draws. Text is fitted once, at the export's
@@ -29,8 +30,14 @@ export interface PreparedScene {
   height: number;
   /** The fitted text for each text layer, by layer id. */
   text: Record<string, FitResult>;
-  /** Text layers that did not fit even at their smallest size and were cut short. */
+  /**
+   * Text layers that did not fit even at their smallest size: cut short with
+   * "…", or (a button's label, which is never cut) drawn whole at its floor
+   * size and past its box. Each needs shorter words or a bigger box.
+   */
   truncated: string[];
+  /** Button labels drawn below their minimum size to stay whole (those that did not fit even so are in `truncated` too). */
+  shrunk: string[];
 }
 
 /**
@@ -48,10 +55,36 @@ export function drawnText(layer: TextLayer, language?: string): string {
   }
 }
 
+/** The suffix of a colour wash laid over one image layer (`photo-wash` over `photo`). */
+const WASH = "-wash";
+
+/** The image a wash is laid over, by the wash's id; null for any other layer. */
+export function washedImage(layer: Layer): string | null {
+  return layer.type === "shape" && layer.id.endsWith(WASH) && layer.id.length > WASH.length ? layer.id.slice(0, -WASH.length) : null;
+}
+
+/**
+ * The scene without washes over images that draw nothing (no photo, or one
+ * that did not load), which would otherwise show as a floating tinted box.
+ */
+function withoutStrayWashes(scene: Scene, drawsImage: (layer: ImageLayer) => boolean): Scene {
+  const images = new Map(scene.layers.flatMap((layer) => (layer.type === "image" ? [[layer.id, layer] as const] : [])));
+  const layers = scene.layers.filter((layer) => {
+    const target = washedImage(layer);
+    if (target === null) return true;
+    const image = images.get(target);
+    return image === undefined || drawsImage(image);
+  });
+  return layers.length === scene.layers.length ? scene : { ...scene, layers };
+}
+
 /** Adds contrast scrims and fits every text layer. */
 export function prepareScene(scene: Scene, measure: Measure, sample?: SampleImage): PreparedScene {
   const { width, height } = baseSize(scene.ratio);
-  const withContrast = withScrims(scene, sample);
+  const withContrast = withScrims(
+    withoutStrayWashes(scene, (image) => image.assetId !== null),
+    sample,
+  );
   const text: Record<string, FitResult> = {};
   for (const layer of withContrast.layers) {
     if (layer.type !== "text") continue;
@@ -67,14 +100,27 @@ export function prepareScene(scene: Scene, measure: Measure, sample?: SampleImag
         maxLines: layer.style.maxLines,
         letterSpacing: layer.style.letterSpacing,
         outline: layer.style.outline,
+        // A button's label or a badge (often a price) is never cut short: it shrinks a little further, or takes a second line, and is reported past that.
+        whole: layer.slot === "cta" || layer.slot === "badge",
       },
       measure,
     );
   }
-  const truncated = Object.entries(text)
-    .filter(([, fit]) => fit.truncated)
-    .map(([id]) => id);
-  return { scene: hugText(withContrast, text, measure, width, height), width, height, text, truncated };
+  const fits = Object.entries(text);
+  const truncated = fits.filter(([, fit]) => fit.truncated || fit.overflow).map(([id]) => id);
+  const shrunk = fits.filter(([, fit]) => fit.shrunk).map(([id]) => id);
+  return { scene: hugText(withContrast, text, measure, width, height), width, height, text, truncated, shrunk };
+}
+
+/**
+ * How far below its box's top a text's first line is drawn, in px, by its
+ * vertical alignment. A label too long even at its floor (`overflow`) runs
+ * past its box, so it is centred on the box (or grows upwards from its
+ * bottom) rather than hanging off it. Drawing and scrims both use this.
+ */
+function textOffset(layer: TextLayer, fit: FitResult, boxHeight: number): number {
+  const free = fit.overflow ? boxHeight - fit.height : Math.max(0, boxHeight - fit.height);
+  return layer.style.verticalAlign === "middle" ? free / 2 : layer.style.verticalAlign === "bottom" ? free : 0;
 }
 
 /** How far a scrim reaches past its text, as a fraction of the canvas width. */
@@ -97,8 +143,7 @@ function hugText(scene: Scene, fits: Record<string, FitResult>, measure: Measure
     const boxX = text.x * width;
     const boxW = text.width * width;
     const left = text.style.align === "left" ? boxX : text.style.align === "right" ? boxX + boxW - widest : boxX + (boxW - widest) / 2;
-    const free = Math.max(0, text.height * height - fit.height);
-    const top = text.y * height + (text.style.verticalAlign === "middle" ? free / 2 : text.style.verticalAlign === "bottom" ? free : 0);
+    const top = text.y * height + textOffset(text, fit, text.height * height);
     const pad = SCRIM_PADDING * width;
     const x0 = Math.max(0, left - pad);
     const y0 = Math.max(0, top - pad);
@@ -124,6 +169,7 @@ export type NodeSpec =
   | { kind: "ring"; id: string; attrs: RingAttrs }
   | { kind: "blob"; id: string; attrs: BlobAttrs }
   | { kind: "pattern"; id: string; attrs: PatternAttrs }
+  | { kind: "clipped"; id: string; attrs: ClippedAttrs }
   | { kind: "image"; id: string; attrs: ImageAttrs }
   | { kind: "text"; id: string; attrs: TextAttrs };
 
@@ -195,6 +241,21 @@ interface PatternAttrs extends Box, Paint {
   /** Bars and stripes, each a closed polygon of flat x, y pairs in the box's own pixels. */
   polys: number[][];
   sceneFunc: (context: Konva.Context, shape: Konva.Shape) => void;
+}
+/**
+ * A shape or a photo cut to an outline (see `Clip`): drawn by a custom scene
+ * function, since Konva has no node for these outlines. A photo is drawn
+ * inside the outline, cropped as a covering photo is; a shape fills and
+ * outlines it.
+ */
+interface ClippedAttrs extends Box, Paint {
+  /** The outline as flat x, y pairs in the box's own pixels. */
+  outline: number[];
+  image?: CanvasImageSource;
+  crop?: { x: number; y: number; width: number; height: number };
+  sceneFunc: (context: Konva.Context, shape: Konva.Shape) => void;
+  /** Picks follow the outline, not the picture's pixels. */
+  hitFunc: (context: Konva.Context, shape: Konva.Shape) => void;
 }
 interface ImageAttrs extends Box, Turn {
   image: CanvasImageSource;
@@ -436,10 +497,58 @@ export function drawPattern(context: Konva.Context, shape: Konva.Shape) {
   context.restore();
 }
 
+/** Traces a clipped spec's outline as the current path. */
+function traceOutline(context: Konva.Context, outline: number[]) {
+  context.beginPath();
+  if (outline.length < 6) return;
+  context.moveTo(outline[0] ?? 0, outline[1] ?? 0);
+  for (let i = 2; i + 1 < outline.length; i += 2) context.lineTo(outline[i] ?? 0, outline[i + 1] ?? 0);
+  context.closePath();
+}
+
+/** Draws a clipped spec: the photo inside its outline, or the outline filled and stroked. */
+export function drawClipped(context: Konva.Context, shape: Konva.Shape) {
+  const { width, height, outline, image, crop } = shape.getAttrs() as ClippedAttrs;
+  if (!image) {
+    traceOutline(context, outline);
+    context.fillStrokeShape(shape);
+    return;
+  }
+  context.save();
+  traceOutline(context, outline);
+  context.clip();
+  if (crop) context.drawImage(image, crop.x, crop.y, crop.width, crop.height, 0, 0, width, height);
+  else context.drawImage(image, 0, 0, width, height);
+  context.restore();
+}
+
+/** The hit area of a clipped spec: its outline, filled in the hit colour. */
+export function hitClipped(context: Konva.Context, shape: Konva.Shape) {
+  traceOutline(context, (shape.getAttrs() as ClippedAttrs).outline);
+  context.fillStrokeShape(shape);
+}
+
+function clippedSpec(id: string, clip: Clip, area: Box, rotation: number | undefined, rest: Partial<ClippedAttrs> & Paint): NodeSpec {
+  return {
+    kind: "clipped",
+    id,
+    attrs: {
+      ...rest,
+      ...turned(area, rotation),
+      width: area.width,
+      height: area.height,
+      outline: clipOutline(clip, area.width, area.height),
+      sceneFunc: drawClipped,
+      hitFunc: hitClipped,
+    },
+  };
+}
+
 function shapeSpec(layer: ShapeLayer, area: Box, canvasWidth: number): NodeSpec {
   const { style } = layer;
   const kind = style.kind ?? "rect";
   const rotation = style.rotation || undefined;
+  if (style.clip) return clippedSpec(layer.id, style.clip, area, rotation, paint(layer, area, canvasWidth, { x: 0, y: 0 }));
   // Centred nodes turn about their own position; no key at all when unturned, so Konva sees nothing to validate.
   const centre = { x: area.x + area.width / 2, y: area.y + area.height / 2, ...(rotation ? { rotation } : {}) };
   // Nodes drawn about their centre see the box's corner at minus half its size.
@@ -535,6 +644,9 @@ function imageSpec(layer: ImageLayer | LogoLayer, image: HTMLImageElement | Imag
   const crop = cover && layer.type === "image" ? coverCrop(natural, area, layer.style.focus) : undefined;
   const rotation = layer.type === "image" ? layer.style.rotation || undefined : undefined;
   const radius = layer.type === "image" ? (layer.style.radius ?? 0) : 0;
+  const clip = layer.type === "image" ? layer.style.clip : undefined;
+  // A photo cut to an outline fills its box as a covering photo does, then shows only inside the outline.
+  if (clip) return clippedSpec(layer.id, clip, drawn, rotation, { opacity: 1, image, ...(crop ? { crop } : {}) });
   return {
     kind: "image",
     id: layer.id,
@@ -552,8 +664,7 @@ function imageSpec(layer: ImageLayer | LogoLayer, image: HTMLImageElement | Imag
 
 function textSpec(layer: TextLayer, fit: FitResult, area: Box, canvasWidth: number, language?: string): NodeSpec {
   const { style } = layer;
-  const free = Math.max(0, area.height - fit.height);
-  const offset = style.verticalAlign === "middle" ? free / 2 : style.verticalAlign === "bottom" ? free : 0;
+  const offset = textOffset(layer, fit, area.height);
   const attrs: TextAttrs = {
     ...turned(area, style.rotation || undefined, offset),
     // No height: Konva would drop a last line that rounding puts a hair outside it.
@@ -589,7 +700,9 @@ function textSpec(layer: TextLayer, fit: FitResult, area: Box, canvasWidth: numb
 
 /** What to draw, bottom first: the background, then each layer that has something to show. */
 export function nodeSpecs(prepared: PreparedScene, images: SceneImages): NodeSpec[] {
-  const { scene, width, height } = prepared;
+  const { width, height } = prepared;
+  // An image whose asset is unknown or not loaded draws nothing, and neither does its wash.
+  const scene = withoutStrayWashes(prepared.scene, (image) => image.assetId !== null && images.photos[image.assetId] !== undefined);
   const specs: NodeSpec[] = [
     // Not a layer id a template can use (those have no underscore), so it never clashes.
     { kind: "rect", id: CANVAS_ID, attrs: { x: 0, y: 0, width, height, fill: scene.background, cornerRadius: 0, opacity: 1 } },

@@ -1,0 +1,1108 @@
+import { createHash } from "node:crypto";
+import { z } from "zod";
+import { makeIllustration } from "@/lib/ai/brand";
+import { polishPost } from "@/lib/ai/campaign";
+import type { Media } from "@/lib/ai/models";
+import { directArt, mockDesign, mockReview, passes, reviewPost, sanitizeDesign, type DesignBrief, type ReviewInput } from "@/lib/ai/pipeline";
+import { configuredChain, type RouterDeps } from "@/lib/ai/router";
+import type { FixKind, PostDraft, ReviewIssue, ReviewVerdict } from "@/lib/ai/schemas";
+import { effectiveLook, type EffectiveLook } from "@/lib/brand/look";
+import { savedContext, type CampaignRow } from "@/lib/campaigns/context";
+import { TEMPLATE_KEYS, type TemplateKey } from "@/lib/campaigns/model";
+import { limits } from "@/lib/config";
+import type { ServiceClient } from "@/lib/db/service";
+import type { Database, Json } from "@/lib/db/types";
+import { artLook, designFingerprint, logoShows } from "@/lib/design/art";
+import { captionLead } from "@/lib/design/compose";
+import { composedFallbacks } from "@/lib/design/layout/engine";
+import type { TemplateLook } from "@/lib/design/template-kit";
+import { CHANNEL_IMAGES } from "@/lib/channels/specs";
+import { ACCENT_ROLES, COLOR_MODES, DECOR_STYLES, FONT_PAIRING_KEYS, type ArtDirection } from "@/lib/design/art-schema";
+import { pickBadge } from "@/lib/design/badge";
+import { readDesign, type DesignDoc } from "@/lib/design/document";
+import { compositionKey, describeComposition, lookKey, lookOfKey, type Composition } from "@/lib/design/layout/schema";
+import { env } from "@/lib/env";
+import { imageDimensions } from "@/lib/ingest/image";
+import { RetryLaterError } from "@/lib/jobs/errors";
+import { checkedAltText, copyFields, typedText } from "@/lib/jobs/handlers/copy";
+import { fitLayout, layoutKey, makeLayoutUnique, type LayoutMaterial } from "@/lib/jobs/handlers/layouts";
+import type { JobContext } from "@/lib/jobs/runner";
+
+/**
+ * The AI pipeline's jobs, per post:
+ *
+ *   design_post → (the open page draws previews) → review_post → polish_post → …
+ *
+ * A post is designed by the art director, drawn by the campaign page at review
+ * size, and reviewed (copy and graphic together). A post that does not pass is
+ * polished (its words by the writer, its design by the art director) and
+ * reviewed again, at most limits.review.maxRounds times; then it is shown with
+ * what is left for a person. The campaign's stage follows its posts.
+ *
+ * Every step moves the post from the state it found it in, and only if the
+ * post is still there (compare and set), so a step running twice, or beside
+ * a person's change, never undoes the other. A step run again after it moved
+ * the post on (it failed afterwards, say) finishes what it had left: queuing
+ * the next step, or finishing the campaign.
+ */
+
+type PostRow = Database["public"]["Tables"]["post_variants"]["Row"];
+export type ReviewState = "designing" | "awaiting_preview" | "reviewing" | "fixing" | "passed" | "attention";
+
+const PostPayload = z.object({ post_id: z.uuid(), campaign_id: z.uuid() });
+const ReviewPayload = PostPayload.extend({
+  preview: z.uuid().optional(),
+  ratios: z.array(z.string()).max(40).optional(),
+  /** When the review began waiting for the post's check (kept across its retries). */
+  waiting_since: z.iso.datetime().optional(),
+});
+
+/** Lets tests supply language models; the job runner uses the defaults. */
+let testDeps: Omit<RouterDeps, "db"> = {};
+export function setPipelineDepsForTests(deps: Omit<RouterDeps, "db">) {
+  testDeps = deps;
+}
+
+async function loadCampaign(db: ServiceClient, workspaceId: string, id: string): Promise<CampaignRow | null> {
+  const { data, error } = await db.from("campaigns").select("*").eq("id", id).eq("workspace_id", workspaceId).maybeSingle();
+  if (error) throw new Error(`Could not load the campaign: ${error.message}`);
+  return data;
+}
+
+async function loadPost(db: ServiceClient, workspaceId: string, id: string): Promise<PostRow | null> {
+  const { data, error } = await db.from("post_variants").select("*").eq("id", id).eq("workspace_id", workspaceId).maybeSingle();
+  if (error) throw new Error(`Could not load the post: ${error.message}`);
+  return data;
+}
+
+async function enqueue(db: ServiceClient, workspaceId: string, job: Database["public"]["Enums"]["job_type"], payload: NonNullable<Json>, key: string) {
+  const { error } = await db.rpc("enqueue_job", { ws: workspaceId, job, job_payload: payload, key });
+  if (error) throw new Error(`Could not queue ${job}: ${error.message}`);
+}
+
+type PostUpdate = Database["public"]["Tables"]["post_variants"]["Update"];
+
+/**
+ * Moves a post on from `from`, only if it is still there. Returns whether it
+ * moved; a failed write throws, so the job is tried again.
+ */
+async function transition(db: ServiceClient, row: PostRow, from: ReviewState, fields: PostUpdate): Promise<boolean> {
+  const { data, error } = await db.from("post_variants").update(fields).eq("id", row.id).eq("review_state", from).select("id");
+  if (error) throw new Error(`Could not move the post on from ${from}: ${error.message}`);
+  return data.length > 0;
+}
+
+/** The post as the writers see it. */
+export function draftOf(row: PostRow): PostDraft {
+  const concept = row.concept as PostDraft["concept"] | undefined;
+  const imageText = row.image_text as PostDraft["imageText"] | undefined;
+  return {
+    channel: row.channel,
+    language: row.language,
+    format: row.format,
+    headline: row.headline,
+    caption: row.caption,
+    cta: row.cta,
+    link: row.link,
+    hashtags: row.hashtags,
+    slides: Array.isArray(row.slides) && row.slides.length ? (row.slides as PostDraft["slides"]) : undefined,
+    claims: (row.claims as PostDraft["claims"]) ?? [],
+    templateKey: row.template_key ?? "announcement",
+    assetId: row.asset_id,
+    ...(concept && Object.keys(concept).length ? { concept } : {}),
+    ...(imageText && Object.keys(imageText).length ? { imageText } : {}),
+  };
+}
+
+/** Whether a post's review is settled: shown to people, passed or not. */
+export const settled = (state: string) => state === "passed" || state === "attention";
+
+/** Whether the post may still change: not yet submitted for review, or sent back. */
+const editable = (row: PostRow) => row.status === "draft" || row.status === "changes_requested";
+
+const previewsSkipped = () => env().REVIEW_PREVIEWS === "skip";
+
+/**
+ * Whether no model is set up for a task at all (a deployment without that
+ * chain), as against every model being busy for now. Such a post is designed
+ * or reviewed by the offline stand-in rather than waiting for hours.
+ */
+function unconfigured(task: "design_post" | "review_post", media: Media): boolean {
+  if (env().AI_MOCK || Object.keys(testDeps).length > 0) return false;
+  return configuredChain(task, media).length === 0;
+}
+
+/**
+ * A model answered: the post's waiting note goes (unless a rewrite of it is
+ * what waits), and a campaign shown as waiting for AI is shown as being
+ * generated again once nothing in it waits any more: no other post's step,
+ * and no language still to be written. It finishes either way
+ * (finishCampaign); this only takes the alert away.
+ */
+export async function resume(db: ServiceClient, campaign: CampaignRow, row: PostRow) {
+  if (row.waiting_for_model) {
+    await db.from("post_variants").update({ waiting_for_model: false }).eq("id", row.id).eq("busy", false);
+  }
+  if (campaign.status !== "needs_model") return;
+  const [posts, writing] = await Promise.all([
+    db.from("post_variants").select("id", { count: "exact", head: true }).eq("campaign_id", campaign.id).eq("waiting_for_model", true),
+    db
+      .from("jobs")
+      .select("id", { count: "exact", head: true })
+      .eq("workspace_id", campaign.workspace_id)
+      .in("type", ["generate_campaign", "transcreate_campaign"])
+      .eq("status", "queued")
+      .eq("payload->>campaign_id", campaign.id),
+  ]);
+  if (posts.error || writing.error) throw new Error(`Could not read what the campaign waits for: ${(posts.error ?? writing.error)!.message}`);
+  if ((posts.count ?? 0) > 0 || (writing.count ?? 0) > 0) return;
+  const { error } = await db
+    .from("campaigns")
+    .update({ status: "generating", error_code: null, error_params: {} })
+    .eq("id", campaign.id)
+    .eq("status", "needs_model");
+  if (error) throw new Error(`Could not resume the campaign: ${error.message}`);
+  campaign.status = "generating";
+}
+
+/**
+ * The campaign's stage, from its posts: writing until every language has its
+ * posts, then the earliest stage any post is in, then ready.
+ */
+export async function refreshStage(db: ServiceClient, campaign: CampaignRow) {
+  const { data: posts, error } = await db.from("post_variants").select("language, review_state").eq("campaign_id", campaign.id);
+  if (error) throw new Error(`Could not read posts: ${error.message}`);
+  const written = campaign.languages.every(
+    (language) => posts.filter((post) => post.language === language).length === campaign.channels.length,
+  );
+  const has = (state: ReviewState) => posts.some((post) => post.review_state === state);
+  const stage = !written
+    ? "writing"
+    : has("designing")
+      ? "designing"
+      : has("awaiting_preview") || has("reviewing")
+        ? "reviewing"
+        : has("fixing")
+          ? "polishing"
+          : "ready";
+  if (stage !== campaign.stage) {
+    await db.from("campaigns").update({ stage }).eq("id", campaign.id);
+    campaign.stage = stage;
+  }
+}
+
+/**
+ * Shows a post the pipeline cannot go on with (it was submitted meanwhile,
+ * or its check never finished), as it is, for a person to look at, so the
+ * campaign can still finish.
+ */
+async function showAsIs(db: ServiceClient, campaign: CampaignRow, row: PostRow, from: ReviewState) {
+  const moved = await transition(db, row, from, {
+    review_state: "attention",
+    revealed_at: new Date().toISOString(),
+    preview_token: null,
+    preview_claimed_until: null,
+  });
+  if (moved && !row.checked_at && !row.busy) {
+    await enqueue(db, row.workspace_id, "check_post", { post_id: row.id, campaign_id: row.campaign_id }, `check_post:${row.id}`);
+  }
+  await refreshStage(db, campaign);
+  await finishCampaign(db, campaign);
+}
+
+/** The brand look, and whether a logo is ready to draw. */
+async function lookFor(db: ServiceClient, workspaceId: string): Promise<{ look: EffectiveLook; hasLogo: boolean }> {
+  const [look, kit] = await Promise.all([
+    effectiveLook(db, workspaceId),
+    db.from("brand_kits").select("logo_source_id").eq("workspace_id", workspaceId).maybeSingle(),
+  ]);
+  const logo = kit.data?.logo_source_id;
+  if (!logo) return { look, hasLogo: false };
+  const asset = await db.from("assets").select("id").eq("source_id", logo).eq("kind", "image").limit(1);
+  return { look, hasLogo: (asset.data?.length ?? 0) > 0 };
+}
+
+/**
+ * A design in words, for the art director's list of designs to differ from
+ * and for the reviewer: the composed layout when there is one (what the post
+ * looks like), then the art direction's colours, fonts and touches.
+ */
+export function describeDesign(template: string, art: ArtDirection | undefined, layout?: Composition): string {
+  const shape = layout ? `layout: ${describeComposition(layout)}` : `template ${template}`;
+  if (!art) return shape;
+  return [
+    shape,
+    `mode ${art.mode}`,
+    `accent ${art.accent}`,
+    `fonts ${art.fonts}`,
+    `decor ${art.decor}`,
+    art.mirror ? "mirrored" : null,
+    `photo ${art.photo}`,
+    `logo ${art.logo}`,
+    art.background ? "generated background" : null,
+    art.extras.length ? `extras ${art.extras.map((extra) => extra.kind).join("/")}` : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+type DesignRow = Pick<Database["public"]["Tables"]["designs"]["Row"], "post_variant_id" | "template_key" | "scene" | "fingerprint">;
+
+const docOf = (design: Pick<DesignRow, "scene" | "template_key">) => readDesign(design.scene, design.template_key as TemplateKey);
+const describedRow = (design: DesignRow) => {
+  const doc = docOf(design);
+  return describeDesign(design.template_key, doc.art, doc.layout);
+};
+
+/** How many designs the art director is shown to differ from: the campaign's first, then the workspace's latest. */
+const DESCRIBED = 14;
+
+/**
+ * Designs to differ from: the campaign's other posts and the workspace's
+ * latest ones. Layout keys are kept apart: no other post of the campaign may
+ * share this post's (each holds its key in post_variants.layout_key, which
+ * the database keeps unique), and the workspace's recent ones are avoided
+ * when a free one is left.
+ */
+async function designsToAvoid(
+  db: ServiceClient,
+  row: PostRow,
+): Promise<{
+  described: string[];
+  compositions: string[];
+  fingerprints: Set<string>;
+  campaignKeys: Set<string>;
+  recentKeys: Set<string>;
+  siblings: number;
+}> {
+  const [siblings, latest] = await Promise.all([
+    db.from("post_variants").select("id, layout_key").eq("campaign_id", row.campaign_id).neq("id", row.id),
+    db
+      .from("designs")
+      .select("post_variant_id, template_key, scene, fingerprint")
+      .eq("workspace_id", row.workspace_id)
+      .neq("post_variant_id", row.id)
+      .order("updated_at", { ascending: false })
+      .limit(60),
+  ]);
+  if (siblings.error) throw new Error(`Could not read the campaign's posts: ${siblings.error.message}`);
+  if (latest.error) throw new Error(`Could not read designs: ${latest.error.message}`);
+  const siblingIds = new Set(siblings.data.map((sibling) => sibling.id));
+  const ofSiblings = siblingIds.size
+    ? await db.from("designs").select("post_variant_id, template_key, scene, fingerprint").in("post_variant_id", [...siblingIds])
+    : { data: [] as DesignRow[], error: null };
+  if (ofSiblings.error) throw new Error(`Could not read the campaign's designs: ${ofSiblings.error.message}`);
+  const recent = latest.data.filter((design) => !siblingIds.has(design.post_variant_id));
+  const keysOf = (designs: DesignRow[]) => designs.flatMap((design) => {
+    const layout = docOf(design).layout;
+    return layout ? [layoutKey(layout)] : [];
+  });
+  return {
+    // Only designs the art director made: a post not designed yet shows its starting template, which says nothing.
+    described: [...ofSiblings.data, ...recent]
+      .filter((design) => design.fingerprint !== null || docOf(design).layout)
+      .slice(0, DESCRIBED)
+      .map(describedRow),
+    // Their compositionKeys, for the offline art director to pass over.
+    compositions: [...ofSiblings.data, ...recent].flatMap((design) => {
+      const layout = docOf(design).layout;
+      return layout ? [compositionKey(layout)] : [];
+    }),
+    fingerprints: new Set([...ofSiblings.data, ...recent].flatMap((design) => (design.fingerprint ? [design.fingerprint] : []))),
+    // The looks siblings claimed, and what their stored designs draw (a person may have changed them since).
+    campaignKeys: new Set([
+      ...siblings.data.flatMap((sibling) => (sibling.layout_key ? [lookOfKey(sibling.layout_key) ?? sibling.layout_key] : [])),
+      ...ofSiblings.data.flatMap((design) => {
+        const layout = docOf(design).layout;
+        return layout ? [lookKey(layout)] : [];
+      }),
+    ]),
+    recentKeys: new Set(keysOf(recent)),
+    siblings: siblingIds.size,
+  };
+}
+
+/**
+ * The fingerprint of what a design draws: a photo treatment with no photo,
+ * or a logo place with no logo, draws nothing different, so it does not make
+ * a design its own. A composed layout is drawn instead of the template, so
+ * its key takes the template's place: 16 hex characters of the art and 16 of
+ * the layout.
+ */
+function drawnFingerprint(template: TemplateKey, art: ArtDirection, drawn: { photo: boolean; logo: boolean }, layout?: Composition): string {
+  const look = designFingerprint(layout ? "composed" : template, { ...art, photo: drawn.photo ? art.photo : "natural", logo: drawn.logo ? art.logo : "auto" });
+  return layout ? `${look}${createHash("sha256").update(compositionKey(layout)).digest("hex").slice(0, 16)}` : look;
+}
+
+/**
+ * Changes a design that repeats one already made just enough to make it its
+ * own: mirrored, then another colour mode, accent, font pairing and
+ * decoration in turn, which gives hundreds of variants of one choice.
+ * `unique` is false only when every variant is taken. A composed layout
+ * (made unique on its own, see layouts.ts) is part of what is compared.
+ */
+export function makeUnique(
+  template: TemplateKey,
+  art: ArtDirection,
+  taken: Set<string>,
+  drawn: { photo: boolean; logo: boolean } = { photo: true, logo: true },
+  /** Whether a variant may be drawn as chosen (its page shows the logo); variants that may not are skipped. */
+  allowed: (art: ArtDirection) => boolean = () => true,
+  layout?: Composition,
+): { art: ArtDirection; fingerprint: string; unique: boolean } {
+  const fingerprint = drawnFingerprint(template, art, drawn, layout);
+  if (!taken.has(fingerprint)) return { art, fingerprint, unique: true };
+  const decors = DECOR_STYLES.filter((style) => style !== "none");
+  const turn = <T>(list: readonly T[], from: T, by: number): T => (by === 0 ? from : list[(Math.max(0, list.indexOf(from)) + by) % list.length]!);
+  // Mirror changes most cheaply, colour mode next, then accent, fonts and decoration.
+  const sizes = [2, COLOR_MODES.length, ACCENT_ROLES.length, FONT_PAIRING_KEYS.length, decors.length];
+  const total = sizes.reduce((product, size) => product * size, 1);
+  for (let n = 1; n < total; n++) {
+    let rest = n;
+    const step = sizes.map((size) => {
+      const digit = rest % size;
+      rest = Math.floor(rest / size);
+      return digit;
+    });
+    const candidate: ArtDirection = {
+      ...art,
+      seed: (art.seed + 97 * n) % 10_000,
+      mirror: step[0] === 1 ? !art.mirror : art.mirror,
+      mode: turn(COLOR_MODES, art.mode, step[1]!),
+      accent: turn(ACCENT_ROLES, art.accent, step[2]!),
+      fonts: turn(FONT_PAIRING_KEYS, art.fonts, step[3]!),
+      decor: turn(decors, art.decor, step[4]!),
+    };
+    if (!allowed(candidate)) continue;
+    const next = drawnFingerprint(template, candidate, drawn, layout);
+    if (!taken.has(next)) return { art: candidate, fingerprint: next, unique: true };
+  }
+  return { art, fingerprint, unique: false };
+}
+
+/**
+ * How many times a post tries for a free layout when its siblings keep taking
+ * the one it found. Each lost try means a sibling took a layout, so a post
+ * tries at least once more than it has siblings.
+ */
+const CLAIM_TRIES = 12;
+
+/** The layout keys the campaign's other posts hold now. */
+async function heldKeys(db: ServiceClient, row: PostRow): Promise<string[]> {
+  const { data, error } = await db.from("post_variants").select("layout_key").eq("campaign_id", row.campaign_id).neq("id", row.id).not("layout_key", "is", null);
+  if (error) throw new Error(`Could not read the campaign's layouts: ${error.message}`);
+  return data.flatMap((sibling) => (sibling.layout_key ? [lookOfKey(sibling.layout_key) ?? sibling.layout_key] : []));
+}
+
+/** Frame kinds (single, or a carousel's cover) and sizes a post is drawn at, for the fit check. */
+function fitsWords(row: PostRow, photo: string | null, look: TemplateLook): (layout: Composition) => boolean {
+  const image = (row.image_text ?? {}) as { headline?: string; subline?: string; cta?: string; badge?: string | null };
+  const content = {
+    headline: image.headline?.trim() || row.headline,
+    subhead: image.subline?.trim() || captionLead(row.caption),
+    body: "",
+    cta: image.cta?.trim() || row.cta,
+    badge: image.badge?.trim() || null,
+    photo,
+  };
+  const kind = row.format === "carousel" ? "cover" : "single";
+  const ratios = CHANNEL_IMAGES[row.channel].ratios;
+  // The words collapsing to a plain poster, or to the smallest type, is a layout that does not suit them.
+  return (layout) =>
+    ratios.every((ratio) =>
+      composedFallbacks(layout, kind, ratio, look, content).every((reason) => !reason.includes("plain poster") && !reason.includes("words level 2")),
+    );
+}
+
+/**
+ * Takes a layout no other post of the campaign has: the first free variant
+ * (layouts.ts), held in post_variants.layout_key. Siblings are designed side
+ * by side, so two can find the same free variant at once: the database's
+ * unique index lets only one hold it, and the other reads what its siblings
+ * hold now and moves on to the next.
+ */
+async function claimLayout(
+  db: ServiceClient,
+  row: PostRow,
+  layout: Composition,
+  material: LayoutMaterial,
+  avoid: { campaignKeys: Set<string>; recentKeys: Set<string>; siblings: number },
+  fits?: (layout: Composition) => boolean,
+): Promise<Composition> {
+  const campaign = new Set(avoid.campaignKeys);
+  // Each retry walks the same variants again: their fit is worked out once.
+  const known = new Map<string, boolean>();
+  const fitsOnce =
+    fits &&
+    ((variant: Composition) => {
+      const key = JSON.stringify(variant);
+      let ok = known.get(key);
+      if (ok === undefined) known.set(key, (ok = fits(variant)));
+      return ok;
+    });
+  for (let attempt = 0; attempt < Math.max(CLAIM_TRIES, avoid.siblings + 1); attempt++) {
+    const pick = makeLayoutUnique(layout, material, { campaign, recent: avoid.recentKeys }, fitsOnce);
+    if (!pick.unique) break;
+    const claimed = await db.from("post_variants").update({ layout_key: pick.key }).eq("id", row.id);
+    if (!claimed.error) return pick.layout;
+    if (claimed.error.code !== "23505") throw new Error(`Could not keep the post's layout: ${claimed.error.message}`);
+    campaign.add(pick.key);
+    for (const key of await heldKeys(db, row)) campaign.add(key);
+  }
+  // Every variant looked at is taken (or kept being taken): drawn as composed, without a claim.
+  console.warn(`Layout for post ${row.id} repeats another of its campaign's`);
+  const cleared = await db.from("post_variants").update({ layout_key: null }).eq("id", row.id);
+  if (cleared.error) throw new Error(`Could not clear the post's layout: ${cleared.error.message}`);
+  return fitLayout(layout, material);
+}
+
+/** The post goes to review: drawn by the open page first, unless previews are skipped. */
+async function toReview(db: ServiceClient, row: PostRow, from: ReviewState) {
+  const fields: PostUpdate = { preview_token: null, preview_claimed_until: null };
+  if (previewsSkipped()) {
+    if (await transition(db, row, from, { ...fields, review_state: "reviewing" })) await queueReview(db, row);
+    return;
+  }
+  await transition(db, row, from, { ...fields, review_state: "awaiting_preview" });
+}
+
+/** How long a post waits for an open page to draw it before it is reviewed from its words and design alone. */
+export const UNDRAWN_AFTER_MS = 20 * 60_000;
+
+/**
+ * Posts nobody has drawn for a while (the campaign page was closed) are
+ * reviewed without images, so a campaign still finishes: the reviewer reads
+ * the copy and the design description, and the rule checks run as always.
+ * Returns how many were sent on.
+ */
+export async function reviewUndrawnPosts(db: ServiceClient, olderThanMs = UNDRAWN_AFTER_MS): Promise<number> {
+  const before = new Date(Date.now() - olderThanMs).toISOString();
+  const now = new Date().toISOString();
+  const { data, error } = await db
+    .from("post_variants")
+    .select("*")
+    .eq("review_state", "awaiting_preview")
+    .lt("updated_at", before)
+    .or(`preview_claimed_until.is.null,preview_claimed_until.lt.${now}`)
+    .limit(50);
+  if (error) throw new Error(`Could not read posts waiting to be drawn: ${error.message}`);
+  let moved = 0;
+  for (const row of data) {
+    if (await transition(db, row, "awaiting_preview", { review_state: "reviewing", preview_token: null, preview_claimed_until: null })) {
+      await queueReview(db, row);
+      moved++;
+    }
+  }
+  return moved;
+}
+
+const queueReview = (db: ServiceClient, row: PostRow) =>
+  enqueue(db, row.workspace_id, "review_post", { post_id: row.id, campaign_id: row.campaign_id }, `review_post:${row.id}`);
+const queuePolish = (db: ServiceClient, row: PostRow) =>
+  enqueue(db, row.workspace_id, "polish_post", { post_id: row.id, campaign_id: row.campaign_id }, `polish_post:${row.id}`);
+
+/** Whether a post has an offer to show (the badge slot): written for the graphic, or backed by a cited fact. */
+async function hasOffer(db: ServiceClient, row: PostRow, post: PostDraft): Promise<boolean> {
+  if (post.imageText?.badge?.trim()) return true;
+  const claims = post.claims.flatMap((claim) => (claim.factId ? [{ text: claim.text, factId: claim.factId }] : []));
+  if (claims.length === 0) return false;
+  const { data } = await db.from("facts").select("id, attribute, status").in("id", claims.map((claim) => claim.factId));
+  const facts = new Map((data ?? []).map((fact) => [fact.id, { attribute: fact.attribute, status: fact.status }]));
+  return pickBadge(claims, facts, [post.headline, post.caption, post.cta].join("\n")) !== null;
+}
+
+interface Designed {
+  template: TemplateKey;
+  art: ArtDirection;
+  /** The post's photo: an offered one, its own illustration, or none. */
+  photo: string | null;
+  /** The layout the art director composed; absent, the template is drawn. */
+  layout?: Composition;
+}
+
+/**
+ * Saves a design choice: the template, art direction, layout and photo, with
+ * its fingerprint. The layout is made the campaign's only one of its kind
+ * first (claimLayout). Sibling posts are designed side by side, so the art's
+ * repeat check runs once more after saving: a design saved meanwhile with the
+ * same fingerprint has this one changed again.
+ */
+async function saveDesign(db: ServiceClient, row: PostRow, choice: Designed, rationale: string, hasLogo: boolean, look: EffectiveLook) {
+  const stored = await db.from("designs").select("scene, revision").eq("post_variant_id", row.id).maybeSingle();
+  if (stored.error) throw new Error(`Could not read the design: ${stored.error.message}`);
+  const avoid = await designsToAvoid(db, row);
+  const material: LayoutMaterial = { photo: choice.photo !== null, background: choice.art.background !== null };
+  const drawnLook = artLook({ colors: look.colors, fonts: look.fonts, hasLogo, logoTone: look.logoTone }, choice.art);
+  const layout = choice.layout ? await claimLayout(db, row, choice.layout, material, avoid, fitsWords(row, choice.photo, drawnLook)) : undefined;
+  // A photo a typographic layout leaves out is not drawn, so its treatment makes no difference.
+  const photoShown = choice.photo !== null && (!layout || layout.photo.placement !== "none");
+  const drawn = { photo: photoShown || choice.art.background !== null, logo: hasLogo };
+  const allowed = (art: ArtDirection) => logoShows({ colors: look.colors, fonts: look.fonts, hasLogo, logoTone: look.logoTone }, art.mode, art.accent);
+  let unique = makeUnique(choice.template, choice.art, avoid.fingerprints, drawn, allowed, layout);
+  if (!unique.unique) console.warn(`Design for post ${row.id} repeats an earlier one: every variant is taken`);
+  const previous = readDesign(stored.data?.scene, choice.template);
+  let revision = stored.data?.revision ?? 0;
+  const write = async (art: ArtDirection, fingerprint: string, exists: boolean) => {
+    // The photo follows the post (asset_id); the document keeps no photo of its own.
+    // The template stays as the fallback a person can switch to; without a layout it is what is drawn.
+    const doc: DesignDoc = { ...previous, template: choice.template, art, ...(layout ? { layout } : {}) };
+    delete doc.photo;
+    if (!layout) delete doc.layout;
+    revision += 1;
+    const saved = exists
+      ? await db
+          .from("designs")
+          .update({ scene: doc as unknown as NonNullable<Json>, template_key: choice.template, fingerprint, revision, updated_at: new Date().toISOString() })
+          .eq("post_variant_id", row.id)
+      : await db.from("designs").insert({
+          workspace_id: row.workspace_id,
+          post_variant_id: row.id,
+          scene: doc as unknown as NonNullable<Json>,
+          template_key: choice.template,
+          fingerprint,
+        });
+    if (saved.error) throw new Error(`Could not save the design: ${saved.error.message}`);
+  };
+  await write(unique.art, unique.fingerprint, stored.data !== null);
+
+  // Only a design saved in the last few minutes can have raced this one.
+  const again = await db
+    .from("designs")
+    .select("id")
+    .eq("workspace_id", row.workspace_id)
+    .eq("fingerprint", unique.fingerprint)
+    .neq("post_variant_id", row.id)
+    .gte("updated_at", new Date(Date.now() - 10 * 60_000).toISOString())
+    .limit(1);
+  if (again.error) throw new Error(`Could not check the design: ${again.error.message}`);
+  if (again.data.length > 0) {
+    const taken = new Set([...avoid.fingerprints, unique.fingerprint, ...(await designsToAvoid(db, row)).fingerprints]);
+    unique = makeUnique(choice.template, unique.art, taken, drawn, allowed, layout);
+    await write(unique.art, unique.fingerprint, true);
+  }
+
+  const post = await db
+    .from("post_variants")
+    .update({
+      template_key: choice.template,
+      asset_id: choice.photo,
+      // A post drawn from its template holds no layout, so its siblings may use any.
+      ...(layout ? {} : { layout_key: null }),
+      // The graphic changed: the next review describes it.
+      alt_text: null,
+      review: { ...((row.review as Record<string, Json>) ?? {}), design: rationale.slice(0, 400) } as NonNullable<Json>,
+    })
+    .eq("id", row.id);
+  if (post.error) throw new Error(`Could not save the post's design: ${post.error.message}`);
+}
+
+/** Time an illustration needs: an image model's call, with the design still to save after it. */
+const ILLUSTRATION_MS = 40_000;
+/** Kept back from the run's deadline for saving the illustration and the design. */
+const SAVE_MS = 8_000;
+const MAX_ILLUSTRATION_BYTES = 9 * 1024 * 1024;
+
+/**
+ * Makes the illustration the art director asked for and keeps it as the
+ * post's own image: one file per post in the assets bucket, beside the
+ * campaign's generated backgrounds, and an assets row tagged with its post so
+ * it is offered to no other (lib/campaigns/context.ts) and swept once nothing
+ * draws it (unused_backgrounds). Made again, it replaces the file in place.
+ * Returns its id, or null when no image model is set up, it fails, or too
+ * little of the run is left; the post never waits for one.
+ */
+async function illustrate(db: ServiceClient, row: PostRow, prompt: string, look: EffectiveLook, deadline: number | undefined): Promise<string | null> {
+  if (!env().AI_MOCK && configuredChain("generate_illustration", "none").length === 0) return null;
+  if (deadline !== undefined && deadline - Date.now() < ILLUSTRATION_MS) return null;
+  try {
+    const made = await makeIllustration(
+      { workspaceId: row.workspace_id, prompt, colors: look.colors, mood: look.mood },
+      { db, deadline: deadline === undefined ? undefined : deadline - SAVE_MS },
+    );
+    const bytes = made.images[0];
+    if (!bytes || bytes.byteLength === 0 || bytes.byteLength > MAX_ILLUSTRATION_BYTES) return null;
+    const extension = made.mediaType === "image/jpeg" ? "jpg" : made.mediaType === "image/webp" ? "webp" : "png";
+    const path = `${row.workspace_id}/generated/${row.campaign_id}/post-${row.id}.${extension}`;
+    const uploaded = await db.storage.from("assets").upload(path, bytes, { contentType: made.mediaType, upsert: true });
+    if (uploaded.error) throw new Error(`Could not store the illustration: ${uploaded.error.message}`);
+    const size = imageDimensions(bytes);
+    const saved = await db
+      .from("assets")
+      .upsert(
+        {
+          workspace_id: row.workspace_id,
+          source_id: null,
+          bucket: "assets",
+          storage_path: path,
+          kind: "image",
+          mime: made.mediaType,
+          size_bytes: bytes.byteLength,
+          width: size?.width ?? null,
+          height: size?.height ?? null,
+          // Read by the art director when the post is redesigned, so it knows what the picture shows.
+          description: `Illustration made by AI for this post: ${prompt}`.slice(0, 300),
+          tags: { role: "illustration", generated: true, campaign: row.campaign_id, post: row.id },
+        },
+        { onConflict: "bucket,storage_path" },
+      )
+      .select("id")
+      .single();
+    if (saved.error) throw new Error(`Could not save the illustration: ${saved.error.message}`);
+    return saved.data.id;
+  } catch (error) {
+    console.warn(`No illustration for post ${row.id}: ${error instanceof Error ? error.message : String(error)}`);
+    return null;
+  }
+}
+
+/**
+ * The post's photo: the one the art director chose; else, when its layout
+ * has a place for a photo and it asked for an illustration (no offered photo
+ * fits), one made for this post. Without either the layout is drawn as a
+ * typographic poster (saveDesign).
+ */
+async function pictureFor(
+  db: ServiceClient,
+  row: PostRow,
+  choice: Designed & { illustration?: string | null },
+  look: EffectiveLook,
+  deadline: number | undefined,
+): Promise<string | null> {
+  if (choice.photo) return choice.photo;
+  const prompt = choice.illustration?.trim();
+  if (!prompt || !choice.layout || choice.layout.photo.placement === "none") return null;
+  return illustrate(db, row, prompt, look, deadline);
+}
+
+async function designBrief(db: ServiceClient, campaign: CampaignRow, row: PostRow) {
+  const { look, hasLogo } = await lookFor(db, row.workspace_id);
+  const post = draftOf(row);
+  const siblings = await db.from("post_variants").select("id").eq("campaign_id", campaign.id).eq("language", row.language).order("created_at");
+  const index = Math.max(0, (siblings.data ?? []).findIndex((sibling) => sibling.id === row.id));
+  const avoid = await designsToAvoid(db, row);
+  return { look, hasLogo, post, index, avoid: avoid.described, avoidKeys: avoid.compositions, offer: await hasOffer(db, row, post) };
+}
+
+/** The art director's choice, or the offline stand-in's when no design model is set up at all. */
+async function directDesign(db: ServiceClient, brief: DesignBrief, deadline?: number) {
+  if (unconfigured("design_post", "none")) return sanitizeDesign(mockDesign(brief), brief);
+  return directArt(brief, { db, deadline, ...testDeps });
+}
+
+/**
+ * The art director designs one post: template, colours, fonts, decoration,
+ * photo and logo place, different from the brand's other designs.
+ */
+export async function designPostJob({ db, job, deadline }: JobContext) {
+  const { post_id, campaign_id } = PostPayload.parse(job.payload);
+  const [campaign, row] = await Promise.all([loadCampaign(db, job.workspace_id, campaign_id), loadPost(db, job.workspace_id, post_id)]);
+  if (!campaign || !row) return;
+  // Run again after it sent the post to review: the review is queued again.
+  if (row.review_state === "reviewing" && previewsSkipped()) {
+    await queueReview(db, row);
+    return;
+  }
+  if (row.review_state !== "designing") return;
+  if (!editable(row)) {
+    await showAsIs(db, campaign, row, "designing");
+    return;
+  }
+  // Read for this post, so a run again can keep the illustration it made.
+  const context = await savedContext(db, campaign, { post: row.id });
+  const brief = await designBrief(db, campaign, row);
+  const request: DesignBrief = {
+    post: brief.post,
+    index: brief.index,
+    context,
+    look: brief.look,
+    hasLogo: brief.hasLogo,
+    hasOffer: brief.offer,
+    avoid: brief.avoid,
+    avoidKeys: brief.avoidKeys,
+  };
+  const choice = await directDesign(db, request, deadline);
+  await resume(db, campaign, row);
+  const photo = await pictureFor(db, row, choice, brief.look, deadline);
+  await saveDesign(db, row, { ...choice, photo }, choice.rationale, brief.hasLogo, brief.look);
+  await toReview(db, row, "designing");
+  await refreshStage(db, campaign);
+}
+
+/** What the deterministic checks found, as review problems. */
+async function checkFindings(db: ServiceClient, row: PostRow): Promise<ReviewInput["found"]> {
+  const { data, error } = await db.from("flags").select("kind, field, detail").eq("post_variant_id", row.id).eq("status", "open");
+  if (error) throw new Error(`Could not read flags: ${error.message}`);
+  const quoted = (field: string) => (field.length > 120 ? `${field.slice(0, 120)}…` : field);
+  return data.flatMap((flag): ReviewInput["found"] => {
+    switch (flag.kind) {
+      case "unverified_claim":
+        return [{ area: "facts", problem: `It states "${quoted(flag.field)}", which no fact backs. Remove it or use a confirmed value.`, fix: "rewrite_copy" }];
+      case "excluded_detail":
+        return [{ area: "excluded", problem: `It mentions "${quoted(flag.field)}", which the owner chose to leave out. Remove it.`, fix: "rewrite_copy" }];
+      case "over_limit":
+        return [{ area: "copy", problem: `The ${flag.field} is too long for the channel. Shorten it.`, fix: "rewrite_copy" }];
+      case "missing_fact":
+        return [{ area: "facts", problem: `A detail nobody has supplied yet: ${flag.field.replace(/_/g, " ")}.`, fix: "needs_person" }];
+      default:
+        return [];
+    }
+  });
+}
+
+/** The graphic as the open page drew it, from the previews bucket. */
+async function previewImages(db: ServiceClient, row: PostRow, preview: string | undefined) {
+  if (!preview) return { images: [] as ReviewInput["images"], paths: [] as string[] };
+  const folder = `${row.workspace_id}/${row.id}/${preview}`;
+  const listed = await db.storage.from("previews").list(folder, { limit: 20 });
+  if (listed.error) throw new Error(`Could not list the previews: ${listed.error.message}`);
+  const names = (listed.data ?? []).map((file) => file.name).filter((name) => /^\d{1,2}-(1x1|4x5|1\.91x1|9x16)\.jpg$/.test(name)).sort();
+  const images: ReviewInput["images"] = [];
+  for (const name of names.slice(0, 6)) {
+    const file = await db.storage.from("previews").download(`${folder}/${name}`);
+    if (file.error || !file.data) continue;
+    images.push({ ratio: name.replace(/^\d+-/, "").replace(".jpg", "").replace("x", ":"), bytes: new Uint8Array(await file.data.arrayBuffer()) });
+  }
+  return { images, paths: names.map((name) => `${folder}/${name}`) };
+}
+
+/** The campaign's other posts in this language, each with its design, so the reviewer can judge variety. */
+/** The layouts the campaign's other posts in this language were given, so the reviewer sees a repeat. */
+async function siblingLayouts(db: ServiceClient, row: PostRow): Promise<Composition[]> {
+  const { data: posts } = await db
+    .from("post_variants")
+    .select("id")
+    .eq("campaign_id", row.campaign_id)
+    .eq("language", row.language)
+    .neq("id", row.id);
+  if (!posts?.length) return [];
+  const { data: designs } = await db.from("designs").select("scene, template_key").in("post_variant_id", posts.map((post) => post.id));
+  return (designs ?? []).flatMap((design) => {
+    const layout = readDesign(design.scene, design.template_key as TemplateKey).layout;
+    return layout ? [layout] : [];
+  });
+}
+
+async function otherPosts(db: ServiceClient, row: PostRow): Promise<string[]> {
+  const { data } = await db
+    .from("post_variants")
+    .select("id, channel, headline, image_text")
+    .eq("campaign_id", row.campaign_id)
+    .eq("language", row.language)
+    .neq("id", row.id);
+  const posts = data ?? [];
+  const designs = posts.length
+    ? ((await db.from("designs").select("post_variant_id, template_key, scene").in("post_variant_id", posts.map((post) => post.id))).data ?? [])
+    : [];
+  const designOf = new Map(designs.map((design) => [design.post_variant_id, describedRow({ ...design, fingerprint: null })]));
+  return posts.map((post) => {
+    const text = post.image_text as { headline?: string } | null;
+    const design = designOf.get(post.id);
+    return `${post.channel}: ${text?.headline || post.headline}${design ? ` (${design})` : ""}`;
+  });
+}
+
+/** Problems a person has to look at, as flags that hold approval back until resolved. */
+async function flagLeftovers(db: ServiceClient, row: PostRow, issues: ReviewIssue[]) {
+  await db.from("flags").delete().eq("post_variant_id", row.id).eq("kind", "review_issue").eq("status", "open");
+  const major = issues.filter((issue) => issue.severity === "major" && !["facts", "excluded"].includes(issue.area));
+  for (const issue of major.slice(0, 6)) {
+    const { error } = await db.from("flags").insert({
+      workspace_id: row.workspace_id,
+      campaign_id: row.campaign_id,
+      post_variant_id: row.id,
+      kind: "review_issue",
+      field: issue.problem.slice(0, 500),
+      detail: { area: issue.area, fix: issue.fix, instruction: issue.instruction.slice(0, 400) },
+    });
+    if (error) throw new Error(`Could not save a review flag: ${error.message}`);
+  }
+}
+
+/** post_variants.review holds at most 32000 bytes; the record is kept well inside it. */
+const REVIEW_BYTES = 24_000;
+
+/**
+ * The review as stored. Major problems come first, and the least important
+ * are left out when the record would not fit (a long review in Korean, say),
+ * so saving it can never fail for good.
+ */
+export function reviewRecord(
+  verdict: ReviewVerdict,
+  round: number,
+  row: Pick<PostRow, "review">,
+  images: number,
+  by: "model" | "offline" = "model",
+): NonNullable<Json> {
+  const issues = [...verdict.issues].sort((a, b) => (a.severity === b.severity ? 0 : a.severity === "major" ? -1 : 1));
+  const record = (kept: ReviewIssue[]) => ({
+    ...((row.review as Record<string, Json>) ?? {}),
+    score: verdict.score,
+    issues: kept as unknown as Json,
+    summary: verdict.summary.slice(0, 400),
+    round,
+    images,
+    // Whether a model reviewed the post or the offline stand-in did, so the page never calls a rule check an AI review.
+    by,
+    at: new Date().toISOString(),
+  });
+  let kept = issues;
+  while (kept.length > 0 && Buffer.byteLength(JSON.stringify(record(kept))) > REVIEW_BYTES) kept = kept.slice(0, -1);
+  return record(kept);
+}
+
+/** How long a review waits for its post's check (or the automatic shortening) before showing the post as it is. */
+const CHECK_WAIT_LIMIT_MS = 10 * 60_000;
+
+/**
+ * The review waits for the post's check, a little longer each time (a check
+ * takes a second or two; the automatic shortening, a writing call), and gives
+ * up after CHECK_WAIT_LIMIT_MS: the post is then shown for a person to look at.
+ */
+async function waitForCheck(db: ServiceClient, job: JobContext["job"], since: string | undefined, campaign: CampaignRow, row: PostRow) {
+  const began = since ? Date.parse(since) : Date.now();
+  const waited = Date.now() - began;
+  if (waited > CHECK_WAIT_LIMIT_MS) {
+    await showAsIs(db, campaign, row, "reviewing");
+    return;
+  }
+  if (!since) {
+    // Kept on the job, unless the job was asked for again meanwhile (new previews): that run starts afresh.
+    await db
+      .from("jobs")
+      .update({ payload: { ...(job.payload as Record<string, Json>), waiting_since: new Date(began).toISOString() } })
+      .eq("id", job.id)
+      .eq("rerun", false);
+  }
+  throw new RetryLaterError("Waiting for the post's check", Math.min(60, Math.max(3, Math.round(waited / 2000))));
+}
+
+/** The reviewer's verdict, or the offline stand-in's when no review model is set up at all. */
+function review(db: ServiceClient, input: ReviewInput, deadline?: number) {
+  if (unconfigured("review_post", input.images.length ? "image" : "none")) return Promise.resolve(mockReview(input));
+  return reviewPost(input, { db, deadline, ...testDeps });
+}
+
+/**
+ * The reviewer reads the post and its graphic. A post that passes is shown;
+ * one that does not is polished, up to the round limit; after that, or when
+ * only a person can fix it, it is shown with what is left flagged.
+ */
+export async function reviewPostJob({ db, job, deadline }: JobContext) {
+  const payload = ReviewPayload.parse(job.payload);
+  const [campaign, row] = await Promise.all([loadCampaign(db, job.workspace_id, payload.campaign_id), loadPost(db, job.workspace_id, payload.post_id)]);
+  if (!campaign || !row) return;
+  // A failed campaign is started again from the beginning (Retry), which replaces its posts.
+  if (campaign.status === "failed") return;
+  // Run again after it moved the post on: what it left is finished.
+  if (row.review_state === "fixing") {
+    await queuePolish(db, row);
+    return;
+  }
+  if (settled(row.review_state)) {
+    await refreshStage(db, campaign);
+    await finishCampaign(db, campaign);
+    return;
+  }
+  if (row.review_state !== "reviewing") return;
+  if (!editable(row)) {
+    await showAsIs(db, campaign, row, "reviewing");
+    return;
+  }
+  // The deterministic check runs first, so its findings are part of the review.
+  if (!row.checked_at || row.busy) {
+    await waitForCheck(db, job, payload.waiting_since, campaign, row);
+    return;
+  }
+
+  const context = await savedContext(db, campaign);
+  const { look, hasLogo } = await lookFor(db, row.workspace_id);
+  const design = await db.from("designs").select("scene, template_key").eq("post_variant_id", row.id).maybeSingle();
+  if (design.error) throw new Error(`Could not read the design: ${design.error.message}`);
+  const doc = readDesign(design.data?.scene, (design.data?.template_key ?? "announcement") as TemplateKey);
+  const { images, paths } = await previewImages(db, row, payload.preview);
+  const found = await checkFindings(db, row);
+  // Built apart from the call, so the logo flag reaches the reviewer however ReviewInput is typed.
+  const input = {
+    post: draftOf(row),
+    context,
+    look,
+    hasLogo,
+    design: describeDesign(doc.template, doc.art, doc.layout),
+    layout: doc.layout ?? null,
+    otherLayouts: await siblingLayouts(db, row),
+    found,
+    others: await otherPosts(db, row),
+    images,
+  };
+  const verdict = await review(db, input, deadline);
+  await resume(db, campaign, row);
+  // The checks' own problems always count, whatever the reviewer said.
+  const issues: ReviewIssue[] = [
+    ...verdict.issues,
+    ...found
+      .filter((item) => !verdict.issues.some((issue) => issue.problem === item.problem))
+      .map((item) => ({ area: item.area, severity: "major" as const, problem: item.problem, fix: item.fix, instruction: item.problem })),
+  ];
+  const full: ReviewVerdict = { ...verdict, issues };
+  // The description of the graphic is kept only if it says no more than the post does.
+  const altText = checkedAltText(verdict.altText, copyFields(row, typedText(design.data?.scene)), context.excluded, row.language);
+
+  const round = row.review_round;
+  const offline = env().AI_MOCK || unconfigured("review_post", images.length ? "image" : "none");
+  const record = reviewRecord(full, round, row, images.length, offline ? "offline" : "model");
+  const fixable = issues.filter((issue) => issue.fix !== "needs_person");
+  const now = new Date().toISOString();
+  if (passes(full, limits.review.passScore)) {
+    if (await transition(db, row, "reviewing", { review_state: "passed", review: record, alt_text: altText, revealed_at: now })) {
+      await db.from("flags").delete().eq("post_variant_id", row.id).eq("kind", "review_issue").eq("status", "open");
+    }
+  } else if (round < limits.review.maxRounds && fixable.length > 0) {
+    if (await transition(db, row, "reviewing", { review_state: "fixing", review_round: round + 1, review: record, alt_text: altText })) {
+      await queuePolish(db, row);
+    }
+  } else if (await transition(db, row, "reviewing", { review_state: "attention", review: record, alt_text: altText, revealed_at: now })) {
+    await flagLeftovers(db, row, issues);
+  }
+  // Only once the verdict is saved: a review run again still has its images.
+  if (paths.length) await db.storage.from("previews").remove(paths);
+  await refreshStage(db, campaign);
+  await finishCampaign(db, campaign);
+}
+
+const TEXT_FIXES = new Set<FixKind>(["rewrite_copy", "rewrite_image_text"]);
+const DESIGN_FIXES = new Set<FixKind>(["redesign", "swap_photo"]);
+
+/**
+ * Fixes what the review found: the words through the writer, the design
+ * through the art director. Then the post is checked and reviewed again.
+ *
+ * Words and design are fixed in runs of their own (the job queues itself
+ * again for the design), so one run never chains two long AI calls past the
+ * tick's limit. The issues a run fixed leave the stored review, so a run
+ * again does not fix them twice.
+ */
+export async function polishPostJob({ db, job, deadline }: JobContext) {
+  const { post_id, campaign_id } = PostPayload.parse(job.payload);
+  const [campaign, row] = await Promise.all([loadCampaign(db, job.workspace_id, campaign_id), loadPost(db, job.workspace_id, post_id)]);
+  if (!campaign || !row || row.review_state !== "fixing") return;
+  if (!editable(row)) {
+    await showAsIs(db, campaign, row, "fixing");
+    return;
+  }
+  const stored = (row.review as { issues?: unknown }) ?? {};
+  const issues = ((Array.isArray(stored.issues) ? stored.issues : []) as ReviewIssue[]).filter((issue) => issue.fix !== "needs_person");
+  // Read for this post, so a redesign may keep the illustration made for it.
+  const context = await savedContext(db, campaign, { post: row.id });
+  const problems = (kinds: Set<FixKind>) =>
+    issues.filter((issue) => kinds.has(issue.fix)).map((issue) => `${issue.area}: ${issue.problem}${issue.instruction ? ` Fix: ${issue.instruction}` : ""}`);
+  const withoutFixed = (kinds: Set<FixKind>) =>
+    ({
+      ...((row.review as Record<string, Json>) ?? {}),
+      issues: (Array.isArray(stored.issues) ? stored.issues : []).filter((issue) => !kinds.has((issue as ReviewIssue).fix)) as Json,
+    }) as NonNullable<Json>;
+
+  const textProblems = problems(TEXT_FIXES);
+  const designProblems = problems(DESIGN_FIXES);
+  let current = row;
+  if (textProblems.length) {
+    const polished = await polishPost(context, draftOf(row), textProblems, { db, deadline, ...testDeps });
+    await resume(db, campaign, row);
+    const updated = await db
+      .from("post_variants")
+      .update({
+        format: polished.format,
+        headline: polished.headline,
+        caption: polished.caption,
+        cta: polished.cta,
+        link: polished.link,
+        hashtags: polished.hashtags,
+        slides: (polished.slides ?? []) as NonNullable<Json>,
+        claims: polished.claims as NonNullable<Json>,
+        concept: (polished.concept ?? row.concept) as NonNullable<Json>,
+        image_text: (polished.imageText ?? row.image_text) as NonNullable<Json>,
+        alt_text: null,
+        review: withoutFixed(TEXT_FIXES),
+        checked_at: null,
+      })
+      .eq("id", row.id)
+      .eq("review_state", "fixing")
+      .select("*");
+    if (updated.error) throw new Error(`Could not save the polished post: ${updated.error.message}`);
+    if (!updated.data.length) return;
+    current = updated.data[0]!;
+    // The old copy's claim, limit and left-out flags no longer apply; the check finds what is left.
+    await db
+      .from("flags")
+      .delete()
+      .eq("post_variant_id", row.id)
+      .eq("status", "open")
+      .in("kind", ["unverified_claim", "over_limit", "excluded_detail"]);
+    await enqueue(db, row.workspace_id, "check_post", { post_id: row.id, campaign_id: row.campaign_id }, `check_post:${row.id}`);
+    if (designProblems.length) {
+      await queuePolish(db, row);
+      return;
+    }
+  }
+
+  if (designProblems.length) {
+    const design = await db.from("designs").select("scene, template_key").eq("post_variant_id", row.id).maybeSingle();
+    if (design.error) throw new Error(`Could not read the design: ${design.error.message}`);
+    const doc = readDesign(design.data?.scene, (design.data?.template_key ?? "announcement") as TemplateKey);
+    const brief = await designBrief(db, campaign, current);
+    // The layout it is replacing goes with it, so the art director can change what the reviewer named and keep the rest.
+    const previous = {
+      template: (TEMPLATE_KEYS as readonly string[]).includes(doc.template) ? doc.template : "announcement",
+      art: doc.art ?? { mode: "light", accent: "accent", fonts: "brand", decor: "minimal", seed: 0, mirror: false, photo: "natural", logo: "auto", background: null, extras: [] },
+      photo: current.asset_id,
+      ...(doc.layout ? { layout: doc.layout } : {}),
+    } satisfies NonNullable<DesignBrief["redesign"]>["previous"];
+    const choice = await directDesign(db, {
+      post: brief.post,
+      index: brief.index,
+      context,
+      look: brief.look,
+      hasLogo: brief.hasLogo,
+      hasOffer: brief.offer,
+      avoid: brief.avoid,
+      avoidKeys: brief.avoidKeys,
+      redesign: { notes: designProblems, previous },
+    }, deadline);
+    await resume(db, campaign, current);
+    const photo = await pictureFor(db, current, choice, brief.look, deadline);
+    await saveDesign(db, current, { ...choice, photo }, choice.rationale, brief.hasLogo, brief.look);
+  }
+  // A check lost on the way (its queuing failed before a run again) is queued again, so the review is not left waiting.
+  if (!current.checked_at && !current.busy) {
+    await enqueue(db, row.workspace_id, "check_post", { post_id: row.id, campaign_id: row.campaign_id }, `check_post:${row.id}`);
+  }
+  await toReview(db, current, "fixing");
+  await refreshStage(db, campaign);
+}
+
+/**
+ * The campaign is ready once every language has all its posts, each checked,
+ * not being rewritten, and through its review. A campaign still shown as
+ * waiting for AI finishes too: nothing it waited for is left.
+ */
+export async function finishCampaign(db: ServiceClient, campaign: CampaignRow) {
+  if (campaign.status !== "generating" && campaign.status !== "needs_model") return;
+  const { data: posts, error } = await db.from("post_variants").select("language, checked_at, busy, review_state").eq("campaign_id", campaign.id);
+  if (error) throw new Error(`Could not read posts: ${error.message}`);
+  const complete = campaign.languages.every(
+    (language) => posts.filter((post) => post.language === language).length === campaign.channels.length,
+  );
+  if (!complete || posts.some((post) => !post.checked_at || post.busy || !settled(post.review_state))) return;
+  const updated = await db
+    .from("campaigns")
+    .update({ status: "ready", stage: "ready", error_code: null, error_params: {} })
+    .eq("id", campaign.id)
+    .in("status", ["generating", "needs_model"])
+    .select("id");
+  if (updated.error) throw new Error(`Could not finish the campaign: ${updated.error.message}`);
+  if (updated.data.length) {
+    campaign.status = "ready";
+    for (const language of campaign.languages) {
+      await enqueue(db, campaign.workspace_id, "verify_claims", { campaign_id: campaign.id, language }, `verify_claims:${campaign.id}:${language}`);
+    }
+  }
+}

@@ -12,7 +12,13 @@ export async function proxy(request: NextRequest) {
   const dev = process.env.NODE_ENV === "development";
   const nonce = newNonce();
   const https = request.nextUrl.protocol === "https:";
-  const policy = contentSecurityPolicy({ nonce, supabaseUrl: env.NEXT_PUBLIC_SUPABASE_URL, dev, https });
+  const policy = contentSecurityPolicy({
+    nonce,
+    supabaseUrl: env.NEXT_PUBLIC_SUPABASE_URL,
+    dev,
+    https,
+    sentryDsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+  });
   const header = dev ? "Content-Security-Policy-Report-Only" : "Content-Security-Policy";
 
   // Next reads the nonce from the request's CSP header and stamps its own scripts with it.

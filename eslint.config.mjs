@@ -44,6 +44,8 @@ const eslintConfig = defineConfig([
     "test-results/**",
     // Temporary git worktrees used while building.
     ".claude/**",
+    // Local design exports, kept out of git.
+    "live-test-files/**",
   ]),
 ]);
 

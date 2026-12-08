@@ -76,6 +76,7 @@ export function konvaNode(spec: NodeSpec): Konva.Shape {
     case "blob":
       return new Konva.Line({ id: spec.id, ...spec.attrs });
     case "pattern":
+    case "clipped":
       return new Konva.Shape({ id: spec.id, ...spec.attrs });
     case "image":
       return new Konva.Image({ id: spec.id, ...spec.attrs });
@@ -88,6 +89,8 @@ export interface ExportOptions {
   /** JPEG suits every channel (Instagram takes nothing else) and keeps files small. */
   type?: "image/jpeg" | "image/png";
   quality?: number;
+  /** Pixels per scene unit: the export's own by default; a review preview needs only half the size. */
+  pixelRatio?: number;
 }
 
 /** Draws a prepared scene off screen at the channel's pixel size. */
@@ -100,7 +103,7 @@ export async function renderBlob(prepared: PreparedScene, images: SceneImages, o
     for (const spec of nodeSpecs(prepared, images)) layer.add(konvaNode(spec));
     layer.draw();
     return await stage.toBlob({
-      pixelRatio: EXPORT_PIXEL_RATIO,
+      pixelRatio: options.pixelRatio ?? EXPORT_PIXEL_RATIO,
       mimeType: options.type ?? "image/jpeg",
       quality: options.quality ?? 0.9,
     });

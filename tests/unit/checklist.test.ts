@@ -38,6 +38,20 @@ describe("the required-detail checklist", () => {
     expect(missingFields("awareness", "learn_more", facts("price"), null)).toEqual(["link"]);
   });
 
+  it("does not ask for a detail the owner switched off by kind", () => {
+    // Prices off on a promotion with no discount: a {{confirm:price}} would ask for what they switched off.
+    expect(missingFields("promotion", "buy", facts("promo_end_date", "terms"), "https://shop.test", ["price"])).toEqual([]);
+    expect(missingFields("promotion", "learn_more", facts(), "https://example.test", ["price", "discount"])).toEqual(["promo_end_date", "terms"]);
+    expect(missingFields("promotion", "learn_more", facts(), "https://example.test", ["promo_end_date"])).toEqual(["price", "terms"]);
+  });
+
+  it("does not ask for a detail whose only fact the owner switched off", () => {
+    expect(missingFields("promotion", "buy", facts("price", "promo_end_date"), "https://shop.test", [], facts("terms"))).toEqual([]);
+    expect(missingFields("awareness", "book", facts(), null, [], facts("contact"))).toEqual([]);
+    // A fact left out that could not give the detail changes nothing.
+    expect(missingFields("promotion", "buy", facts("price", "promo_end_date"), "https://shop.test", [], facts("feature"))).toEqual(["terms"]);
+  });
+
   it("asks for each detail once when objective and action both need it", () => {
     expect(requirements("event", "visit").map((r) => r.field)).toEqual(["promo_start_date", "location", "hours"]);
   });

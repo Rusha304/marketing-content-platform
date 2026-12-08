@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { TemplateKey } from "@/lib/campaigns/model";
 import { frameKey, textKey, type ColorRef, type DesignDoc, type FrameEdits, type LayerPatch, type TextSlot } from "@/lib/design/document";
+import { Composition } from "@/lib/design/layout/schema";
 import type { Ratio } from "@/lib/design/scene";
 
 /**
@@ -8,11 +9,11 @@ import type { Ratio } from "@/lib/design/scene";
  * (the input is never changed, so undo can keep the old one) that still
  * passes `DesignDoc`. A few return the input itself when there is nothing to
  * do: reordering a layer that cannot move or is not listed, switching to the
- * same template, resetting a frame with no edits, clearing text nobody typed,
- * and a move with a non-finite number. Others always copy, so compare
- * contents, not identity, to tell whether anything changed. Patches and
- * frames left empty are removed, to keep stored documents small. Ids that
- * could not be stored throw a RangeError.
+ * template or layout already drawn, resetting a frame with no edits, clearing
+ * text nobody typed, and a move with a non-finite number. Others always copy,
+ * so compare contents, not identity, to tell whether anything changed.
+ * Patches and frames left empty are removed, to keep stored documents small.
+ * Ids and layouts that could not be stored throw a RangeError.
  */
 
 export interface Geometry {
@@ -141,12 +142,39 @@ export function setPhoto(doc: DesignDoc, photo: string | null | undefined): Desi
   return next;
 }
 
-/** Switches template, keeping typed text and the photo. Frame edits go: the new template's layers differ. */
+/**
+ * Switches to a template, keeping typed text, the photo and the art
+ * direction. A layout the AI composed goes, so the template is what is drawn:
+ * the person's choice wins, even when it is the template the layout was
+ * standing in front of. Frame edits go too: the new layers differ, and a
+ * layer of the same name sits somewhere else.
+ */
 export function setTemplate(doc: DesignDoc, template: TemplateKey): DesignDoc {
-  return doc.template === template ? doc : { ...doc, template, frames: {} };
+  if (doc.template === template && doc.layout === undefined) return doc;
+  const next: DesignDoc = { ...doc, template, frames: {} };
+  delete next.layout;
+  return next;
 }
 
-/** Drops every edit to one frame, back to the template's layout. */
+/** Two layouts that draw the same: same choices, same seed. */
+function sameLayout(a: Composition | undefined, b: Composition): boolean {
+  return a !== undefined && JSON.stringify(Composition.parse(a)) === JSON.stringify(Composition.parse(b));
+}
+
+/**
+ * Draws a layout the AI composed instead of the template, which stays as the
+ * fallback a person can switch back to. Typed text, the photo and the art
+ * direction stay; frame edits go, as with a template, because the composed
+ * layers sit elsewhere. A layout that could not be stored throws a RangeError.
+ */
+export function setLayout(doc: DesignDoc, layout: Composition): DesignDoc {
+  const parsed = Composition.safeParse(layout);
+  if (!parsed.success) throw new RangeError("Not a layout that can be drawn");
+  if (sameLayout(doc.layout, parsed.data)) return doc;
+  return { ...doc, layout: parsed.data, frames: {} };
+}
+
+/** Drops every edit to one frame, back to where the template or composed layout puts each layer. */
 export function resetFrame(doc: DesignDoc, slide: number, ratio: Ratio): DesignDoc {
   checkFrame(slide);
   const key = frameKey(slide, ratio);

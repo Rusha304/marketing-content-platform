@@ -6,6 +6,7 @@ import { z } from "zod";
 import { CONTENT_TYPES, TONES } from "@/lib/analytics/taxonomy";
 import { requireUser } from "@/lib/auth/session";
 import { asFact, formatValue, type TypedValue } from "@/lib/campaigns/format";
+import { FACT_ATTRIBUTES } from "@/lib/ai/schemas";
 import { canonicalLanguage, CHANNELS, DESIRED_ACTIONS, MAX_LANGUAGES, MAX_SOURCES, OBJECTIVES } from "@/lib/campaigns/model";
 import { databaseFailure } from "@/lib/db/errors";
 import { createClient } from "@/lib/db/server";
@@ -52,6 +53,9 @@ const campaignForm = z.object({
   contentType: z.union([z.enum(CONTENT_TYPES), z.literal("")]).transform((value) => value || null),
   tone: z.union([z.enum(TONES), z.literal("")]).transform((value) => value || null),
   recommendation: z.union([z.uuid(), z.literal("")]).transform((value) => value || null),
+  // Facts and kinds of fact the owner chose to leave out of the posts.
+  excludedFacts: z.array(z.uuid()).max(500),
+  excludedAttributes: z.array(z.enum(FACT_ATTRIBUTES)).max(FACT_ATTRIBUTES.length),
 });
 
 /** The chosen languages, the first one first, each a canonical BCP 47 tag; null when any is not one. */
@@ -82,6 +86,8 @@ export async function createCampaign(_previous: CampaignFormState, formData: For
     contentType: formData.get("contentType") ?? "",
     tone: formData.get("tone") ?? "",
     recommendation: formData.get("recommendation") ?? "",
+    excludedFacts: formData.getAll("excludedFacts"),
+    excludedAttributes: formData.getAll("excludedAttributes"),
   });
   if (!parsed.success) {
     return { error: formData.getAll("sources").length > MAX_SOURCES ? "tooManySources" : "invalid" };
@@ -107,11 +113,48 @@ export async function createCampaign(_previous: CampaignFormState, formData: For
     ...(form.contentType ? { campaign_content_type: form.contentType } : {}),
     ...(form.tone ? { campaign_tone: form.tone } : {}),
     ...(form.recommendation ? { recommendation: form.recommendation } : {}),
+    excluded_facts: [...new Set(form.excludedFacts)],
+    excluded_attrs: [...new Set(form.excludedAttributes)],
   });
   if (error) return failure(error);
   kickJobRunner();
   revalidatePath(`/${form.workspace}/campaigns`);
   redirect(`/${form.workspace}/campaigns/${data}`);
+}
+
+const suggestionRequest = z.object({ workspace: workspaceIdSchema, sources: z.array(z.uuid()).min(1).max(MAX_SOURCES) });
+
+/** Asks the AI to suggest the campaign's details from its sources; the form waits for the answer. */
+export async function requestCampaignSuggestion(workspace: string, sources: string[]): Promise<{ id?: string; error?: CampaignFormState["error"] }> {
+  const parsed = suggestionRequest.safeParse({ workspace, sources });
+  if (!parsed.success) return { error: "invalid" };
+  await requireUser(`/${parsed.data.workspace}/campaigns/new`);
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("request_campaign_suggestion", { ws: parsed.data.workspace, source_ids: parsed.data.sources });
+  if (error) return failure(error);
+  kickJobRunner();
+  return { id: data };
+}
+
+export interface SuggestionResult {
+  status: "pending" | "ready" | "failed";
+  name?: string;
+  audience?: string;
+  keyMessage?: string;
+  objective?: string;
+  desiredAction?: string;
+  keyFacts?: string[];
+}
+
+/** The AI's suggestion, once it is ready. */
+export async function readCampaignSuggestion(workspace: string, id: string): Promise<SuggestionResult> {
+  if (!workspaceIdSchema.safeParse(workspace).success || !z.uuid().safeParse(id).success) return { status: "failed" };
+  await requireUser(`/${workspace}/campaigns/new`);
+  const supabase = await createClient();
+  const { data } = await supabase.from("campaign_suggestions").select("status, result").eq("workspace_id", workspace).eq("id", id).maybeSingle();
+  if (!data) return { status: "failed" };
+  if (data.status !== "ready") return { status: data.status as SuggestionResult["status"] };
+  return { status: "ready", ...(data.result as Omit<SuggestionResult, "status">) };
 }
 
 const campaignRef = z.object({ workspace: workspaceIdSchema, campaign: z.uuid() });

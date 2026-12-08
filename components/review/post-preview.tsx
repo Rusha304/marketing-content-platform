@@ -50,8 +50,14 @@ export function PostPreview({
   const current = Math.min(slide, slides - 1);
   const ratio = CHANNEL_IMAGES[post.channel].ratios[0] ?? "1:1";
   const scene = useMemo(() => composeScene(design.doc, inputs, current, ratio), [design.doc, inputs, current, ratio]);
+  // Every image the graphic draws: its photo and any generated background, as
+  // on the campaign page and in the export, so the reviewer approves what goes out.
   const photo = design.doc.photo === undefined ? post.copy.assetId : design.doc.photo;
-  const urls = useMemo(() => (photo && photoUrls[photo] ? { [photo]: photoUrls[photo] } : {}), [photo, photoUrls]);
+  const background = design.doc.art?.background ?? null;
+  const urls = useMemo(
+    () => Object.fromEntries([photo, background].flatMap((id) => (id && photoUrls[id] ? [[id, photoUrls[id]] as const] : []))),
+    [photo, background, photoUrls],
+  );
   const { images, loading } = useSceneImages(urls, look.logoUrl);
 
   return (

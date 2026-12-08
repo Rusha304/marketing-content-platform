@@ -7,7 +7,7 @@ import { createClient } from "@/lib/db/server";
 import type { Database } from "@/lib/db/types";
 
 type Tables = Database["public"]["Tables"];
-export type CampaignListRow = Pick<Tables["campaigns"]["Row"], "id" | "name" | "status" | "languages" | "channels" | "created_at">;
+export type CampaignListRow = Pick<Tables["campaigns"]["Row"], "id" | "name" | "status" | "stage" | "languages" | "channels" | "created_at">;
 export type PostRow = Tables["post_variants"]["Row"];
 export type FlagRow = Pick<
   Tables["flags"]["Row"],
@@ -18,7 +18,7 @@ export async function listCampaigns(workspace: string): Promise<CampaignListRow[
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("campaigns")
-    .select("id, name, status, languages, channels, created_at")
+    .select("id, name, status, stage, languages, channels, created_at")
     .eq("workspace_id", workspace)
     .order("created_at", { ascending: false })
     .limit(100);
@@ -73,6 +73,55 @@ export async function factSources(workspace: string) {
     .limit(200);
   if (error) throw new Error(`Could not load sources: ${error.message}`);
   return data.map(({ facts, ...row }) => ({ ...row, factCount: facts[0]?.count ?? 0 }));
+}
+
+export interface KeyDetail {
+  id: string;
+  sourceId: string;
+  subject: string;
+  attribute: string;
+  value: string;
+  /** confirmed: ready to use. agreed: both checks agree, one click confirms it. check: a person must look on the Facts page. */
+  state: "confirmed" | "usable" | "agreed" | "check";
+}
+
+/** The order details are listed in: what a campaign most often turns on first. */
+const DETAIL_ORDER = ["price", "discount", "promo_start_date", "promo_end_date", "feature", "terms", "location", "hours", "contact", "other"];
+
+/**
+ * The facts of the workspace's ready fact sources, for the form's key
+ * details: each with whether it can be used as it is, confirmed in one click,
+ * or needs a look on the Facts page first.
+ */
+export async function keyDetails(workspace: string): Promise<KeyDetail[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("facts")
+    .select("id, source_id, subject, attribute, value_text, status, needs_person, check_status, sources!inner(role, status)")
+    .eq("workspace_id", workspace)
+    .eq("sources.role", "fact_source")
+    .eq("sources.status", "ready")
+    .neq("status", "rejected")
+    .order("created_at")
+    .limit(600);
+  if (error) throw new Error(`Could not load the key details: ${error.message}`);
+  return data
+    .filter((fact) => fact.source_id !== null)
+    .map((fact) => ({
+      id: fact.id,
+      sourceId: fact.source_id!,
+      subject: fact.subject,
+      attribute: fact.attribute,
+      value: fact.value_text,
+      state: (fact.status === "confirmed"
+        ? "confirmed"
+        : fact.needs_person === false
+          ? "usable"
+          : fact.check_status === "agreed"
+            ? "agreed"
+            : "check") as KeyDetail["state"],
+    }))
+    .sort((a, b) => DETAIL_ORDER.indexOf(a.attribute) - DETAIL_ORDER.indexOf(b.attribute));
 }
 
 /** How many generations the workspace has left today, as an estimate. */

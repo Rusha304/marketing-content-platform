@@ -3,13 +3,20 @@ import { getTranslations } from "next-intl/server";
 import { BrandEditor } from "@/components/brand/brand-editor";
 import { LogoPanel } from "@/components/brand/logo-panel";
 import { AutoRefresh } from "@/components/library/auto-refresh";
-import { getBrandKit } from "@/lib/brand/queries";
+import { brandReadingPending, getBrandKit, getBrandSuggestion } from "@/lib/brand/queries";
+import { designLook } from "@/lib/design/queries";
 import { env } from "@/lib/env";
 import { getWorkspace } from "@/lib/workspaces/queries";
 
 export default async function BrandPage({ params }: PageProps<"/[workspace]/brand">) {
   const workspace = await getWorkspace((await params).workspace);
-  const [kit, t] = await Promise.all([getBrandKit(workspace.id), getTranslations("brand")]);
+  const [kit, suggestion, look, readingPending, t] = await Promise.all([
+    getBrandKit(workspace.id),
+    getBrandSuggestion(workspace.id),
+    designLook(workspace.id),
+    brandReadingPending(workspace.id),
+    getTranslations("brand"),
+  ]);
   const canEdit = workspace.role === "owner";
 
   return (
@@ -25,13 +32,17 @@ export default async function BrandPage({ params }: PageProps<"/[workspace]/bran
         </div>
       )}
 
-      <AutoRefresh active={kit.logo.state === "processing"} />
+      {/* While a logo is checked or the AI reads the brand, the page looks again until the result is in. */}
+      <AutoRefresh active={kit.logo.state === "processing" || readingPending} />
 
       <BrandEditor
         workspace={workspace.id}
         canEdit={canEdit}
-        colors={kit.colors}
-        fonts={kit.fonts}
+        // Until an owner saves the colours, the editor starts from what graphics use now (the AI's reading, say).
+        colors={kit.saved ? kit.colors : look.colors}
+        fonts={kit.saved ? kit.fonts : look.fonts}
+        suggestion={suggestion}
+        canAskAi={workspace.role !== "reviewer"}
         voiceNotes={kit.voiceNotes}
         logoUrl={kit.logo.state === "ready" ? kit.logo.url : null}
         logoPanel={

@@ -369,8 +369,13 @@ function Thumbnail({ post, design, images, look }: { post: DesignPost; design: P
   const inputs = useDesignInputs(post, look);
   const ratio = CHANNEL_IMAGES[post.channel]?.ratios[0] ?? "1:1";
   const scene = useMemo(() => composeScene(design.doc, inputs, 0, ratio), [design.doc, inputs, ratio]);
+  // Its photo and any generated background, as the post page and the export draw it.
   const photo = design.doc.photo === undefined ? post.copy.assetId : design.doc.photo;
-  const urls = useMemo(() => (photo && images[photo] ? { [photo]: images[photo] } : {}), [photo, images]);
+  const background = design.doc.art?.background ?? null;
+  const urls = useMemo(
+    () => Object.fromEntries([photo, background].flatMap((id) => (id && images[id] ? [[id, images[id]] as const] : []))),
+    [photo, background, images],
+  );
   const { images: loaded, loading } = useSceneImages(urls, look.logoUrl);
   return (
     <div className="overflow-hidden rounded-md border">

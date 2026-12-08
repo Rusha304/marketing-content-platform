@@ -4,7 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { AutoRefresh } from "@/components/library/auto-refresh";
 import { FactTable } from "@/components/library/fact-table";
 import { SourceError } from "@/components/library/source-error";
-import { DeleteButton, RetryButton } from "@/components/library/source-actions";
+import { DeleteButton, RetryButton, SuggestedRole } from "@/components/library/source-actions";
 import { StatusBadge } from "@/components/library/status-badge";
 import { SourceSecurity } from "@/components/security/source-security";
 import { buttonVariants } from "@/components/ui/button";
@@ -72,6 +72,10 @@ export default async function SourcePage({ params }: PageProps<"/[workspace]/lib
           </div>
         )}
       </header>
+
+      {source.suggested_role && source.suggested_role !== source.role && source.status === "ready" && (
+        <SuggestedRole workspace={workspace.id} source={source.id} role={source.suggested_role} canEdit={canEdit} />
+      )}
 
       <SourceSecurity workspace={workspace.id} source={source.id} security={source.security} held={quarantined} isOwner={workspace.role === "owner"} />
 

@@ -64,7 +64,7 @@ export default async function CampaignsPage({ params }: PageProps<"/[workspace]/
                     </Link>
                   </td>
                   <td className="px-3 py-2">
-                    <CampaignStatus status={campaign.status} />
+                    <CampaignStatus status={campaign.status} stage={campaign.stage} />
                   </td>
                   <td className="hidden px-3 py-2 sm:table-cell">{campaign.languages.join(", ")}</td>
                   <td className="hidden px-3 py-2 md:table-cell">

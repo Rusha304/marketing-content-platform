@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { breakLines, fitText, measureLine, type FitFont, type FitStyle, type Measure } from "@/lib/design/fit";
+import { breakLines, fitText, measureLine, WHOLE_FLOOR, type FitFont, type FitStyle, type Measure } from "@/lib/design/fit";
+import { nodeSpecs, prepareScene } from "@/lib/design/render";
+import type { Scene, TextLayer } from "@/lib/design/scene";
 
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
@@ -90,7 +92,7 @@ describe("fitting text", () => {
 
   it("keeps the starting size when the text already fits", () => {
     const fitted = fitText("Sale", { width: 500, height: 100 }, style(), measure);
-    expect(fitted).toEqual({ size: 40, lines: ["Sale"], truncated: false, lineHeightPx: 48, height: 48 });
+    expect(fitted).toEqual({ size: 40, lines: ["Sale"], truncated: false, shrunk: false, overflow: false, lineHeightPx: 48, height: 48 });
   });
 
   it("never goes below the minimum size, and truncates with an ellipsis that fits", () => {
@@ -236,4 +238,91 @@ describe("fitting generated text", () => {
   function width(line: string, size: number) {
     return measure(line, font(size));
   }
+});
+
+describe("fitting text that must stay whole", () => {
+  // 19 letters and 4 spaces: 11.65 em in this measure.
+  const label = "Learn more with a quote";
+  const whole = (overrides: Partial<FitStyle> = {}) => style({ size: 20, minSize: 16, maxLines: 1, whole: true, ...overrides });
+  const widthAt = (line: string, size: number) => measure(line, font(size));
+
+  it("shrinks below its minimum size on one line before anything else, and says so", () => {
+    const box = { width: 160, height: 30 };
+    expect(widthAt(label, 16)).toBeGreaterThan(box.width);
+    const fitted = fitText(label, box, whole(), measure);
+    expect(fitted).toMatchObject({ lines: [label], truncated: false, shrunk: true, overflow: false });
+    expect(fitted.size).toBeLessThan(16);
+    expect(fitted.size).toBeGreaterThanOrEqual(16 * WHOLE_FLOOR);
+    expect(widthAt(label, fitted.size)).toBeLessThanOrEqual(box.width + 0.001);
+  });
+
+  it("takes a second line once shrinking to its floor is not enough, as large as it then fits", () => {
+    const box = { width: 100, height: 30 };
+    expect(widthAt(label, 16 * WHOLE_FLOOR)).toBeGreaterThan(box.width);
+    const fitted = fitText(label, box, whole(), measure);
+    expect(fitted).toMatchObject({ truncated: false, overflow: false });
+    expect(fitted.lines).toHaveLength(2);
+    expect(fitted.lines.join(" ")).toBe(label);
+    expect(fitted.size).toBeGreaterThanOrEqual(16 * WHOLE_FLOOR);
+    expect(fitted.height).toBeLessThanOrEqual(box.height + 0.001);
+    for (const line of fitted.lines) expect(widthAt(line, fitted.size)).toBeLessThanOrEqual(box.width + 0.001);
+  });
+
+  it("stops at its floor and reports it rather than shrink until nobody can read it, never ending in an ellipsis", () => {
+    for (const box of [{ width: 40, height: 12 }, { width: 25, height: 4 }, { width: 3, height: 1 }]) {
+      const fitted = fitText(label, box, whole(), measure);
+      expect(fitted).toMatchObject({ size: 16 * WHOLE_FLOOR, truncated: false, shrunk: true, overflow: true });
+      expect(fitted.lines.join(" ").replace(/\s+/g, "")).toBe(withoutSpace(label));
+      expect(fitted.lines.join("")).not.toContain("…");
+      expect(fitted.height).toBeCloseTo(fitted.lines.length * fitted.lineHeightPx, 9);
+    }
+    // Wrapped to the box's width where words allow, so it runs past the box downwards rather than sideways.
+    const narrow = fitText(label, { width: 40, height: 12 }, whole(), measure);
+    expect(narrow.lines).toEqual(["Learn", "more", "with a", "quote"]);
+    for (const line of narrow.lines) expect(widthAt(line, narrow.size)).toBeLessThanOrEqual(40 + 0.001);
+    expect(narrow.height).toBeGreaterThan(12);
+  });
+
+  it("fits as before when it already fits, and leaves other text to truncate as before", () => {
+    const fits = fitText("Shop now", { width: 200, height: 30 }, whole(), measure);
+    expect(fits).toEqual(fitText("Shop now", { width: 200, height: 30 }, whole({ whole: false }), measure));
+    expect(fits).toMatchObject({ shrunk: false, overflow: false });
+    const cut = fitText(label, { width: 100, height: 30 }, whole({ whole: false }), measure);
+    expect(cut).toMatchObject({ truncated: true, shrunk: false, overflow: false });
+    expect(cut.lines.at(-1)?.endsWith("…")).toBe(true);
+  });
+
+  it("is what a button's label gets when a scene is drawn, and is reported when it is too long even so", () => {
+    const layer: TextLayer = {
+      id: "cta",
+      type: "text",
+      slot: "cta",
+      x: 0.1,
+      y: 0.8,
+      width: 0.2,
+      height: 0.08,
+      text: label,
+      style: { font: "noto-sans-kr", weight: 700, size: 0.03, minSize: 0.024, color: "#ffffff", align: "center", verticalAlign: "middle", lineHeight: 1.1, maxLines: 1 },
+    };
+    const tooLong = "Call us today to book your free consultation with our team";
+    const scene: Scene = {
+      ratio: "1:1",
+      background: "#111111",
+      layers: [layer, { ...layer, id: "subhead", slot: "subhead", y: 0.6 }, { ...layer, id: "long", y: 0.3, width: 0.12, height: 0.04, text: tooLong }],
+    };
+    const prepared = prepareScene(scene, measure);
+    // Below its minimum size but whole: shrunk, not a failure to fit.
+    expect(prepared.text.cta).toMatchObject({ truncated: false, shrunk: true, overflow: false });
+    expect(prepared.text.cta?.lines.join(" ")).toBe(label);
+    // Too long even at its floor: drawn whole at the floor and listed with the text that did not fit.
+    expect(prepared.text.long).toMatchObject({ truncated: false, shrunk: true, overflow: true, size: 0.024 * 540 * WHOLE_FLOOR });
+    expect(prepared.text.long?.lines.join(" ")).toBe(tooLong);
+    expect(prepared.truncated).toEqual(["subhead", "long"]);
+    expect(prepared.shrunk).toEqual(["cta", "long"]);
+    // Centred on its button and running past it both ways, rather than hanging off its bottom.
+    const long = prepared.text.long!;
+    expect(long.height).toBeGreaterThan(0.04 * 540);
+    const spec = nodeSpecs(prepared, { photos: {}, logo: null }).find((node) => node.id === "long");
+    expect(spec?.attrs.y).toBeCloseTo(0.3 * 540 + (0.04 * 540 - long.height) / 2, 6);
+  });
 });

@@ -53,7 +53,14 @@ export async function drain(ws: string, types?: Database["public"]["Enums"]["job
   // wait (up to 10 s) for one it is running rather than returning half way through.
   const waitUntil = Date.now() + 10_000;
   for (let round = 0; round < 60; ) {
-    let query = db.from("jobs").select("*").eq("workspace_id", ws).eq("status", "queued").lte("run_at", new Date().toISOString()).order("created_at");
+    // A second's grace: the database's clock can run a little ahead of this one, so a job queued "now" is due.
+    let query = db
+      .from("jobs")
+      .select("*")
+      .eq("workspace_id", ws)
+      .eq("status", "queued")
+      .lte("run_at", new Date(Date.now() + 1000).toISOString())
+      .order("created_at");
     if (types) query = query.in("type", types);
     const { data: jobs } = await query;
     if (!jobs?.length) {

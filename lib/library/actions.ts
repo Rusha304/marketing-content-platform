@@ -132,6 +132,23 @@ export async function retrySource(_previous: FormResult, formData: FormData): Pr
   return { ok: true };
 }
 
+/** Applies the label the AI suggested: the source is read again under it. */
+export async function relabelSource(_previous: FormResult, formData: FormData): Promise<FormResult> {
+  const parsed = sourceForm.extend({ role: roleSchema }).safeParse({
+    workspace: formData.get("workspace"),
+    source: formData.get("source"),
+    role: formData.get("role"),
+  });
+  if (!parsed.success) return { error: "invalid" };
+  await requireUser(`/${parsed.data.workspace}/library/${parsed.data.source}`);
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("relabel_source", { source: parsed.data.source, new_role: parsed.data.role });
+  if (error) return { error: databaseFailure(error) === "notAllowed" ? "notAllowed" : "unexpected" };
+  kickJobRunner();
+  revalidatePath(`/${parsed.data.workspace}/library`, "layout");
+  return { ok: true };
+}
+
 export async function deleteSource(_previous: FormResult, formData: FormData): Promise<FormResult> {
   const parsed = sourceForm.safeParse({ workspace: formData.get("workspace"), source: formData.get("source") });
   if (!parsed.success) return { error: "invalid" };

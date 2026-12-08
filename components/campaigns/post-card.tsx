@@ -1,6 +1,6 @@
 "use client";
 
-import { HourglassIcon, Loader2Icon } from "lucide-react";
+import { BadgeCheckIcon, HourglassIcon, Loader2Icon, ScanEyeIcon } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { startTransition, useActionState, useId, useRef } from "react";
@@ -208,6 +208,8 @@ export function PostCard({
 
       {graphic}
 
+      <ReviewNote review={post.review} state={post.review_state} altText={post.alt_text} language={post.language} />
+
       {(open.length > 0 || closed.length > 0) && (
         <section aria-label={t("flags.title")} className="flex flex-col gap-2 border-t pt-3">
           <h4 className="text-xs font-medium text-muted-foreground">{t("flags.title")}</h4>
@@ -288,6 +290,37 @@ export function ResolvedFlag({ flag }: { flag: FlagRow }) {
   }
   if (flag.kind === "over_limit") return <>{t("fitsNow")}</>;
   return <>{`“${flag.field}” · ${t("checked")}`}</>;
+}
+
+/** What the AI review made of the post: its score, a note for the person, and the alt text it wrote. */
+export function ReviewNote({ review, state, altText, language }: { review: unknown; state: string; altText: string | null; language: string }) {
+  const t = useTranslations("campaigns.post.review");
+  const data = (review ?? {}) as { score?: unknown; summary?: unknown; round?: unknown; by?: unknown; images?: unknown };
+  if (typeof data.score !== "number") return null;
+  const attention = state === "attention";
+  // Said as it happened: a model with the graphic, a model from the words alone, or the offline check.
+  const how = data.by === "offline" ? "offline" : data.images === 0 ? "words" : "model";
+  return (
+    <div
+      className={`flex flex-col gap-1.5 rounded-md border p-3 text-sm ${attention ? "border-amber-200 bg-amber-50/60 dark:border-amber-900 dark:bg-amber-950/40" : "bg-muted/40"}`}
+      data-testid="ai-review"
+      data-state={state}
+    >
+      <p className="flex items-center gap-1.5 font-medium">
+        {attention ? <ScanEyeIcon aria-hidden className="size-4" /> : <BadgeCheckIcon aria-hidden className="size-4 text-primary" />}
+        {attention ? t(`attention.${how}`, { score: data.score }) : t(`passed.${how}`, { score: data.score })}
+      </p>
+      {typeof data.summary === "string" && data.summary && <p className="text-xs text-muted-foreground">{data.summary}</p>}
+      {altText && (
+        <details className="text-xs">
+          <summary className="cursor-pointer text-muted-foreground">{t("altText")}</summary>
+          <p className="mt-1" lang={language}>
+            {altText}
+          </p>
+        </details>
+      )}
+    </div>
+  );
 }
 
 export function FlagItem({
@@ -410,6 +443,47 @@ export function FlagItem({
                 {t("save")}
               </label>
             )}
+          </form>
+        )}
+      </li>
+    );
+  }
+
+  if (flag.kind === "excluded_detail") {
+    return (
+      <li
+        className="flex flex-col gap-1 rounded-md border border-red-200 bg-red-50/60 p-3 text-sm dark:border-red-900 dark:bg-red-950/40"
+        data-testid="flag"
+        data-kind={flag.kind}
+      >
+        <p className="font-medium [overflow-wrap:anywhere]">{t("excluded", { claim: flag.field })}</p>
+        {canEdit && <p className="text-xs text-muted-foreground">{t("excludedHelp")}</p>}
+      </li>
+    );
+  }
+
+  if (flag.kind === "review_issue") {
+    const review = (flag.detail ?? {}) as { area?: string; instruction?: string };
+    return (
+      <li
+        className="flex flex-col gap-2 rounded-md border border-sky-200 bg-sky-50/60 p-3 text-sm dark:border-sky-900 dark:bg-sky-950/40"
+        data-testid="flag"
+        data-kind={flag.kind}
+      >
+        <p className="font-medium [overflow-wrap:anywhere]">{t("reviewIssue", { problem: flag.field })}</p>
+        {review.instruction && review.instruction !== flag.field && <p className="text-xs text-muted-foreground">{review.instruction}</p>}
+        {canEdit && (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              const data = new FormData(event.currentTarget);
+              startTransition(() => check(data));
+            }}
+          >
+            {hidden}
+            <Button type="submit" variant="outline" size="xs" disabled={checking}>
+              {t("reviewLooksFine")}
+            </Button>
           </form>
         )}
       </li>

@@ -2189,3 +2189,130 @@ another sceptic, whose findings were fixed too.
   from passing tests. It shows again. Its sign-in link opens the new demo
   workspace: the owner also belongs to the "(previous)" one, which an
   unmarked sign-in would open first, being older.
+
+## M19. The AI pipeline: write, design, review, polish
+
+Feedback from a business test (an insurer and a cosmetics brand): logos
+cropped, button labels cut off, copy that pasted the source's sentences and
+left out the price, and two brands that looked the same. The answer is to
+let AI do the creative work and check it, with the rule checks still around
+every step.
+
+- **Paid models through OpenRouter, free Gemini last.** Each chain lists two
+  OpenRouter models and then Gemini. Only providers that honour the JSON
+  schema and keep no data are used (`require_parameters`, `data_collection:
+  deny`); a `:free` model id is the exception (its providers may keep
+  prompts), so the account's own privacy settings decide for those. Schemas
+  are sent in strict form to OpenRouter and Groq (every property required,
+  optional ones nullable), and reasoning is dropped for a model that refuses it.
+  The day's spend is summed in the database (`ai_spend_today`), including
+  failed calls and images. Every answer reports its cost into `ai_calls.cost_usd`; once a
+  workspace's day passes `AI_DAILY_BUDGET_USD` (default $2), chains skip
+  OpenRouter. Documents, video and embeddings stay with Google: the code
+  allows only Google there.
+- **A time budget per task, inside the tick's.** Two writing links could take
+  440 s against the tick's 300 s. A task now has 150 s (writing) or 100 s
+  (anything else, images included) across its whole chain, capped by the job's
+  own deadline (the tick's start plus 285 s), and no call starts with less
+  than 8 s left. A tick claims new work for 120 s only. The 45 s draft limit
+  noted under M4 was already 110 s; it stays the per-call limit.
+- **Stages per post.** `post_variants.review_state` moves designing →
+  awaiting_preview → reviewing → fixing → passed or attention; the campaign's
+  `stage` follows its slowest post. Posts are shown once passed, or after two
+  rounds of fixes (attention, with what is left as `review_issue` flags a
+  person closes). A failed pipeline job shows the post rather than hiding it.
+- **The reviewer sees the finished graphic.** Graphics are drawn only in the
+  browser (the spec rules out a server canvas), so the open campaign page
+  draws each waiting post at review size, uploads it to the private
+  `previews` bucket through signed links and hands it to the reviewer. A
+  claim with a fresh token stops two pages drawing the same post. Closing the
+  page pauses the review; the owner chose that over running a render
+  service. Tests and seeds set `REVIEW_PREVIEWS=skip` and review the words
+  and the design description alone.
+- **One review call per post**, copy and images together, rather than one per
+  language, so posts run side by side. The checks' own findings (unbacked
+  numbers, left-out details, over-long copy) always count as major problems.
+- **Polish fixes only what failed**: words through the writer (POLISH
+  instructions), design through the art director with the reviewer's notes.
+  The rule check runs again after every rewrite, so the AI can never add a
+  price no confirmed fact backs.
+- **The owner decides what is mentioned.** The form lists the material's
+  details with a switch each (and one per kind: prices, discounts, dates).
+  A switched-off fact or kind never reaches the writer, does not count as
+  missing, and is flagged (`excluded_detail`) if it appears anyway, matched
+  by value with the claim reader. A kept price or date that waits for a
+  person is confirmed in the form, so a run never pauses halfway.
+- **Art direction for colour, type and finish.** `DesignDoc.art` holds the
+  art director's choices of colour mode, accent role, font pairing and photo
+  wash, all from fixed lists or bounded numbers, applied by
+  `lib/design/art.ts` after the layout is built. (Its first version also
+  placed up to four shapes of its own on a fixed template, mirrored it and
+  added a campaign background; composed layouts, below, replaced those: a
+  layout's motif is its decoration, and a post with no photo gets its own
+  illustration.) A fingerprint of the choices is stored per design and a
+  repeat is nudged until it differs.
+- **Logos never become photos.** Every image is tagged by the vision model
+  (logo, product, people, scene, texture; focal point; colours); logos,
+  textures and the brand logo's own source are never offered as a photo.
+- **Buttons never end in "…".** The writer writes short words for the graphic
+  (button 2–4 words, at most 24 characters); buttons widen to their label and
+  a label that still does not fit shrinks rather than being cut. Badges (often
+  a price) follow the same rule, and a round badge is sized to its widest word,
+  so "₩39,000" is never broken across two lines.
+- **The brand's look is read by AI.** The logo, style references and material
+  give a palette by role, a font pairing and a mood, kept as a suggestion.
+  Graphics use it until an owner saves colours; a logo alone no longer marks
+  the kit's colours as chosen (`colors_saved`).
+- **Change-polling, not Realtime.** The page asks every 1.5 s for a small
+  fingerprint of the campaign's state and re-reads itself only when it moved.
+  Realtime would have meant a browser-side Supabase session; this needs none.
+- **Jobs in a batch run side by side.** A tick that has just run work waits up
+  to 3 s for work due right after it; a tick that starts while another is
+  running in the same process asks that one for another round instead of
+  running beside it.
+- **A post nobody draws is still reviewed.** If no campaign page draws a post
+  for 20 minutes, it is reviewed from its words and design description alone,
+  so a campaign always finishes.
+- **The logo's tone counts.** A colour mode whose page would hide a dark or
+  light logo is never chosen; anchored decoration keeps its place but stays
+  out of the logo's clear space, and the logo never moves onto a photo.
+- **Alt text is frozen** with the approved version, cleared when the copy or
+  design changes, and checked like other copy.
+- **More AI around the edges**, each with a rule-based or offline stand-in:
+  campaign form suggestions, a suggested label for each upload, a second
+  opinion on borderline prompt-injection scores (it can only add to the
+  quarantine), alt text for every graphic (published with the first image),
+  and a note for the human reviewer.
+- **Sentry**, off until `SENTRY_DSN` is set, with every kind of user data
+  collection switched off.
+- **The AI composes each layout, not just a template.** Choosing among ten
+  fixed templates and recolouring them still gave look-alike posts (every
+  "split" post had the same tall oval photo). The art director now returns a
+  composition (`lib/design/layout/schema.ts`): where the photo sits and in
+  what frame (full, half, inset, corner, band; rect, rounded, circle, arch,
+  blob, slant, polaroid, ticket, pill), the page (solid, duo, diagonal,
+  gradient, spotlight, frame, band, generated), where the words sit on a 3×3
+  grid and on what panel, the headline's style and scale, a motif, the badge
+  and the button. The layout engine (`lib/design/layout/engine.ts`) builds it
+  for each size, clipping photos to their frame, and keeps the old guarantees:
+  text whole, readable and inside the margins, the logo clear, the button sized
+  to its label. When something does not fit it gives way in order (smaller
+  words, smaller photo, the logo on its own row, the badge above the words) and
+  says so. No two posts in a campaign share a layout (`compositionKey`,
+  reserved per post), and recent workspace layouts are avoided. The template
+  stays as the fallback a person can switch to in the editor.
+- **An illustration when there is no photo.** A post whose layout shows a
+  photo but has none that fits gets an illustration from the image model
+  (`generate_illustration` on `AI_CHAIN_IMAGE`; never text, logos, brand names,
+  packaging or recognisable people), stored as that post's own asset and never
+  offered to other posts. Without an image model, or out of time, the post
+  becomes a typographic layout.
+- **No two posts of a campaign look alike at a glance.** A different badge or
+  button, the words in another corner, or a photo on the right instead of the
+  left still reads as the same post, so the campaign keeps each post's
+  look (`lookKey`: arrangement, frame family, page family, what holds the
+  words, headline setting) unique, and the database holds it so siblings
+  designed side by side cannot take the same one. A layout is also checked
+  against the post's own words at each size it is drawn: one that would end in
+  a plain poster or the smallest type is passed over for a variant that fits.
+

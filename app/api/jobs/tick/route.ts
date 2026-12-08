@@ -4,7 +4,8 @@ import { runDueJobs } from "@/lib/jobs/runner";
 import { bearerMatches } from "@/lib/jobs/tick-auth";
 
 export const dynamic = "force-dynamic";
-// Vercel Hobby's limit. Each tick stops claiming new work after 200 seconds.
+// Vercel Hobby's limit. Each tick stops claiming new work after 120 seconds, so the steps it
+// started end inside it.
 export const maxDuration = 300;
 
 /** Called every minute by the database scheduler, and after new work is queued. */

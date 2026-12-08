@@ -316,21 +316,29 @@ test("a photo from the asset library can be swapped in, saved and exported", asy
   await openGraphic(page, "facebook");
   await page.getByLabel("Template").selectOption("photo-overlay");
   await page.getByTestId("layer-list").getByRole("button", { name: "Photo", exact: true }).click();
-  // No photo yet: the photo's place is a field in the brand's colours, plain
-  // primary at the right edge below the art (the glow and blob sit higher up).
-  const primary = [0x1e, 0x3a, 0x5f];
-  await expect.poll(async () => distance(await canvasPixel(page, 0.97, 0.62), primary)).toBeLessThan(10);
+  // No photo yet: the photo's place is a field of colour (which colour depends
+  // on the art director's choices). Choosing a photo puts the photo there,
+  // under the design's colour wash, so the change is clear but not total.
+  await expect(page.getByTestId("design-canvas")).toBeVisible();
+  // Read once the drawing has settled: the same colour twice in a row.
+  let field = await canvasPixel(page, 0.97, 0.5);
+  for (let tries = 0; tries < 20; tries++) {
+    await page.waitForTimeout(250);
+    const again = await canvasPixel(page, 0.97, 0.5);
+    if (distance(again, field) < 1) break;
+    field = again;
+  }
 
   await page.getByTestId("properties").getByRole("button", { name: "Change photo" }).click();
   await page.getByTestId("photo-choices").getByRole("button").first().click();
-  await expect.poll(async () => distance(await canvasPixel(page, 0.97, 0.5), primary)).toBeGreaterThan(60);
+  await expect.poll(async () => distance(await canvasPixel(page, 0.97, 0.5), field)).toBeGreaterThan(20);
   await page.getByTestId("save-design").click();
   await expect(page.getByTestId("save-state")).toHaveText("Saved");
 
   await page.reload();
   await ready(page);
   await expect(page.getByTestId("design-canvas")).toBeVisible();
-  await expect.poll(async () => distance(await canvasPixel(page, 0.97, 0.5), primary)).toBeGreaterThan(60);
+  await expect.poll(async () => distance(await canvasPixel(page, 0.97, 0.5), field)).toBeGreaterThan(20);
   const file = await downloadFrom(page, `Download ${RATIO_NAMES["1:1"]}`);
   expect(jpegSize(file.bytes)).toEqual(IMAGE_SIZES["1:1"]);
 });

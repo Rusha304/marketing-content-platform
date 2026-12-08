@@ -106,7 +106,7 @@ export async function getSource(workspace: string, id: string) {
   const [source, facts, assets] = await Promise.all([
     supabase
       .from("sources")
-      .select("id, kind, role, title, mime, url, status, error_code, error_params, created_at, page_count, summary, security")
+      .select("id, kind, role, suggested_role, title, mime, url, status, error_code, error_params, created_at, page_count, summary, security")
       .eq("workspace_id", workspace)
       .eq("id", id)
       .maybeSingle(),

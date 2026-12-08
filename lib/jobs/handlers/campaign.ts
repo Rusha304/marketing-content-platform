@@ -11,13 +11,16 @@ import { limits } from "@/lib/config";
 import type { ServiceClient } from "@/lib/db/service";
 import type { Database, Json } from "@/lib/db/types";
 import { pickBadge } from "@/lib/design/badge";
-import { readDesign } from "@/lib/design/document";
 import { placeholdersIn, unknownTokens, withoutPlaceholders, type ChecklistField } from "@/lib/facts/placeholders";
-import { extractClaims, unmatchedClaims, type CopyField } from "@/lib/facts/verify";
+import { extractClaims, unmatchedClaims } from "@/lib/facts/verify";
+import { copyFields, excludedMentions, typedText, type TypedText } from "@/lib/jobs/handlers/copy";
+import { draftOf, finishCampaign, refreshStage, resume, settled } from "@/lib/jobs/handlers/pipeline";
 import { RetryLaterError } from "@/lib/jobs/errors";
 import type { JobContext } from "@/lib/jobs/runner";
 import { addressToCheck, checkUrl, ownDomainsFrom } from "@/lib/security/url-check";
 import { detectSignals } from "@/lib/review/signals";
+
+export { excludedMentions };
 
 type PostRow = Database["public"]["Tables"]["post_variants"]["Row"];
 type PostInsert = Database["public"]["Tables"]["post_variants"]["Insert"];
@@ -69,25 +72,17 @@ function postRow(campaign: CampaignRow, post: PostDraft): PostInsert {
     checked_at: null,
     shortened: false,
     busy: false,
+    concept: (post.concept ?? {}) as NonNullable<Json>,
+    image_text: (post.imageText ?? {}) as NonNullable<Json>,
+    // Every new post goes through the AI pipeline before anyone sees it.
+    review_state: "designing",
+    review_round: 0,
+    review: {},
+    alt_text: null,
+    revealed_at: null,
   };
 }
 
-function draftOf(row: PostRow): PostDraft {
-  return {
-    channel: row.channel,
-    language: row.language,
-    format: row.format,
-    headline: row.headline,
-    caption: row.caption,
-    cta: row.cta,
-    link: row.link,
-    hashtags: row.hashtags,
-    slides: Array.isArray(row.slides) && row.slides.length ? (row.slides as PostDraft["slides"]) : undefined,
-    claims: (row.claims as PostDraft["claims"]) ?? [],
-    templateKey: row.template_key ?? "announcement",
-    assetId: row.asset_id,
-  };
-}
 
 /**
  * The template each post starts on (see chooseTemplate). The model's own pick
@@ -126,9 +121,12 @@ async function savePosts(db: ServiceClient, campaign: CampaignRow, language: str
   const rows = posts.map((post, index) => ({ ...postRow(campaign, post), template_key: templates[index]! }));
   const inserted = await db.from("post_variants").insert(rows).select("id");
   if (inserted.error) throw new Error(`Could not save posts: ${inserted.error.message}`);
+  // The rule checks and the art director work side by side; the review waits for both.
   for (const post of inserted.data) {
     await enqueue(db, campaign.workspace_id, "check_post", { post_id: post.id, campaign_id: campaign.id }, `check_post:${post.id}`);
+    await enqueue(db, campaign.workspace_id, "design_post", { post_id: post.id, campaign_id: campaign.id }, `design_post:${post.id}`);
   }
+  await refreshStage(db, campaign);
 }
 
 /** Whether a fact check for one of the campaign's sources (or the workspace's conflicts) is running or due now. */
@@ -191,7 +189,7 @@ async function generating(db: ServiceClient, campaign: CampaignRow) {
  * and every post in the first language. Starting again (Retry) replaces
  * everything written before.
  */
-export async function generateCampaign({ db, job }: JobContext) {
+export async function generateCampaign({ db, job, deadline }: JobContext) {
   const { campaign_id } = CampaignPayload.parse(job.payload);
   const campaign = await loadCampaign(db, job.workspace_id, campaign_id);
   if (!campaign || !["generating", "needs_model"].includes(campaign.status)) return;
@@ -213,13 +211,17 @@ export async function generateCampaign({ db, job }: JobContext) {
   if (reviewed.error) throw new Error(`Could not read posts: ${reviewed.error.message}`);
   if (reviewed.data.length > 0) {
     await db.from("post_variants").update({ busy: false }).eq("campaign_id", campaign.id);
-    await db.from("campaigns").update({ status: "ready", error_code: null, error_params: {} }).eq("id", campaign.id);
+    await db.from("campaigns").update({ status: "ready", stage: "ready", error_code: null, error_params: {} }).eq("id", campaign.id);
     return;
   }
+  await db.from("campaigns").update({ stage: "writing" }).eq("id", campaign.id);
+  campaign.stage = "writing";
+  // No campaign-wide backgrounds any more: a composed layout draws its own page, and a post with no
+  // photo gets an illustration of its own (design_post). The job stays for any already queued.
 
   const { context, snapshot } = await gatherContext(db, campaign);
   const [primary, ...others] = campaign.languages;
-  const draft = await draftCampaign(context, primary!, { db, ...testDeps });
+  const draft = await draftCampaign(context, primary!, { db, deadline, ...testDeps });
 
   const previous = await db.from("briefs").select("version").eq("campaign_id", campaign.id).order("version", { ascending: false }).limit(1);
   const version = (previous.data?.[0]?.version ?? 0) + 1;
@@ -244,7 +246,7 @@ export async function generateCampaign({ db, job }: JobContext) {
 }
 
 /** Step 2, per further language: the posts written natively from the brief and the facts. */
-export async function transcreateCampaignJob({ db, job }: JobContext) {
+export async function transcreateCampaignJob({ db, job, deadline }: JobContext) {
   const { campaign_id, language } = LanguagePayload.parse(job.payload);
   const campaign = await loadCampaign(db, job.workspace_id, campaign_id);
   if (!campaign || !["generating", "needs_model"].includes(campaign.status)) return;
@@ -252,37 +254,18 @@ export async function transcreateCampaignJob({ db, job }: JobContext) {
   const context = await savedContext(db, campaign);
   const brief = await db.from("briefs").select("content").eq("campaign_id", campaign.id).order("version", { ascending: false }).limit(1).single();
   if (brief.error) throw new Error(`Could not read the brief: ${brief.error.message}`);
-  const { posts, adaptation } = await transcreateCampaign(context, brief.data.content as never, language, { db, ...testDeps });
+  const { posts, adaptation } = await transcreateCampaign(context, brief.data.content as never, language, { db, deadline, ...testDeps });
   await savePosts(db, campaign, language, posts);
   await saveNotes(db, campaign, language, adaptation);
 }
 
-/** What the post's copy says, part by part, for the claim check. */
-function copyFields(post: PostRow): CopyField[] {
-  const fields: CopyField[] = [
-    { field: "headline", text: post.headline },
-    { field: "caption", text: post.caption },
-    { field: "cta", text: post.cta },
-  ];
-  for (const slide of (Array.isArray(post.slides) ? post.slides : []) as { headline?: string; body?: string }[]) {
-    fields.push({ field: "slide", text: [slide.headline, slide.body].filter(Boolean).join("\n") });
-  }
-  for (const tag of post.hashtags) fields.push({ field: "hashtag", text: `#${tag}` });
-  if (post.link) fields.push({ field: "link", text: post.link });
-  return fields;
-}
-
-/** Text typed into each post's graphic: copy like any other, so it is checked too. */
-async function graphicText(db: ServiceClient, postIds: string[]): Promise<Map<string, CopyField[]>> {
-  const found = new Map<string, CopyField[]>();
+/** Text typed into each post's graphic, and which of the graphic's own words it replaces. */
+async function graphicText(db: ServiceClient, postIds: string[]): Promise<Map<string, TypedText>> {
+  const found = new Map<string, TypedText>();
   if (postIds.length === 0) return found;
   const { data, error } = await db.from("designs").select("post_variant_id, scene").in("post_variant_id", postIds);
   if (error) throw new Error(`Could not read designs: ${error.message}`);
-  for (const row of data) {
-    // What the app cannot read it does not draw either, so there is nothing to check.
-    const typed = Object.values(readDesign(row.scene, "announcement").text).filter((text) => text.trim() !== "");
-    found.set(row.post_variant_id, typed.map((text) => ({ field: "graphic", text })));
-  }
+  for (const row of data) found.set(row.post_variant_id, typedText(row.scene));
   return found;
 }
 
@@ -329,7 +312,7 @@ export async function checkPost({ db, job }: JobContext) {
     .order("created_at", { ascending: false });
   if (flags.error) throw new Error(`Could not read flags: ${flags.error.message}`);
   const now = () => new Date().toISOString();
-  const copy = [...copyFields(row), ...((await graphicText(db, [row.id])).get(row.id) ?? [])];
+  const copy = copyFields(row, (await graphicText(db, [row.id])).get(row.id));
   const text = copy.map((part) => part.text).join("\n");
   await labelPost(db, row, text);
 
@@ -421,6 +404,29 @@ export async function checkPost({ db, job }: JobContext) {
     await openFlag(db, row, "unverified_claim", field, claim.detail);
   }
 
+  // Details the owner left out: any that slipped into the copy is flagged, and the review has it rewritten.
+  // A mention that comes back after its flag was closed (a rewrite took it
+  // out, then a person typed it in again) opens that flag again.
+  const leftOut = excludedMentions(copy, context.excluded, row.language);
+  const excludedFlags = flags.data.filter((flag) => flag.kind === "excluded_detail");
+  for (const mention of leftOut) {
+    const field = mention.slice(0, 500);
+    const mine = excludedFlags.filter((flag) => flag.field === field);
+    if (mine.some((flag) => flag.status === "open")) continue;
+    const latest = mine[0];
+    if (latest) {
+      const reopened = await db
+        .from("flags")
+        .update({ status: "open", resolution_value: null, resolved_by: null, resolved_at: null })
+        .eq("id", latest.id);
+      if (reopened.error) throw new Error(`Could not open a flag again: ${reopened.error.message}`);
+    } else {
+      await openFlag(db, row, "excluded_detail", field, { kind: "excluded" });
+    }
+  }
+  const gone = flags.data.filter((flag) => flag.kind === "excluded_detail" && flag.status === "open" && !leftOut.some((mention) => mention.slice(0, 500) === flag.field));
+  if (gone.length) await db.from("flags").update({ status: "resolved", resolved_at: now() }).in("id", gone.map((flag) => flag.id));
+
   // Channel limits: shorten once, automatically; after that, a flag. The
   // rewrite is queued before the post is marked, so a retried step never
   // leaves the post marked busy with nothing queued.
@@ -480,33 +486,15 @@ export async function checkPost({ db, job }: JobContext) {
   const again = await db.from("jobs").select("rerun").eq("id", job.id).maybeSingle();
   if (again.data?.rerun) return;
   await db.from("post_variants").update({ checked_at: now(), signals }).eq("id", row.id);
-  await finishIfComplete(db, campaign);
+  await finishCampaign(db, campaign);
 }
 
-/** The campaign is ready once every language has its posts, all checked and none being rewritten. */
-async function finishIfComplete(db: ServiceClient, campaign: CampaignRow) {
-  if (campaign.status !== "generating") return;
-  const { data: posts, error } = await db.from("post_variants").select("language, checked_at, busy").eq("campaign_id", campaign.id);
-  if (error) throw new Error(`Could not read posts: ${error.message}`);
-  const complete = campaign.languages.every(
-    (language) => posts.filter((post) => post.language === language).length === campaign.channels.length,
-  );
-  if (!complete || posts.some((post) => !post.checked_at || post.busy)) return;
-  const updated = await db
-    .from("campaigns")
-    .update({ status: "ready", error_code: null, error_params: {} })
-    .eq("id", campaign.id)
-    .eq("status", "generating")
-    .select("id");
-  if (updated.data?.length) {
-    for (const language of campaign.languages) {
-      await enqueue(db, campaign.workspace_id, "verify_claims", { campaign_id: campaign.id, language }, `verify_claims:${campaign.id}:${language}`);
-    }
-  }
-}
-
-/** Rewrites one post, to a person's instruction or to fit its channel. */
-export async function rewritePostJob({ db, job }: JobContext) {
+/**
+ * Rewrites one post, to a person's instruction or to fit its channel. The
+ * words written for the graphic are written again with it, so the graphic
+ * follows the new copy (unless a person typed their own text over it).
+ */
+export async function rewritePostJob({ db, job, deadline }: JobContext) {
   const { post_id, campaign_id, instruction } = RewritePayload.parse(job.payload);
   const campaign = await loadCampaign(db, job.workspace_id, campaign_id);
   const post = await db.from("post_variants").select("*").eq("id", post_id).eq("workspace_id", job.workspace_id).maybeSingle();
@@ -516,14 +504,22 @@ export async function rewritePostJob({ db, job }: JobContext) {
     await db.from("post_variants").update({ busy: false }).eq("id", row.id);
     return;
   }
-  const context = await savedContext(db, campaign);
+  // Read for this post, so its own illustration counts as one of its photos.
+  const context = await savedContext(db, campaign, { post: row.id });
   const rewritten = await rewritePost(
     context,
     draftOf(row),
     instruction === SHORTEN ? SHORTEN_INSTRUCTION : instruction,
-    { db, ...testDeps },
+    { db, deadline, ...testDeps },
   );
   const next = postRow(campaign, rewritten);
+  // The art director owns the template and the photo once it has designed
+  // the post, or while the pipeline is still on it: a rewrite (the automatic
+  // shortening runs beside the design) only changes the words. Read now, not
+  // when the rewrite began, as the design may have been saved meanwhile.
+  const designed = await db.from("designs").select("id").eq("post_variant_id", row.id).maybeSingle();
+  if (designed.error) throw new Error(`Could not read the design: ${designed.error.message}`);
+  const keepDesign = designed.data !== null || !settled(row.review_state);
   const updated = await db
     .from("post_variants")
     .update({
@@ -535,8 +531,11 @@ export async function rewritePostJob({ db, job }: JobContext) {
       hashtags: next.hashtags,
       slides: next.slides,
       claims: next.claims,
-      template_key: next.template_key,
-      asset_id: next.asset_id,
+      ...(keepDesign ? {} : { template_key: next.template_key, asset_id: next.asset_id }),
+      concept: next.concept,
+      image_text: next.image_text,
+      // The description of the old graphic no longer fits; the next review writes one.
+      alt_text: null,
       busy: false,
       waiting_for_model: false,
       error_code: null,
@@ -544,6 +543,8 @@ export async function rewritePostJob({ db, job }: JobContext) {
     })
     .eq("id", row.id);
   if (updated.error) throw new Error(`Could not save the rewrite: ${updated.error.message}`);
+  // Its own waiting note is gone now, so a campaign that waited only for it is shown as running again.
+  await resume(db, campaign, { ...row, waiting_for_model: false });
   // The old copy's claim and limit flags no longer apply; missing details are
   // settled again by the check.
   await db.from("flags").delete().eq("post_variant_id", row.id).eq("status", "open").in("kind", ["unverified_claim", "over_limit"]);
@@ -561,7 +562,7 @@ export async function rewritePostJob({ db, job }: JobContext) {
  * links were checked exactly by checkPost. This step never holds the campaign
  * back.
  */
-export async function verifyClaimsJob({ db, job }: JobContext) {
+export async function verifyClaimsJob({ db, job, deadline }: JobContext) {
   const { campaign_id, language } = LanguagePayload.parse(job.payload);
   const campaign = await loadCampaign(db, job.workspace_id, campaign_id);
   if (!campaign) return;
@@ -578,12 +579,12 @@ export async function verifyClaimsJob({ db, job }: JobContext) {
   const graphics = await graphicText(db, posts.data.map((post) => post.id));
   const texts = posts.data.map((post, index) => ({
     index,
-    text: [...copyFields(post), ...(graphics.get(post.id) ?? [])]
+    text: copyFields(post, graphics.get(post.id))
       .filter((part) => part.field !== "link")
       .map((part) => withoutPlaceholders(part.text))
       .join("\n"),
   }));
-  const unsupported = await checkStatements(campaign.workspace_id, texts, facts, { db, ...testDeps });
+  const unsupported = await checkStatements(campaign.workspace_id, texts, facts, { db, deadline, ...testDeps });
   for (const item of unsupported) {
     const post = posts.data[item.post]!;
     const field = item.statement.slice(0, 500);

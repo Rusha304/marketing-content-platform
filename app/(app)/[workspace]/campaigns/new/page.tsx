@@ -4,14 +4,15 @@ import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import { CampaignForm } from "@/components/campaigns/campaign-form";
 import { recommendationPrefill } from "@/lib/analytics/recommendation-queries";
 import { subjectOf } from "@/lib/analytics/subject";
-import { factSources, generationQuota } from "@/lib/campaigns/queries";
+import { factSources, generationQuota, keyDetails } from "@/lib/campaigns/queries";
 import { getWorkspace } from "@/lib/workspaces/queries";
 
 export default async function NewCampaignPage({ params, searchParams }: PageProps<"/[workspace]/campaigns/new">) {
   const workspace = await getWorkspace((await params).workspace);
   const query = await searchParams;
-  const [sources, quota, t, locale, format, prefill] = await Promise.all([
+  const [sources, details, quota, t, locale, format, prefill] = await Promise.all([
     factSources(workspace.id),
+    keyDetails(workspace.id),
     generationQuota(workspace.id),
     getTranslations("campaigns"),
     getLocale(),
@@ -53,6 +54,7 @@ export default async function NewCampaignPage({ params, searchParams }: PageProp
             }
           }
           sources={sources.map((source) => ({ id: source.id, title: source.title, url: source.url, factCount: source.factCount }))}
+          details={details}
         />
       )}
     </>

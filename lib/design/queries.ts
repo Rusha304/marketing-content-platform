@@ -1,6 +1,6 @@
 import "server-only";
 import type { BrandColors, BrandFonts } from "@/lib/brand/defaults";
-import { colorsFromPalette } from "@/lib/brand/palette";
+import { effectiveLook } from "@/lib/brand/look";
 import { getBrandKit } from "@/lib/brand/queries";
 import { defaultTemplate, TEMPLATE_KEYS, type Channel, type TemplateKey } from "@/lib/campaigns/model";
 import { createClient } from "@/lib/db/server";
@@ -17,6 +17,8 @@ export interface DesignPost {
   channel: Channel;
   status: string;
   busy: boolean;
+  /** Where the post is in the AI pipeline (passed once it is through review). */
+  reviewState: string;
   copy: PostCopy;
   /** Offer text in the post's own words that a cited fact backs, for the badge. */
   badge: string | null;
@@ -31,6 +33,10 @@ export interface DesignLook {
   colors: BrandColors;
   fonts: BrandFonts;
   logoUrl: string | null;
+  /** Where each photo's subject is, by asset id, as the AI read it. */
+  focus?: Record<string, { x: number; y: number }>;
+  /** How the logo is drawn, as the AI read it: a page that would hide it is not used. */
+  logoTone?: "dark" | "light" | "colorful" | null;
 }
 
 interface PostRowForDesign {
@@ -48,6 +54,8 @@ interface PostRowForDesign {
   claims: Json;
   asset_id: string | null;
   template_key: string | null;
+  image_text: Json;
+  review_state: string;
 }
 
 /** The template a post's design falls back to when its stored document cannot be read. */
@@ -114,6 +122,20 @@ function withoutDeletedPhoto(doc: DesignDoc, existing: Set<string>): DesignDoc {
   return rest;
 }
 
+/** The words written for the graphic, when the writer gave any. */
+function imageTextOf(value: Json): PostCopy["imageText"] {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const text = value as { headline?: unknown; subline?: unknown; cta?: unknown; badge?: unknown };
+  const string = (field: unknown) => (typeof field === "string" && field.trim() ? field : undefined);
+  const found = {
+    headline: string(text.headline),
+    subline: string(text.subline),
+    cta: string(text.cta),
+    badge: string(text.badge) ?? null,
+  };
+  return found.headline || found.subline || found.cta || found.badge ? found : undefined;
+}
+
 function toDesignPost(post: PostRowForDesign, badge: string | null): DesignPost {
   return {
     id: post.id,
@@ -121,6 +143,7 @@ function toDesignPost(post: PostRowForDesign, badge: string | null): DesignPost 
     channel: post.channel,
     status: post.status,
     busy: post.busy,
+    reviewState: post.review_state,
     badge,
     copy: {
       format: post.format,
@@ -130,6 +153,7 @@ function toDesignPost(post: PostRowForDesign, badge: string | null): DesignPost 
       cta: post.cta,
       slides: asSlides(post.slides),
       assetId: post.asset_id,
+      imageText: imageTextOf(post.image_text),
     },
   };
 }
@@ -160,22 +184,33 @@ export async function imageLinks(workspace: string, ids: (string | null | undefi
 }
 
 /**
- * The colours, fonts and logo designs are drawn with. Until an owner saves a
- * brand kit, the colours come from the palette read off the business's own
- * material, when it names enough of them, rather than the app's defaults.
+ * The colours, fonts and logo designs are drawn with: what an owner saved in
+ * the brand kit; until then what the AI read off the brand, else the palette
+ * named in the business's material, else the app's defaults.
  */
 export async function designLook(workspace: string): Promise<DesignLook> {
-  const kit = await getBrandKit(workspace);
-  const logoUrl = kit.logo.state === "ready" ? kit.logo.url : null;
-  if (kit.saved) return { colors: kit.colors, fonts: kit.fonts, logoUrl };
   const supabase = await createClient();
-  const { data, error } = await supabase.from("style_profiles").select("visual").eq("workspace_id", workspace).maybeSingle();
-  if (error) throw new Error(`Could not read the style profile: ${error.message}`);
-  return { colors: colorsFromPalette(data?.visual) ?? kit.colors, fonts: kit.fonts, logoUrl };
+  const [kit, look] = await Promise.all([getBrandKit(workspace), effectiveLook(supabase, workspace)]);
+  const logoUrl = kit.logo.state === "ready" ? kit.logo.url : null;
+  return { colors: look.colors, fonts: look.fonts, logoUrl, logoTone: look.logoTone };
+}
+
+/** Where each image's subject is, as the AI read it, by asset id. */
+async function focalPoints(workspace: string, ids: (string | null | undefined)[]): Promise<Record<string, { x: number; y: number }>> {
+  const wanted = [...new Set(ids.filter((id): id is string => typeof id === "string"))];
+  if (wanted.length === 0) return {};
+  const supabase = await createClient();
+  const { data } = await supabase.from("assets").select("id, tags").eq("workspace_id", workspace).in("id", wanted);
+  const found: Record<string, { x: number; y: number }> = {};
+  for (const row of data ?? []) {
+    const focus = (row.tags as { focus?: { x?: unknown; y?: unknown } } | null)?.focus;
+    if (focus && typeof focus.x === "number" && typeof focus.y === "number") found[row.id] = { x: focus.x, y: focus.y };
+  }
+  return found;
 }
 
 const POST_COLUMNS =
-  "id, campaign_id, channel, language, format, status, busy, headline, caption, cta, slides, claims, asset_id, template_key";
+  "id, campaign_id, channel, language, format, status, busy, headline, caption, cta, slides, claims, asset_id, template_key, image_text, review_state";
 
 /** Every post's design in a campaign, with what drawing them needs. */
 export async function campaignDesigns(workspace: string, campaign: string) {
@@ -197,9 +232,13 @@ export async function campaignDesigns(workspace: string, campaign: string) {
     const design: PostDesign = { doc: withoutDeletedPhoto(docs[index]!, existing), revision: stored.get(post.id)?.revision ?? 0 };
     return { post: toDesignPost(post, badge.get(post.id) ?? null), design };
   });
-  const photos = entries.map(({ post, design }) => (design.doc.photo === undefined ? post.copy.assetId : design.doc.photo));
-  const [images, look] = await Promise.all([imageLinks(workspace, photos), designLook(workspace)]);
-  return { entries, images, look };
+  const photos = entries.flatMap(({ post, design }) => [
+    design.doc.photo === undefined ? post.copy.assetId : design.doc.photo,
+    // A generated background is drawn like a photo.
+    design.doc.art?.background ?? null,
+  ]);
+  const [images, look, focus] = await Promise.all([imageLinks(workspace, photos), designLook(workspace), focalPoints(workspace, photos)]);
+  return { entries, images, look: { ...look, focus } };
 }
 
 /** One post's design for the editor, or null when the post is not in this campaign. */
@@ -224,6 +263,7 @@ export async function postDesign(workspace: string, campaign: string, postId: st
   const existing = await existingAssets(workspace, typeof doc.photo === "string" ? [doc.photo] : []);
   const stored: PostDesign = { doc: withoutDeletedPhoto(doc, existing), revision: design.data?.revision ?? 0 };
   // The post's own photo too, so "Use the post's photo" draws at once.
-  const [images, look] = await Promise.all([imageLinks(workspace, [stored.doc.photo, row.asset_id]), designLook(workspace)]);
-  return { post: toDesignPost(row, badge.get(row.id) ?? null), design: stored, images, look };
+  const shown = [stored.doc.photo, row.asset_id, stored.doc.art?.background ?? null];
+  const [images, look, focus] = await Promise.all([imageLinks(workspace, shown), designLook(workspace), focalPoints(workspace, shown)]);
+  return { post: toDesignPost(row, badge.get(row.id) ?? null), design: stored, images, look: { ...look, focus } };
 }

@@ -300,24 +300,71 @@ of what is in place and links each gap to where to close it.
 both set, no AI provider or social network is called; rule-based stand-ins
 read prices, discounts, dates and contacts from the text instead.
 
-To use real models, set `AI_MOCK=0`, add at least `GOOGLE_GENERATIVE_AI_API_KEY`
-and set the chains, for example:
+To use real models, set `AI_MOCK=0`, add `GOOGLE_GENERATIVE_AI_API_KEY` (it
+always reads PDFs and video and makes the embeddings) and, for the best
+results, `OPENROUTER_API_KEY`. Then set the chains. Each lists models in order;
+the next one answers when one fails or is busy, and free Gemini comes last.
 
 ```
-AI_CHAIN_EXTRACT=google:gemini-3.5-flash-lite,google:gemini-3.6-flash
-AI_CHAIN_CROSSCHECK=google:gemini-3.5-flash-lite
-AI_CHAIN_VISION=google:gemini-3.5-flash-lite,google:gemini-3.6-flash
+# Paid models through OpenRouter, each with free Gemini as the last fallback.
+AI_CHAIN_DRAFT=openrouter:anthropic/claude-sonnet-5.5,openrouter:anthropic/claude-haiku-5.5,google:gemini-3.5-flash-lite
+AI_CHAIN_DESIGN=openrouter:anthropic/claude-haiku-5.5,openrouter:openai/gpt-6-luna,google:gemini-3.5-flash-lite
+AI_CHAIN_REVIEW=openrouter:google/gemini-3.8-flash,openrouter:anthropic/claude-haiku-5.5,google:gemini-3.6-flash
+AI_CHAIN_EXTRACT=openrouter:anthropic/claude-haiku-5.5,openrouter:google/gemini-3.8-flash,google:gemini-3.5-flash-lite
+AI_CHAIN_CROSSCHECK=openrouter:openai/gpt-6-luna,openrouter:z-ai/glm-5.3-flash,google:gemini-3.5-flash-lite
+AI_CHAIN_VISION=openrouter:google/gemini-3.5-flash-lite,openrouter:google/gemini-3.1-flash-lite,google:gemini-3.5-flash-lite
+AI_CHAIN_VERIFY=openrouter:openai/gpt-6-luna,openrouter:z-ai/glm-5.3-flash,google:gemini-3.5-flash-lite
+AI_CHAIN_IMAGE=openrouter:google/gemini-3.1-flash-lite-image,openrouter:recraft/recraft-v4.1-flash
+# Google only: scanned PDFs and video, and embeddings.
 AI_CHAIN_DOCUMENT=google:gemini-3.5-flash-lite,google:gemini-3.6-flash
-AI_CHAIN_DRAFT=google:gemini-3.5-flash-lite,google:gemini-3.6-flash
-AI_CHAIN_VERIFY=google:gemini-3.5-flash-lite
 EMBEDDING_MODEL=gemini-embedding-2
 EMBEDDING_DIM=768
 ```
 
-Flash-lite comes first because it answers in a second or two; the larger
-model is the fallback. Model ids change often; check the provider's model list
-before relying on these. `pnpm test:evals` runs real material through the real
-models to check a key and its chains.
+What each chain does:
+
+| Chain | Job |
+| --- | --- |
+| `AI_CHAIN_DRAFT` | Writes the posts and the words for each graphic, and polishes what the review sends back |
+| `AI_CHAIN_DESIGN` | The art director: template, colours, fonts, decoration and photo for each post |
+| `AI_CHAIN_REVIEW` | Reviews each post's copy and finished graphic together; takes several images |
+| `AI_CHAIN_EXTRACT` | Reads facts from the material |
+| `AI_CHAIN_CROSSCHECK` | A second reading of the facts, by a different model family |
+| `AI_CHAIN_VISION` | Describes and tags images and reads the brand's colours from its logo |
+| `AI_CHAIN_VERIFY` | Light work: claim checks, labels, campaign suggestions, a second opinion on suspicious text |
+| `AI_CHAIN_IMAGE` | Illustrations for posts without a photo, and abstract backgrounds, in the brand's colours (never text, products, people or logos); optional |
+
+On OpenRouter, only providers that support the JSON answer format and keep no
+data are used. In its settings, set a spending limit on the key and turn off
+"allow training". `AI_DAILY_BUDGET_USD` (default 2) caps what one workspace's
+calls may cost a day; beyond it, chains skip OpenRouter and use free Gemini.
+
+The models above are a starting point, checked against OpenRouter's list on
+7 December 2026: model ids and prices change often. Compare candidates with
+`EVAL_MODELS=openrouter pnpm test:evals` (and plain `pnpm test:evals` for free
+Gemini): it prints the reviewer's scores and the time each campaign took.
+
+### The AI pipeline
+
+Every new post goes through these steps before anyone sees it; the campaign
+page shows them as they happen:
+
+1. **Writing.** A creative idea per post, then the caption and short words for
+   the graphic, from the facts the owner kept on.
+2. **Designing.** The art director composes each post's layout from building
+   blocks (photo frame and place, page, words, headline style, motif, badge,
+   button), adds an illustration when there is no photo, and picks colours and
+   fonts; no two posts in a campaign share a layout.
+3. **Reviewing.** The open campaign page draws each post at review size
+   (`REVIEW_PREVIEWS=browser`); the reviewer reads the copy and the images
+   together. Closing the page pauses this step until it is opened again.
+4. **Polishing.** What the review found is fixed (words by the writer, design
+   by the art director) and reviewed again, at most twice. A post that still
+   fails is shown with the problems flagged for a person.
+
+The rule checks still run around every AI step: a price or number no
+confirmed fact backs, or a detail the owner left out, is flagged whatever the
+AI wrote.
 
 ## Checks
 
@@ -328,7 +375,7 @@ models to check a key and its chains.
 | `pnpm test`       | Unit tests, in mock mode                                                                              |
 | `pnpm test:rls`   | Against local Supabase, in mock mode: grants, row-level security, storage, ingestion and the job runner |
 | `pnpm test:e2e`   | Playwright, in mock mode                                                                              |
-| `pnpm test:evals` | On demand only: real material through the real AI models; needs `GOOGLE_GENERATIVE_AI_API_KEY`         |
+| `pnpm test:evals` | On demand only: real material through the real AI models; needs `GOOGLE_GENERATIVE_AI_API_KEY` (and `OPENROUTER_API_KEY` with `EVAL_MODELS=openrouter`) |
 
 Before the first end-to-end run: `pnpm exec playwright install chromium`.
 
@@ -409,6 +456,8 @@ order.
    | `CRON_SECRET`, `TOKEN_ENCRYPTION_KEY` | the two values from step 2 |
    | `AI_MOCK`, `CHANNELS_MOCK` | `0` for real models and channels, `1` for a mock-mode deployment |
    | `GOOGLE_GENERATIVE_AI_API_KEY` and the `AI_CHAIN_*` values under "Mock mode" | only with `AI_MOCK=0` |
+   | `OPENROUTER_API_KEY`, `AI_DAILY_BUDGET_USD` | the paid models; a key with a spending limit set at openrouter.ai |
+   | `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN` | optional error tracking: the project's DSN from sentry.io (free with the GitHub Student Pack) |
 
    Leave out `AUTH_MOCK`, `AUTH_MOCK_SECRET`, `JOBS_TICK_URL` and
    `URL_FETCH_ALLOW_LOCAL`. Channel ids, `GOOGLE_OAUTH_*`, `AZURE_OAUTH_*` and

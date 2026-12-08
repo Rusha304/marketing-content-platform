@@ -6,6 +6,7 @@ import { mockDraftCampaign } from "@/lib/ai/mock-campaign";
 import { mockEmbedding } from "@/lib/ai/mock";
 import type { ChainLink } from "@/lib/ai/models";
 import { CHANNEL_LIMITS } from "@/lib/channels/specs";
+import { RetryLaterError } from "@/lib/jobs/errors";
 import { handlers } from "@/lib/jobs/handlers";
 import { setGenerationDepsForTests } from "@/lib/jobs/handlers/campaign";
 import type { Job } from "@/lib/jobs/runner";
@@ -74,11 +75,15 @@ const SPRING: Seed[] = [
 ];
 const END_DATE: Seed = { attribute: "promo_end_date", subject: "Spring offer", value_text: "March 31, 2027", value_date: "2027-03-31" };
 
-/** Runs this workspace's queued jobs here, in order, until none are left. */
-async function drain(ws: string) {
-  for (let round = 0; round < 40; round++) {
-    const { data: jobs } = await db.from("jobs").select("*").eq("workspace_id", ws).eq("status", "queued").order("created_at");
-    if (!jobs?.length) return;
+/**
+ * Runs this workspace's queued jobs here, in order, until none are left; with
+ * `only`, just those kinds (the rule checks before the AI review, say).
+ */
+async function drain(ws: string, only?: string[]) {
+  for (let round = 0; round < 80; round++) {
+    const { data: queued } = await db.from("jobs").select("*").eq("workspace_id", ws).eq("status", "queued").order("created_at");
+    const jobs = (queued ?? []).filter((job) => !only || only.includes(job.type));
+    if (!jobs.length) return;
     for (const job of jobs) {
       const claimed = await db
         .from("jobs")
@@ -87,12 +92,24 @@ async function drain(ws: string) {
         .eq("status", "queued")
         .select("*");
       if (!claimed.data?.length) continue;
-      await handlers[job.type]({ db, job: claimed.data[0] as Job });
+      try {
+        await handlers[job.type]({ db, job: claimed.data[0] as Job });
+      } catch (error) {
+        // A review waits for its post's check, as the runner would let it.
+        if (error instanceof RetryLaterError) {
+          await db.from("jobs").update({ status: "queued", locked_at: null }).eq("id", job.id);
+          continue;
+        }
+        throw error;
+      }
       await db.from("jobs").update({ status: "done", locked_at: null }).eq("id", job.id);
     }
   }
   throw new Error("Jobs kept coming");
 }
+
+/** Writing and the rule checks only: what the checks found, before the AI review fixes it. */
+const WRITE_AND_CHECK = ["generate_campaign", "transcreate_campaign", "check_post", "rewrite_post"];
 
 async function campaign(ws: string, sources: string[], extra: Record<string, unknown> = {}) {
   const { data, error } = await owner.client.rpc("create_campaign", {
@@ -159,10 +176,12 @@ describe("generating a campaign in mock mode", () => {
     const id = await campaign(ws, [source], { campaign_languages: ["en"], campaign_channels: ["instagram"] });
     await drain(ws);
     const post = (await outcome(id)).posts[0]!;
+    // The art director saved the design once already.
+    const { data: design } = await db.from("designs").select("revision").eq("post_variant_id", post.id).single();
     const saved = await owner.client.rpc("save_design", {
       post: post.id,
       design: { version: 1, template: "announcement", text: { "0:headline": "Now $45 until {{confirm:hours}}" }, frames: {} },
-      base_revision: 1,
+      base_revision: design!.revision,
     });
     expect(saved.error).toBeNull();
     await drain(ws);
@@ -175,6 +194,25 @@ describe("generating a campaign in mock mode", () => {
       ]),
     );
     expect(result.posts[0]!.checked_at).not.toBeNull();
+  });
+
+  it("never mentions a price the owner switched off, and does not ask for one", async () => {
+    const ws = await createWorkspace(owner, "Price left out");
+    const source = await factSource(ws, [...SPRING, END_DATE]);
+    const id = await campaign(ws, [source], { excluded_attrs: ["price"] });
+    await drain(ws);
+    const result = await outcome(id);
+    expect(result.status).toBe("ready");
+    expect(result.posts.length).toBeGreaterThan(0);
+    for (const post of result.posts) {
+      const image = (post.image_text ?? {}) as { headline?: string; subline?: string; cta?: string; badge?: string | null };
+      const copy = [post.headline, post.caption, post.cta, JSON.stringify(post.slides), image.headline, image.subline, image.cta, image.badge].join("\n");
+      expect(copy, `${post.language} ${post.channel} leaves the price out`).not.toMatch(/39/);
+      expect(["passed", "attention"]).toContain(post.review_state);
+    }
+    // Left out on purpose, so not a detail waiting for a person.
+    expect(result.flags.filter((flag) => flag.kind === "missing_fact" && flag.field === "price")).toEqual([]);
+    expect(result.flags.filter((flag) => flag.kind === "excluded_detail" && flag.status === "open")).toEqual([]);
   });
 
   it("flags no end date when the sources give one", async () => {
@@ -376,11 +414,19 @@ describe("when the model misbehaves", () => {
       ...draft,
       posts: draft.posts.map((post) => ({ ...post, caption: `${post.caption} Now only $45, two days left!` })),
     }));
-    await drain(ws);
-    const result = await outcome(id);
+    await drain(ws, WRITE_AND_CHECK);
+    let result = await outcome(id);
     const unbacked = result.flags.filter((flag) => flag.kind === "unverified_claim").map((flag) => flag.field);
     // "two days left" is a deadline no fact gives, written in words.
     expect(unbacked.sort()).toEqual(["$45", "two"]);
+
+    // The AI review sends it back and the polish takes the invented price out.
+    await drain(ws);
+    result = await outcome(id);
+    expect(result.posts[0]!.caption).not.toContain("$45");
+    expect(result.posts[0]!.review_round).toBeGreaterThanOrEqual(1);
+    expect(result.flags.filter((flag) => flag.kind === "unverified_claim" && flag.status === "open")).toEqual([]);
+    expect(result.status).toBe("ready");
   });
 
   it("backs a number only with a fact the post cites", async () => {
@@ -389,11 +435,16 @@ describe("when the model misbehaves", () => {
     const id = await campaign(ws, [source], { campaign_languages: ["en"], campaign_channels: ["facebook"] });
     // The facts exist, but the post claims them without citing any.
     await withModel(ws, source, (draft) => ({ ...draft, posts: draft.posts.map((post) => ({ ...post, claims: [] })) }));
-    await drain(ws);
-    const result = await outcome(id);
+    await drain(ws, WRITE_AND_CHECK);
+    let result = await outcome(id);
     expect(result.posts[0]!.caption).toContain("$39");
     const unbacked = result.flags.filter((flag) => flag.kind === "unverified_claim").map((flag) => flag.field);
     expect(unbacked).toEqual(expect.arrayContaining(["$39", "20%"]));
+
+    // The polish writes the post again with its facts cited.
+    await drain(ws);
+    result = await outcome(id);
+    expect(result.flags.filter((flag) => flag.kind === "unverified_claim" && flag.status === "open")).toEqual([]);
   });
 
   it("flags a placeholder for a detail the checklist does not ask for", async () => {
@@ -421,19 +472,24 @@ describe("when the model misbehaves", () => {
       // The "shorter" version is still too long.
       rewrite: long,
     });
-    await drain(ws);
+    await drain(ws, WRITE_AND_CHECK);
     let result = await outcome(id);
     const post = result.posts[0]!;
     expect(rewrites.count).toBe(1);
     expect(post).toMatchObject({ shortened: true, busy: false });
-    expect(result.status).toBe("ready");
     expect(result.flags).toContainEqual(expect.objectContaining({ kind: "over_limit", field: "text", status: "open" }));
 
-    // Cut by hand to fit: the flag closes, and no second rewrite runs.
+    // The AI review sends it back; the polish fits it, and the campaign is ready.
+    await drain(ws);
+    result = await outcome(id);
+    expect(result.status).toBe("ready");
+    expect(result.flags.filter((flag) => flag.kind === "over_limit" && flag.status === "open")).toEqual([]);
+
+    // Cut by hand to fit: the flag stays closed, and no second rewrite runs.
     await db.from("post_variants").update({ caption: "Spring sale." }).eq("id", post.id);
     await checkAgain(ws, post.id);
     result = await outcome(id);
-    expect(result.flags.filter((flag) => flag.kind === "over_limit").map((flag) => flag.status)).toEqual(["resolved"]);
+    expect(result.flags.filter((flag) => flag.kind === "over_limit" && flag.status === "open")).toEqual([]);
     expect(rewrites.count).toBe(1);
   });
 

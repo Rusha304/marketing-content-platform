@@ -1,8 +1,11 @@
 /**
  * Fits text into a box: wraps it, shrinks it down to a minimum size, then
- * truncates it with an ellipsis. The thumbnail, the editor and the export all
- * draw exactly the lines this returns, so the wrapping is done here rather
- * than by the canvas library. Pure: widths come from the `measure` passed in.
+ * truncates it with an ellipsis (except text that must stay whole, such as a
+ * button's label, which shrinks a little further and wraps instead, and is
+ * reported when even that is not enough). The thumbnail, the editor and the
+ * export all draw exactly the lines this returns, so the wrapping is done
+ * here rather than by the canvas library. Pure: widths come from the
+ * `measure` passed in.
  */
 
 export interface FitFont {
@@ -29,6 +32,14 @@ export interface FitStyle {
   letterSpacing?: number;
   /** An outline drawn round the letters, this thick as a multiple of the size; half of it lies outside them. */
   outline?: number;
+  /**
+   * Never cut short (a button's label): when the text does not fit at
+   * `minSize` it keeps shrinking, down to `WHOLE_FLOOR` of it, then takes a
+   * second line if the box is tall enough. Smaller than that it could not be
+   * read, so it stops there, whole, and is reported (`overflow`) rather than
+   * ever end in "…".
+   */
+  whole?: boolean;
 }
 
 export interface FitResult {
@@ -37,6 +48,14 @@ export interface FitResult {
   lines: string[];
   /** True when text was cut off; the last line then ends with "…". */
   truncated: boolean;
+  /** True when text that must stay whole was drawn below its minimum size to fit. */
+  shrunk: boolean;
+  /**
+   * True when text that must stay whole did not fit even at its floor
+   * (`WHOLE_FLOOR` of its minimum size): it is drawn whole at the floor, on as
+   * many lines as it takes, and may run past its box. Someone has to shorten it.
+   */
+  overflow: boolean;
   lineHeightPx: number;
   /** lines.length × lineHeightPx. */
   height: number;
@@ -48,6 +67,8 @@ export const ELLIPSIS = "…";
 const EPSILON = 0.001;
 // Each step shrinks by 4%, but at least 1 px.
 const SHRINK = 0.04;
+/** How far below its minimum size text that must stay whole may shrink; any smaller would not be read. */
+export const WHOLE_FLOOR = 0.6;
 
 const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
@@ -236,9 +257,12 @@ function withEllipsis(line: string, fits: Fits): string | null {
   }
 }
 
-function result(size: number, lineHeight: number, lines: string[], truncated: boolean): FitResult {
+type WholeFit = Pick<FitResult, "shrunk" | "overflow">;
+const FITTED: WholeFit = { shrunk: false, overflow: false };
+
+function result(size: number, lineHeight: number, lines: string[], truncated: boolean, whole: WholeFit = FITTED): FitResult {
   const lineHeightPx = size * lineHeight;
-  return { size, lines, truncated, lineHeightPx, height: lines.length * lineHeightPx };
+  return { size, lines, truncated, ...whole, lineHeightPx, height: lines.length * lineHeightPx };
 }
 
 /**
@@ -270,19 +294,64 @@ export function fitText(
     const fits: Fits = (line) => widthOf(line) <= box.width + EPSILON;
     return { fits, wrapped: wrap(text, fits) };
   };
+  /** The lines at `size` if they fit the box in at most `most` lines; a word may be split only when `split` allows. */
+  const fitAt = (size: number, most: number, split: boolean): string[] | null => {
+    const { fits, wrapped } = layoutAt(size);
+    const { lines } = wrapped;
+    const ok =
+      (split || !wrapped.split) && lines.length <= most && lines.length * size * lineHeight <= box.height + EPSILON && lines.every(fits);
+    return ok ? lines : null;
+  };
 
   for (let size = startSize; ; size = Math.max(minSize, size - Math.max(1, size * SHRINK))) {
     const atMin = size <= minSize;
-    const { fits, wrapped } = layoutAt(size);
-    const { lines } = wrapped;
-    const fitsBox =
-      (atMin || !wrapped.split) &&
-      lines.length <= maxLines &&
-      lines.length * size * lineHeight <= box.height + EPSILON &&
-      lines.every(fits);
-    if (fitsBox) return result(size, lineHeight, lines, false);
-    if (atMin) return truncate(lines, fits, Math.min(maxLines, Math.floor((box.height + EPSILON) / (size * lineHeight))), size, lineHeight);
+    const lines = fitAt(size, maxLines, atMin);
+    if (lines) return result(size, lineHeight, lines, false);
+    if (atMin) {
+      if (style.whole) return fitWhole(fitAt, (at) => layoutAt(at).wrapped.lines, minSize, maxLines, lineHeight);
+      const { fits, wrapped } = layoutAt(size);
+      return truncate(wrapped.lines, fits, Math.min(maxLines, Math.floor((box.height + EPSILON) / (size * lineHeight))), size, lineHeight);
+    }
   }
+}
+
+/** Sizes from `from` down to `to`, 4% (at least half a pixel) a step, ending exactly on `to`. */
+function* shrinking(from: number, to: number): Generator<number> {
+  for (let size = from; ; size = Math.max(to, size - Math.max(0.5, size * SHRINK))) {
+    yield size;
+    if (size <= to) return;
+  }
+}
+
+/**
+ * Text that must stay whole and did not fit at its minimum size: smaller on
+ * as many lines as it was allowed, down to `WHOLE_FLOOR` of the minimum;
+ * then on a second line, from the minimum size down. If it still does not
+ * fit, it is drawn at the floor on as many lines as it takes and reported,
+ * rather than shrunk until nobody can read it. It is never cut short.
+ */
+function fitWhole(
+  fitAt: (size: number, most: number, split: boolean) => string[] | null,
+  linesAt: (size: number) => string[],
+  minSize: number,
+  maxLines: number,
+  lineHeight: number,
+): FitResult {
+  const floor = Math.max(1, minSize * WHOLE_FLOOR);
+  const lines = Math.max(maxLines, 1);
+  const whole = (size: number, fitted: string[]) => result(size, lineHeight, fitted, false, { shrunk: size < minSize - EPSILON, overflow: false });
+  for (const size of shrinking(minSize, floor)) {
+    const fitted = fitAt(size, lines, size <= floor);
+    if (fitted) return whole(size, fitted);
+  }
+  const wider = Math.max(lines, 2);
+  if (wider > lines) {
+    for (const size of shrinking(minSize, floor)) {
+      const fitted = fitAt(size, wider, size <= floor);
+      if (fitted) return whole(size, fitted);
+    }
+  }
+  return result(floor, lineHeight, linesAt(floor), false, { shrunk: floor < minSize - EPSILON, overflow: true });
 }
 
 function truncate(lines: string[], fits: Fits, maxCount: number, size: number, lineHeight: number): FitResult {

@@ -52,6 +52,18 @@ export const envSchema = z.object({
   AI_CHAIN_VISION: optionalString,
   AI_CHAIN_DOCUMENT: optionalString,
   AI_CHAIN_VERIFY: optionalString,
+  // The art director, the reviewer and the image model of the AI pipeline.
+  AI_CHAIN_DESIGN: optionalString,
+  AI_CHAIN_REVIEW: optionalString,
+  AI_CHAIN_IMAGE: optionalString,
+  // Reasoning effort sent to OpenRouter models; empty sends none (the model's default).
+  OPENROUTER_REASONING: z.preprocess(blankToUndefined, z.enum(["none", "minimal", "low", "medium", "high"]).optional()),
+  // The most a workspace's OpenRouter calls may cost in a day (UTC), in US dollars.
+  // Beyond it, chains skip OpenRouter and fall back to the free providers.
+  AI_DAILY_BUDGET_USD: z.preprocess(blankToUndefined, z.coerce.number().min(0).max(1000).optional()),
+  // "browser": the open campaign page draws each post for the AI review.
+  // "skip": the review reads the layout without images (tests, seeds).
+  REVIEW_PREVIEWS: z.preprocess(blankToUndefined, z.enum(["browser", "skip"]).default("browser")),
   EMBEDDING_MODEL: optionalString,
   EMBEDDING_DIM: z.preprocess(
     blankToUndefined,
@@ -82,6 +94,9 @@ export const envSchema = z.object({
   INSTAGRAM_APP_ID: optionalString,
   INSTAGRAM_APP_SECRET: optionalString,
   RESEND_API_KEY: optionalString,
+  // Error tracking (Sentry). Empty turns it off.
+  SENTRY_DSN: optionalString,
+  NEXT_PUBLIC_SENTRY_DSN: optionalString,
   EMAIL_FROM: z.preprocess(
     blankToUndefined,
     z.string().min(3).default("Aurelle <onboarding@resend.dev>"),

@@ -1,6 +1,7 @@
 import "server-only";
 import { DEFAULT_COLORS, DEFAULT_FONTS, type BrandColors, type BrandFonts } from "@/lib/brand/defaults";
 import { brandColorsSchema, brandFontsSchema } from "@/lib/brand/schema";
+import { FONT_PAIRINGS } from "@/lib/design/art-schema";
 import { createClient } from "@/lib/db/server";
 import type { Json } from "@/lib/db/types";
 import { SIGNED_URL_SECONDS } from "@/lib/config";
@@ -38,7 +39,7 @@ export async function getBrandKit(workspace: string): Promise<BrandKit> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("brand_kits")
-    .select("colors, fonts, voice_notes, logo_source_id, updated_at")
+    .select("colors, fonts, voice_notes, logo_source_id, updated_at, colors_saved")
     .eq("workspace_id", workspace)
     .maybeSingle();
   if (error) throw new Error(`Could not load the brand kit: ${error.message}`);
@@ -52,7 +53,8 @@ export async function getBrandKit(workspace: string): Promise<BrandKit> {
     fonts: fonts.success ? fonts.data : DEFAULT_FONTS,
     voiceNotes: data.voice_notes,
     logo: data.logo_source_id ? await resolveLogo(data.logo_source_id) : NO_LOGO,
-    saved: true,
+    // A kit that only holds a logo has not had its colours chosen yet.
+    saved: data.colors_saved,
     updatedAt: data.updated_at,
   };
 }
@@ -82,4 +84,42 @@ async function resolveLogo(sourceId: string): Promise<BrandLogo> {
   }
   if (source.data.status === "ready") return { ...base, state: "failed", errorCode: "failed" };
   return { ...base, state: source.data.status === "needs_model" ? "waiting" : "processing" };
+}
+
+/** What the AI read off the brand, for the Brand page to offer. */
+export interface BrandSuggestion {
+  palette: Record<string, string>;
+  fonts: { heading: string; body: string } | null;
+  pairing: string | null;
+  mood: string[];
+  imagery: string;
+  notes: string;
+  updatedAt: string;
+}
+
+export async function getBrandSuggestion(workspace: string): Promise<BrandSuggestion | null> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("brand_suggestions").select("suggestion, updated_at").eq("workspace_id", workspace).maybeSingle();
+  if (!data) return null;
+  const read = data.suggestion as { palette?: unknown; fonts?: unknown; mood?: unknown; imagery?: unknown; notes?: unknown };
+  const palette = brandColorsSchema.safeParse(read.palette);
+  if (!palette.success) return null;
+  const pairing = typeof read.fonts === "string" && read.fonts in FONT_PAIRINGS ? (read.fonts as keyof typeof FONT_PAIRINGS) : null;
+  const pair = pairing ? FONT_PAIRINGS[pairing] : null;
+  return {
+    palette: palette.data,
+    fonts: pair ? { heading: pair.heading, body: pair.body } : null,
+    pairing,
+    mood: Array.isArray(read.mood) ? read.mood.filter((word): word is string => typeof word === "string").slice(0, 6) : [],
+    imagery: typeof read.imagery === "string" ? read.imagery : "",
+    notes: typeof read.notes === "string" ? read.notes : "",
+    updatedAt: data.updated_at,
+  };
+}
+
+/** Whether the AI is reading the brand's look now (a new logo or style reference, or asked again). */
+export async function brandReadingPending(workspace: string): Promise<boolean> {
+  const supabase = await createClient();
+  const { data } = await supabase.rpc("brand_reading_pending", { ws: workspace });
+  return data === true;
 }

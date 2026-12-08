@@ -1,16 +1,19 @@
 "use client";
 
+import { LoaderCircleIcon, SparklesIcon } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { startTransition, useActionState, useId, useMemo, useState } from "react";
+import { startTransition, useActionState, useEffect, useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ContentTypeFields } from "@/components/campaigns/content-type-fields";
+import { blockingCount, KeyDetails } from "@/components/campaigns/key-details";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { createCampaign, type CampaignFormState } from "@/lib/campaigns/actions";
+import { createCampaign, readCampaignSuggestion, requestCampaignSuggestion, type CampaignFormState } from "@/lib/campaigns/actions";
+import type { KeyDetail } from "@/lib/campaigns/queries";
 import type { ContentType, Tone } from "@/lib/analytics/taxonomy";
 import { canonicalLanguage, CHANNELS, CONTENT_LANGUAGES, DESIRED_ACTIONS, MAX_LANGUAGES, MAX_SOURCES, OBJECTIVES, type Channel } from "@/lib/campaigns/model";
 import { reach } from "@/lib/reach";
@@ -36,14 +39,19 @@ export interface CampaignPrefill {
   slots: string | null;
 }
 
+type Suggesting = "idle" | "working" | "done" | "failed";
+
 export function CampaignForm({
   workspace,
   sources,
+  details = [],
   defaultLanguage,
   prefill = null,
 }: {
   workspace: string;
   sources: SourceOption[];
+  /** The facts of the workspace's fact sources, for the key details. */
+  details?: KeyDetail[];
   defaultLanguage: string;
   prefill?: CampaignPrefill | null;
 }) {
@@ -81,6 +89,67 @@ export function CampaignForm({
   ].filter((tag, i, list) => list.indexOf(tag) === i);
   const firstChoice = all.includes(first) ? first : all[0];
 
+  // The material comes first: the AI fills in the rest from it.
+  const [picked, setPicked] = useState<string[]>(sources.length <= MAX_SOURCES ? sources.map((source) => source.id) : []);
+  const [fields, setFields] = useState({ name: "", audience: "", keyMessage: "", objective: "promotion", desiredAction: "learn_more" });
+  const set = (name: keyof typeof fields) => (event: { target: { value: string } }) =>
+    setFields((current) => ({ ...current, [name]: event.target.value }));
+  // The choices the person made themselves, which a suggestion never replaces.
+  // A ref: the suggestion lands up to a minute after "Suggest" was pressed.
+  const chosenByPerson = useRef(new Set<"objective" | "desiredAction">());
+  const [suggesting, setSuggesting] = useState<Suggesting>("idle");
+  const [keyFacts, setKeyFacts] = useState<string[]>([]);
+  const [excludedFacts, setExcludedFacts] = useState<string[]>([]);
+  const [excludedAttributes, setExcludedAttributes] = useState<string[]>([]);
+  const [confirmed, setConfirmed] = useState<string[]>([]);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  const chosenDetails = details
+    .filter((detail) => picked.includes(detail.sourceId))
+    .map((detail) => (confirmed.includes(detail.id) ? { ...detail, state: "confirmed" as const } : detail));
+  const blocking = blockingCount(chosenDetails, excludedFacts, excludedAttributes);
+
+  async function suggest() {
+    if (picked.length === 0) return;
+    setSuggesting("working");
+    const requested = await reach(() => requestCampaignSuggestion(workspace, picked));
+    if (!requested?.id) {
+      setSuggesting("failed");
+      return;
+    }
+    // The answer usually takes a few seconds; the form stops waiting after a minute.
+    for (let tries = 0; tries < 50 && alive.current; tries++) {
+      await new Promise((resolve) => setTimeout(resolve, tries < 5 ? 800 : 1500));
+      const result = await reach(() => readCampaignSuggestion(workspace, requested.id!));
+      if (!result || result.status === "pending") continue;
+      if (result.status === "failed") break;
+      // Fills only what the person has not written or chosen themselves.
+      const mine = chosenByPerson.current;
+      setFields((current) => ({
+        name: current.name || result.name || "",
+        audience: current.audience || result.audience || "",
+        keyMessage: current.keyMessage || result.keyMessage || "",
+        objective:
+          !mine.has("objective") && result.objective && (OBJECTIVES as readonly string[]).includes(result.objective)
+            ? result.objective
+            : current.objective,
+        desiredAction:
+          !mine.has("desiredAction") && result.desiredAction && (DESIRED_ACTIONS as readonly string[]).includes(result.desiredAction)
+            ? result.desiredAction
+            : current.desiredAction,
+      }));
+      setKeyFacts(result.keyFacts ?? []);
+      setSuggesting("done");
+      return;
+    }
+    if (alive.current) setSuggesting("failed");
+  }
+
   const [state, action, pending] = useActionState(async (previous: CampaignFormState, formData: FormData) => {
     const result = await reach(() => createCampaign(previous, formData));
     if (!result) {
@@ -109,14 +178,73 @@ export function CampaignForm({
           <input type="hidden" name="recommendation" value={prefill.recommendation} />
         </Alert>
       )}
+      <fieldset className="flex flex-col gap-2" aria-describedby={`${id}-sources-help`}>
+        <legend className="mb-1 text-sm font-medium">{t("form.sources")}</legend>
+        <p id={`${id}-sources-help`} className="text-xs text-muted-foreground">
+          {t("form.sourcesHelp")}
+          {sources.length > MAX_SOURCES && ` ${t("form.sourcesLimit")}`}
+        </p>
+        {sources.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{t("form.noSources")}</p>
+        ) : (
+          <ul className="flex max-h-72 flex-col divide-y overflow-y-auto rounded-md border">
+            {sources.map((source) => (
+              <li key={source.id}>
+                <label className="flex items-center gap-3 px-3 py-2 text-sm">
+                  <input
+                    type="checkbox"
+                    name="sources"
+                    value={source.id}
+                    checked={picked.includes(source.id)}
+                    onChange={(event) =>
+                      setPicked((current) => (event.target.checked ? [...current, source.id] : current.filter((other) => other !== source.id)))
+                    }
+                    className="accent-primary"
+                  />
+                  <span className="min-w-0 flex-1 truncate" title={source.title || source.url || ""}>
+                    {source.title || source.url}
+                  </span>
+                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                    {t("form.factCount", { count: source.factCount })}
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        )}
+        {sources.length > 0 && (
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <Button type="button" variant="secondary" onClick={suggest} disabled={picked.length === 0 || suggesting === "working"} data-testid="suggest">
+              {suggesting === "working" ? (
+                <LoaderCircleIcon aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />
+              ) : (
+                <SparklesIcon aria-hidden className="size-4" />
+              )}
+              {suggesting === "working" ? t("form.suggesting") : t("form.suggest")}
+            </Button>
+            <span className="text-xs text-muted-foreground" role="status">
+              {suggesting === "done" ? t("form.suggested") : suggesting === "failed" ? t("form.suggestFailed") : t("form.suggestHelp")}
+            </span>
+          </div>
+        )}
+      </fieldset>
+
       <div className="flex flex-col gap-2">
         <Label htmlFor={`${id}-name`}>{t("form.name")}</Label>
-        <Input id={`${id}-name`} name="name" required maxLength={120} />
+        <Input id={`${id}-name`} name="name" required maxLength={120} value={fields.name} onChange={set("name")} />
       </div>
 
       <div className="flex flex-col gap-2">
         <Label htmlFor={`${id}-audience`}>{t("form.audience")}</Label>
-        <Input id={`${id}-audience`} name="audience" required maxLength={500} aria-describedby={`${id}-audience-help`} />
+        <Input
+          id={`${id}-audience`}
+          name="audience"
+          required
+          maxLength={500}
+          aria-describedby={`${id}-audience-help`}
+          value={fields.audience}
+          onChange={set("audience")}
+        />
         <p id={`${id}-audience-help`} className="text-xs text-muted-foreground">
           {t("form.audienceHelp")}
         </p>
@@ -125,7 +253,15 @@ export function CampaignForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-2">
           <Label htmlFor={`${id}-objective`}>{t("form.objective")}</Label>
-          <NativeSelect id={`${id}-objective`} name="objective" defaultValue="promotion">
+          <NativeSelect
+            id={`${id}-objective`}
+            name="objective"
+            value={fields.objective}
+            onChange={(event) => {
+              chosenByPerson.current.add("objective");
+              set("objective")(event);
+            }}
+          >
             {OBJECTIVES.map((objective) => (
               <option key={objective} value={objective}>
                 {t(`form.objectives.${objective}`)}
@@ -135,7 +271,15 @@ export function CampaignForm({
         </div>
         <div className="flex flex-col gap-2">
           <Label htmlFor={`${id}-action`}>{t("form.action")}</Label>
-          <NativeSelect id={`${id}-action`} name="desiredAction" defaultValue="learn_more">
+          <NativeSelect
+            id={`${id}-action`}
+            name="desiredAction"
+            value={fields.desiredAction}
+            onChange={(event) => {
+              chosenByPerson.current.add("desiredAction");
+              set("desiredAction")(event);
+            }}
+          >
             {DESIRED_ACTIONS.map((action) => (
               <option key={action} value={action}>
                 {t(`form.actions.${action}`)}
@@ -168,8 +312,33 @@ export function CampaignForm({
 
       <div className="flex flex-col gap-2">
         <Label htmlFor={`${id}-message`}>{t("form.keyMessage")}</Label>
-        <Textarea id={`${id}-message`} name="keyMessage" maxLength={500} rows={2} />
+        <Textarea id={`${id}-message`} name="keyMessage" maxLength={500} rows={2} value={fields.keyMessage} onChange={set("keyMessage")} />
       </div>
+
+      <fieldset className="flex flex-col gap-2" aria-describedby={`${id}-details-help`}>
+        <legend className="mb-1 text-sm font-medium">{t("form.details.title")}</legend>
+        <p id={`${id}-details-help`} className="text-xs text-muted-foreground">
+          {t("form.details.help")}
+        </p>
+        <KeyDetails
+          workspace={workspace}
+          details={chosenDetails}
+          keyFacts={keyFacts}
+          excludedFacts={excludedFacts}
+          excludedAttributes={excludedAttributes}
+          onExcludedFacts={setExcludedFacts}
+          onExcludedAttributes={setExcludedAttributes}
+          onConfirmed={(ids) => setConfirmed((current) => [...new Set([...current, ...ids])])}
+        />
+        {excludedFacts
+          .filter((fact) => chosenDetails.some((detail) => detail.id === fact))
+          .map((fact) => (
+            <input key={fact} type="hidden" name="excludedFacts" value={fact} />
+          ))}
+        {excludedAttributes.map((attribute) => (
+          <input key={attribute} type="hidden" name="excludedAttributes" value={attribute} />
+        ))}
+      </fieldset>
 
       <ContentTypeFields defaultType={prefill?.contentType ?? null} defaultTone={prefill?.tone ?? null} />
 
@@ -240,38 +409,7 @@ export function CampaignForm({
         </div>
       </fieldset>
 
-      <fieldset className="flex flex-col gap-2" aria-describedby={`${id}-sources-help`}>
-        <legend className="mb-1 text-sm font-medium">{t("form.sources")}</legend>
-        <p id={`${id}-sources-help`} className="text-xs text-muted-foreground">
-          {t("form.sourcesHelp")}
-          {sources.length > MAX_SOURCES && ` ${t("form.sourcesLimit")}`}
-        </p>
-        {sources.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t("form.noSources")}</p>
-        ) : (
-          <ul className="flex max-h-72 flex-col divide-y overflow-y-auto rounded-md border">
-            {sources.map((source) => (
-              <li key={source.id}>
-                <label className="flex items-center gap-3 px-3 py-2 text-sm">
-                  <input
-                    type="checkbox"
-                    name="sources"
-                    value={source.id}
-                    defaultChecked={sources.length <= MAX_SOURCES}
-                    className="accent-primary"
-                  />
-                  <span className="min-w-0 flex-1 truncate" title={source.title || source.url || ""}>
-                    {source.title || source.url}
-                  </span>
-                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                    {t("form.factCount", { count: source.factCount })}
-                  </span>
-                </label>
-              </li>
-            ))}
-          </ul>
-        )}
-      </fieldset>
+
 
       {state.error && (
         <Alert variant="destructive">
@@ -280,7 +418,8 @@ export function CampaignForm({
           </AlertDescription>
         </Alert>
       )}
-      <Button type="submit" className="self-start" disabled={pending || all.length === 0}>
+      {/* Writing is never locked: a kept price or date nobody confirmed shows in the posts as a detail to confirm. */}
+      <Button type="submit" className="self-start" disabled={pending || all.length === 0} data-blocking={blocking || undefined}>
         {pending ? common("loading") : t("form.submit")}
       </Button>
     </form>

@@ -41,6 +41,7 @@
     "@formatjs/intl-localematcher": "^0.10.3",
     "@mozilla/readability": "0.6.0",
     "@openrouter/ai-sdk-provider": "^3.1.0",
+    "@sentry/nextjs": "^11.23.0",
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "^2.120.0",
     "ai": "^7.0.186",

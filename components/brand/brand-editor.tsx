@@ -1,17 +1,19 @@
 "use client";
 
 import { useFormatter, useTranslations } from "next-intl";
-import { startTransition, useActionState, useId, useMemo, useState } from "react";
+import { startTransition, useActionState, useEffect, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { SceneCanvas } from "@/components/design/scene-canvas";
 import { useSceneImages } from "@/components/design/use-scene-images";
+import { AutoRefresh } from "@/components/library/auto-refresh";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { saveBrandKit, type BrandState } from "@/lib/brand/actions";
+import { readBrandAgain, saveBrandKit, type BrandState } from "@/lib/brand/actions";
+import type { BrandSuggestion } from "@/lib/brand/queries";
 import { reach } from "@/lib/reach";
 import {
   COLOR_ROLES,
@@ -25,6 +27,13 @@ import { BRAND_FONTS, brandFont, fontStack, type FontKey } from "@/lib/design/fo
 import { brandSampleScene } from "@/lib/design/sample";
 import type { Ratio } from "@/lib/design/scene";
 import { cn } from "cn";
+
+/**
+ * How long the page waits for a new reading. A reading takes seconds to a
+ * minute or two; one that failed, or was already queued, never writes a new
+ * one, and the button must not stay stuck on "Reading…".
+ */
+const READING_WAIT_MS = 3 * 60_000;
 
 /** The sample has no photo; one object, so the image loader sees no change between renders. */
 const NO_PHOTOS: Record<string, string> = {};
@@ -44,6 +53,8 @@ export function BrandEditor({
   voiceNotes,
   logoUrl,
   logoPanel,
+  suggestion = null,
+  canAskAi = false,
 }: {
   workspace: string;
   canEdit: boolean;
@@ -52,6 +63,10 @@ export function BrandEditor({
   voiceNotes: string;
   logoUrl: string | null;
   logoPanel: React.ReactNode;
+  /** What the AI read off the brand, to offer as a starting point. */
+  suggestion?: BrandSuggestion | null;
+  /** Whether this person may ask the AI to read the brand again (owners and editors). */
+  canAskAi?: boolean;
 }) {
   const t = useTranslations();
   const format = useFormatter();
@@ -94,10 +109,105 @@ export function BrandEditor({
   );
   const sampleImages = useSceneImages(NO_PHOTOS, logoUrl);
 
+  // A reading asked for: the reading shown when the button was pressed, so a
+  // newer one is told apart by its time stamp alone (no clock comparison).
+  const [request, setRequest] = useState<{ before: string | null } | null>(null);
+  const [, ask, asking] = useActionState(async (previous: BrandState, formData: FormData) => {
+    const before = suggestion?.updatedAt ?? null;
+    const result = await reach(() => readBrandAgain(previous, formData));
+    if (result?.ok) {
+      toast.success(t("brand.ai.asked"));
+      setRequest({ before });
+    } else toast.error(t("common.unexpectedError"));
+    return result ?? previous;
+  }, {});
+  // Waiting until the page shows a newer reading than the one there when asked.
+  const reading = request !== null && (suggestion?.updatedAt ?? null) === request.before;
+  useEffect(() => {
+    if (!request) return;
+    // Gives up waiting, so the button can be pressed again.
+    const timer = setTimeout(() => setRequest(null), READING_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [request]);
+
   return (
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="flex min-w-0 flex-col gap-8">
         {logoPanel}
+
+        <section aria-labelledby={`${id}-ai`} className="flex flex-col gap-3 rounded-lg border p-4" data-testid="brand-ai">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 id={`${id}-ai`} className="flex-1 text-lg font-medium">
+              {t("brand.ai.title")}
+            </h2>
+            {canAskAi && (
+              <form action={ask}>
+                <input type="hidden" name="workspace" value={workspace} />
+                <Button type="submit" variant="outline" size="sm" disabled={asking || reading} data-testid="read-brand-again">
+                  {asking || reading ? t("brand.ai.reading") : t("brand.ai.readAgain")}
+                </Button>
+              </form>
+            )}
+          </div>
+          {/* The reading is written by a background job: look again until it is in. */}
+          <AutoRefresh active={reading} />
+          {suggestion ? (
+            <>
+              <p className="text-sm text-muted-foreground">{t("brand.ai.help")}</p>
+              <div className="flex flex-wrap items-center gap-2" aria-label={t("brand.ai.palette")}>
+                {COLOR_ROLES.map((role) => (
+                  <span key={role} className="flex items-center gap-1.5 rounded-full border py-1 pr-2.5 pl-1 text-xs">
+                    <span aria-hidden className="size-4 rounded-full border" style={{ background: suggestion.palette[role] }} />
+                    {t(`brand.colors.roles.${role}`)}
+                  </span>
+                ))}
+              </div>
+              <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[7rem_1fr]">
+                {suggestion.pairing && (
+                  <>
+                    <dt className="text-muted-foreground">{t("brand.ai.fonts")}</dt>
+                    <dd>{t(`brand.ai.pairings.${suggestion.pairing as "editorial"}`)}</dd>
+                  </>
+                )}
+                {suggestion.mood.length > 0 && (
+                  <>
+                    <dt className="text-muted-foreground">{t("brand.ai.mood")}</dt>
+                    <dd>{suggestion.mood.join(", ")}</dd>
+                  </>
+                )}
+                {suggestion.imagery && (
+                  <>
+                    <dt className="text-muted-foreground">{t("brand.ai.imagery")}</dt>
+                    <dd>{suggestion.imagery}</dd>
+                  </>
+                )}
+                {suggestion.notes && (
+                  <>
+                    <dt className="text-muted-foreground">{t("brand.ai.notes")}</dt>
+                    <dd>{suggestion.notes}</dd>
+                  </>
+                )}
+              </dl>
+              {canEdit && (
+                <Button
+                  type="button"
+                  size="sm"
+                  className="self-start"
+                  onClick={() => {
+                    setColorText(suggestion.palette as Record<ColorRole, string>);
+                    if (suggestion.fonts) setFonts(suggestion.fonts as BrandFonts);
+                    toast.message(t("brand.ai.applied"));
+                  }}
+                  data-testid="use-ai-brand"
+                >
+                  {t("brand.ai.use")}
+                </Button>
+              )}
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">{t("brand.ai.none")}</p>
+          )}
+        </section>
 
         <form
           // Submitted by hand: a form action makes React reset the form

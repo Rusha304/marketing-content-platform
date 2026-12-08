@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { judgeInjection, suggestLabel } from "@/lib/ai/brand";
 import { mockDescribeImage, mockReadDocument } from "@/lib/ai/mock";
 import { DESCRIBE_IMAGE_INSTRUCTIONS, READ_DOCUMENT_INSTRUCTIONS } from "@/lib/ai/prompts";
 import { runTask } from "@/lib/ai/router";
@@ -17,7 +18,16 @@ import { readPdf } from "@/lib/ingest/pdf";
 import { containsEicar, inspectPdf } from "@/lib/ingest/pdf-safety";
 import { PermanentJobError, type FailureCode } from "@/lib/jobs/errors";
 import type { JobContext } from "@/lib/jobs/runner";
-import { hiddenText, isQuarantined, pageLinks, scoreInjection, stripInvisible, type InjectionSignal } from "@/lib/security/injection";
+import {
+  hiddenText,
+  INJECTION_THRESHOLD,
+  isQuarantined,
+  pageLinks,
+  scoreInjection,
+  stripInvisible,
+  type InjectionScore,
+  type InjectionSignal,
+} from "@/lib/security/injection";
 import { localExceptions, safeFetch, SsrfError } from "@/lib/security/ssrf";
 import { checkUrl, ownDomainsFrom, type UrlVerdict } from "@/lib/security/url-check";
 import { afterChunks, loadSource, setSource, SourcePayload, type Source } from "@/lib/jobs/handlers/shared";
@@ -95,9 +105,64 @@ async function checkLinks(db: ServiceClient, source: Source, links: string[]): P
   return { blocked, warned: verdicts.filter((verdict) => verdict.verdict === "warn") };
 }
 
-async function saveChunks(db: ServiceClient, source: Source, pages: Page[]) {
+/** Scores from here up to the quarantine line get an AI second opinion. */
+const BORDERLINE = 0.25;
+
+/**
+ * Time an optional AI step (a second opinion, a label suggestion) may take:
+ * a task's whole budget and a margin. Without that much left before the
+ * job's deadline the step is skipped, as it is offline, so reading a long
+ * document never runs the tick past the platform's limit.
+ */
+const OPTIONAL_STEP_MS = 125_000;
+const optionalStepFits = ({ deadline }: Pick<JobContext, "deadline">) => deadline === undefined || deadline - Date.now() > OPTIONAL_STEP_MS;
+
+/**
+ * Asks a model about passages the patterns found suspicious but not enough
+ * to quarantine. It can only add to the quarantine: a passage over the line
+ * stays quarantined whatever the model says, and offline the patterns decide.
+ */
+async function secondOpinion(
+  db: ServiceClient,
+  source: Source,
+  texts: string[],
+  scores: InjectionScore[],
+  ctx: Pick<JobContext, "deadline">,
+): Promise<InjectionScore[]> {
+  const borderline = scores
+    .map((score, index) => ({ score, index }))
+    .filter(({ score }) => score.score >= BORDERLINE && score.score < INJECTION_THRESHOLD)
+    .slice(0, 20);
+  if (borderline.length === 0) return scores;
+  if (!optionalStepFits(ctx)) {
+    console.warn(`Second opinion on ${source.id} skipped: not enough time left in this run`);
+    return scores;
+  }
+  try {
+    const verdicts = await judgeInjection(
+      {
+        workspaceId: source.workspace_id,
+        passages: borderline.map(({ score, index }) => ({ index, text: texts[index] ?? "", score: score.score })),
+      },
+      { db },
+    );
+    return scores.map((score, index) => (verdicts.get(index) ? { ...score, score: Math.max(score.score, INJECTION_THRESHOLD) } : score));
+  } catch (error) {
+    // The patterns already decided; a model that cannot answer changes nothing.
+    console.warn(`Second opinion on ${source.id} skipped: ${error instanceof Error ? error.message : error}`);
+    return scores;
+  }
+}
+
+async function saveChunks(db: ServiceClient, source: Source, pages: Page[], ctx: Pick<JobContext, "deadline">) {
   const chunks = chunkPages(pages);
-  const scores = chunks.map((chunk) => scoreInjection(chunk.content));
+  const scores = await secondOpinion(
+    db,
+    source,
+    chunks.map((chunk) => chunk.content),
+    chunks.map((chunk) => scoreInjection(chunk.content)),
+    ctx,
+  );
   // Replacing rather than adding makes a repeated run harmless.
   const removed = await db.from("source_chunks").delete().eq("source_id", source.id);
   if (removed.error) throw new Error(`Could not clear old chunks: ${removed.error.message}`);
@@ -125,7 +190,17 @@ async function saveChunks(db: ServiceClient, source: Source, pages: Page[]) {
 async function addAsset(
   db: ServiceClient,
   source: Source,
-  asset: { bucket: "sources" | "assets"; path: string; kind: "image" | "video"; mime: string; bytes: number; width?: number; height?: number; description?: string | null },
+  asset: {
+    bucket: "sources" | "assets";
+    path: string;
+    kind: "image" | "video";
+    mime: string;
+    bytes: number;
+    width?: number;
+    height?: number;
+    description?: string | null;
+    tags?: Record<string, unknown>;
+  },
 ) {
   const { error } = await db.from("assets").upsert(
     {
@@ -140,6 +215,7 @@ async function addAsset(
       height: asset.height ?? null,
       // Left out when not known yet, so an existing description stays.
       ...(asset.description !== undefined ? { description: asset.description } : {}),
+      ...(asset.tags !== undefined ? { tags: asset.tags as never } : {}),
     },
     { onConflict: "bucket,storage_path" },
   );
@@ -308,7 +384,14 @@ async function extractFile(
         },
         { db },
       );
-      await addAsset(db, source, { ...image, description: description.description });
+      // What the image is (a logo is never used as a post's photo), where to crop it and its colours.
+      const tags = {
+        ...(description.role ? { role: description.role } : {}),
+        ...(description.focus ? { focus: description.focus } : {}),
+        ...(description.colors?.length ? { colors: description.colors.map((color) => color.toLowerCase()) } : {}),
+        ...(description.quality ? { quality: description.quality } : {}),
+      };
+      await addAsset(db, source, { ...image, description: description.description, tags });
       const text = [description.description, description.visibleText].filter(Boolean).join("\n");
       return { pages: [{ page: null, text }], summary: description.description };
     }
@@ -403,14 +486,14 @@ async function extractUrl(db: ServiceClient, source: Source) {
   return { pages: read.pages, title: read.title, links, hidden: hidden && isQuarantined(hidden) ? hidden.signals : [] };
 }
 
-export async function ingestExtract({ db, job }: JobContext) {
+export async function ingestExtract({ db, job, deadline }: JobContext) {
   const { source_id } = SourcePayload.parse(job.payload);
   const source = await loadSource(db, job.workspace_id, source_id);
   if (!source) return; // deleted meanwhile
   await setSource(db, source, { status: "processing", error: null, error_code: null, error_params: {} });
 
   const result = source.kind === "url" ? await extractUrl(db, source) : await extractFile(db, source);
-  const saved = await saveChunks(db, source, result.pages);
+  const saved = await saveChunks(db, source, result.pages, { deadline });
   const count = saved.count;
   const links = await checkLinks(db, source, result.links ?? []);
   const hiddenSignals = "hidden" in result ? result.hidden : [];
@@ -444,9 +527,44 @@ export async function ingestExtract({ db, job }: JobContext) {
     ...(source.kind === "url" && result.title ? { title: result.title.slice(0, 300) } : {}),
   });
 
+  // A suggestion is a nicety: skipped when this run has no time left for it.
+  if (optionalStepFits({ deadline })) await suggestRole(db, source, result.pages);
+  await rereadBrandFor(db, source);
+
   if (count === 0) {
     await setSource(db, source, { status: "ready" });
     return;
   }
   await afterChunks(db, source);
+}
+
+/** The label the AI would give this upload, kept when it differs from the one chosen, for a person to apply. */
+async function suggestRole(db: ServiceClient, source: Source, pages: Page[]) {
+  try {
+    const label = await suggestLabel(
+      {
+        workspaceId: source.workspace_id,
+        name: fileName(source),
+        kind: source.kind === "url" ? "web page" : (source.mime ?? "file").startsWith("image/") ? "image" : "document",
+        text: pages.map((page) => page.text).join("\n").slice(0, 3000),
+      },
+      { db },
+    );
+    await db.from("sources").update({ suggested_role: label.role === source.role ? null : label.role }).eq("id", source.id);
+  } catch (error) {
+    // A suggestion is a nicety: the upload goes on without one.
+    console.warn(`No label suggestion for ${source.id}: ${error instanceof Error ? error.message : error}`);
+  }
+}
+
+/** A new logo or style reference changes the brand's look: the AI reads it again. */
+async function rereadBrandFor(db: ServiceClient, source: Source) {
+  const kit = await db.from("brand_kits").select("logo_source_id").eq("workspace_id", source.workspace_id).maybeSingle();
+  if (kit.data?.logo_source_id !== source.id && source.role !== "style_reference") return;
+  await db.rpc("enqueue_job", {
+    ws: source.workspace_id,
+    job: "analyze_brand",
+    job_payload: {},
+    key: `analyze_brand:${source.workspace_id}`,
+  });
 }

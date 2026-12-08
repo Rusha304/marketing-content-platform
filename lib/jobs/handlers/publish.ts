@@ -242,6 +242,9 @@ async function publishClaimed(db: ServiceClient, row: Scheduled) {
     return;
   }
 
+  // The AI review's description of the graphic, as the approved version froze it, goes with the first
+  // image. A version from before descriptions were frozen has its headline instead, never today's text.
+  const altText = snapshot.post.alt_text?.trim() || null;
   const adapter = adapterFor(snapshot.post.channel, testAdapters);
   const input: PublishInput = {
     channel: snapshot.post.channel,
@@ -261,9 +264,12 @@ async function publishClaimed(db: ServiceClient, row: Scheduled) {
       mime: "image/jpeg",
       width: image.width,
       height: image.height,
-      alt: composeScene(doc, inputs, index, ratio).layers.find((layer) => layer.type === "text" && layer.slot === "headline")?.type === "text"
-        ? (snapshot.post.slides[index]?.headline ?? snapshot.post.headline)
-        : snapshot.post.headline,
+      alt:
+        index === 0 && altText
+          ? altText
+          : composeScene(doc, inputs, index, ratio).layers.find((layer) => layer.type === "text" && layer.slot === "headline")?.type === "text"
+            ? (snapshot.post.slides[index]?.headline ?? snapshot.post.headline)
+            : snapshot.post.headline,
     })),
   };
   const issues = adapter.validate(input);

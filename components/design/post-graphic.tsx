@@ -36,9 +36,17 @@ export function PostGraphic({
   const ratio = CHANNEL_IMAGES[post.channel as keyof typeof CHANNEL_IMAGES]?.ratios[0] ?? "1:1";
   const scene = useMemo(() => composeScene(design.doc, inputs, 0, ratio), [design.doc, inputs, ratio]);
   const slides = frameKinds(design.doc, inputs).length;
-  // Only the photo this graphic shows is needed here.
+  // Says what drew the graphic: a layout composed for this post, or one of the templates.
+  const drawnWith = design.doc.layout
+    ? t("aiLayoutShort")
+    : t(`templates.${slides > 1 ? "carousel" : design.doc.template === "carousel" ? "announcement" : design.doc.template}`);
+  // Only the images this graphic shows are needed here: its photo and any generated background.
   const photo = design.doc.photo === undefined ? post.copy.assetId : design.doc.photo;
-  const urls = useMemo(() => (photo && photoUrls[photo] ? { [photo]: photoUrls[photo] } : {}), [photo, photoUrls]);
+  const background = design.doc.art?.background ?? null;
+  const urls = useMemo(
+    () => Object.fromEntries([photo, background].flatMap((id) => (id && photoUrls[id] ? [[id, photoUrls[id]] as const] : []))),
+    [photo, background, photoUrls],
+  );
   const { images, loading } = useSceneImages(urls, look.logoUrl);
 
   return (
@@ -59,7 +67,9 @@ export function PostGraphic({
           <ImageIcon aria-hidden />
           {canEdit ? t("editGraphic") : t("viewGraphic")}
         </Link>
-        {slides > 1 && <span className="text-xs text-muted-foreground tabular-nums">{t("slideCount", { count: slides })}</span>}
+        <span className="min-w-0 truncate text-xs text-muted-foreground tabular-nums" data-testid="graphic-layout">
+          {slides > 1 ? `${drawnWith} · ${t("slideCount", { count: slides })}` : drawnWith}
+        </span>
       </div>
     </div>
   );

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Group, Layer, Rect, Stage, Transformer } from "react-konva";
 import { fitSummary, SpecNode, useWidth } from "@/components/design/scene-canvas";
 import { fontStack } from "@/lib/design/fonts";
-import { CANVAS_ID, nodeSpecs, type NodeSpec, type PreparedScene, type SceneImages } from "@/lib/design/render";
+import { CANVAS_ID, nodeSpecs, washedImage, type NodeSpec, type PreparedScene, type SceneImages } from "@/lib/design/render";
 import type { Layer as SceneLayer } from "@/lib/design/scene";
 
 export interface Geometry {
@@ -20,9 +20,9 @@ function relative(spec: NodeSpec, origin: { x: number; y: number }): NodeSpec {
   return { ...spec, attrs: { ...spec.attrs, x: spec.attrs.x - origin.x, y: spec.attrs.y - origin.y } } as NodeSpec;
 }
 
-/** Layers a person can pick on the canvas: not the scrims, which follow their text. */
+/** Layers a person can pick on the canvas: not the scrims, which follow their text, nor the washes, which follow their image. */
 export function pickable(layer: SceneLayer) {
-  return !(layer.type === "shape" && layer.scrimFor);
+  return !(layer.type === "shape" && (layer.scrimFor || washedImage(layer) !== null));
 }
 
 /**

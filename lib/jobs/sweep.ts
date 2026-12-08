@@ -51,3 +51,35 @@ export async function sweepOrphanedFiles(db: ServiceClient, olderThan = ORPHANED
   }
   return data.length;
 }
+
+/** Removes preview images left behind by reviews that never ran. */
+export async function sweepStalePreviews(db: ServiceClient, olderThan = "1 day"): Promise<number> {
+  const { data, error } = await db.rpc("stale_previews", { older_than: olderThan, max_rows: 200 });
+  if (error) throw new Error(`Could not look for old previews: ${error.message}`);
+  const names = (data ?? []).map((row) => row.name);
+  if (names.length) {
+    const removed = await db.storage.from("previews").remove(names);
+    if (removed.error) throw new Error(`Could not remove old previews: ${removed.error.message}`);
+  }
+  return names.length;
+}
+
+/**
+ * Removes images the AI made (a campaign's backgrounds, a post's
+ * illustration) once what they were made for is gone (the campaign, or for an
+ * illustration its post) and nothing draws them: no post shows one as its
+ * photo, no design draws one and no approved version froze one. They do not
+ * count against the workspace's storage, so this is what keeps them from
+ * piling up.
+ */
+export async function sweepUnusedBackgrounds(db: ServiceClient, olderThan = "1 day"): Promise<number> {
+  const { data, error } = await db.rpc("unused_backgrounds", { older_than: olderThan, max_rows: 100 });
+  if (error) throw new Error(`Could not look for unused backgrounds: ${error.message}`);
+  const rows = data ?? [];
+  if (rows.length === 0) return 0;
+  const removed = await db.storage.from("assets").remove(rows.map((row) => row.storage_path));
+  if (removed.error) throw new Error(`Could not remove unused backgrounds: ${removed.error.message}`);
+  const deleted = await db.from("assets").delete().in("id", rows.map((row) => row.id));
+  if (deleted.error) throw new Error(`Could not forget unused backgrounds: ${deleted.error.message}`);
+  return rows.length;
+}

@@ -1,5 +1,19 @@
 import { z } from "zod";
-import { CHANNELS, POST_FORMATS, type Channel } from "@/lib/campaigns/model";
+import { CHANNELS, POST_FORMATS, TEMPLATE_KEYS, type Channel } from "@/lib/campaigns/model";
+import { ACCENT_ROLES, COLOR_MODES, FONT_PAIRING_KEYS, LOGO_SPOTS, PHOTO_TREATMENTS } from "@/lib/design/art-schema";
+import {
+  BACKGROUND_STYLES,
+  BADGE_STYLES,
+  CTA_STYLES,
+  HEADLINE_STYLES,
+  MOTIF_PLACES,
+  MOTIFS,
+  PHOTO_PLACEMENTS,
+  PHOTO_SHAPES,
+  TEXT_ANCHORS,
+  TEXT_PANELS,
+  TEXT_SCALES,
+} from "@/lib/design/layout/schema";
 
 export const FACT_ATTRIBUTES = [
   "price",
@@ -41,9 +55,39 @@ export const CrosscheckFact = ExtractedFact.omit({ confidence: true }).extend({
 export const CrosscheckFacts = z.object({ facts: z.array(CrosscheckFact).max(60) });
 export type CrosscheckFacts = z.infer<typeof CrosscheckFacts>;
 
+/** What an image is, as the AI sees it: decides where it may be used. */
+export const IMAGE_ROLES = ["logo", "product", "people", "scene", "texture", "graphic", "other"] as const;
+export type ImageRole = (typeof IMAGE_ROLES)[number];
+
+const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+
+/**
+ * Read by the AI since the pipeline. Each is required in the schema the model
+ * is sent, so it cannot leave one out, but null when it cannot tell; an older
+ * cached answer without them, or a bad value, reads as null rather than
+ * costing the description.
+ */
 export const ImageDescription = z.object({
   description: z.string().trim().min(1).max(1000),
   visibleText: z.string().max(4000),
+  role: z
+    .enum(IMAGE_ROLES)
+    .nullable()
+    .catch(null)
+    .describe("What the image is. logo for any logo, wordmark or emblem, whichever brand it belongs to."),
+  /** The point to keep in view when the image is cropped, from 0 to 1 on each axis. */
+  focus: z
+    .object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) })
+    .nullable()
+    .catch(null)
+    .describe("The point to keep in view when cropping: x and y from 0 to 1, measured from the top-left corner."),
+  /** Its main colours, most prominent first. */
+  colors: z.array(hex).max(5).nullable().catch(null).describe("Up to five main colours as #rrggbb, most prominent first."),
+  quality: z
+    .enum(["good", "fair", "poor"])
+    .nullable()
+    .catch(null)
+    .describe("Whether it is sharp and well lit enough to show large in a social post."),
 });
 export type ImageDescription = z.infer<typeof ImageDescription>;
 
@@ -85,6 +129,43 @@ export const Slide = z.object({
   body: z.string().trim().max(1000).optional(),
 });
 
+/** The post's creative idea, written before the copy so each post in a campaign takes its own angle. */
+export const Concept = z.object({
+  angle: z.string().trim().max(300),
+  hook: z.string().trim().max(300),
+  visual: z.string().trim().max(400),
+});
+export type Concept = z.infer<typeof Concept>;
+
+/**
+ * Lengths the writer is asked to keep to for the words on the graphic, so they
+ * sit on it whole. They guide the writer and the reviewer; they are not where
+ * an answer is refused (see ImageText).
+ */
+export const IMAGE_TEXT_LIMITS = { headline: 60, subline: 120, cta: 24, badge: 28 } as const;
+
+/**
+ * The most each may hold before the answer is treated as nonsense. No larger
+ * than the post's own headline and button, which the graphic already falls
+ * back to, and small enough for the stored image_text (at most 4000 bytes,
+ * three a character in Korean).
+ */
+const IMAGE_TEXT_CAPS = { headline: 200, subline: 300, cta: 80, badge: 80 } as const;
+
+/**
+ * The words written for the graphic, separate from the caption. A label a
+ * little over its limit is kept: the graphic shrinks a label that does not
+ * fit rather than cutting it, and the review asks for shorter words. Refusing
+ * it would throw away every post written in the same answer.
+ */
+export const ImageText = z.object({
+  headline: z.string().trim().max(IMAGE_TEXT_CAPS.headline),
+  subline: z.string().trim().max(IMAGE_TEXT_CAPS.subline),
+  cta: z.string().trim().max(IMAGE_TEXT_CAPS.cta),
+  badge: z.string().trim().max(IMAGE_TEXT_CAPS.badge).nullable().optional(),
+});
+export type ImageText = z.infer<typeof ImageText>;
+
 export const PostDraft = z.object({
   channel: z.enum(CHANNELS),
   /** BCP 47, such as "en" or "ko". */
@@ -100,6 +181,11 @@ export const PostDraft = z.object({
   claims: z.array(Claim).max(60),
   templateKey: z.string().max(40),
   assetId: z.uuid().nullable(),
+  // Since the pipeline. A concept or graphic text that does not parse is
+  // dropped rather than costing the post: the graphic then shows the post's
+  // own headline and button.
+  concept: Concept.optional().catch(undefined),
+  imageText: ImageText.optional().catch(undefined),
 });
 export type PostDraft = z.infer<typeof PostDraft>;
 
@@ -185,3 +271,166 @@ export function onePostPerChannel<S extends z.ZodType<{ posts: { channel: Channe
     }
   });
 }
+
+
+// The AI pipeline.
+
+/**
+ * The composition as a model writes it: every choice from the layout's lists
+ * (lib/design/layout/schema.ts), numbers left loose. sanitizeDesign clamps
+ * the numbers and parses the result with Composition, so whatever comes back
+ * can be built. Kept apart from Composition because the wire form sent to a
+ * model lists every property and carries no defaults or bounds.
+ */
+export const LayoutAnswer = z.object({
+  photo: z.object({
+    placement: z.enum(PHOTO_PLACEMENTS),
+    shape: z.enum(PHOTO_SHAPES),
+    scale: z.number(),
+    tilt: z.number(),
+  }),
+  background: z.enum(BACKGROUND_STYLES),
+  text: z.object({
+    anchor: z.enum(TEXT_ANCHORS),
+    align: z.enum(["left", "center", "right"]),
+    panel: z.enum(TEXT_PANELS),
+    headline: z.enum(HEADLINE_STYLES),
+    scale: z.enum(TEXT_SCALES),
+  }),
+  motif: z.object({
+    kind: z.enum(MOTIFS),
+    place: z.enum(MOTIF_PLACES),
+    intensity: z.number(),
+  }),
+  badge: z.enum(BADGE_STYLES),
+  cta: z.enum(CTA_STYLES),
+  seed: z.number(),
+});
+export type LayoutAnswer = z.infer<typeof LayoutAnswer>;
+
+/**
+ * The art director's answer for one post: the layout it composed, the art
+ * direction drawn on it, and the closest of the fixed templates as the
+ * fallback a person can switch to. The idea comes first, so a model settles
+ * on it before it picks the parts. Numbers are clamped and choices checked by
+ * sanitizeDesign (lib/ai/pipeline.ts) before they reach the design.
+ */
+export const ArtAnswer = z.object({
+  /**
+   * One or two sentences on the idea of the layout, for the reviewer and the
+   * person. Accepted long and cut to 400 characters by sanitizeDesign: a
+   * model writes it first and freely, and a long one must not fail the design.
+   */
+  rationale: z.string().trim().max(1000),
+  layout: LayoutAnswer,
+  /** The closest fixed template, kept as the fallback. */
+  template: z.enum(TEMPLATE_KEYS),
+  /** The photo to use (an offered asset id), or null for none. */
+  photo: z.uuid().nullable(),
+  /**
+   * What an AI illustration in the photo's place should show, when the
+   * layout has a photo but no offered photo fits; null otherwise. Cut to 300
+   * characters by sanitizeDesign.
+   */
+  illustration: z.string().trim().max(600).nullable(),
+  /** A generated background (an offered id), or null. */
+  background: z.uuid().nullable(),
+  mode: z.enum(COLOR_MODES),
+  accent: z.enum(ACCENT_ROLES),
+  fonts: z.enum(FONT_PAIRING_KEYS as [string, ...string[]]),
+  photoTreatment: z.enum(PHOTO_TREATMENTS),
+  logo: z.enum(LOGO_SPOTS),
+});
+export type ArtAnswer = z.infer<typeof ArtAnswer>;
+
+export const REVIEW_AREAS = [
+  "copy",
+  "facts",
+  "excluded",
+  "tone",
+  "image_text",
+  "text_fit",
+  "layout",
+  "contrast",
+  "photo",
+  "logo",
+  "brand",
+  "cta",
+  "variety",
+] as const;
+export type ReviewArea = (typeof REVIEW_AREAS)[number];
+
+/** How a problem is fixed: rewrite words, redesign, change the photo, or leave it to a person. */
+export const FIX_KINDS = ["rewrite_copy", "rewrite_image_text", "redesign", "swap_photo", "needs_person"] as const;
+export type FixKind = (typeof FIX_KINDS)[number];
+
+export const ReviewIssue = z.object({
+  area: z.enum(REVIEW_AREAS),
+  severity: z.enum(["minor", "major"]),
+  problem: z.string().trim().min(1).max(400),
+  fix: z.enum(FIX_KINDS),
+  instruction: z.string().trim().max(400),
+});
+export type ReviewIssue = z.infer<typeof ReviewIssue>;
+
+/** The reviewer's verdict on one post: copy and finished graphic together. */
+export const ReviewVerdict = z.object({
+  /** "Would a professional designer and copywriter publish this?", 1 to 10. */
+  score: z.number().min(1).max(10),
+  issues: z.array(ReviewIssue).max(12),
+  /** Alt text for the graphic: what it shows, in the post's language. */
+  altText: z.string().trim().max(500),
+  /** For the human reviewer: what to look at, in one or two sentences, in English. */
+  summary: z.string().trim().max(400),
+});
+export type ReviewVerdict = z.infer<typeof ReviewVerdict>;
+
+/** The polished copy: only the parts that needed fixing change; the rest come back as they were. */
+export const Polish = z.object({ post: PostDraft });
+export type Polish = z.infer<typeof Polish>;
+
+/** What the AI reads off a brand's logo, style references and website. */
+export const BrandReading = z.object({
+  palette: z.object({
+    primary: hex,
+    secondary: hex,
+    accent: hex,
+    background: hex,
+    text: hex,
+  }),
+  fonts: z.enum(FONT_PAIRING_KEYS as [string, ...string[]]),
+  mood: z.array(z.string().trim().max(40)).max(6),
+  imagery: z.string().trim().max(300),
+  /** Whether the logo is drawn for light or dark backgrounds, and if it has its own background. */
+  logo: z
+    .object({ tone: z.enum(["dark", "light", "colorful"]), transparent: z.boolean() })
+    .nullable()
+    .catch(null),
+  notes: z.string().trim().max(400),
+});
+export type BrandReading = z.infer<typeof BrandReading>;
+
+/** What the AI suggests for a new campaign from its sources. */
+export const CampaignSuggestionAnswer = z.object({
+  name: z.string().trim().max(120),
+  audience: z.string().trim().max(300),
+  keyMessage: z.string().trim().max(300),
+  objective: z.enum(["promotion", "launch", "event", "awareness"]),
+  desiredAction: z.enum(["buy", "book", "quote", "visit", "contact", "learn_more", "sign_up"]),
+  /** The facts worth mentioning, most important first (ids from the list given). */
+  keyFacts: z.array(z.uuid()).max(20),
+});
+export type CampaignSuggestionAnswer = z.infer<typeof CampaignSuggestionAnswer>;
+
+/** The label the AI suggests for an upload. */
+export const SourceLabel = z.object({
+  role: z.enum(["fact_source", "style_reference", "asset_only"]),
+  reason: z.string().trim().max(300),
+});
+export type SourceLabel = z.infer<typeof SourceLabel>;
+
+/** A second opinion on text that looked like it might carry instructions for an AI. */
+export const InjectionVerdict = z.object({
+  results: z.array(z.object({ index: z.number().int().min(0), injection: z.boolean(), reason: z.string().max(300) })).max(50),
+});
+export type InjectionVerdict = z.infer<typeof InjectionVerdict>;

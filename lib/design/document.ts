@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { COLOR_ROLES } from "@/lib/brand/defaults";
 import { TEMPLATE_KEYS, type TemplateKey } from "@/lib/campaigns/model";
+import { ArtDirection } from "@/lib/design/art-schema";
+import { Composition } from "@/lib/design/layout/schema";
 import { RATIO_KEYS, type Ratio } from "@/lib/design/scene";
 
 /**
@@ -72,6 +74,18 @@ export const DesignDoc = z
     frames: z
       .record(z.string().regex(new RegExp(`^\\d{1,2}:(${RATIO_KEYS.map((r) => r.replace(".", "\\.")).join("|")})$`)), FrameEdits)
       .default({}),
+    /**
+     * The art director's choices for this post (colour mode, fonts, decoration,
+     * logo spot...), applied on top of the template when the scene is built.
+     * Absent on older documents, which draw exactly as the template does.
+     */
+    art: ArtDirection.optional(),
+    /**
+     * The layout the AI art director composed for this post. When set it is
+     * drawn instead of the template, which stays as the fallback a person can
+     * switch to in the editor.
+     */
+    layout: Composition.optional(),
   })
   .strict();
 export type DesignDoc = z.infer<typeof DesignDoc>;

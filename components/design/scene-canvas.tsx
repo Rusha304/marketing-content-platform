@@ -26,6 +26,7 @@ export function SpecNode({ spec }: { spec: NodeSpec }) {
     case "blob":
       return <Line id={spec.id} {...spec.attrs} />;
     case "pattern":
+    case "clipped":
       return <Shape id={spec.id} {...spec.attrs} />;
     case "image":
       return <KonvaImage id={spec.id} {...spec.attrs} />;

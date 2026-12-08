@@ -1,7 +1,7 @@
 import { ArrowLeftIcon } from "lucide-react";
 import Link from "next/link";
 import { getFormatter, getLocale, getTranslations } from "next-intl/server";
-import { FlagItem, ResolvedFlag } from "@/components/campaigns/post-card";
+import { FlagItem, ResolvedFlag, ReviewNote } from "@/components/campaigns/post-card";
 import { AutoRefresh } from "@/components/library/auto-refresh";
 import { Comments } from "@/components/review/comments";
 import { ExportProvider } from "@/components/review/export-images";
@@ -55,7 +55,7 @@ export default async function PostReviewPage({ params }: PageProps<"/[workspace]
   const slides = frameKinds(design.design.doc, {
     post: design.post.copy,
     badge: design.post.badge,
-    brand: { colors: design.look.colors, fonts: design.look.fonts, hasLogo: Boolean(design.look.logoUrl) },
+    brand: { colors: design.look.colors, fonts: design.look.fonts, hasLogo: Boolean(design.look.logoUrl), logoTone: design.look.logoTone ?? null },
     placeholder: (field) => field,
   }).length;
   const publishRatio = CHANNEL_IMAGES[post.channel].ratios[0] ?? "1:1";
@@ -177,6 +177,7 @@ export default async function PostReviewPage({ params }: PageProps<"/[workspace]
             stem={`${post.channel}-${post.language}`}
           />
 
+          <ReviewNote review={post.review} state={post.review_state} altText={post.alt_text} language={post.language} />
           <section aria-labelledby="flags-title" className="flex flex-col gap-2">
             <h2 id="flags-title" className="text-sm font-medium">
               {t("flags.title")}

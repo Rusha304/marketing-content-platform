@@ -2,6 +2,9 @@ import { ArrowLeftIcon } from "lucide-react";
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { RetryCampaign, StopUsingFact, WriteAgain } from "@/components/campaigns/campaign-actions";
+import { CampaignProgress } from "@/components/campaigns/campaign-progress";
+import { LiveCampaign } from "@/components/campaigns/live-campaign";
+import { PreviewDrafter } from "@/components/campaigns/preview-drafter";
 import { CampaignStatus } from "@/components/campaigns/campaign-status";
 import { CampaignViews } from "@/components/campaigns/campaign-views";
 import { PostCard } from "@/components/campaigns/post-card";
@@ -11,9 +14,16 @@ import { AutoRefresh } from "@/components/library/auto-refresh";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
 import { defaultCurrencyFor } from "@/lib/campaigns/format";
+import { pulseSignature } from "@/lib/campaigns/pulse";
 import { generationQuota, getCampaign } from "@/lib/campaigns/queries";
 import { campaignDesigns } from "@/lib/design/queries";
+import { env } from "@/lib/env";
+import { isStage, type PendingPost, type Stage } from "@/lib/campaigns/stages";
 import { getWorkspace } from "@/lib/workspaces/queries";
+
+/** A post is shown once the AI review is through with it, or once it has gone past a draft. */
+const visible = (post: { review_state: string; status: string }) =>
+  post.review_state === "passed" || post.review_state === "attention" || post.status !== "draft";
 
 interface BriefContent {
   audience?: string;
@@ -46,8 +56,37 @@ export default async function CampaignPage({ params }: PageProps<"/[workspace]/c
   };
   const content = (brief?.content ?? {}) as BriefContent;
   const sourceTitle = new Map(sources.map((source) => [source.id, source.title || source.url || source.id]));
+  const shownPosts = posts.filter(visible);
+  const inPipeline = posts.filter((post) => !visible(post));
   const working =
-    campaign.status === "generating" || posts.some((post) => (post.busy && !post.waiting_for_model) || !post.checked_at);
+    campaign.status === "generating" ||
+    inPipeline.length > 0 ||
+    posts.some((post) => (post.busy && !post.waiting_for_model) || !post.checked_at);
+  const total = campaign.languages.length * campaign.channels.length;
+  const stage: Stage = isStage(campaign.stage)
+    ? campaign.stage
+    : campaign.status === "generating"
+        ? "writing"
+        : "ready";
+  // Posts not written yet show as placeholders too, so the count is right from the start.
+  const unwritten = campaign.languages.flatMap((language) =>
+    campaign.channels
+      .filter((channel) => !posts.some((post) => post.language === language && post.channel === channel))
+      .map((channel): PendingPost => ({ id: `${language}:${channel}`, label: `${t(`channels.${channel}`)} · ${languageName(language)}`, state: "writing" })),
+  );
+  const pending: PendingPost[] = [
+    ...inPipeline.map((post): PendingPost => ({
+      id: post.id,
+      label: `${t(`channels.${post.channel}`)} · ${languageName(post.language)}`,
+      state: post.review_state as PendingPost["state"],
+    })),
+    ...(campaign.status === "generating" ? unwritten : []),
+  ];
+  const rounds = new Map(posts.map((post) => [post.id, post.review_round]));
+  const toDraw = designs.entries
+    .filter((entry) => entry.post.reviewState === "awaiting_preview")
+    .map((entry) => ({ ...entry, round: rounds.get(entry.post.id) ?? 0 }));
+  const showProgress = (campaign.status === "generating" || inPipeline.length > 0) && campaign.status !== "failed";
   // Waiting for AI quota can take minutes; look less often then.
   const waiting = campaign.status === "needs_model" || posts.some((post) => post.waiting_for_model);
   const defaultCurrency = defaultCurrencyFor(campaign.languages[0]);
@@ -70,13 +109,28 @@ export default async function CampaignPage({ params }: PageProps<"/[workspace]/c
         <ArrowLeftIcon aria-hidden className="size-4" />
         {t("page.back")}
       </Link>
-      <AutoRefresh active={working} />
-      <AutoRefresh active={!working && waiting} everyMs={30_000} />
+      <LiveCampaign
+        workspace={workspace.id}
+        campaign={campaign.id}
+        active={working && !waiting}
+        // What this render shows, so a change made since the database was read refreshes the page too.
+        signature={pulseSignature(campaign, posts)}
+      />
+      <AutoRefresh active={waiting} everyMs={30_000} />
+      {toDraw.length > 0 && (
+        <PreviewDrafter
+          workspace={workspace.id}
+          entries={toDraw}
+          photoUrls={designs.images}
+          look={designs.look}
+          publicKey={env().NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
+        />
+      )}
 
       <header className="flex flex-col gap-2">
         <div className="flex flex-wrap items-start gap-3">
           <h1 className="min-w-0 flex-1 text-2xl font-medium tracking-tight [overflow-wrap:anywhere]">{campaign.name}</h1>
-          <CampaignStatus status={campaign.status} />
+          <CampaignStatus status={campaign.status} stage={campaign.stage} />
         </div>
         <p className="text-sm text-muted-foreground">
           {campaign.languages.map(languageName).join(", ")} · {campaign.channels.map((channel) => t(`channels.${channel}`)).join(", ")}
@@ -94,10 +148,14 @@ export default async function CampaignPage({ params }: PageProps<"/[workspace]/c
       </header>
       {campaign.languages.length > 1 && <CampaignViews workspace={workspace.id} campaign={campaign.id} current="posts" />}
 
-      {campaign.status === "generating" && (
-        <p className="text-sm text-muted-foreground" role="status">
-          {t("page.generating")}
-        </p>
+      {showProgress && (
+        <CampaignProgress
+          stage={stage}
+          total={total}
+          shown={shownPosts.length}
+          pending={pending}
+          needsPage={inPipeline.some((post) => post.review_state === "awaiting_preview")}
+        />
       )}
       {campaign.status === "needs_model" && (
         <Alert>
@@ -201,7 +259,7 @@ export default async function CampaignPage({ params }: PageProps<"/[workspace]/c
       )}
 
       {campaign.languages.map((language) => {
-        const languagePosts = posts.filter((post) => post.language === language);
+        const languagePosts = shownPosts.filter((post) => post.language === language);
         if (languagePosts.length === 0) return null;
         const open = flags.filter(
           (flag) => flag.status === "open" && languagePosts.some((post) => post.id === flag.post_variant_id),
@@ -218,8 +276,8 @@ export default async function CampaignPage({ params }: PageProps<"/[workspace]/c
             </div>
             <div className="grid gap-4 lg:grid-cols-2">
               {languagePosts.map((post) => (
+                <div key={post.id} className="animate-post-arrive motion-reduce:animate-none">
                 <PostCard
-                  key={post.id}
                   workspace={workspace.id}
                   campaign={campaign.id}
                   post={post}
@@ -242,6 +300,7 @@ export default async function CampaignPage({ params }: PageProps<"/[workspace]/c
                     ) : null
                   }
                 />
+                </div>
               ))}
             </div>
           </section>

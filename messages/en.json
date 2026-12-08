@@ -270,7 +270,7 @@
       "style_reference": "Guides tone and look. Nothing in it is used as a fact.",
       "asset_only": "Photos, videos or logos to use in designs."
     },
-    "privacy": "AI providers on free plans may use what you upload to improve their products. Do not upload anything confidential.",
+    "privacy": "Uploads are read by AI services. Paid models are used only through providers that keep no data; a free model, used as a fallback, may use what you upload to improve its products. Do not upload anything confidential.",
     "addUrl": "Add a web page",
     "urlLabel": "Page address",
     "urlPlaceholder": "https://example.com/spring-sale",
@@ -369,7 +369,10 @@
       "label": "Library sections",
       "sources": "Sources",
       "assets": "Assets"
-    }
+    },
+    "suggestedRole": "The AI thinks this is a {role}.",
+    "applySuggestedRole": "Use this label",
+    "relabeled": "Label changed. The file is being read again."
   },
   "facts": {
     "title": "Facts",
@@ -484,7 +487,7 @@
     "title": "Brand",
     "description": "Your logo, colours, fonts and voice. Designs and posts use them.",
     "ownerOnly": "Only owners can change the brand kit.",
-    "notSaved": "This is the default kit. It applies until an owner saves one.",
+    "notSaved": "No colours have been saved yet. Graphics use the AI's reading of your brand, or the default kit, until an owner saves one.",
     "saved": "Brand kit saved",
     "logo": {
       "title": "Logo",
@@ -570,6 +573,30 @@
       "button": "Button text on accent",
       "line": "{pair}: {ratio}:1",
       "low": "below 4.5:1, hard to read"
+    },
+    "ai": {
+      "title": "Suggested by AI",
+      "help": "Read from your logo, style references and material. Use it as a starting point, then save.",
+      "palette": "Suggested colours",
+      "fonts": "Fonts",
+      "mood": "Mood",
+      "imagery": "Images",
+      "notes": "Note",
+      "use": "Use these colours and fonts",
+      "applied": "Filled in. Check the preview, then save.",
+      "readAgain": "Read my brand again",
+      "reading": "Reading…",
+      "asked": "The AI is reading your brand. This takes a few seconds.",
+      "none": "Upload a logo or a style reference and the AI suggests colours, fonts and mood for your graphics.",
+      "pairings": {
+        "brand": "Your own fonts",
+        "editorial": "Elegant serif with a calm sans",
+        "classic": "Classic serif",
+        "modern": "Modern grotesque",
+        "clean": "Clean sans",
+        "friendly": "Friendly rounded",
+        "bold": "Bold display"
+      }
     }
   },
   "strategies": {
@@ -842,7 +869,48 @@
       "languagesFull": "You've chosen {count, number} languages. Remove one to choose another.",
       "languagesOver": "You've chosen {count, number} languages. Remove {over, plural, one {# language} other {# languages}} to stay within {max, number}.",
       "fromRecommendation": "Started from a recommendation: {subject}. What it names is filled in below; change anything you like.",
-      "suggestedSlots": "Times that did best for this: {times}."
+      "suggestedSlots": "Times that did best for this: {times}.",
+      "suggest": "Fill in with AI",
+      "suggesting": "Reading your material…",
+      "suggested": "Filled in from your material. Change anything you like.",
+      "suggestFailed": "The AI could not suggest details right now. Fill them in yourself.",
+      "suggestHelp": "The AI reads the chosen material and suggests the name, audience, message and key details.",
+      "details": {
+        "title": "Key details",
+        "help": "What the posts may mention. Switch off anything to leave out, such as the price. Confirm kept prices and dates here so the posts can state them.",
+        "none": "No details found in the chosen material yet.",
+        "kinds": "Kinds of detail",
+        "mention": {
+          "price": "Mention prices",
+          "discount": "Mention discounts",
+          "promo_start_date": "Mention start dates",
+          "promo_end_date": "Mention end dates"
+        },
+        "mentionThis": "Mention {subject}",
+        "attribute": {
+          "price": "Price",
+          "discount": "Discount",
+          "promo_start_date": "Start date",
+          "promo_end_date": "End date",
+          "feature": "Feature",
+          "terms": "Terms",
+          "contact": "Contact",
+          "location": "Location",
+          "hours": "Hours",
+          "other": "Other"
+        },
+        "key": "Key",
+        "ready": "Ready",
+        "confirm": "Confirm",
+        "check": "Check on Facts page",
+        "more": "Show {count} more",
+        "fewer": "Show fewer",
+        "blocking": "{count, plural, one {# price or date you kept is not confirmed yet.} other {# prices or dates you kept are not confirmed yet.}} Confirm or leave them out now, or the posts will show them as details to confirm.",
+        "confirmAll": "Confirm all ({count})",
+        "leaveOut": "Leave them out",
+        "confirmed": "{count, plural, one {Detail confirmed} other {# details confirmed}}",
+        "confirmFailed": "Could not confirm. Try again on the Facts page."
+      }
     },
     "page": {
       "back": "All campaigns",
@@ -917,6 +985,19 @@
         "publishing": "View progress",
         "published": "Open",
         "failed": "See what went wrong"
+      },
+      "review": {
+        "passed": {
+          "model": "Reviewed by AI · {score}/10",
+          "words": "Reviewed by AI from the words and design (no images) · {score}/10",
+          "offline": "Checked without an AI model · {score}/10"
+        },
+        "attention": {
+          "model": "Needs your look · AI review {score}/10",
+          "words": "Needs your look · AI review without images {score}/10",
+          "offline": "Needs your look · checked without an AI model {score}/10"
+        },
+        "altText": "Alt text"
       }
     },
     "flags": {
@@ -971,7 +1052,11 @@
       "confirmedSince": "Confirmed in Facts after these posts were written. Write the posts again to use it, or supply it here.",
       "awaitingAsk": "An owner or editor can confirm it in Facts.",
       "confirmedSinceSupply": "Confirmed in Facts after these posts were written. Supply it here to use it.",
-      "confirmedSinceAsk": "Confirmed in Facts after these posts were written. An owner or editor can supply it or write the posts again."
+      "confirmedSinceAsk": "Confirmed in Facts after these posts were written. An owner or editor can supply it or write the posts again.",
+      "excluded": "Mentions \"{claim}\", which you chose to leave out.",
+      "excludedHelp": "Rewrite the post without it, or switch the detail back on for a new campaign.",
+      "reviewIssue": "AI review: {problem}",
+      "reviewLooksFine": "Looks fine to me"
     },
     "languages": {
       "tab": "Languages",
@@ -1059,6 +1144,35 @@
           "length": "Sentences end with the danda, and lines are set taller for the script's marks."
         }
       }
+    },
+    "progress": {
+      "title": "Making your posts",
+      "now": {
+        "writing": "Writing posts from your material…",
+        "designing": "Designing {designing, plural, one {# graphic} other {# graphics}} for your brand…",
+        "reviewing": "Reviewing {reviewing, plural, one {# post} other {# posts}}: copy and graphic together. {done} of {total} ready.",
+        "polishing": "Polishing {polishing, plural, one {# post} other {# posts}} the review sent back. {done} of {total} ready.",
+        "ready": "All {total} posts are ready."
+      },
+      "steps": {
+        "writing": "Writing",
+        "designing": "Designing",
+        "reviewing": "Reviewing",
+        "polishing": "Polishing",
+        "ready": "Ready"
+      },
+      "postState": {
+        "writing": "Writing…",
+        "designing": "Designing…",
+        "awaiting_preview": "Drawing…",
+        "reviewing": "Reviewing…",
+        "fixing": "Polishing…"
+      },
+      "pendingLabel": "Posts being made",
+      "keepOpen": "Keep this page open: it draws each post for the review. Closing it pauses the review until you come back.",
+      "drawFailed": "This page could not draw {count, plural, one {# post} other {# posts}} for the review. Check your connection, then try again.",
+      "drawAgain": "Try again",
+      "couldNotDraw": "Could not draw"
     }
   },
   "design": {
@@ -1106,6 +1220,11 @@
       "sticker": "Sticker"
     },
     "carouselTemplate": "Carousels use the carousel set: a cover, content slides and a closing slide.",
+    "aiLayout": "AI layout, made for this post",
+    "aiLayoutShort": "AI layout",
+    "aiLayoutHelp": "Composed for this post by the AI art director. Pick a template to use that instead.",
+    "aiLayoutBack": "You can go back to the AI layout until you leave this page.",
+    "aiLayoutNone": "There is no AI layout kept for this graphic, so it uses a template.",
     "layers": "Layers",
     "layerNames": {
       "headline": "Headline",
@@ -1121,8 +1240,13 @@
       "panel": "Panel",
       "rule": "Accent line",
       "badgeShape": "Badge background",
-      "button": "Button"
+      "button": "Button",
+      "photoFrame": "Photo frame",
+      "pageShape": "Background shape",
+      "motif": "Decoration",
+      "logoPlate": "Logo backing"
     },
+    "layerNumbered": "{name} {number}",
     "show": "Show {name}",
     "hide": "Hide {name}",
     "forward": "Bring {name} forward",
@@ -1156,9 +1280,9 @@
     "choosePhoto": "Use this photo",
     "cancel": "Cancel",
     "resetSize": "Reset this size",
-    "resetSizeHelp": "Puts every layer of this size back where the template has it.",
+    "resetSizeHelp": "Puts every layer of this size back where the layout first placed it.",
     "fit": {
-      "truncated": "{names} did not fit and was cut short. Shorten the text or make its box bigger.",
+      "truncated": "{names} did not fit. Shorten the text or make its box bigger.",
       "placeholder": "This graphic still shows a detail to confirm. Supply it in the post first."
     },
     "download": "Download",
@@ -1607,7 +1731,7 @@
     "removeTitle": "Removing a connection",
     "remove": "Disconnect an account in Settings > Accounts, or remove the app in the platform's own settings: either way its tokens are deleted and anything scheduled for it is cancelled. Asking Meta to delete your data from this app also deletes the account's name and Meta ids. Deleting your user account removes your membership; deleting a workspace removes everything in it.",
     "aiTitle": "AI services",
-    "ai": "Text and images you upload are sent to the AI services the workspace is set up with to read them and to write drafts. Free tiers of those services may use submitted content to improve their products.",
+    "ai": "Text and images you upload, and the drafts and graphics made from them, are sent to the AI services the workspace is set up with to read, write, design and review posts. Paid models are reached only through providers that keep no data. Free tiers, used as a fallback, may use submitted content to improve their products.",
     "deleted": "Meta's request to delete your data was received. The connection's tokens, names and Meta ids are deleted within a minute. Confirmation code: {code}.",
     "back": "Back to sign in"
   },

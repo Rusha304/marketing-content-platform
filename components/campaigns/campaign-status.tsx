@@ -17,9 +17,13 @@ const STYLE: Record<CampaignStatus, (typeof STATUS_STYLE)[keyof typeof STATUS_ST
   archived: { icon: ArchiveIcon, className: "border-border text-muted-foreground" },
 };
 
-/** Icon plus text, as the library's status badges. */
-export function CampaignStatus({ status }: { status: CampaignStatus }) {
+const STAGES = ["writing", "designing", "reviewing", "polishing"] as const;
+
+/** Icon plus text, as the library's status badges. While posts are being made, the stage they are in. */
+export function CampaignStatus({ status, stage = null }: { status: CampaignStatus; stage?: string | null }) {
   const t = useTranslations("campaigns.status");
+  const steps = useTranslations("campaigns.progress.steps");
+  const underway = status === "generating" && (STAGES as readonly string[]).includes(stage ?? "") ? (stage as (typeof STAGES)[number]) : null;
   const { icon: Icon, className, spin } = STYLE[status];
   return (
     <span
@@ -28,9 +32,10 @@ export function CampaignStatus({ status }: { status: CampaignStatus }) {
         className,
       )}
       data-status={status}
+      data-stage={underway ?? undefined}
     >
       <Icon aria-hidden className={cn("size-3.5", spin && "motion-safe:animate-spin")} />
-      {t(status)}
+      {underway ? `${steps(underway)}…` : t(status)}
     </span>
   );
 }

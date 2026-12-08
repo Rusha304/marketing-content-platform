@@ -2,6 +2,8 @@ import "server-only";
 import {
   DRAFT_CAMPAIGN_INSTRUCTIONS,
   draftPrompt,
+  POLISH_INSTRUCTIONS,
+  polishPrompt,
   REWRITE_INSTRUCTIONS,
   rewritePrompt,
   TRANSCREATE_INSTRUCTIONS,
@@ -12,7 +14,17 @@ import {
 import { mockDraftCampaign, mockRewrite, mockTranscreate, type DraftInput } from "@/lib/ai/mock-campaign";
 import { NOTE_TEMPLATES } from "@/lib/ai/mock-words/notes";
 import { runTask, type RouterDeps } from "@/lib/ai/router";
-import { CampaignDraft, ClaimCheck, onePostPerChannel, Rewrite, Transcreation, type Adaptation, type PostDraft } from "@/lib/ai/schemas";
+import {
+  CampaignDraft,
+  ClaimCheck,
+  IMAGE_TEXT_LIMITS,
+  onePostPerChannel,
+  Polish,
+  Rewrite,
+  Transcreation,
+  type Adaptation,
+  type PostDraft,
+} from "@/lib/ai/schemas";
 import type { GenerationContext } from "@/lib/campaigns/context";
 import { sanitizeBrief, sanitizePost } from "@/lib/campaigns/sanitize";
 import { extractClaims } from "@/lib/facts/verify";
@@ -145,6 +157,61 @@ export async function rewritePost(
     deps,
   );
   return sanitizePost(result.post, context, post.language);
+}
+
+/** The first two or three words, for a button label the offline polish shortens. */
+function shortLabel(text: string): string {
+  const words = text.trim().split(/\s+/u);
+  const kept = words.slice(0, words.length > 3 ? 2 : 3).join(" ");
+  return Array.from(kept).slice(0, IMAGE_TEXT_LIMITS.cta).join("").trim();
+}
+
+/**
+ * One post polished to a reviewer's notes. Never answered from the cache:
+ * the same notes after a failed polish should give another try.
+ */
+export async function polishPost(
+  context: GenerationContext,
+  post: PostDraft,
+  problems: string[],
+  deps: RouterDeps,
+): Promise<PostDraft> {
+  const result = await runTask(
+    {
+      task: "polish_post",
+      workspaceId: context.campaign.workspaceId,
+      schema: Polish.superRefine((value, ctx) => {
+        if (value.post.channel !== post.channel) {
+          ctx.addIssue({ code: "custom", message: `The post must stay a ${post.channel} post.`, path: ["post", "channel"] });
+        }
+      }),
+      instructions: POLISH_INSTRUCTIONS,
+      messages: [{ role: "user", content: polishPrompt(context, post, problems) }],
+      media: "none",
+      cacheInput: null,
+      // Offline: the post written again from its cited facts, with a short button.
+      mock: () => {
+        const rewritten = mockRewrite({
+          ...mockInput(context, post.language),
+          missing: context.missing.filter(
+            (field) => !context.supplied.some((value) => value.field === field && value.language === post.language),
+          ),
+          post,
+          instruction: "short",
+        }).post;
+        const imageText = rewritten.imageText ?? post.imageText;
+        return {
+          post: {
+            ...rewritten,
+            concept: post.concept,
+            imageText: imageText ? { ...imageText, cta: shortLabel(imageText.cta) } : undefined,
+          },
+        };
+      },
+    },
+    deps,
+  );
+  return sanitizePost({ ...result.post, concept: result.post.concept ?? post.concept }, context, post.language);
 }
 
 /** Statements the facts do not support, by post index. Every statement is checked, cited or not. */

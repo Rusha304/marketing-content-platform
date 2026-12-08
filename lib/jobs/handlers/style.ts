@@ -52,4 +52,6 @@ export async function ingestStyle({ db, job }: JobContext) {
   );
   if (saved.error) throw new Error(`Could not save the style profile: ${saved.error.message}`);
   await setSource(db, source, { status: "ready" });
+  // The brand's look is read again with the new reference in it.
+  await db.rpc("enqueue_job", { ws: source.workspace_id, job: "analyze_brand", job_payload: {}, key: `analyze_brand:${source.workspace_id}` });
 }

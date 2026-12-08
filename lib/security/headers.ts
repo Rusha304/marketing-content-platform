@@ -20,20 +20,36 @@ export function newNonce(): string {
   return btoa(String.fromCharCode(...bytes));
 }
 
+/** Where browser errors are reported, from a Sentry DSN; null when there is none or it is not a link. */
+export function sentryOrigin(dsn: string | undefined): string | null {
+  if (!dsn) return null;
+  try {
+    const url = new URL(dsn);
+    // The origin leaves out the key before the @.
+    return url.protocol === "https:" ? url.origin : null;
+  } catch {
+    return null;
+  }
+}
+
 export function contentSecurityPolicy({
   nonce,
   supabaseUrl,
   dev,
   https = !dev,
+  sentryDsn,
 }: {
   nonce: string;
   supabaseUrl: string;
   dev: boolean;
   /** The site itself is served over https: then every request is upgraded too. */
   https?: boolean;
+  /** The browser's Sentry DSN, when error tracking is on. */
+  sentryDsn?: string;
 }): string {
   const supabase = new URL(supabaseUrl).origin;
   const realtime = supabase.replace(/^http/, "ws");
+  const sentry = sentryOrigin(sentryDsn);
   const directives: [string, string[]][] = [
     ["default-src", ["'self'"]],
     // Only scripts the server stamped with this page's nonce, and what they load.
@@ -43,7 +59,7 @@ export function contentSecurityPolicy({
     ["img-src", ["'self'", "data:", "blob:", supabase]],
     ["font-src", ["'self'", "data:"]],
     ["media-src", ["'self'", "blob:", supabase]],
-    ["connect-src", ["'self'", supabase, realtime]],
+    ["connect-src", ["'self'", supabase, realtime, ...(sentry ? [sentry] : [])]],
     ["worker-src", ["'self'", "blob:"]],
     ["frame-src", ["'none'"]],
     ["frame-ancestors", ["'none'"]],

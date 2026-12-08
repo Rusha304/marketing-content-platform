@@ -1,5 +1,5 @@
 import { contentTypeHook } from "@/lib/ai/content-types";
-import type { CampaignDraft, PostDraft, Rewrite, Transcreation } from "@/lib/ai/schemas";
+import { IMAGE_TEXT_LIMITS, type CampaignDraft, type PostDraft, type Rewrite, type Transcreation } from "@/lib/ai/schemas";
 import {
   canonicalLanguage,
   defaultTemplate,
@@ -312,6 +312,7 @@ function writePost(context: Context, plan: Plan): PostDraft {
     if (line.factId && !claims.has(line.factId)) claims.set(line.factId, line.text);
   }
 
+  const channelIndex = Math.max(0, unique(input.campaign.channels).indexOf(plan.channel));
   return {
     channel: plan.channel,
     language: input.language,
@@ -319,6 +320,8 @@ function writePost(context: Context, plan: Plan): PostDraft {
     headline: context.headline,
     caption: fitted.lines.map((line) => line.text).join("\n"),
     cta,
+    concept: conceptFor(channelIndex, context),
+    imageText: imageTextFor(context, fitted.lines, cta),
     link: plan.link,
     hashtags: fitted.hashtags,
     ...(slides ? { slides } : {}),
@@ -326,6 +329,47 @@ function writePost(context: Context, plan: Plan): PostDraft {
     templateKey:
       plan.previous?.format === format ? plan.previous.templateKey : defaultTemplate(format, plan.assetId !== null),
     assetId: plan.assetId,
+  };
+}
+
+/** Angles the offline writer takes, one per channel, so posts in a campaign differ. */
+const ANGLES = [
+  { angle: "Lead with the offer", hook: "What you get and why now", visual: "The product up close, offer in a bold badge" },
+  { angle: "The benefit in everyday life", hook: "How it helps the reader", visual: "A calm scene with plenty of space for the headline" },
+  { angle: "The story behind it", hook: "Who makes it and why", visual: "Warm, editorial layout with a soft colour block" },
+  { angle: "A clear call to act", hook: "One simple next step", visual: "Bold type on the brand colour, button front and centre" },
+] as const;
+
+function conceptFor(index: number, context: Context): PostDraft["concept"] {
+  const base = ANGLES[index % ANGLES.length]!;
+  return { ...base, hook: context.name ? `${base.hook}: ${context.name}` : base.hook };
+}
+
+/** Text cut at a word to at most `max` characters, with no ellipsis: graphic text is written to fit, never cut. */
+function fitWords(text: string, max: number): string {
+  const chars = Array.from(text.trim());
+  if (chars.length <= max) return text.trim();
+  const head = chars.slice(0, max).join("");
+  const space = head.lastIndexOf(" ");
+  return (space > max / 3 ? head.slice(0, space) : head).replace(/[\s,;:.!?\-–—]+$/u, "");
+}
+
+/**
+ * The graphic's own words: the headline, the post's strongest line (a price
+ * or offer first), the call to action and, for a discount, a badge. Every
+ * value in them comes from a line the post already cites.
+ */
+function imageTextFor(context: Context, lines: Line[], cta: string): NonNullable<PostDraft["imageText"]> {
+  const facts = lines.filter((line) => line.kind === "fact");
+  const lead = facts.find((line) => line.slot === "price" || line.slot === "discount") ?? facts[0] ?? lines.find((line) => line.kind === "optional");
+  const subline = lead && Array.from(lead.text).length <= IMAGE_TEXT_LIMITS.subline ? lead.text : "";
+  const discount = facts.find((line) => line.slot === "discount");
+  const badge = discount && Array.from(discount.text).length <= IMAGE_TEXT_LIMITS.badge ? discount.text : null;
+  return {
+    headline: fitWords(context.headline.replace(/…$/u, ""), IMAGE_TEXT_LIMITS.headline),
+    subline,
+    cta: Array.from(cta).length <= IMAGE_TEXT_LIMITS.cta ? cta : fitWords(cta, IMAGE_TEXT_LIMITS.cta),
+    badge,
   };
 }
 

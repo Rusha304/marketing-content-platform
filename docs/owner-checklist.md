@@ -16,6 +16,8 @@ row and changes nothing else.
 | 6. Resend (optional) | A Resend key and a verified sending domain | Invitations, review emails and security alert digests by email | README |
 | 7. Google Safe Browsing key (optional, not built) | Nothing yet. The check that would use a key has not been written; links get the offline checks (lookalike domains, odd schemes, known-bad hosts) | Reputation checks on links, once that check is added | `docs/decisions.md`, M10 |
 | 8. LinkedIn Community Management API (optional) | Apply for the product on your LinkedIn app | LinkedIn post metrics; publishing to LinkedIn works without it | `docs/platforms/linkedin.md` |
+| 9. OpenRouter key | Create an account at openrouter.ai, add a little credit, set a spending limit on the key and turn off "allow training"; add `OPENROUTER_API_KEY` and the `AI_CHAIN_*` values to `.env.local` and Vercel | The paid writer, art director, reviewer and image model of the AI pipeline; free Gemini stays the fallback | README, "Mock mode" and "The AI pipeline" |
+| 10. Sentry (optional) | A free project at sentry.io (included in the GitHub Student Pack); add `SENTRY_DSN` and `NEXT_PUBLIC_SENTRY_DSN` | Error reports from the server and the browser, with no user data | README, "Deploy" |
 
 ## What has been verified, and how
 
@@ -33,7 +35,10 @@ row and changes nothing else.
   - the real Google and Microsoft sign-in round trip;
   - the real Instagram and Facebook insights calls;
   - LinkedIn metrics;
-  - the second AI reading of facts against a real model.
+  - the second AI reading of facts against a real model;
+  - the AI pipeline with real models (writer, art director, reviewer, image
+    model): run `EVAL_MODELS=openrouter pnpm test:evals`, then a real campaign
+    with the campaign page open, and compare against plain `pnpm test:evals`.
 
 The closing report lists each of these, and what to try first once the
 account is set up.

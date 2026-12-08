@@ -41,10 +41,24 @@ export const limits = {
     dailyClaimChecks: 100,
     /** Second readings of fact sources per day; the rule-based pass stands in beyond this. */
     dailyFactCrosschecks: 200,
+    /** The most a workspace's paid (OpenRouter) calls may cost a day, in US dollars, unless AI_DAILY_BUDGET_USD says otherwise. */
+    dailyBudgetUsd: 2,
+  },
+  review: {
+    /** Rounds of AI fixes a post gets before a person is asked to look. */
+    maxRounds: 2,
+    /** The reviewer's 1–10 score a post needs to pass. */
+    passScore: 7,
+    /** Background images made per campaign, when an image model is set up. */
+    backgroundsPerCampaign: 2,
   },
   jobs: {
-    /** A tick stops claiming new jobs after this long. */
-    tickBudgetMs: 200_000,
+    /**
+     * A tick stops claiming new jobs after this long: a writing step claimed
+     * just before it (up to 160 s of AI) still ends inside the platform's 300 s.
+     */
+    tickBudgetMs: 120_000,
+    /** Jobs run side by side in one tick. Kept low so free-tier models are not asked too much at once. */
     batch: 5,
   },
 } as const;

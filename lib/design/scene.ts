@@ -39,6 +39,32 @@ interface LayerBase {
 export const SHAPE_KINDS = ["rect", "ellipse", "burst", "ring", "dots", "lines", "grid", "blob"] as const;
 export type ShapeKind = (typeof SHAPE_KINDS)[number];
 
+/**
+ * Outlines a photo or a shape can be cut to, beyond the rounded rectangle.
+ * Kept apart from `SHAPE_KINDS`, which the AI's extra shapes choose from, so
+ * those choices stay as they were. "arch" rounds one end; "slant" cuts one
+ * side on a diagonal; "ticket" notches the middle of two opposite sides;
+ * "wave" is a wavy ribbon; "sparkle" a four-pointed star; "arc" a half ring
+ * standing on one side.
+ */
+export const CLIP_KINDS = ["ellipse", "arch", "blob", "slant", "ticket", "wave", "sparkle", "arc"] as const;
+export type ClipKind = (typeof CLIP_KINDS)[number];
+
+export interface Clip {
+  kind: ClipKind;
+  /**
+   * Which way it faces: the side an arch's round end, a slant's cut or a
+   * ticket's notches are on, the side an arc stands on, or (left/right) a
+   * wave that runs down rather than across. Top for an arch, right for a
+   * slant, left and right for a ticket, bottom for an arc if absent.
+   */
+  side?: "left" | "right" | "top" | "bottom";
+  /** How deep the cut, notch, ribbon or ring is, as a share of the box (0 to 1). */
+  depth?: number;
+  /** A blob's or a wave's shape: the same seed always draws the same outline. */
+  seed?: number;
+}
+
 /** A colour stop: `at` from 0 to 1 along the gradient. */
 export interface GradientStop {
   at: number;
@@ -123,6 +149,8 @@ export interface ShapeLayer extends LayerBase {
     blend?: "normal" | "multiply" | "screen" | "overlay" | "soft-light";
     /** A blob's shape: the same seed always draws the same blob. */
     seed?: number;
+    /** Draws this outline, filled and outlined as above, in place of `kind`. */
+    clip?: Clip;
   };
   /** Set on a scrim added behind text for contrast. */
   scrimFor?: string;
@@ -140,6 +168,8 @@ export interface ImageLayer extends LayerBase {
     radius?: number;
     /** Degrees clockwise about the box's centre. */
     rotation?: number;
+    /** Shows the photo only inside this outline (in place of `radius`). */
+    clip?: Clip;
   };
 }
 

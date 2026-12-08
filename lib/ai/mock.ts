@@ -196,7 +196,15 @@ export function mockExtractFacts(chunks: { ordinal: number; content: string }[])
 
 export function mockDescribeImage(name: string, width?: number, height?: number): ImageDescription {
   const size = width && height ? ` (${width}×${height})` : "";
-  return { description: `Image ${name}${size}.`, visibleText: "" };
+  // Offline, the file name is the only clue to what an image is.
+  const role = /logo|wordmark|emblem/i.test(name)
+    ? "logo"
+    : /product|bottle|jar|pack|box|tube|serum|cream/i.test(name)
+      ? "product"
+      : /team|staff|people|person|portrait|customer/i.test(name)
+        ? "people"
+        : "scene";
+  return { description: `Image ${name}${size}.`, visibleText: "", role, focus: { x: 0.5, y: 0.45 }, colors: null, quality: "good" };
 }
 
 export function mockReadDocument(name: string): DocumentReading {

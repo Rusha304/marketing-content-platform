@@ -20,7 +20,7 @@ export default defineConfig({
           environment: "node",
           // Tests never call real AI providers or social networks, whatever
           // .env.local says.
-          env: { AI_MOCK: "1", CHANNELS_MOCK: "1" },
+          env: { AI_MOCK: "1", CHANNELS_MOCK: "1", REVIEW_PREVIEWS: "skip" },
           include: ["tests/unit/**/*.test.ts"],
         },
       },
@@ -29,7 +29,8 @@ export default defineConfig({
         test: {
           name: "rls",
           environment: "node",
-          env: { AI_MOCK: "1", CHANNELS_MOCK: "1" },
+          // No browser draws previews here: the review reads the layout alone.
+          env: { AI_MOCK: "1", CHANNELS_MOCK: "1", REVIEW_PREVIEWS: "skip" },
           include: ["tests/rls/**/*.test.ts"],
           setupFiles: ["./tests/rls/setup.ts"],
           fileParallelism: false,
@@ -44,7 +45,7 @@ export default defineConfig({
         test: {
           name: "seed",
           environment: "node",
-          env: { AI_MOCK: "1", CHANNELS_MOCK: "1" },
+          env: { AI_MOCK: "1", CHANNELS_MOCK: "1", REVIEW_PREVIEWS: "skip" },
           include: ["scripts/seed/**/*.seed.ts"],
           setupFiles: ["./tests/rls/setup.ts"],
           fileParallelism: false,

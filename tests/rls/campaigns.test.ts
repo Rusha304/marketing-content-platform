@@ -374,18 +374,38 @@ describe("rate limits", () => {
 });
 
 describe("a crashed campaign job", () => {
-  it("fails its campaign and frees its post instead of being claimed forever", async () => {
+  const crash = (pg: Parameters<Parameters<typeof inRolledBackTransaction>[0]>[0], ws: string, type: string, payload: unknown) =>
+    pg.query(
+      `insert into public.jobs (workspace_id, type, payload, status, locked_at, attempts, max_attempts)
+       values ($1, $2, $3::jsonb, 'running', now() - interval '11 minutes', 5, 5)`,
+      [ws, type, JSON.stringify(payload)],
+    );
+
+  it("frees a post whose rewrite crashed and has it checked, so the campaign can still finish", async () => {
     const ws = await team("Crash");
     const { campaign, en } = await seeded(ws);
     await db.from("campaigns").update({ status: "generating" }).eq("id", campaign);
     await db.from("post_variants").update({ busy: true }).eq("id", en);
     await inRolledBackTransaction(async (pg) => {
-      const insert = `insert into public.jobs (workspace_id, type, payload, status, locked_at, attempts, max_attempts)
-        values ($1, $2, $3::jsonb, 'running', now() - interval '11 minutes', 5, 5)`;
-      await pg.query(insert, [ws, "rewrite_post", JSON.stringify({ post_id: en, campaign_id: campaign, instruction: "" })]);
+      await crash(pg, ws, "rewrite_post", { post_id: en, campaign_id: campaign, instruction: "" });
       await pg.query("select id from public.claim_jobs(20)");
-      const post = await pg.query("select busy from public.post_variants where id = $1", [en]);
-      expect(post.rows[0]).toEqual({ busy: false });
+      const post = await pg.query("select busy, error_code from public.post_variants where id = $1", [en]);
+      expect(post.rows[0]).toEqual({ busy: false, error_code: "failed" });
+      const check = await pg.query("select status from public.jobs where dedupe_key = $1", [`check_post:${en}`]);
+      expect(check.rows.map((row) => row.status)).not.toContain("failed");
+      expect(check.rows.length).toBeGreaterThan(0);
+      const row = await pg.query("select status from public.campaigns where id = $1", [campaign]);
+      expect(row.rows[0]).toEqual({ status: "generating" });
+    });
+  });
+
+  it("fails its campaign when a post's check crashed, instead of being claimed forever", async () => {
+    const ws = await team("Crashed check");
+    const { campaign, en } = await seeded(ws);
+    await db.from("campaigns").update({ status: "generating" }).eq("id", campaign);
+    await inRolledBackTransaction(async (pg) => {
+      await crash(pg, ws, "check_post", { post_id: en, campaign_id: campaign });
+      await pg.query("select id from public.claim_jobs(20)");
       const row = await pg.query("select status, error_code from public.campaigns where id = $1", [campaign]);
       expect(row.rows[0]).toEqual({ status: "failed", error_code: "failed" });
     });
