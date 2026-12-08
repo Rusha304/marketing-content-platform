@@ -12,17 +12,17 @@ import type { AccountSession } from "@/lib/account/queries";
 import { reach } from "@/lib/reach";
 
 /** The account's sessions; any but this one can be ended here. */
-export function SessionList({ sessions }: { sessions: AccountSession[] }) {
+export function SessionList({ sessions, now }: { sessions: AccountSession[]; now: string }) {
   return (
     <ul className="flex flex-col divide-y rounded-xl border bg-card" data-testid="sessions">
       {sessions.map((session) => (
-        <SessionItem key={session.id} session={session} />
+        <SessionItem key={session.id} session={session} now={new Date(now)} />
       ))}
     </ul>
   );
 }
 
-function SessionItem({ session }: { session: AccountSession }) {
+function SessionItem({ session, now }: { session: AccountSession; now: Date }) {
   const t = useTranslations("sessions");
   const providers = useTranslations("providers");
   const format = useFormatter();
@@ -31,7 +31,15 @@ function SessionItem({ session }: { session: AccountSession }) {
   const device = t("device", { browser: agent.browser ?? t("unknownBrowser"), os: agent.os ?? t("unknownOs") });
   const mobile = agent.os === "iOS" || agent.os === "Android";
   const Icon = mobile ? SmartphoneIcon : LaptopIcon;
-  const started = format.dateTime(new Date(session.createdAt), { dateStyle: "medium", timeStyle: "short", timeZoneName: "short" });
+  // dateStyle cannot be combined with timeZoneName, so the parts are named one by one.
+  const started = format.dateTime(new Date(session.createdAt), {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  });
 
   return (
     <li className="flex items-center gap-3 px-4 py-3" data-testid="session" data-current={session.current}>
@@ -52,7 +60,7 @@ function SessionItem({ session }: { session: AccountSession }) {
         <span className="text-xs text-muted-foreground tabular-nums">
           {t("started", { date: started })}
           {" · "}
-          {t("lastActive", { date: format.relativeTime(new Date(session.lastActiveAt)) })}
+          {t("lastActive", { date: format.relativeTime(new Date(session.lastActiveAt), now) })}
         </span>
       </div>
       {!session.current && (

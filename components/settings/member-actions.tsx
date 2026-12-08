@@ -199,7 +199,16 @@ function ActionDialog({
                       {t("scheduledItem", {
                         channel: channels(post.channel),
                         campaign: post.campaign,
-                        date: format.dateTime(new Date(post.scheduledAt), { dateStyle: "medium", timeStyle: "short", timeZone, timeZoneName: "short" }),
+                        // dateStyle cannot be combined with timeZoneName, so the parts are named one by one.
+                        date: format.dateTime(new Date(post.scheduledAt), {
+                          year: "numeric",
+                          month: "short",
+                          day: "numeric",
+                          hour: "numeric",
+                          minute: "2-digit",
+                          timeZone,
+                          timeZoneName: "short",
+                        }),
                       })}
                     </li>
                   ))}

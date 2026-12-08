@@ -21,7 +21,8 @@ export default async function SessionsPage({ searchParams }: PageProps<"/account
           <AlertDescription>{t("signOutFailed")}</AlertDescription>
         </Alert>
       )}
-      <SessionList sessions={sessions} />
+      {/* The time the page was made, so "2 hours ago" reads the same on the server and in the browser. */}
+      <SessionList sessions={sessions} now={new Date().toISOString()} />
       <section className="flex flex-col items-start gap-2 border-t pt-6">
         <form action={signOutEverywhere}>
           <Button type="submit" variant="outline">
