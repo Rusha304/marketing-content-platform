@@ -47,7 +47,7 @@ test("an editor's submitted post waits on the Review page and moves to Approved 
   // The owner clears the items to check on the English Facebook post.
   await page.goto(campaignUrl);
   await ready(page);
-  await page.locator('[data-testid="post-card"][data-channel="facebook"][data-language="en"]').getByRole("link", { name: "Review" }).click();
+  await page.locator('[data-testid="post-card"][data-channel="facebook"][data-language="en"]').getByRole("link", { name: "Review", exact: true }).click();
   await expect(page).toHaveURL(/\/posts\/[0-9a-f-]{36}$/);
   await ready(page);
   const postUrl = page.url();

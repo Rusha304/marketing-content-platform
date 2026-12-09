@@ -289,12 +289,15 @@ describe("language conditions", () => {
 });
 
 describe("approving your own post", () => {
-  it("is refused while someone else can approve it", async () => {
+  it("is allowed for an owner even while someone else could approve it, and recorded as such", async () => {
     const ws = await team("Two owners", [[secondOwner, "owner"], [editor, "editor"]]);
-    const [post] = (await posts(ws, [{ channel: "instagram" }])) as [string];
+    const [post, other] = (await posts(ws, [{ channel: "instagram" }, { channel: "facebook" }])) as [string, string];
     await move(owner, post, "in_review");
-    expect(outcome(await move(owner, post, "approved"))).toBe("own_post");
-    expect(outcome(await move(secondOwner, post, "approved"))).toBe("ok");
+    expect(outcome(await move(owner, post, "approved"))).toBe("ok");
+    const { data: audit } = await db.from("audit_log").select("action").eq("entity_id", post).like("action", "post.%");
+    expect(audit).toEqual([{ action: "post.self_approved" }]);
+    await move(owner, other, "in_review");
+    expect(outcome(await move(secondOwner, other, "approved"))).toBe("ok");
   });
 
   it("is allowed, and recorded as such, when nobody else may", async () => {
@@ -312,7 +315,7 @@ describe("approving your own post", () => {
     const [priced, plain] = (await posts(ruled, [{ channel: "instagram", signals: ["price"] }, { channel: "facebook" }])) as [string, string];
     await move(owner, priced, "in_review");
     await move(owner, plain, "in_review");
-    expect(outcome(await move(owner, plain, "approved"))).toBe("own_post");
+    expect(outcome(await move(owner, plain, "approved"))).toBe("ok");
     expect(outcome(await move(owner, priced, "approved"))).toBe("ok");
     const { data: ruledAudit } = await db.from("audit_log").select("action").eq("entity_id", priced).like("action", "post.%");
     expect(ruledAudit).toEqual([{ action: "post.self_approved" }]);

@@ -1039,7 +1039,8 @@
         "scheduled": "예약 보기",
         "publishing": "진행 상황 보기",
         "published": "열기",
-        "failed": "실패 원인 보기"
+        "failed": "실패 원인 보기",
+        "openReview": "검토 및 승인"
       },
       "altText": "대체 텍스트"
     },

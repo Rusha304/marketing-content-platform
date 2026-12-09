@@ -25,7 +25,7 @@ async function campaign(page: Page) {
 
 /** Opens the review page of the English Facebook post and returns its address. */
 async function openReview(page: Page) {
-  await page.locator('[data-testid="post-card"][data-channel="facebook"][data-language="en"]').getByRole("link", { name: "Review" }).click();
+  await page.locator('[data-testid="post-card"][data-channel="facebook"][data-language="en"]').getByRole("link", { name: "Review", exact: true }).click();
   await expect(page).toHaveURL(/\/posts\/[0-9a-f-]{36}$/);
   await ready(page);
   return page.url();
@@ -57,12 +57,12 @@ test("a post goes through review: refused with open items, sent back, approved w
   await ready(page);
   const url = await openReview(page);
 
-  // The owner submits; in a team, someone else approves.
+  // The owner submits; an owner may approve their own post too.
   await expect(panel(page)).toHaveAttribute("data-status", "draft");
   await panel(page).getByRole("button", { name: "Submit for review" }).click();
   await expect(panel(page)).toHaveAttribute("data-status", "in_review");
-  await expect(panel(page).getByText("You submitted this post, so someone else approves it.")).toBeVisible();
-  await expect(panel(page).getByRole("button", { name: "Approve" })).toHaveCount(0);
+  await expect(panel(page).getByText("You submitted this post, so someone else approves it.")).toHaveCount(0);
+  await expect(panel(page).getByRole("button", { name: "Approve" })).toHaveCount(1);
 
   // The reviewer cannot approve while details are missing, and sends it back with a note.
   await reviewer.goto(url);

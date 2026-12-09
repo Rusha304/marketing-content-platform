@@ -138,7 +138,7 @@ test("every main page has no serious or critical accessibility violations, in En
   await page.goto(campaignUrl);
   await ready(page);
   const card = page.locator('[data-testid="post-card"][data-channel="facebook"][data-language="en"]');
-  await card.getByRole("link", { name: "Review" }).click();
+  await card.getByRole("link", { name: "Review", exact: true }).click();
   await expect(page).toHaveURL(/\/posts\/[0-9a-f-]{36}$/);
   await ready(page);
   const reviewUrl = page.url();

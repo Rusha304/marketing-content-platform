@@ -122,10 +122,9 @@ describe("approving", () => {
     expect(deniedFor(await move(editor, post, "approved"))).toBe("role_cannot_approve");
     expect(deniedFor(await move(editor, post, "approved"))).toBe("role_cannot_approve");
 
-    // The owner submits a post of their own: someone else must approve it.
+    // The owner submits a post of their own, and may approve it too.
     await move(owner, own, "in_review");
-    expect(deniedFor(await move(owner, own, "approved"))).toBe("own_post");
-    expect((await move(reviewer, own, "approved")).error).toBeNull();
+    expect((await move(owner, own, "approved")).error).toBeNull();
     expect(await status(own)).toBe("approved");
   });
 

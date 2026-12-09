@@ -1039,7 +1039,8 @@
         "scheduled": "View schedule",
         "publishing": "View progress",
         "published": "Open",
-        "failed": "See what went wrong"
+        "failed": "See what went wrong",
+        "openReview": "Review and approve"
       },
       "altText": "Alt text"
     },

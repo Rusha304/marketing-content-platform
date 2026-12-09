@@ -1,6 +1,7 @@
 "use client";
 
-import { HourglassIcon, Loader2Icon, PencilIcon } from "lucide-react";
+import { ArrowRightIcon, HourglassIcon, Loader2Icon, PencilIcon } from "lucide-react";
+import { cn } from "cn";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { startTransition, useActionState, useId, useRef, useState } from "react";
@@ -302,6 +303,14 @@ export function PostCard({
             {t("post.rewrite")}
           </Button>
         </form>
+      )}
+
+      {/* The way on, where the eye ends: review and approve (an approved post shows "Publish or schedule" at its top). */}
+      {!written && !publishable && ACTION[post.status] === "review" && (
+        <Link href={page} className={cn(buttonVariants({ size: "sm" }), "mt-1 w-full")} data-testid="post-review-cta">
+          {t("post.actions.openReview")}
+          <ArrowRightIcon aria-hidden />
+        </Link>
       )}
     </article>
   );

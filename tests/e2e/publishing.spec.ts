@@ -29,7 +29,7 @@ async function campaign(page: Page) {
 async function approve(page: Page, campaignUrl: string, channel: string, { images = true } = {}) {
   await page.goto(campaignUrl);
   await ready(page);
-  await page.locator(`[data-testid="post-card"][data-channel="${channel}"][data-language="en"]`).getByRole("link", { name: "Review" }).click();
+  await page.locator(`[data-testid="post-card"][data-channel="${channel}"][data-language="en"]`).getByRole("link", { name: "Review", exact: true }).click();
   await expect(page).toHaveURL(/\/posts\/[0-9a-f-]{36}$/);
   await ready(page);
   const endDate = page.locator('[data-testid="flag"][data-field="promo_end_date"]');
