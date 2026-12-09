@@ -900,7 +900,7 @@ export function directArt(scene: Scene, art: ArtDirection | undefined, context: 
 }
 
 /** How far a logo's plate reaches past the logo's box, as a share of the box's height. */
-const PLATE_PAD = 0.3;
+const PLATE_PAD = 0.2;
 
 /**
  * A soft plate behind the logo where what is under it would hide it: a dark

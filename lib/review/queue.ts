@@ -116,6 +116,7 @@ export async function reviewQueue(workspace: string, viewer: { id: string; role:
         ...designs[0].look,
         focus: Object.assign({}, ...designs.map((set) => set.look.focus)) as NonNullable<DesignLook["focus"]>,
         cutouts: Object.assign({}, ...designs.map((set) => set.look.cutouts)) as NonNullable<DesignLook["cutouts"]>,
+        backdrops: Object.assign({}, ...designs.map((set) => set.look.backdrops)) as NonNullable<DesignLook["backdrops"]>,
       }
     : null;
 

@@ -133,7 +133,8 @@ export function findCutout(image: Rgba): Cutout | NoCutout {
     // The fill reaches as far as the background's own grain, never far into the subject.
     const plainDistances = distances.slice(0, Math.ceil(distances.length * plain));
     tolerance = Math.min(16, Math.max(6, quantile(plainDistances, 0.95) * 2 + 4));
-    grain = Math.max(2, quantile(plainDistances, 0.99) + 1);
+    // A low floor: a product only a shade off its backdrop (a white tube on white) must still count as faint, or only its print is cut out.
+    grain = Math.max(0.75, quantile(plainDistances, 0.99) + 0.5);
   }
   const isBackground = (i: number) => {
     if (clear(i)) return true;

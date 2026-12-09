@@ -768,7 +768,8 @@ function productParts(ctx: Ctx, box: Rect): PhotoPart | null {
     const field = mix(colors.primary, WHITE, 0.82);
     return { layers: [{ ...shapeLayer("photo-backdrop", box, field), slot: "photo" }, cutoutLayer(ctx, inset(box, pad))], box };
   }
-  return null;
+  // No cutout and no known backdrop: the product is still shown whole, contained on a pale field of the brand's colour.
+  return { layers: [{ ...shapeLayer("photo-backdrop", box, mix(colors.primary, WHITE, 0.9)), slot: "photo" }, photoLayer(ctx, box, { fit: "contain" })], box };
 }
 
 /** The photo fitted into its region in its frame: cut to its outline, tilted, and for a polaroid set in a white card. */
@@ -1157,7 +1158,7 @@ function logoSize(m: Metrics): { w: number; h: number } {
   }
 }
 
-/** The logo's clear space: a quarter of its height on every side (as art.ts keeps it). */
+/** The logo's clear space: a quarter of its height on every side; the chip art.ts may draw behind it stays inside (its padding is 0.2). */
 const clearZone = (r: Rect): Rect => grow(r, r.h * 0.25);
 
 type Corner = "top-left" | "top-right" | "bottom-left" | "bottom-right";

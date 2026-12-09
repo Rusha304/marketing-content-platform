@@ -82,8 +82,12 @@ const turn = <T>(list: readonly T[], from: T, by: number): T => (by === 0 ? from
 export function* layoutVariants(layout: Composition, material: LayoutMaterial): Generator<Composition> {
   const base = fitLayout(layout, material);
   const typographic = base.photo.placement === "none";
-  const placements = typographic ? [base.photo.placement] : PHOTO_PLACEMENTS.filter((placement) => placement !== "none");
-  const shapes = typographic ? [base.photo.shape] : PHOTO_SHAPES;
+  // A product shown whole (an ad layout, or a contained photo) never goes full-bleed or into a band under words, nor out of its plain frame.
+  const keepsProductWhole = Boolean(base.preset) || base.photo.fit === "contain";
+  const placements = typographic
+    ? [base.photo.placement]
+    : PHOTO_PLACEMENTS.filter((placement) => placement !== "none" && !(keepsProductWhole && (placement === "full" || placement === "band")));
+  const shapes = typographic ? [base.photo.shape] : keepsProductWhole ? PHOTO_SHAPES.filter((shape) => shape === "rect") : PHOTO_SHAPES;
   const backgrounds = material.background ? BACKGROUND_STYLES : BACKGROUND_STYLES.filter((style) => style !== "generated");
   const dimensions = [placements, TEXT_ANCHORS, shapes, backgrounds, TEXT_PANELS, HEADLINE_STYLES, MOTIFS] as const;
   const sizes = dimensions.map((list) => list.length);
