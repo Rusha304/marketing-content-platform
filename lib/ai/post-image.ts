@@ -461,6 +461,42 @@ export async function readPostLayout(
   );
 }
 
+/**
+ * What a clean plate still shows, read by the same vision model: nothing
+ * should be left but the background (and the product, when it is kept).
+ * The reader is not told the ad's words, so it looks for what is there.
+ */
+export async function readPlate(
+  input: { workspaceId: string; image: Uint8Array; mediaType: string; productRemoved: boolean },
+  deps: RouterDeps,
+): Promise<LayoutReading> {
+  const expected = input.productRemoved
+    ? "This picture should show only a background: no words, letters, numbers, logo, button, badge or product."
+    : "This picture should show only a background and the product: no words, letters, numbers, logo, button or badge.";
+  return runTask(
+    {
+      task: "read_post_layout",
+      workspaceId: input.workspaceId,
+      schema: PostLayoutAnswer,
+      instructions: READ_LAYOUT_INSTRUCTIONS,
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "text", text: `${expected} List every part you can still see in it, however small or faint; give no elements when there is none.` },
+            { type: "file", data: input.image, mediaType: input.mediaType },
+          ],
+        },
+      ],
+      media: "image",
+      cacheInput: null,
+      // The offline plate is clean.
+      mock: () => ({ elements: [] }),
+    },
+    deps,
+  );
+}
+
 // ---------------------------------------------------------------- the offline stand-ins
 
 function needsOf(brief: PostImageBrief): PostNeeds {

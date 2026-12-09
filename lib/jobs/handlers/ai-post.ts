@@ -3,6 +3,7 @@ import {
   generatePostImage,
   judgePostImages,
   pickBest,
+  readPlate,
   readPostLayout,
   writePostBrief,
   type CreativeBrief,
@@ -16,7 +17,7 @@ import type { CampaignRow } from "@/lib/campaigns/context";
 import { CHANNEL_IMAGES } from "@/lib/channels/specs";
 import type { ServiceClient } from "@/lib/db/service";
 import type { Database } from "@/lib/db/types";
-import { coverCrop, fitProblem, frameFromReading, type PostNeeds } from "@/lib/design/ai-post";
+import { coverCrop, fitProblem, frameFromReading, plateProblem, type PostNeeds } from "@/lib/design/ai-post";
 import { AiPost, type AiFrame } from "@/lib/design/ai-post-schema";
 import { brandFont } from "@/lib/design/fonts";
 import { RATIO_KEYS, type Ratio } from "@/lib/design/scene";
@@ -42,7 +43,8 @@ import { imageDimensions } from "@/lib/ingest/image";
  *      every channel shows the same design;
  *   5. a vision model reads where each part sits, and the image model makes
  *      a clean copy without the words, logo, button, badge and product: the
- *      plate, kept as one of the post's own assets;
+ *      plate, read again to make sure nothing is left on it, then kept as one
+ *      of the post's own assets;
  *   6. lib/design/ai-post.ts draws the real product, the post's own words,
  *      the real logo and the button on the plate, in every language.
  *
@@ -385,6 +387,13 @@ export async function makeAiPost(db: ServiceClient, input: AiPostInput, deps: Om
         const problem = fitProblem(read.frame, ratio, item, input.drawn.hasLogo);
         if (problem) return problem;
       }
+      // Anything the edit left behind (a word, the logo, the old product) would show under the redrawn layers.
+      const leftover = await readPlate({ workspaceId, image: plate, mediaType: cleaned.mediaType, productRemoved: needs.product === true }, { ...textDeps, deadline: imageDeps.deadline }).catch(
+        (error: unknown) => `the clean copy could not be checked at ${ratio}: ${describe(error)}`,
+      );
+      if (typeof leftover === "string") return leftover;
+      const dirty = plateProblem(leftover, needs.product === true);
+      if (dirty) return `${dirty} at ${ratio}`;
       const id = await storePlate(db, input.lead, ratio, input.tries, plate, cleaned.mediaType);
       return { ...read.frame, plate: id };
     };

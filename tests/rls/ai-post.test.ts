@@ -140,14 +140,14 @@ describe("a post the image model makes whole", () => {
     }
 
     // A brief, three options in one request, judged once; the winner made at the two other sizes; read and
-    // cleaned once per size. Each call logged.
+    // cleaned once per size, and the clean copy checked. Each call logged.
     const calls = await callsSince(since);
     const ok = (task: string) => calls.filter((call) => call.task === task && call.status === "ok").length;
     expect({ brief: ok("post_brief"), generate: ok("generate_post"), judge: ok("judge_post"), read: ok("read_post_layout"), clean: ok("clean_post") }).toEqual({
       brief: 1,
       generate: 3,
       judge: 1,
-      read: 3,
+      read: 6,
       clean: 3,
     });
 

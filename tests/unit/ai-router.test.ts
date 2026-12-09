@@ -3,7 +3,8 @@ import { MockImageModelV4, MockLanguageModelV4 } from "ai/test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import type { ChainLink } from "@/lib/ai/models";
-import { runImageTask, runTask, spentTodayUsd, type ImageRequest, type TaskRequest } from "@/lib/ai/router";
+import { azureImageCost } from "@/lib/ai/azure";
+import { configuredChain, imageCostEstimate, runImageTask, runTask, spentTodayUsd, type ImageRequest, type TaskRequest } from "@/lib/ai/router";
 import type { ServiceClient } from "@/lib/db/service";
 import { RetryLaterError } from "@/lib/jobs/errors";
 
@@ -223,6 +224,46 @@ describe("runImageTask", () => {
     const { db, rows } = fakeDb();
     await runImageTask(image, { db, mockMode: false, model: () => images() });
     expect(rows[0]!.cost_usd).toBeCloseTo(0.08);
+  });
+
+  it("prices each OpenRouter image model by its own estimate when it does not say", () => {
+    expect(imageCostEstimate("google/gemini-3-pro-image-preview")).toBe(0.134);
+    expect(imageCostEstimate("qwen/qwen-image-3-pro")).toBe(0.043);
+    expect(imageCostEstimate("vendor/image")).toBe(0.04);
+  });
+
+  it("gives Azure FLUX the attached images for a finished post, and counts each image's cost", async () => {
+    settings.env = { ...settings.env, AZURE_OPENAI_ENDPOINT: "https://res.openai.azure.com", AZURE_OPENAI_API_KEY: "k" };
+    const bodies: Record<string, unknown>[] = [];
+    const run = (async (_url: string, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)));
+      return new Response(JSON.stringify({ data: [{ b64_json: PIXEL }] }), { headers: { "content-type": "application/json" } });
+    }) as unknown as typeof fetch;
+    const banner = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 9]);
+    const { db, rows } = fakeDb();
+    const result = await runImageTask(
+      { task: "clean_post", workspaceId: WS, prompt: "Remove the words", images: [banner], count: 2, aspectRatio: "1:1", mock: () => [] },
+      { db, mockMode: false, chain: [{ provider: "azure", model: "FLUX.2-pro" }], fetch: run },
+    );
+    expect(result.images).toHaveLength(2);
+    expect(bodies[0]).toMatchObject({ input_image: Buffer.from(banner).toString("base64") });
+    expect(rows[0]).toMatchObject({ task: "clean_post", provider: "azure", status: "ok" });
+    expect(rows[0]!.cost_usd).toBeCloseTo(2 * azureImageCost("FLUX.2-pro"));
+  });
+
+  it("keeps Azure FLUX for a finished post, but no link that cannot work from the attached images", () => {
+    settings.env = {
+      ...settings.env,
+      AZURE_OPENAI_ENDPOINT: "https://res.openai.azure.com",
+      AZURE_OPENAI_API_KEY: "k",
+      CLOUDFLARE_ACCOUNT_ID: "a",
+      CLOUDFLARE_API_TOKEN: "t",
+      AI_CHAIN_IMAGE: "azure:FLUX.2-pro,azure:gpt-image-1,cloudflare:@cf/x,openrouter:vendor/image",
+    };
+    const models = (task: Parameters<typeof configuredChain>[0]) => configuredChain(task, "none").map((link) => link.model);
+    expect(models("generate_post")).toEqual(["FLUX.2-pro", "vendor/image"]);
+    expect(models("clean_post")).toEqual(["FLUX.2-pro", "vendor/image"]);
+    expect(models("generate_background")).toEqual(["FLUX.2-pro", "gpt-image-1", "@cf/x", "vendor/image"]);
   });
 
   it("makes nothing when the caller's time has run out", async () => {

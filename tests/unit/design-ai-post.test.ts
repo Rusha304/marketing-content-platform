@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mockPostReading } from "@/lib/ai/post-image";
 import { DEFAULT_COLORS, DEFAULT_FONTS } from "@/lib/brand/defaults";
-import { buildAiPost, coverCrop, fitProblem, frameFromReading, placeParts, type LayoutReading, type ReadElement } from "@/lib/design/ai-post";
+import { buildAiPost, coverCrop, fitProblem, frameFromReading, placeParts, plateProblem, type LayoutReading, type ReadElement } from "@/lib/design/ai-post";
 import type { AiFrame } from "@/lib/design/ai-post-schema";
 import { composeScene, drawnImages } from "@/lib/design/compose";
 import { drawnImageUrls } from "@/lib/design/cutout-key";
@@ -342,5 +342,21 @@ describe("the real product", () => {
     expect(layer(moved, "photo")).toMatchObject({ x: 0.1, y: 0.2, assetId: `${PHOTO}:cutout` });
     // Without a cutout, the photo itself, whole.
     expect(layer(composeScene(doc, inputs(), 0, "1:1"), "photo")).toMatchObject({ assetId: PHOTO, style: { fit: "contain" } });
+  });
+});
+
+describe("the clean plate's check", () => {
+  const seen = (...roles: ReadElement["role"][]): LayoutReading => ({
+    elements: roles.map((role) => ({ role, box: { x: 0.1, y: 0.1, width: 0.2, height: 0.1 }, lines: 1, textColor: null, fill: null, align: "left", bold: false, uppercase: false, shape: null })),
+  });
+
+  it("passes a plate with nothing left on it, and one that keeps the product when it was meant to", () => {
+    expect(plateProblem(seen(), true)).toBeNull();
+    expect(plateProblem(seen("product"), false)).toBeNull();
+  });
+
+  it("rejects any word, logo, button or badge left behind, and the product when the real one is drawn over it", () => {
+    for (const role of ["headline", "subline", "other_text", "logo", "button", "badge"] as const) expect(plateProblem(seen(role), false)).toContain(role.replace("_", " "));
+    expect(plateProblem(seen("product"), true)).toContain("product");
   });
 });

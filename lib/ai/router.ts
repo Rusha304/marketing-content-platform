@@ -12,7 +12,7 @@ import {
   type ModelMessage,
 } from "ai";
 import type { z } from "zod";
-import { AzureImageError, azureImageCost, azureImages } from "@/lib/ai/azure";
+import { AzureImageError, azureImageCost, azureImages, isFlux } from "@/lib/ai/azure";
 import { CLOUDFLARE_IMAGE_COST_USD, CloudflareImageError, cloudflareImages, imageType } from "@/lib/ai/cloudflare";
 import { forModel } from "@/lib/ai/wire";
 import {
@@ -137,10 +137,16 @@ const MIN_CALL_MS = 8_000;
 const CACHE_DAYS = 30;
 /**
  * What one generated image is taken to cost when OpenRouter does not say:
- * about what the dearer image model in the README charges, so the daily
- * budget errs towards stopping early rather than late.
+ * the model's list price at about a megapixel when it is known, else about
+ * what the dearer image model in the README charges, so the daily budget errs
+ * towards stopping early rather than late.
  */
 const IMAGE_COST_ESTIMATE_USD = 0.04;
+export function imageCostEstimate(model: string): number {
+  if (/gemini-3-pro-image/i.test(model)) return 0.134;
+  if (/qwen-image-3-pro/i.test(model)) return 0.043;
+  return IMAGE_COST_ESTIMATE_USD;
+}
 
 const IMAGE_TASKS: ReadonlySet<AiTask> = new Set(["generate_background", "generate_illustration", "generate_post", "clean_post"]);
 
@@ -188,9 +194,15 @@ async function affordable(db: ServiceClient, workspaceId: string, chain: ChainLi
 /** The links configured for a task that can take its input. */
 export function configuredChain(task: AiTask, media: Media): ChainLink[] {
   const links = usableLinks(parseChain(env()[CHAIN_VARIABLE[task]]), media);
-  // Cloudflare makes images only: a text task never tries it.
+  // Cloudflare and Azure make images only: a text task never tries them.
   const images = task === "generate_background" || task === "generate_illustration";
-  return images ? links : links.filter((link) => link.provider !== "cloudflare" && link.provider !== "azure");
+  if (images) return links;
+  // A finished post is made from the product, the logo and the winning
+  // option, and cleaned by editing it: of these only Azure's FLUX takes the
+  // images attached (gpt-image deployments and Cloudflare would make an
+  // unrelated picture).
+  const post = task === "generate_post" || task === "clean_post";
+  return links.filter((link) => (link.provider === "azure" ? post && isFlux(link.model) : link.provider !== "cloudflare"));
 }
 
 export interface TaskRequest<S extends z.ZodType> {
@@ -526,6 +538,8 @@ export async function runImageTask(request: ImageRequest, deps: ImageDeps): Prom
           prompt: request.prompt,
           count: request.count,
           aspectRatio: request.aspectRatio,
+          // FLUX works from them; gpt-image deployments are not given them (see azureImages).
+          ...(request.images?.length ? { images: request.images } : {}),
           signal: AbortSignal.timeout(Math.min(IMAGE_TIMEOUT_MS, left)),
           ...(AZURE_FLUX_ENDPOINT ? { fluxEndpoint: AZURE_FLUX_ENDPOINT } : {}),
           ...(deps.fetch ? { fetch: deps.fetch } : {}),
@@ -584,7 +598,7 @@ export async function runImageTask(request: ImageRequest, deps: ImageDeps): Prom
       const costUsd =
         reported.usd ??
         reportedCost(result.providerMetadata) ??
-        (link.provider === "openrouter" ? images.length * IMAGE_COST_ESTIMATE_USD : null);
+        (link.provider === "openrouter" ? images.length * imageCostEstimate(link.model) : null);
       await log(link, "ok", { latencyMs: Date.now() - started, costUsd });
       if (images.length > 0) return { images, mediaType: result.images[0]?.mediaType ?? "image/png" };
     } catch (error) {

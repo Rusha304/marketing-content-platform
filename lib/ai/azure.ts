@@ -63,7 +63,40 @@ export function fluxUrl(endpoint: string, deployment: string, fluxEndpoint?: str
   return `https://${host}/providers/blackforestlabs/v1/${deployment.toLowerCase().replace(/\./g, "-")}?api-version=preview`;
 }
 
-/** Makes `count` images (up to 4): in one request for gpt-image, one request each for FLUX. */
+/** The most reference images FLUX takes: input_image, then input_image_2 to input_image_8. */
+export const FLUX_MAX_REFERENCES = 8;
+/** A reference larger than this is made smaller first: a few large ones could sink the request. */
+const FLUX_REFERENCE_BYTES = 4 * 1024 * 1024;
+
+/**
+ * The reference images as FLUX takes them: plain base64 (a "data:" URL is
+ * refused with a server error), in order, at most eight, each over ~4 MB
+ * made smaller (PNG kept for a picture with transparency, such as a cutout).
+ */
+export async function fluxReferences(images: readonly Uint8Array[]): Promise<Record<string, string>> {
+  const fields: Record<string, string> = {};
+  const list = images.filter((bytes) => bytes.byteLength > 0).slice(0, FLUX_MAX_REFERENCES);
+  for (const [index, bytes] of list.entries()) {
+    const small = bytes.byteLength > FLUX_REFERENCE_BYTES ? await shrink(bytes) : bytes;
+    fields[index === 0 ? "input_image" : `input_image_${index + 1}`] = Buffer.from(small).toString("base64");
+  }
+  return fields;
+}
+
+async function shrink(bytes: Uint8Array): Promise<Uint8Array> {
+  const { default: sharp } = await import("sharp");
+  const image = sharp(bytes, { limitInputPixels: 50_000_000 }).rotate().resize({ width: 2048, height: 2048, fit: "inside", withoutEnlargement: true });
+  const { hasAlpha } = await image.metadata();
+  const out = hasAlpha ? await image.png({ compressionLevel: 9 }).toBuffer() : await image.jpeg({ quality: 88 }).toBuffer();
+  return new Uint8Array(out);
+}
+
+/**
+ * Makes `count` images (up to 4): in one request for gpt-image, one request
+ * each for FLUX. FLUX is given `images` as references (the product, the
+ * logo, the image to edit); gpt-image's generations endpoint takes none, so
+ * they are left out for it.
+ */
 export async function azureImages(input: {
   endpoint: string;
   apiKey: string;
@@ -75,17 +108,20 @@ export async function azureImages(input: {
   fetch?: typeof fetch;
   /** FLUX's endpoint, from AZURE_FLUX_ENDPOINT. */
   fluxEndpoint?: string;
+  /** Images the model works from, in the order the prompt names them (FLUX only). */
+  images?: readonly Uint8Array[];
 }): Promise<Uint8Array[]> {
   const run = input.fetch ?? globalThis.fetch;
   const url = `${base(input.endpoint)}/openai/deployments/${encodeURIComponent(input.deployment)}/images/generations?api-version=${AZURE_API_VERSION}`;
   const count = Math.min(Math.max(1, input.count), 4);
   const flux = isFlux(input.deployment);
+  const references = flux && input.images?.length ? await fluxReferences(input.images) : {};
   const ask = async (n: number) => {
     const response = flux
       ? await run(fluxUrl(input.endpoint, input.deployment, input.fluxEndpoint), {
           method: "POST",
           headers: { authorization: `Bearer ${input.apiKey}`, "content-type": "application/json" },
-          body: JSON.stringify({ prompt: input.prompt.slice(0, 5000), model: input.deployment, ...fluxSize(input.aspectRatio), n: 1 }),
+          body: JSON.stringify({ prompt: input.prompt.slice(0, 5000), model: input.deployment, ...fluxSize(input.aspectRatio), n: 1, ...references }),
           signal: input.signal,
         })
       : await run(url, {
@@ -101,8 +137,17 @@ export async function azureImages(input: {
     return (body?.data ?? []).flatMap((item) => (typeof item.b64_json === "string" && item.b64_json ? [Uint8Array.from(Buffer.from(item.b64_json, "base64"))] : []));
   };
   const images: Uint8Array[] = [];
-  if (flux) for (let i = 0; i < count; i++) images.push(...(await ask(1)));
-  else images.push(...(await ask(count)));
+  if (flux) {
+    // One at a time; the images already made (and paid for) are kept when a later request fails.
+    for (let i = 0; i < count; i++) {
+      try {
+        images.push(...(await ask(1)));
+      } catch (error) {
+        if (images.length === 0) throw error;
+        break;
+      }
+    }
+  } else images.push(...(await ask(count)));
   if (images.length === 0) throw new AzureImageError("Azure gave no image.", 502);
   return images;
 }

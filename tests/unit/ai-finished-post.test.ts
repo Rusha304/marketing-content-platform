@@ -15,6 +15,7 @@ const spy = vi.hoisted(() => ({
   judged: [] as number[],
   judge: null as null | ((count: number) => JudgeAnswer),
   fewer: false,
+  dirtyPlate: false,
 }));
 vi.mock("@/lib/ai/post-image", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/ai/post-image")>();
@@ -28,6 +29,10 @@ vi.mock("@/lib/ai/post-image", async (importOriginal) => {
       const images = spy.fewer && options ? (spy.generated.length === 0 ? made.images.slice(0, 1) : []) : made.images;
       spy.generated.push({ count, references, kinds: brief.references, images });
       return { ...made, images };
+    },
+    readPlate: async (...args: Parameters<typeof original.readPlate>) => {
+      const reading = await original.readPlate(...args);
+      return spy.dirtyPlate ? { elements: [...original.mockPostReading("1:1", { subline: false, button: false, badge: false, logo: false }).elements] } : reading;
     },
     judgePostImages: async (...args: Parameters<typeof original.judgePostImages>) => {
       spy.judged.push(args[0].images.length);
@@ -108,6 +113,7 @@ beforeEach(() => {
   spy.judged = [];
   spy.judge = null;
   spy.fewer = false;
+  spy.dirtyPlate = false;
   setAiPostForTests(null);
 });
 afterEach(() => setAiPostForTests(null));
@@ -137,6 +143,11 @@ describe("the switch", () => {
       AI_CHAIN_REVIEW: "openrouter:google/gemini-3.8-flash",
     };
     expect(aiPostEnabled()).toBe(true);
+    // Azure FLUX makes and cleans the banner; a gpt-image deployment cannot (it takes no attached images).
+    settings.env = { ...settings.env, AZURE_OPENAI_ENDPOINT: "https://res.openai.azure.com", AZURE_OPENAI_API_KEY: "k", AI_CHAIN_IMAGE: "azure:gpt-image-1" };
+    expect(aiPostEnabled()).toBe(false);
+    settings.env = { ...settings.env, AI_CHAIN_IMAGE: "azure:FLUX.2-pro" };
+    expect(aiPostEnabled()).toBe(true);
   });
 });
 
@@ -163,15 +174,23 @@ describe("the finished post", () => {
       expect(size.kinds[0]).toBe("adapting");
       expect(size.references[0]).toEqual(options!.images[1]);
     }
-    // Every call logged: one brief, one request for the options, one judging, two sizes, a reading and a clean copy per size.
+    // Every call logged: one brief, one request for the options, one judging, two sizes, a reading, a clean copy and
+    // the clean copy's check per size.
     const count = (task: string) => calls.filter((call) => call === task).length;
     expect({ brief: count("post_brief"), generate: count("generate_post"), judge: count("judge_post"), read: count("read_post_layout"), clean: count("clean_post") }).toEqual({
       brief: 1,
       generate: 3,
       judge: 1,
-      read: 3,
+      read: 6,
       clean: 3,
     });
+  });
+
+  it("falls back to today's design when a clean copy still shows words, a logo or the product", async () => {
+    spy.dirtyPlate = true;
+    const { db } = fakeDb();
+    const made = await makeAiPost(db, input(), { mockMode: true }, undefined);
+    expect(made).toEqual({ reason: expect.stringContaining("the clean copy still shows headline") });
   });
 
   it("falls back to today's design when no option is good enough, and makes nothing more", async () => {

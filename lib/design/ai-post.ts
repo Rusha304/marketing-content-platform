@@ -138,6 +138,16 @@ export interface PostNeeds {
 }
 
 /**
+ * What is still on a clean plate that should not be, as read by the vision
+ * model: any words, logo, button or badge, and the product when the real one
+ * is drawn back over it (two products would show). Null when it is clean.
+ */
+export function plateProblem(reading: LayoutReading, productRemoved: boolean): string | null {
+  const left = new Set(reading.elements.map((element) => element.role).filter((role) => role !== "product" || productRemoved));
+  return left.size ? `the clean copy still shows ${[...left].join(", ").replaceAll("_", " ")}` : null;
+}
+
+/**
  * The frame for one size from what the vision model read: its boxes mapped
  * from the image onto the canvas the plate covers, parts read in pieces
  * (a headline on two lines) joined, and the logo, when the image shows none

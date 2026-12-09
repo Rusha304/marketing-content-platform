@@ -90,6 +90,47 @@ describe("Azure FLUX deployments", () => {
     expect(calls[0]!.body).toEqual({ prompt: "a cosy bedroom", model: "FLUX.2-pro", width: 1024, height: 1280, n: 1 });
   });
 
+  it("gives FLUX the reference images as plain base64, in order, at most eight, and never as data URLs", async () => {
+    const { azureImages } = await import("@/lib/ai/azure");
+    const calls: { body: Record<string, unknown> }[] = [];
+    const run = (async (_url: string, init: RequestInit) => {
+      calls.push({ body: JSON.parse(String(init.body)) });
+      return new Response(JSON.stringify({ data: [{ b64_json: Buffer.from(PNG).toString("base64") }] }), { headers: { "content-type": "application/json" } });
+    }) as unknown as typeof fetch;
+    const references = Array.from({ length: 9 }, (_, i) => Uint8Array.from([0x89, 0x50, 0x4e, 0x47, i]));
+    await azureImages({ endpoint: "https://res.openai.azure.com", apiKey: "k", deployment: "FLUX.2-pro", prompt: "the ad", count: 1, images: references, fetch: run });
+    const body = calls[0]!.body;
+    const fields = Object.keys(body).filter((key) => key.startsWith("input_image"));
+    expect(fields).toEqual(["input_image", "input_image_2", "input_image_3", "input_image_4", "input_image_5", "input_image_6", "input_image_7", "input_image_8"]);
+    fields.forEach((field, i) => expect(body[field]).toBe(Buffer.from(references[i]!).toString("base64")));
+    expect(JSON.stringify(body)).not.toContain("data:");
+  });
+
+  it("makes a reference over 4 MB smaller before sending it", async () => {
+    const { fluxReferences } = await import("@/lib/ai/azure");
+    const { default: sharp } = await import("sharp");
+    const noise = Buffer.alloc(1400 * 1400 * 3);
+    for (let i = 0; i < noise.length; i++) noise[i] = (i * 2654435761) >>> 24;
+    const big = new Uint8Array(await sharp(noise, { raw: { width: 1400, height: 1400, channels: 3 } }).png({ compressionLevel: 0 }).toBuffer());
+    expect(big.byteLength).toBeGreaterThan(4 * 1024 * 1024);
+    const fields = await fluxReferences([big]);
+    expect(Buffer.from(fields.input_image!, "base64").byteLength).toBeLessThan(4 * 1024 * 1024);
+  });
+
+  it("sends no references to a gpt-image deployment, and keeps the FLUX images already made when a later request fails", async () => {
+    const { azureImages } = await import("@/lib/ai/azure");
+    const bodies: string[] = [];
+    const ok = () => new Response(JSON.stringify({ data: [{ b64_json: Buffer.from(PNG).toString("base64") }] }), { headers: { "content-type": "application/json" } });
+    const gpt = (async (_url: string, init: RequestInit) => (bodies.push(String(init.body)), ok())) as unknown as typeof fetch;
+    await azureImages({ endpoint: "https://res.openai.azure.com", apiKey: "k", deployment: "gpt-image-1", prompt: "p", count: 1, images: [PNG], fetch: gpt });
+    expect(bodies[0]).not.toContain("input_image");
+
+    let asked = 0;
+    const flaky = (async () => (++asked === 1 ? ok() : new Response("{}", { status: 500 }))) as unknown as typeof fetch;
+    const images = await azureImages({ endpoint: "https://res.openai.azure.com", apiKey: "k", deployment: "FLUX.2-pro", prompt: "p", count: 3, fetch: flaky });
+    expect(images).toHaveLength(1);
+  });
+
   it("builds the FLUX endpoint from the resource when none is given", async () => {
     const { fluxUrl } = await import("@/lib/ai/azure");
     expect(fluxUrl("https://res.openai.azure.com/openai/v1", "FLUX.2-pro")).toBe("https://res.services.ai.azure.com/providers/blackforestlabs/v1/flux-2-pro?api-version=preview");
