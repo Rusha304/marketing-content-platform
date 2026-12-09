@@ -299,19 +299,30 @@ function naturalSize(image: HTMLImageElement | ImageBitmap): { width: number; he
   return "naturalWidth" in image ? { width: image.naturalWidth, height: image.naturalHeight } : { width: image.width, height: image.height };
 }
 
-/** The part of the photo that fills the box without stretching, kept around the focus point. */
+/**
+ * Where in its frame a photo's focus point is drawn. An arch's dome takes
+ * the top corners, so its focus sits a little below the middle: the crop
+ * keeps more of the photo above the subject, and a face near the top of the
+ * picture stays clear of the curve.
+ */
+export function focusPlace(layer: ImageLayer): { x: number; y: number } {
+  return layer.style.clip?.kind === "arch" ? { x: 0.5, y: 0.55 } : { x: 0.5, y: 0.5 };
+}
+
+/** The part of the photo that fills the box without stretching, kept around the focus point, drawn at `place` in the box. */
 export function coverCrop(
   image: { width: number; height: number },
   target: { width: number; height: number },
   focus: { x: number; y: number },
+  place: { x: number; y: number } = { x: 0.5, y: 0.5 },
 ): { x: number; y: number; width: number; height: number } {
   const scale = Math.max(target.width / image.width, target.height / image.height);
   const width = target.width / scale;
   const height = target.height / scale;
   const clamp = (value: number, max: number) => Math.min(Math.max(value, 0), max);
   return {
-    x: clamp(focus.x * image.width - width / 2, image.width - width),
-    y: clamp(focus.y * image.height - height / 2, image.height - height),
+    x: clamp(focus.x * image.width - width * place.x, image.width - width),
+    y: clamp(focus.y * image.height - height * place.y, image.height - height),
     width,
     height,
   };
@@ -641,7 +652,7 @@ function imageSpec(layer: ImageLayer | LogoLayer, image: HTMLImageElement | Imag
   const cover = layer.type === "image" && layer.style.fit === "cover";
   const align = layer.type === "logo" ? layer.style.align : "center";
   const drawn = cover ? area : containBox(natural, area, align);
-  const crop = cover && layer.type === "image" ? coverCrop(natural, area, layer.style.focus) : undefined;
+  const crop = cover && layer.type === "image" ? coverCrop(natural, area, layer.style.focus, focusPlace(layer)) : undefined;
   const rotation = layer.type === "image" ? layer.style.rotation || undefined : undefined;
   const radius = layer.type === "image" ? (layer.style.radius ?? 0) : 0;
   const clip = layer.type === "image" ? layer.style.clip : undefined;

@@ -90,6 +90,19 @@ describe("fitting text", () => {
     expect(fitted.lines.join(" ")).toBe(text);
   });
 
+  it("does not lose a last line to a box a rounding hair short of it", () => {
+    // Boxes are stored as fractions of the canvas rounded to 1e-5: one measured to
+    // hold four lines at the smallest size can come back ~0.003 px short.
+    const text = "Everything you need to know about booking a quiet room, a window seat or a whole team table";
+    const lines = breakLines(text, 300, font(20), measure).length;
+    const box = { width: 300, height: lines * 20 * 1.06 - 0.003 };
+    const fitted = fitText(text, box, style({ size: 20, minSize: 20, lineHeight: 1.06 }), measure);
+    expect(fitted.truncated).toBe(false);
+    expect(fitted.lines.join(" ")).toBe(text);
+    // A whole line short is still too short.
+    expect(fitText(text, { width: 300, height: (lines - 1) * 20 * 1.06 }, style({ size: 20, minSize: 20, lineHeight: 1.06 }), measure).truncated).toBe(true);
+  });
+
   it("keeps the starting size when the text already fits", () => {
     const fitted = fitText("Sale", { width: 500, height: 100 }, style(), measure);
     expect(fitted).toEqual({ size: 40, lines: ["Sale"], truncated: false, shrunk: false, overflow: false, lineHeightPx: 48, height: 48 });

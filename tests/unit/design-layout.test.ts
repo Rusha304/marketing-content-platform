@@ -200,6 +200,49 @@ describe("the photo", () => {
     }
   });
 
+  it("never draws an arch, pill or rounded frame beside the words as a thin sliver of the photo", () => {
+    const least = { arch: 0.6, pill: 0.6, rounded: 0.45 } as const;
+    for (const shape of ["arch", "pill", "rounded"] as const) {
+      for (const placement of ["left", "right"] as const) {
+        for (const ratio of ["1:1", "4:5"] as const) {
+          for (const scale of [0.3, 0.6, 1]) {
+            for (const tilt of [0, 4]) {
+              const layout: Composition = { ...randomComposition(3), photo: { placement, shape, scale, tilt } };
+              const scene = sceneOf(layout, "single", ratio, contentFor("single", EN));
+              const photo = scene.layers.find((layer) => layer.id === "photo");
+              const where = `${shape} ${placement} at ${ratio}, scale ${scale}, tilt ${tilt}`;
+              expect(photo, where).toBeDefined();
+              const aspect = (photo!.width * RATIOS[ratio].width) / (photo!.height * RATIOS[ratio].height);
+              expect(aspect, where).toBeGreaterThanOrEqual(least[shape]);
+              // Still a presence on the page, and clear of the words.
+              expect(photo!.width, where).toBeGreaterThanOrEqual(0.2);
+              for (const text of texts(scene)) if (text.slot !== "badge") expect(overlaps(text, photo!), `${where}: ${text.id}`).toBe(false);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it("keeps the subject of a photo in an arch clear of its dome: the focus sits a little below the middle", () => {
+    const cropOf = (shape: "arch" | "pill") => {
+      const layout: Composition = { ...randomComposition(3), photo: { placement: "left", shape, scale: 0.6, tilt: 0 } };
+      const scene = sceneOf(layout, "single", "1:1", contentFor("single", EN));
+      // A tall photo: the frame shows a window of its height.
+      const image = { width: 300, height: 900 } as unknown as ImageBitmap;
+      const spec = nodeSpecs(prepareScene(scene, (value, font) => value.length * font.size * 0.5), { photos: { [PHOTO]: image }, logo: null }).find((node) => node.id === "photo");
+      const crop = (spec?.attrs as { crop?: { x: number; y: number; width: number; height: number } } | undefined)?.crop;
+      expect(crop, shape).toBeDefined();
+      return crop!;
+    };
+    const arch = cropOf("arch");
+    const pill = cropOf("pill");
+    // The pill's window is centred on the photo; the arch's starts higher, so more of the photo above its middle shows.
+    expect(pill.y + pill.height / 2).toBeCloseTo(450, 0);
+    expect(arch.y).toBeLessThan(450 - arch.height / 2 - 1);
+    expect(450 - arch.y).toBeCloseTo(arch.height * 0.55, 0);
+  });
+
   it("composes each placement for the canvas: beside the words on a banner, above them in a story", () => {
     const layout: Composition = { ...randomComposition(5), photo: { placement: "left", shape: "rect", scale: 0.8, tilt: 0 }, text: { ...randomComposition(5).text, anchor: "middle-right", panel: "none" } };
     const wide = sceneOf(layout, "single", "1.91:1", contentFor("single", EN));
@@ -330,6 +373,85 @@ describe("carousels", () => {
       expect(calm.cta).toBe(cover.cta);
       expect(calm.text.panel).toBe("none");
       expect(["huge", "outlined", "marker", "boxed"]).not.toContain(calm.text.headline);
+    }
+  });
+
+  it("holds a reading slide's words in the middle of the page, on the cover's side", () => {
+    for (const [anchor, expected] of [
+      ["top-left", "middle-left"],
+      ["bottom-right", "middle-right"],
+      ["top", "center"],
+      ["center", "center"],
+    ] as const) {
+      const cover: Composition = { ...randomComposition(21), text: { ...randomComposition(21).text, anchor } };
+      expect(calmVariant(cover, "content").text.anchor, anchor).toBe(expected);
+    }
+  });
+
+  /** The words' block (text and button) and the safe area, as shares of the canvas height. */
+  const block = (scene: Scene) => {
+    const words = scene.layers.filter((layer) => layer.type === "text" || layer.id === "cta-button");
+    const top = Math.min(...words.map((layer) => layer.y));
+    const end = Math.max(...words.map((layer) => layer.y + layer.height));
+    const safe = scene.ratio === "9:16" ? { top: 0.1, end: 0.9 } : (() => {
+      const { width, height } = RATIOS[scene.ratio];
+      const margin = Math.max(0.065 * Math.min(width, height), 0.05 * width, 0.05 * height) / height;
+      return { top: margin, end: 1 - margin };
+    })();
+    return { top, end, safe };
+  };
+
+  it("sets short reading-slide copy large and in the middle of the page, with its decoration kept", () => {
+    const short: TemplateContent = { headline: "Quiet rooms for calls", subhead: "", body: "Book one from the app in seconds.", cta: "", badge: null, photo: null };
+    for (const seed of SEEDS.slice(0, 16)) {
+      const layout = randomComposition(seed);
+      for (const ratio of RATIO_KEYS) {
+        const scene = sceneOf(layout, "content", ratio, short);
+        const where = `composition ${seed} at ${ratio}`;
+        const { top, end, safe } = block(scene);
+        const room = safe.end - safe.top;
+        // Centred in the page, not hung from its top.
+        expect(Math.abs((top + end) / 2 - (safe.top + safe.end) / 2), where).toBeLessThan(0.02);
+        // A real share of the page.
+        expect((end - top) / room, where).toBeGreaterThanOrEqual(0.5);
+        expect(top, where).toBeGreaterThanOrEqual(safe.top - EPSILON);
+        expect(end, where).toBeLessThanOrEqual(safe.end + EPSILON);
+        const words = texts(scene);
+        for (const [index, a] of words.entries()) for (const b of words.slice(index + 1)) expect(overlaps(a, b), `${where}: ${a.id} and ${b.id}`).toBe(false);
+        const motifs = scene.layers.filter((layer) => layer.id.startsWith("motif-"));
+        if (layout.motif.kind !== "none") expect(motifs.length, `${where}: ${layout.motif.kind}`).toBeGreaterThan(0);
+        for (const motif of motifs) for (const text of words) expect(overlaps(motif, text), `${where}: ${motif.id} over ${text.id}`).toBe(false);
+      }
+    }
+  });
+
+  it("lets a long reading-slide headline take more lines rather than shrink into the top of an upright page", () => {
+    const long: TemplateContent = {
+      headline: "Three ways to make your desk feel like home this spring",
+      subhead: "",
+      body: "Bring a plant, claim a window seat and keep your mug on the shelf we save for regulars. Members also get lockers.",
+      cta: "",
+      badge: null,
+      photo: null,
+    };
+    for (const seed of SEEDS.slice(0, 16)) {
+      for (const ratio of ["4:5", "9:16"] as const) {
+        const { top, end, safe } = block(sceneOf(randomComposition(seed), "content", ratio, long));
+        expect((end - top) / (safe.end - safe.top), `composition ${seed} at ${ratio}`).toBeGreaterThanOrEqual(0.6);
+      }
+    }
+  });
+
+  it("keeps every word of a reading slide whole", () => {
+    const measure: Measure = (value, font) => Array.from(value).length * font.size * 0.55;
+    for (const seed of SEEDS) {
+      for (const ratio of RATIO_KEYS) {
+        for (const base of [EN, KO]) {
+          const content = contentFor("content", base);
+          if (composedFallbacks(randomComposition(seed), "content", ratio, look(), content).some((reason) => reason.includes("level 2") || reason.includes("poster"))) continue;
+          expect(prepareScene(sceneOf(randomComposition(seed), "content", ratio, content), measure).truncated, `composition ${seed} at ${ratio}`).toEqual([]);
+        }
+      }
     }
   });
 

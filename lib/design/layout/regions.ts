@@ -99,6 +99,22 @@ const NATURAL: Record<PhotoShape, number> = {
   pill: 0.62,
 };
 
+/**
+ * The thinnest a frame may be drawn, as width over height, where a column
+ * beside the words would leave it a sliver: an arch or a pill that thin
+ * shows a strip of the photo and cuts its subject off. A rounded frame is
+ * held only when the column is very thin.
+ */
+const SLENDEREST: Partial<Record<PhotoShape, number>> = { arch: 0.62, pill: 0.62, rounded: 0.46 };
+
+/** `box` shortened, about its middle, to the frame's slenderest proportions when it is thinner. */
+function notTooThin(box: Rect, shape: PhotoShape): Rect {
+  const least = SLENDEREST[shape];
+  if (!least || box.h <= 0 || box.w / box.h >= least) return box;
+  const h = box.w / least;
+  return rect(box.x, box.y + (box.h - h) / 2, box.w, h);
+}
+
 export interface Regions {
   /** The photo's box, before its frame is fitted into it; null for a typographic poster. */
   photo: Rect | null;
@@ -197,6 +213,9 @@ export function regions(layout: Composition, m: Metrics, framed: boolean): Regio
       if (!bleeds && (shape === "circle" || shape === "blob" || shape === "polaroid" || shape === "ticket")) {
         // Frames with proportions of their own sit in the column rather than filling it.
         photo = natural(photo, shape, 1, 0.5, 0.5);
+      } else if (!bleeds) {
+        // A full-height column is a sliver on a square or upright canvas: an arch or pill sits in its middle instead.
+        photo = notTooThin(photo, shape);
       }
       const freeX = onLeft ? right(photo) + gap : safe.x;
       const freeRight = onLeft ? right(safe) : photo.x - gap;

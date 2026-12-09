@@ -4,7 +4,7 @@ import { averageColor } from "@/lib/design/browser/image-tone";
 import { loadSceneFonts } from "@/lib/design/browser/fonts";
 import { canvasMeasure } from "@/lib/design/browser/measure";
 import type { SampleImage } from "@/lib/design/contrast";
-import { coverCrop, EXPORT_PIXEL_RATIO, nodeSpecs, prepareScene, type NodeSpec, type PreparedScene, type SceneImages } from "@/lib/design/render";
+import { coverCrop, EXPORT_PIXEL_RATIO, focusPlace, nodeSpecs, prepareScene, type NodeSpec, type PreparedScene, type SceneImages } from "@/lib/design/render";
 import { RATIOS, type Scene } from "@/lib/design/scene";
 
 /** Loads an image the canvas may export: storage links allow any origin. */
@@ -43,7 +43,7 @@ export async function prepareInBrowser(scene: Scene, images: SceneImages): Promi
     const natural = size(image);
     if (layer.style.fit !== "cover") return averageColor(image);
     // Where the layer's box sits in the photo, then where the text's box sits in that.
-    const crop = coverCrop(natural, { width: layer.width, height: layer.height * aspect(scene) }, layer.style.focus);
+    const crop = coverCrop(natural, { width: layer.width, height: layer.height * aspect(scene) }, layer.style.focus, focusPlace(layer));
     const left = Math.max(area.x, layer.x);
     const top = Math.max(area.y, layer.y);
     const right = Math.min(area.x + area.width, layer.x + layer.width);

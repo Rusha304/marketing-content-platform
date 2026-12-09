@@ -65,6 +65,10 @@ export const ELLIPSIS = "…";
 
 // Canvas widths are floats; a hair over the box is still a fit.
 const EPSILON = 0.001;
+// Box edges are stored as fractions of the canvas, rounded to 1e-5 (lib/design/layout/engine.ts
+// toFractions): a box measured to hold N lines can come back up to ~0.02 px short at 1920 px, which
+// must not cost its last line.
+const HEIGHT_SLACK = 0.05;
 // Each step shrinks by 4%, but at least 1 px.
 const SHRINK = 0.04;
 /** How far below its minimum size text that must stay whole may shrink; any smaller would not be read. */
@@ -299,7 +303,7 @@ export function fitText(
     const { fits, wrapped } = layoutAt(size);
     const { lines } = wrapped;
     const ok =
-      (split || !wrapped.split) && lines.length <= most && lines.length * size * lineHeight <= box.height + EPSILON && lines.every(fits);
+      (split || !wrapped.split) && lines.length <= most && lines.length * size * lineHeight <= box.height + HEIGHT_SLACK && lines.every(fits);
     return ok ? lines : null;
   };
 
@@ -310,7 +314,7 @@ export function fitText(
     if (atMin) {
       if (style.whole) return fitWhole(fitAt, (at) => layoutAt(at).wrapped.lines, minSize, maxLines, lineHeight);
       const { fits, wrapped } = layoutAt(size);
-      return truncate(wrapped.lines, fits, Math.min(maxLines, Math.floor((box.height + EPSILON) / (size * lineHeight))), size, lineHeight);
+      return truncate(wrapped.lines, fits, Math.min(maxLines, Math.floor((box.height + HEIGHT_SLACK) / (size * lineHeight))), size, lineHeight);
     }
   }
 }

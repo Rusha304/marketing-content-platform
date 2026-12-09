@@ -292,6 +292,14 @@ function headlineStyle(layout: Composition, headline: string): HeadlineStyle {
 /** How much of its room a poster's block of words fills, by the composition's scale: the rest is deliberate space. */
 const POSTER_FILL = { airy: 0.62, balanced: 0.76, bold: 0.9 } as const;
 
+/**
+ * A carousel's reading slide: its words are the page, so short copy grows
+ * until the block takes at least this share of its room (never past the
+ * poster's fill), with a line or two more for a long headline and a body
+ * that may grow towards the headline, kept well under it.
+ */
+const READING = { fill: 0.62, extraLines: { square: 1, portrait: 1, tall: 2, wide: 0 }, bodyCap: 0.062, bodyToHead: 0.56 } as const;
+
 /** The headline's largest and smallest comfortable sizes, as shares of the short side, before the style's factor. */
 function headlineRange(poster: boolean, overPhoto: boolean) {
   // A poster's words are its picture; beside a photo they share the page.
@@ -317,6 +325,7 @@ function layoutWords(ctx: Ctx, room: Rect, pal: Palette, level: number, eyebrow 
   const chosen = headlineStyle(layout, content.headline);
   const style: HeadlineStyle = solid && chosen === "outlined" ? "bold" : chosen;
   const poster = layout.photo.placement === "none";
+  const reading = poster && ctx.kind === "content";
   const panel = layout.text.panel;
   const padded = panel === "card" || panel === "glass" || panel === "outline" || panel === "tab";
   const pad = padded ? 0.05 * m.S : panel === "band" ? 0.045 * m.S : 0;
@@ -396,12 +405,13 @@ function layoutWords(ctx: Ctx, room: Rect, pal: Palette, level: number, eyebrow 
     afterSub: sub * 1.1 * scale.gap,
     beforeCta: Math.max(cta * 1.3, 0.035 * m.S) * scale.gap,
   };
-  const ruleHeight = Math.max(3, head * 0.07);
-  const extraHead = style === "underline" ? head * 0.28 + ruleHeight + head * 0.1 : 0;
+  const ruleHeight = () => Math.max(3, head * 0.07);
+  // An underline's rule and gaps follow the headline's size, so they are measured afresh as it shrinks or grows.
+  const extraHead = () => (style === "underline" ? head * 0.28 + ruleHeight() + head * 0.1 : 0);
   const headBox = (lines: number) => lines * head * headlineSpec(ctx, style, head, head, align, headLimit).lineHeight + 2 * headInset;
   const total = () =>
     eyebrow +
-    (has.headline ? headBox(headLines) + extraHead : 0) +
+    (has.headline ? headBox(headLines) + extraHead() : 0) +
     (has.subhead ? (has.headline ? gaps.afterHead : 0) + subLines * sub * 1.32 : 0) +
     (has.body ? (has.headline || has.subhead ? gaps.afterHead : 0) + bodyLines * body * 1.4 : 0) +
     (has.cta ? (has.headline || has.subhead || has.body ? gaps.beforeCta : 0) + buttonFor(cta).height : 0);
@@ -442,6 +452,37 @@ function layoutWords(ctx: Ctx, room: Rect, pal: Palette, level: number, eyebrow 
     break;
   }
   if (total() > inner.h + 0.5) return "too tall";
+  // A reading slide with little to say grows into its page: the headline while it keeps to its lines, then the body.
+  if (reading) {
+    const goal = inner.h * READING.fill;
+    const headCap = Math.min(m.S * range.cap * factor, headWidth / 4.2, (headWidth * 0.9) / longest);
+    const bodyCap = m.S * READING.bodyCap;
+    for (let step = 0; step < 60 && total() < goal; step += 1) {
+      let grew = false;
+      const nextHead = Math.min(headCap, head * 1.04);
+      if (has.headline && nextHead > head + 0.01) {
+        const was = { head, headLines };
+        head = nextHead;
+        headLines = estimateLines(headDrawn, head, headWidth * 0.94, spacing);
+        if (headLines > headLimit + READING.extraLines[m.orient] || total() > target) {
+          head = was.head;
+          headLines = was.headLines;
+        } else grew = true;
+      }
+      const nextBody = Math.min(bodyCap, head * READING.bodyToHead, body * 1.04);
+      if (has.body && nextBody > body + 0.01) {
+        const was = { body, bodyLines };
+        const lines = estimateLines(content.body, nextBody, width * 0.94);
+        body = nextBody;
+        bodyLines = Math.min(7, lines);
+        if (lines > 7 || total() > target) {
+          body = was.body;
+          bodyLines = was.bodyLines;
+        } else grew = true;
+      }
+      if (!grew) break;
+    }
+  }
   // Outlined letters that came out small or long are set solid instead.
   if (style === "outlined" && (head < 0.1 * m.S || headLines > 2)) return layoutWords(ctx, room, pal, level, eyebrow, true, overPhoto);
 
@@ -457,7 +498,7 @@ function layoutWords(ctx: Ctx, room: Rect, pal: Palette, level: number, eyebrow 
     const boxH = headBox(headLines);
     const outer = rect(x, cursor, width, boxH);
     const textBox = inset(outer, headInset, headInset);
-    const spec = headlineSpec(ctx, style, head, Math.max(floor.headline, head * 0.66), align, headLimit + 1);
+    const spec = headlineSpec(ctx, style, head, Math.max(floor.headline, head * 0.66), align, (reading ? Math.max(headLimit, headLines) : headLimit) + 1);
     if (style === "marker") {
       // A highlighter stroke behind the words, hugging the widest line.
       const widest = Math.min(headWidth, headLines > 1 ? headWidth : labelPx(headDrawn, head, spacing) * 1.04);
@@ -472,8 +513,8 @@ function layoutWords(ctx: Ctx, room: Rect, pal: Palette, level: number, eyebrow 
       cursor += head * 0.28;
       const ruleW = Math.min(width, Math.max(head * 1.6, 0.16 * m.S));
       const ruleX = align === "left" ? x : align === "right" ? x + width - ruleW : x + (width - ruleW) / 2;
-      layers.push(shapeLayer("headline-rule", rect(ruleX, cursor, ruleW, ruleHeight), pal.accent, { radius: 0.5 }));
-      cursor += ruleHeight + head * 0.1;
+      layers.push(shapeLayer("headline-rule", rect(ruleX, cursor, ruleW, ruleHeight()), pal.accent, { radius: 0.5 }));
+      cursor += ruleHeight() + head * 0.1;
     }
   }
   if (has.subhead) {
@@ -1360,7 +1401,8 @@ export function calmVariant(layout: Composition, kind: "content" | "closing"): C
       ...layout,
       photo: { ...layout.photo, placement: "none", tilt: 0 },
       background,
-      text: { anchor: h === "center" ? "top" : `top-${h}`, align: layout.text.align, panel: "none", headline, scale: "balanced" },
+      // The words hold the middle of the slide, on the cover's side, rather than hang from its top.
+      text: { anchor: h === "center" ? "center" : `middle-${h}`, align: layout.text.align, panel: "none", headline, scale: "balanced" },
       motif: { kind: layout.motif.kind, place: h === "right" ? "bottom-left" : "bottom-right", intensity: Math.max(0.1, Math.round(layout.motif.intensity * 5) / 10) },
     };
   }
