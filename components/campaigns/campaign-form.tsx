@@ -156,6 +156,27 @@ export function CampaignForm({
   // Details read badly from a file are neither listed nor used in the posts.
   const unreadable = useMemo(() => unreadableDetails(chosenDetails), [chosenDetails]);
   const readable = useMemo(() => chosenDetails.filter((detail) => !unreadable.has(detail.id)), [chosenDetails, unreadable]);
+  // The same detail read from several files (a flyer as PDF and as image, a promo sheet) is listed once:
+  // same kind and value (and, for prices, features and the rest, the same thing). The best-known copy
+  // stands for all; switching it off leaves every copy out.
+  const merged = useMemo(() => {
+    const rank: Record<KeyDetail["state"], number> = { confirmed: 0, usable: 1, agreed: 2, check: 3 };
+    const norm = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}%$.]+/gu, " ").trim();
+    const keyOf = (detail: KeyDetail) =>
+      ["price", "feature", "other"].includes(detail.attribute) ? `${detail.attribute}|${norm(detail.value)}|${norm(detail.subject)}` : `${detail.attribute}|${norm(detail.value)}`;
+    const best = new Map<string, KeyDetail>();
+    const ids = new Map<string, string[]>();
+    for (const detail of readable) {
+      const key = keyOf(detail);
+      ids.set(key, [...(ids.get(key) ?? []), detail.id]);
+      const kept = best.get(key);
+      if (!kept || rank[detail.state] < rank[kept.state]) best.set(key, detail);
+    }
+    const shown = readable.filter((detail) => best.get(keyOf(detail))?.id === detail.id);
+    const members = new Map(shown.map((detail) => [detail.id, ids.get(keyOf(detail)) ?? [detail.id]]));
+    const repOf = new Map(readable.map((detail) => [detail.id, best.get(keyOf(detail))?.id ?? detail.id]));
+    return { shown, members, repOf };
+  }, [readable]);
   const brief = useMemo(
     () => ({ name: fields.name, keyMessage: fields.keyMessage, objectiveDetails: fields.objectiveDetails, audience: fields.audience }),
     [fields.name, fields.keyMessage, fields.objectiveDetails, fields.audience],
@@ -163,7 +184,9 @@ export function CampaignForm({
   // Only what the person switched off is left out. Details nobody could read
   // are not sent as left out: that would hide their values wherever they appear
   // (a readable file stating the same price, say). The server skips them itself.
-  const leftOut = excludedFacts.filter((fact) => readable.some((detail) => detail.id === fact)).slice(0, 500);
+  const leftOut = [...new Set(excludedFacts.flatMap((fact) => merged.members.get(fact) ?? [fact]))]
+    .filter((fact) => readable.some((detail) => detail.id === fact))
+    .slice(0, 500);
 
   async function suggest() {
     if (picked.length === 0) return;
@@ -372,9 +395,9 @@ export function CampaignForm({
         </p>
         <KeyDetails
           workspace={workspace}
-          details={readable}
+          details={merged.shown}
           brief={brief}
-          keyFacts={keyFacts}
+          keyFacts={[...new Set(keyFacts.map((fact) => merged.repOf.get(fact) ?? fact))]}
           excludedFacts={excludedFacts}
           excludedAttributes={excludedAttributes}
           unreadable={unreadable.size}

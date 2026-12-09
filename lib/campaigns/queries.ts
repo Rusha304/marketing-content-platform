@@ -139,7 +139,7 @@ export async function keyDetails(workspace: string, files?: string[]): Promise<K
   const offers = files ? new Set<string>() : await offerFileIds(workspace);
   let query = supabase
     .from("facts")
-    .select("id, source_id, subject, attribute, value_text, status, needs_person, check_status, sources!inner(role, status, business, pending_campaign)")
+    .select("id, source_id, subject, attribute, value_text, status, needs_person, check_status, sources!inner(role, status, business, pending_campaign, mime)")
     .eq("workspace_id", workspace)
     .eq("sources.role", "fact_source")
     .eq("sources.status", "ready")
@@ -148,7 +148,8 @@ export async function keyDetails(workspace: string, files?: string[]): Promise<K
   const { data, error } = await query.order("created_at").limit(600);
   if (error) throw new Error(`Could not load the key details: ${error.message}`);
   return data
-    .filter((fact) => fact.source_id !== null && !offers.has(fact.source_id))
+    // A photo's or video's description helps choose pictures; it is not a detail of the offer.
+    .filter((fact) => fact.source_id !== null && !offers.has(fact.source_id) && !/^(image|video)\//.test(fact.sources?.mime ?? ""))
     .map((fact) => ({
       id: fact.id,
       sourceId: fact.source_id!,
