@@ -1,7 +1,10 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DEFAULT_COLORS, DEFAULT_FONTS } from "@/lib/brand/defaults";
+import { encodePng } from "@/lib/ai/brand";
 import { composeScene } from "@/lib/design/compose";
+import { renderOnServer } from "@/lib/design/server/render";
+import { cutoutPng } from "@/lib/ingest/cutout";
 import { readDesign, type DesignDoc } from "@/lib/design/document";
 import type { DesignInputs } from "@/lib/design/inputs";
 import { handlers } from "@/lib/jobs/handlers";
@@ -53,7 +56,7 @@ const WORDS = {
   ko: { headline: "피자 두 판, 한 판 가격", subline: "12월 매주 금요일", cta: "주문하기", badge: "2판 2만원" },
 };
 
-async function campaignWith(headline?: string) {
+async function campaignWith(headline?: string, photo?: string) {
   const campaign = await db
     .from("campaigns")
     .insert({ workspace_id: ws, name: "Pizza Fridays", audience: "Locals", objective: "promotion", languages: ["en", "ko"], channels: [...CHANNELS], desired_action: "buy", status: "generating" })
@@ -74,6 +77,7 @@ async function campaignWith(headline?: string) {
       checked_at: new Date().toISOString(),
       statements_checked_at: new Date().toISOString(),
       image_text: { ...WORDS[language], ...(headline && language === "en" ? { headline } : {}) },
+      ...(photo ? { asset_id: photo } : {}),
     })),
   );
   const posts = await db.from("post_variants").insert(rows).select("id, channel, language");
@@ -183,6 +187,45 @@ describe("a post the image model makes whole", () => {
     const words = Object.fromEntries(scene.layers.flatMap((layer) => (layer.type === "text" ? [[layer.id, layer.text]] : [])));
     expect(words).toMatchObject({ headline: WORDS.ko.headline, subhead: WORDS.ko.subline, cta: WORDS.ko.cta, badge: WORDS.ko.badge });
     expect(scene.layers.find((layer) => layer.type === "logo")).toBeDefined();
+  });
+
+  it("places the real product, blended into each size's scene, from a library photo with a cutout", async () => {
+    // A product shot on a plain backdrop, as a library photo with its cutout computed as ingest does.
+    const shot = encodePng(400, 400, (x, y) => (x > 140 && x < 260 && y > 90 && y < 330 ? [30, 110, 70] : [246, 246, 244]));
+    const cut = await cutoutPng(shot);
+    expect(cut).not.toBeNull();
+    const photoPath = `${ws}/library/${crypto.randomUUID()}.png`;
+    const cutoutPath = `${ws}/cutouts/${crypto.randomUUID()}.png`;
+    expect((await db.storage.from("assets").upload(photoPath, shot, { contentType: "image/png" })).error).toBeNull();
+    expect((await db.storage.from("assets").upload(cutoutPath, cut!.png, { contentType: "image/png" })).error).toBeNull();
+    const asset = await db
+      .from("assets")
+      .insert({ workspace_id: ws, bucket: "assets", storage_path: photoPath, kind: "image", mime: "image/png", description: "A green bottle.", cutout_path: cutoutPath, tags: { backdrop: cut!.backdrop } })
+      .select("id")
+      .single();
+    if (asset.error) throw asset.error;
+
+    const since = new Date().toISOString();
+    const { campaign, lead } = await campaignWith(undefined, asset.data.id);
+    await run("design_post", { post_id: lead, campaign_id: campaign });
+    const calls = await callsSince(since);
+    expect(calls.filter((call) => call.task === "ai_post")).toEqual([]);
+    const doc = await docOf(lead);
+    expect(Object.keys(doc.aiPost?.frames ?? {}).sort()).toEqual(["1.91:1", "1:1", "4:5"]);
+    for (const frame of Object.values(doc.aiPost!.frames)) expect(frame!.product).toBeDefined();
+    // Three scenes, one made again for 1.91:1, and a blend per size; judged once.
+    const ok = (task: string) => calls.filter((call) => call.task === task && call.status === "ok").length;
+    expect({ generate: ok("generate_post"), judge: ok("judge_post") }).toEqual({ generate: 5, judge: 1 });
+
+    // Drawn on the server as the review draws it: the plate, then the exact cutout on top.
+    const full = await db.from("post_variants").select("*").eq("id", lead).single();
+    const drawing = await postDrawing(db, full.data!);
+    for (const frame of drawing.frames) {
+      const photo = frame.scene.layers.find((layer) => layer.id === "photo");
+      expect(photo, frame.ratio).toMatchObject({ type: "image", assetId: `${asset.data.id}:cutout` });
+      const png = await renderOnServer(frame.scene, drawing.images, { type: "png" });
+      expect(png.byteLength, frame.ratio).toBeGreaterThan(1000);
+    }
   });
 
   it("is not made with AI_FINISHED_POSTS off: today's design, and no model asked for it", async () => {
