@@ -72,3 +72,18 @@ describe("Azure images", () => {
     await expect(azureImages({ endpoint: "https://r.openai.azure.com", apiKey: "k", deployment: "d", prompt: "p", count: 1, fetch: run })).rejects.toBeInstanceOf(AzureImageError);
   });
 });
+
+describe("Azure FLUX deployments", () => {
+  it("ask FLUX for one image per request with only the prompt, size and format", async () => {
+    const { azureImages } = await import("@/lib/ai/azure");
+    const bodies: Record<string, unknown>[] = [];
+    const run = (async (_url: string, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)));
+      return new Response(JSON.stringify({ data: [{ b64_json: Buffer.from(PNG).toString("base64") }] }), { headers: { "content-type": "application/json" } });
+    }) as unknown as typeof fetch;
+    const images = await azureImages({ endpoint: "https://r.services.ai.azure.com", apiKey: "k", deployment: "FLUX.1-Kontext-pro", prompt: "a cosy bedroom", count: 2, aspectRatio: "1:1", fetch: run });
+    expect(images).toHaveLength(2);
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0]).toEqual({ prompt: "a cosy bedroom", n: 1, size: "1024x1024", output_format: "png" });
+  });
+});
