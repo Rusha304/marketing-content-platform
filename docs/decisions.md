@@ -2315,4 +2315,18 @@ every step.
   designed side by side cannot take the same one. A layout is also checked
   against the post's own words at each size it is drawn: one that would end in
   a plain poster or the smallest type is passed over for a variant that fits.
-
+- **Words for the graphic are written to its column.** The first run with
+  real models had the writer fill the subline's 120 characters, which most
+  layouts can only draw at the smallest size, so the limit is 80 (best under
+  60, about half in Korean, Japanese and Chinese). Every review also checks
+  the words the graphic really draws (the single image's, with the offer
+  badge it falls back to, or a carousel cover's first slide) against the
+  post's own layout at each size it is drawn at. Words that would end at the
+  smallest size or cut short go back to the writer, naming the part that gave
+  way (subline, headline, button label, badge or first slide) and a length
+  always shorter than it is now, so a rewrite that grows them is caught too.
+- **"one day" is backed by "same-day" or "in a day".** A unit a fact or the
+  campaign form takes once ("same-day", "in a day", "within an hour") backs
+  the copy's "one" or "1" of that same unit, which the claim check had
+  flagged. Only that unit: a rate ("24 hours a day", "$49 a month") backs
+  nothing, and "one week" or "1 free gift" still need their own fact.

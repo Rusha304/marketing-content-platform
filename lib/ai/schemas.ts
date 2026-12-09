@@ -142,7 +142,9 @@ export type Concept = z.infer<typeof Concept>;
  * sit on it whole. They guide the writer and the reviewer; they are not where
  * an answer is refused (see ImageText).
  */
-export const IMAGE_TEXT_LIMITS = { headline: 60, subline: 120, cta: 24, badge: 28 } as const;
+// The subline sits in a column beside or below the photo, about 20 to 40 characters wide and three lines
+// deep (two on a wide image): a real model writing to 120 left most layouts drawing it at the smallest size.
+export const IMAGE_TEXT_LIMITS = { headline: 60, subline: 80, cta: 24, badge: 28 } as const;
 
 /**
  * The most each may hold before the answer is treated as nonsense. No larger

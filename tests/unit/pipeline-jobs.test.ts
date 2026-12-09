@@ -7,7 +7,10 @@ import type { ArtDirection } from "@/lib/design/art-schema";
 import { compositionKey, type Composition } from "@/lib/design/layout/schema";
 import { checkedAltText, copyFields, excludedMentions, typedText } from "@/lib/jobs/handlers/copy";
 import { fitLayout, layoutKey, layoutVariants, makeLayoutUnique } from "@/lib/jobs/handlers/layouts";
-import { describeDesign, makeUnique, reviewRecord } from "@/lib/jobs/handlers/pipeline";
+import { describeDesign, fitFinding, makeUnique, reviewRecord } from "@/lib/jobs/handlers/pipeline";
+import { DEFAULT_COLORS, DEFAULT_FONTS } from "@/lib/brand/defaults";
+import { defaultDesign } from "@/lib/design/document";
+import { randomComposition } from "@/lib/design/layout/random";
 
 type PostRow = Database["public"]["Tables"]["post_variants"]["Row"];
 
@@ -266,5 +269,88 @@ describe("the fingerprint of a composed design", () => {
   it("is described by its layout for the art director and the reviewer", () => {
     expect(describeDesign("split", ART, LAYOUT)).toMatch(/^layout: photo left in a arch frame/);
     expect(describeDesign("split", ART)).toMatch(/^template split/);
+  });
+});
+
+describe("fitFinding", () => {
+  const look = { colors: DEFAULT_COLORS, fonts: DEFAULT_FONTS, hasLogo: true };
+  const doc = defaultDesign("announcement");
+  const postWith = (fields: Partial<PostRow>): PostRow =>
+    ({
+      channel: "facebook",
+      language: "en",
+      format: "single",
+      headline: "Spring tune-up week",
+      caption: "Bring your bike in this week.",
+      cta: "Book now",
+      link: null,
+      hashtags: [],
+      slides: [],
+      claims: [],
+      template_key: "announcement",
+      asset_id: null,
+      concept: {},
+      image_text: {},
+      ...fields,
+    }) as unknown as PostRow;
+  const LONG = "A full service with new brake pads, gear tuning, a wheel true and a safety check on every part";
+  const imageText = (subline: string, cta = "Book now") => ({ headline: "Spring tune-up week", subline, cta, badge: null });
+  /** The findings across many composed layouts; the ones with none are left out. */
+  const across = (row: PostRow, badge: string | null = null) =>
+    Array.from({ length: 300 }, (_, seed) => fitFinding(row, null, badge, look, randomComposition(seed, { photo: false }), doc)).filter(
+      (found): found is NonNullable<typeof found> => found !== null,
+    );
+
+  it("names the subline that does not fit, and asks for it shorter", () => {
+    const found = across(postWith({ image_text: imageText(LONG) }));
+    expect(found.length).toBeGreaterThan(0);
+    for (const item of found.filter((each) => each.problem.includes("subline"))) {
+      expect(item.area).toBe("text_fit");
+      expect(item.fix).toBe("rewrite_image_text");
+      const target = Number(/at most (\d+) characters/.exec(item.problem)?.[1]);
+      expect(target).toBeLessThan(Array.from(LONG).length);
+    }
+    expect(found.some((each) => each.problem.includes("subline"))).toBe(true);
+  });
+
+  it("names the button label when the button is what does not fit", () => {
+    const cta = "Book your complete spring bike service";
+    const found = across(postWith({ image_text: imageText("Ready the same day.", cta) }));
+    const button = found.filter((item) => item.problem.includes("button label"));
+    expect(button.length).toBeGreaterThan(0);
+    for (const item of button) expect(Number(/at most (\d+) characters/.exec(item.problem)?.[1])).toBeLessThan(Array.from(cta).length);
+  });
+
+  it("finds nothing when the words fit", () => {
+    expect(across(postWith({ image_text: imageText("Ready the same day.") }))).toEqual([]);
+  });
+
+  it("always asks for fewer characters than there are, however short the line", () => {
+    const japanese = "ブレーキ調整とギア調整と安全点検をすべて含むフルサービスです";
+    const found = across(postWith({ language: "ja", image_text: { headline: "春のメンテナンス週間", subline: japanese, cta: "予約する", badge: null } }));
+    for (const item of found) {
+      const target = /at most (\d+) characters/.exec(item.problem)?.[1];
+      if (!target) continue;
+      const part = item.problem.includes("subline") ? japanese : item.problem.includes("headline") ? "春のメンテナンス週間" : "予約する";
+      expect(Number(target)).toBeLessThan(Array.from(part).length);
+    }
+  });
+
+  it("checks a carousel's cover by its first slide, not by words the cover never draws", () => {
+    const slides = [
+      { headline: "Spring tune-up week", body: "Brakes, gears and a safety check." },
+      { headline: "What we check", body: "Every part, top to bottom." },
+      { headline: "Book a slot", body: "Same-day service." },
+    ];
+    // A long subline written for a single image is not on the cover.
+    expect(across(postWith({ format: "carousel", slides, image_text: imageText(LONG) }))).toEqual([]);
+    // A long first slide is, and its fix goes to the copy, where the slides are.
+    const crammed = across(postWith({ format: "carousel", slides: [{ headline: LONG, body: "Brakes and gears." }, ...slides.slice(1)], image_text: imageText("Short.") }));
+    expect(crammed.length).toBeGreaterThan(0);
+    for (const item of crammed) {
+      expect(item.fix).toBe("rewrite_copy");
+      expect(item.problem).not.toContain("subline");
+    }
+    expect(crammed.some((item) => item.problem.includes("first slide's headline"))).toBe(true);
   });
 });

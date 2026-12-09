@@ -13,13 +13,14 @@ import { limits } from "@/lib/config";
 import type { ServiceClient } from "@/lib/db/service";
 import type { Database, Json } from "@/lib/db/types";
 import { artLook, designFingerprint, logoShows } from "@/lib/design/art";
-import { captionLead } from "@/lib/design/compose";
+import { frameContent, frameKinds } from "@/lib/design/compose";
 import { composedFallbacks } from "@/lib/design/layout/engine";
 import type { TemplateLook } from "@/lib/design/template-kit";
 import { CHANNEL_IMAGES } from "@/lib/channels/specs";
 import { ACCENT_ROLES, COLOR_MODES, DECOR_STYLES, FONT_PAIRING_KEYS, type ArtDirection } from "@/lib/design/art-schema";
 import { pickBadge } from "@/lib/design/badge";
-import { readDesign, type DesignDoc } from "@/lib/design/document";
+import { defaultDesign, readDesign, type DesignDoc } from "@/lib/design/document";
+import type { DesignInputs } from "@/lib/design/inputs";
 import { compositionKey, describeComposition, lookKey, lookOfKey, type Composition } from "@/lib/design/layout/schema";
 import { env } from "@/lib/env";
 import { imageDimensions } from "@/lib/ingest/image";
@@ -394,24 +395,89 @@ async function heldKeys(db: ServiceClient, row: PostRow): Promise<string[]> {
   return data.flatMap((sibling) => (sibling.layout_key ? [lookOfKey(sibling.layout_key) ?? sibling.layout_key] : []));
 }
 
-/** Frame kinds (single, or a carousel's cover) and sizes a post is drawn at, for the fit check. */
-function fitsWords(row: PostRow, photo: string | null, look: TemplateLook): (layout: Composition) => boolean {
-  const image = (row.image_text ?? {}) as { headline?: string; subline?: string; cta?: string; badge?: string | null };
-  const content = {
-    headline: image.headline?.trim() || row.headline,
-    subhead: image.subline?.trim() || captionLead(row.caption),
-    body: "",
-    cta: image.cta?.trim() || row.cta,
-    badge: image.badge?.trim() || null,
-    photo,
+/**
+ * The words the post's first frame draws (its single image, or a carousel's
+ * cover), picked exactly as the graphic picks them (frameContent), with the
+ * frame's kind and the sizes it is drawn at. `badge` is the offer the graphic
+ * shows when the writer gave none (offerBadge).
+ */
+function graphicWords(row: PostRow, assetId: string | null, badge: string | null, look: TemplateLook, doc?: DesignDoc) {
+  const draft = draftOf(row);
+  const inputs: DesignInputs = {
+    post: {
+      format: draft.format,
+      language: draft.language,
+      headline: draft.headline,
+      caption: draft.caption,
+      cta: draft.cta,
+      slides: draft.slides ?? [],
+      assetId,
+      ...(draft.imageText ? { imageText: draft.imageText } : {}),
+    },
+    badge,
+    brand: { colors: look.colors, fonts: look.fonts, hasLogo: look.hasLogo },
+    // A detail still to be supplied shows by name, about this long.
+    placeholder: (field) => `[${field.replace(/_/g, " ")}]`,
   };
-  const kind = row.format === "carousel" ? "cover" : "single";
-  const ratios = CHANNEL_IMAGES[row.channel].ratios;
-  // The words collapsing to a plain poster, or to the smallest type, is a layout that does not suit them.
-  return (layout) =>
-    ratios.every((ratio) =>
-      composedFallbacks(layout, kind, ratio, look, content).every((reason) => !reason.includes("plain poster") && !reason.includes("words level 2")),
-    );
+  const document = doc ?? defaultDesign((row.template_key ?? "announcement") as TemplateKey);
+  return { content: frameContent(document, inputs, 0), kind: frameKinds(document, inputs)[0] ?? "single", ratios: CHANNEL_IMAGES[row.channel].ratios };
+}
+
+/** The words collapsing to a plain poster, or to the smallest type, is a layout that does not suit them. */
+const crammed = (reason: string) => reason.includes("plain poster") || reason.includes("words level 2");
+
+/** Whether a layout holds the post's words at every size it is drawn at, for the fit check. */
+function fitsWords(row: PostRow, assetId: string | null, badge: string | null, look: TemplateLook): (layout: Composition) => boolean {
+  const { content, kind, ratios } = graphicWords(row, assetId, badge, look);
+  return (layout) => ratios.every((ratio) => !composedFallbacks(layout, kind, ratio, look, content).some(crammed));
+}
+
+/**
+ * Words the post's own layout cannot hold, as a problem the writer fixes by
+ * writing shorter ones. The layout is picked to fit the words, but when no
+ * variant does (a long subline in a narrow column) the words would be drawn
+ * at the smallest size, the subline even cut short; and a rewrite can make
+ * them longer. The check runs at every review, so a rewrite is checked too.
+ * The part named is the one that gave way at a size that ended crammed.
+ */
+export function fitFinding(row: PostRow, assetId: string | null, badge: string | null, look: TemplateLook, layout: Composition, doc: DesignDoc): ReviewInput["found"][number] | null {
+  const { content, kind, ratios } = graphicWords(row, assetId, badge, look, doc);
+  const reasons = ratios.flatMap((ratio) => {
+    const tried = composedFallbacks(layout, kind, ratio, look, content);
+    return tried.some(crammed) ? tried : [];
+  });
+  if (reasons.length === 0) return null;
+  // A carousel's cover draws its first slide, which the writer changes with the rest of the copy.
+  const cover = kind === "cover";
+  const fix: FixKind = cover ? "rewrite_copy" : "rewrite_image_text";
+  const gave = (what: string) => reasons.some((reason) => reason.includes(what));
+  const part =
+    gave("subhead too long") && content.subhead
+      ? { name: "subline", text: content.subhead, least: 12 }
+      : gave("headline too long") && content.headline
+        ? { name: cover ? "first slide's headline" : "headline", text: content.headline, least: 8 }
+        : gave("button too wide") && content.cta
+          ? { name: "button label", text: content.cta, least: 8 }
+          : gave("no place for the badge") && content.badge
+            ? { name: "badge", text: content.badge, least: 6 }
+            : null;
+  if (!part) {
+    return {
+      area: "text_fit",
+      problem: cover
+        ? "The first slide's words do not fit the cover's layout: they would be drawn at the smallest size. Write a shorter first slide."
+        : "The words on the graphic do not fit its layout: they would be drawn at the smallest size. Write a shorter headline and subline for the graphic.",
+      fix,
+    };
+  }
+  // Always shorter than it is now: a short line in Japanese or Chinese can still be too wide.
+  const length = Array.from(part.text).length;
+  const target = Math.max(1, Math.min(length - 1, Math.max(part.least, Math.floor(length * 0.6))));
+  return {
+    area: "text_fit",
+    problem: `The ${part.name} on the graphic is too long for its layout: it would be drawn at the smallest size or cut short. Rewrite it in at most ${target} characters, keeping its meaning.`,
+    fix,
+  };
 }
 
 /**
@@ -501,14 +567,24 @@ const queueReview = (db: ServiceClient, row: PostRow) =>
 const queuePolish = (db: ServiceClient, row: PostRow) =>
   enqueue(db, row.workspace_id, "polish_post", { post_id: row.id, campaign_id: row.campaign_id }, `polish_post:${row.id}`);
 
-/** Whether a post has an offer to show (the badge slot): written for the graphic, or backed by a cited fact. */
-async function hasOffer(db: ServiceClient, row: PostRow, post: PostDraft): Promise<boolean> {
-  if (post.imageText?.badge?.trim()) return true;
+/**
+ * The offer the graphic's badge shows when the writer gave none: a cited
+ * discount or price in the post's own words, picked as the graphic picks it
+ * (lib/design/queries.ts).
+ */
+async function offerBadge(db: ServiceClient, post: PostDraft): Promise<string | null> {
   const claims = post.claims.flatMap((claim) => (claim.factId ? [{ text: claim.text, factId: claim.factId }] : []));
-  if (claims.length === 0) return false;
+  if (claims.length === 0) return null;
   const { data } = await db.from("facts").select("id, attribute, status").in("id", claims.map((claim) => claim.factId));
   const facts = new Map((data ?? []).map((fact) => [fact.id, { attribute: fact.attribute, status: fact.status }]));
-  return pickBadge(claims, facts, [post.headline, post.caption, post.cta].join("\n")) !== null;
+  const slides = (post.slides ?? []).flatMap((slide) => [slide.headline ?? "", slide.body ?? ""]);
+  return pickBadge(claims, facts, [post.headline, post.caption, post.cta, ...slides].join("\n"));
+}
+
+/** Whether a post has an offer to show (the badge slot): written for the graphic, or backed by a cited fact. */
+async function hasOffer(db: ServiceClient, _row: PostRow, post: PostDraft): Promise<boolean> {
+  if (post.imageText?.badge?.trim()) return true;
+  return (await offerBadge(db, post)) !== null;
 }
 
 interface Designed {
@@ -533,7 +609,8 @@ async function saveDesign(db: ServiceClient, row: PostRow, choice: Designed, rat
   const avoid = await designsToAvoid(db, row);
   const material: LayoutMaterial = { photo: choice.photo !== null, background: choice.art.background !== null };
   const drawnLook = artLook({ colors: look.colors, fonts: look.fonts, hasLogo, logoTone: look.logoTone }, choice.art);
-  const layout = choice.layout ? await claimLayout(db, row, choice.layout, material, avoid, fitsWords(row, choice.photo, drawnLook)) : undefined;
+  const badge = choice.layout ? await offerBadge(db, draftOf(row)) : null;
+  const layout = choice.layout ? await claimLayout(db, row, choice.layout, material, avoid, fitsWords(row, choice.photo, badge, drawnLook)) : undefined;
   // A photo a typographic layout leaves out is not drawn, so its treatment makes no difference.
   const photoShown = choice.photo !== null && (!layout || layout.photo.placement !== "none");
   const drawn = { photo: photoShown || choice.art.background !== null, logo: hasLogo };
@@ -920,7 +997,10 @@ export async function reviewPostJob({ db, job, deadline }: JobContext) {
   if (design.error) throw new Error(`Could not read the design: ${design.error.message}`);
   const doc = readDesign(design.data?.scene, (design.data?.template_key ?? "announcement") as TemplateKey);
   const { images, paths } = await previewImages(db, row, payload.preview);
-  const found = await checkFindings(db, row);
+  const fit = doc.layout
+    ? fitFinding(row, row.asset_id, await offerBadge(db, draftOf(row)), artLook({ colors: look.colors, fonts: look.fonts, hasLogo, logoTone: look.logoTone }, doc.art), doc.layout, doc)
+    : null;
+  const found = [...(await checkFindings(db, row)), ...(fit ? [fit] : [])];
   // Built apart from the call, so the logo flag reaches the reviewer however ReviewInput is typed.
   const input = {
     post: draftOf(row),
