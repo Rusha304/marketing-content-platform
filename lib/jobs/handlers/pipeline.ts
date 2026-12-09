@@ -29,7 +29,7 @@ import { env } from "@/lib/env";
 import { imageDimensions } from "@/lib/ingest/image";
 import { RetryLaterError } from "@/lib/jobs/errors";
 import { checkedAltText, copyFields, typedText } from "@/lib/jobs/handlers/copy";
-import { aiPostEnabled, makeAiPost } from "@/lib/jobs/handlers/ai-post";
+import { AI_POST_MIN_MS, aiPostEnabled, makeAiPost } from "@/lib/jobs/handlers/ai-post";
 import { ensureCutout } from "@/lib/jobs/handlers/cutout";
 import { fitLayout, layoutKey, makeLayoutUnique, type LayoutMaterial } from "@/lib/jobs/handlers/layouts";
 import type { JobContext } from "@/lib/jobs/runner";
@@ -1579,6 +1579,19 @@ async function redesign(
     ...(arrangement && !notes.includes(ANOTHER_ARRANGEMENT) ? [ANOTHER_ARRANGEMENT] : []),
   ];
   const current = { ...row, review: { ...stored, tried: { photos: tried } } as NonNullable<Json> };
+  // A review's fixes to a post the image model made are made on that post: it is made once more with what was
+  // asked (in a run with the time for it), and otherwise kept as it is. It is never swapped for the art
+  // director's layout. A person asking for another layout or photo still gets the art director's new design.
+  if (doc.aiPost && !options.arrangementOnly && !options.swapPhoto) {
+    if (doc.aiPost.tries < AI_POST_TRIES && aiPostEnabled()) {
+      if (deadline !== undefined && deadline - Date.now() < AI_POST_MIN_MS) throw new RetryLaterError("The AI-made post is redesigned in a run with the time for it", 5);
+      await resume(db, campaign, current);
+      await designAsPost(db, campaign, current, { photo: row.asset_id, look: brief.look, hasLogo: brief.hasLogo, tries: doc.aiPost.tries + 1, notes: all }, deadline);
+    } else {
+      await resume(db, campaign, current);
+    }
+    return;
+  }
   // A person asking for another arrangement keeps the picture they have: only it is offered, and a layout
   // with no place for a picture is asked for again (a few times) before it is taken.
   const keep = options.arrangementOnly && row.asset_id ? photos.filter((asset) => asset.id === row.asset_id) : [];

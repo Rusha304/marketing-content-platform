@@ -216,7 +216,7 @@ describe("a post the image model makes whole", () => {
     expect(quick.aiPost).toBeUndefined();
   });
 
-  it("is made once more for a redesign, then the art director's design is drawn; a text fix keeps the plates", async () => {
+  it("is made once more for a review's redesign, then kept (never swapped for the art director's layout); a text fix keeps the plates", async () => {
     const { campaign, lead, followers } = await campaignWith();
     await run("design_post", { post_id: lead, campaign_id: campaign });
     const first = await docOf(lead);
@@ -240,15 +240,16 @@ describe("a post the image model makes whole", () => {
     await db.from("post_variants").update({ review_state: "fixing", review_round: 2, review: { score: 5, issues: [redesign] } }).eq("id", lead);
     await run("polish_post", { post_id: lead, campaign_id: campaign });
     const third = await docOf(lead);
-    expect(third.aiPost).toBeUndefined();
+    expect(third.aiPost).toEqual(second.aiPost);
     expect(third.art).toBeDefined();
-    for (const follower of followers) expect((await docOf(follower.id)).aiPost, follower.id).toBeUndefined();
+    for (const follower of followers) expect((await docOf(follower.id)).aiPost, follower.id).toEqual(second.aiPost);
 
     // Plates nothing draws any more are swept; none an approved version froze, nor one still drawn.
     const unused = await db.rpc("unused_backgrounds", { older_than: "-1 hour", max_rows: 500 });
     expect(unused.error).toBeNull();
     const swept = new Set((unused.data ?? []).map((row) => row.id));
-    for (const plate of [...Object.values(first.aiPost!.frames), ...Object.values(second.aiPost!.frames)]) expect(swept.has(plate!.plate)).toBe(true);
+    for (const plate of Object.values(first.aiPost!.frames)) expect(swept.has(plate!.plate)).toBe(true);
+    for (const plate of Object.values(second.aiPost!.frames)) expect(swept.has(plate!.plate)).toBe(false);
   });
 
   it("lets a person save the design with its own plates, never another workspace's", async () => {
