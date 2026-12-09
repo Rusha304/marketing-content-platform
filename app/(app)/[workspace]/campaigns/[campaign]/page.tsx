@@ -22,7 +22,7 @@ import { pulseSignature } from "@/lib/campaigns/pulse";
 import { generationQuota, getCampaign } from "@/lib/campaigns/queries";
 import { campaignDesigns } from "@/lib/design/queries";
 import { env } from "@/lib/env";
-import { isStage, stepsFor, type PendingPost, type Stage } from "@/lib/campaigns/stages";
+import { isStage, postsDone, shownStage, stepsFor, type PendingPost, type Stage } from "@/lib/campaigns/stages";
 import { getWorkspace } from "@/lib/workspaces/queries";
 
 /** A post is shown once the AI review is through with it, or once it has gone past a draft. */
@@ -71,11 +71,7 @@ export default async function CampaignPage({ params }: PageProps<"/[workspace]/c
     inPipeline.length > 0 ||
     posts.some((post) => (post.busy && !post.waiting_for_model) || !post.checked_at);
   const total = campaign.languages.length * campaign.channels.length;
-  const stage: Stage = isStage(campaign.stage)
-    ? campaign.stage
-    : campaign.status === "generating"
-        ? "writing"
-        : "ready";
+  const stage: Stage = shownStage(campaign.status, campaign.stage);
   // Posts not written yet show as placeholders too, so the count is right from the start.
   const unwritten = campaign.languages.flatMap((language) =>
     campaign.channels
@@ -180,7 +176,8 @@ export default async function CampaignPage({ params }: PageProps<"/[workspace]/c
         <CampaignProgress
           stage={stage}
           total={total}
-          shown={shownPosts.length}
+          // A post being rewritten ("Shorter text", say) is on the page but not done yet.
+          shown={postsDone(campaign.status, stage, shownPosts.filter((post) => !post.busy).length)}
           pending={pending}
           needsPage={inPipeline.some((post) => post.review_state === "awaiting_preview")}
           steps={stepsFor(campaign.pause_after_writing)}

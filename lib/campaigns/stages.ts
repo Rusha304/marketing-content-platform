@@ -24,3 +24,22 @@ export interface PendingPost {
   /** A written post's own first words, shown in its place instead of a placeholder. */
   preview?: { headline: string; line: string };
 }
+
+/**
+ * The stage a campaign's progress shows. A campaign written again starts from
+ * its last run's "ready" for a moment, which would tick every step: while it
+ * is generating, that "ready" reads as writing.
+ */
+export function shownStage(status: string, stage: string | null | undefined): Stage {
+  if (isStage(stage) && !(status === "generating" && stage === "ready")) return stage;
+  return status === "generating" ? "writing" : "ready";
+}
+
+/**
+ * How many posts count as done in the progress bar. While a run writes, or
+ * waits for its post to be picked, the posts on the page are the last run's,
+ * about to be replaced: none of them is progress.
+ */
+export function postsDone(status: string, stage: Stage, shown: number): number {
+  return status === "generating" && (stage === "writing" || stage === "written") ? 0 : shown;
+}

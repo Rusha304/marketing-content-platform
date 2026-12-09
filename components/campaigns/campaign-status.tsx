@@ -3,6 +3,7 @@
 import { ArchiveIcon, BookOpenCheckIcon, PencilLineIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { STATUS_STYLE } from "@/components/library/status-badge";
+import { shownStage } from "@/lib/campaigns/stages";
 import type { Database } from "@/lib/db/types";
 import { cn } from "cn";
 
@@ -17,7 +18,6 @@ const STYLE: Record<CampaignStatus, (typeof STATUS_STYLE)[keyof typeof STATUS_ST
   archived: { icon: ArchiveIcon, className: "border-border text-muted-foreground" },
 };
 
-const STAGES = ["writing", "designing", "reviewing", "polishing"] as const;
 
 /** Icon plus text, as the library's status badges. While posts are being made, the stage they are in. */
 export function CampaignStatus({ status, stage = null }: { status: CampaignStatus; stage?: string | null }) {
@@ -36,7 +36,8 @@ export function CampaignStatus({ status, stage = null }: { status: CampaignStatu
       </span>
     );
   }
-  const underway = status === "generating" && (STAGES as readonly string[]).includes(stage ?? "") ? (stage as (typeof STAGES)[number]) : null;
+  // A campaign written again reads "writing" until its new run moves on, never its last run's "ready".
+  const underway = status === "generating" ? shownStage(status, stage) : null;
   const { icon: Icon, className, spin } = STYLE[status];
   return (
     <span
