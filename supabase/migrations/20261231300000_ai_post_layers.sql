@@ -8,7 +8,8 @@
 --    (ones it already has may since have been deleted: keeping them must not
 --    block every save), as with a chosen photo or a generated background;
 -- 2. an approved version freezes the plates with its photos, so its export
---    draws them;
+--    draws them (post_snapshot as in 20261231281000_product_cutouts.sql, with
+--    each photo's cutout and backdrop colour, plus the plates);
 -- 3. the sweep of generated images keeps a plate any design or approved
 --    version still draws, and removes one nothing draws any more (the post
 --    was designed again), whether or not its post and campaign remain.
@@ -172,9 +173,10 @@ as $$
     select plate.id::uuid from design d cross join lateral private.design_plates(d.scene) as plate(id) where plate.id ~ '^[0-9a-f-]{36}$'
   ),
   photos as (
-    -- 'cutout': the photo with its plain background removed (assets.cutout_path, product cutouts), frozen too
-    -- so an export draws what the reviewer saw. Read through to_jsonb, so this holds with or without that column.
-    select coalesce(jsonb_object_agg(a.id::text, jsonb_build_object('bucket', a.bucket, 'path', a.storage_path, 'focus', a.tags -> 'focus', 'cutout', to_jsonb(a) -> 'cutout_path')), '{}'::jsonb) as value
+    -- 'cutout': the photo with its plain background removed (assets bucket),
+    -- frozen too, so an export draws what the reviewer saw; 'backdrop': the
+    -- colour of the plain background it was cut from (product cutouts).
+    select coalesce(jsonb_object_agg(a.id::text, jsonb_build_object('bucket', a.bucket, 'path', a.storage_path, 'focus', a.tags -> 'focus', 'cutout', a.cutout_path, 'backdrop', a.tags ->> 'backdrop')), '{}'::jsonb) as value
     from public.assets a join photo_ids p on p.id = a.id
     where a.workspace_id = post.workspace_id
   ),
