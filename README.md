@@ -332,7 +332,17 @@ What each chain does:
 | `AI_CHAIN_CROSSCHECK` | A second reading of the facts, by a different model family |
 | `AI_CHAIN_VISION` | Describes and tags images and reads the brand's colours from its logo |
 | `AI_CHAIN_VERIFY` | Light work: claim checks, labels, campaign suggestions, a second opinion on suspicious text |
-| `AI_CHAIN_IMAGE` | Illustrations for posts without a photo, and abstract backgrounds, in the brand's colours (never text, products, people or logos); optional |
+| `AI_CHAIN_IMAGE` | Illustrations for posts without a photo, and abstract backgrounds, in the brand's colours (never text, products, people or logos); optional. With `AI_FINISHED_POSTS=1`, also the lead post's finished design, its other sizes and the clean plates |
+
+`AI_FINISHED_POSTS=1` (off by default) has the image model make each
+campaign's lead post as a finished design: the art director writes a
+creative brief, the image model makes three options with the real product,
+the logo and up to three style references attached, the reviewer keeps the
+best, and the app rebuilds it as editable layers with the real product, logo
+and words. Anything that fails keeps the art director's layout. It needs an
+image model that takes reference images, such as
+`AI_CHAIN_IMAGE=openrouter:google/gemini-3-pro-image,openrouter:qwen/qwen-image-3-pro`,
+and a daily budget that allows about eight images per campaign.
 
 On OpenRouter, only providers that support the JSON answer format and keep no
 data are used. In its settings, set a spending limit on the key and turn off

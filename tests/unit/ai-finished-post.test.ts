@@ -188,9 +188,12 @@ describe("the finished post", () => {
     const { db } = fakeDb();
     const made = await makeAiPost(db, input(), { mockMode: true }, undefined);
     expect("aiPost" in made).toBe(true);
-    // Asked for three, given one, asked once more for the rest and given none: the one is judged.
+    // Asked for three, given one, asked for the other two side by side and given none: the one is judged.
     expect(spy.generated[0]!.images).toHaveLength(1);
-    expect(spy.generated[1]).toMatchObject({ count: 1, images: [] });
+    expect(spy.generated.slice(1, 3)).toMatchObject([
+      { count: 1, images: [] },
+      { count: 1, images: [] },
+    ]);
     expect(spy.judged).toEqual([1]);
   });
 

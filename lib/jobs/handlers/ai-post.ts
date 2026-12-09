@@ -315,7 +315,8 @@ export async function makeAiPost(db: ServiceClient, input: AiPostInput, deps: Om
       notes: input.notes,
     });
 
-    // 2. The options at the lead's first size: one request for all, topped up one by one if the model gave fewer.
+    // 2. The options at the lead's first size: one request for all; a model that gives fewer (many make one image a
+    //    request) is asked for the rest side by side, one each.
     if (left(deadline) < OPTIONS_MIN_MS) return { reason: "too little time left for the options" };
     const wanted = input.tries === 1 ? FIRST_OPTIONS : 1;
     const first = attached(null);
@@ -324,10 +325,9 @@ export async function makeAiPost(db: ServiceClient, input: AiPostInput, deps: Om
       for (const bytes of made.images) if (bytes.byteLength > 0 && options.length < wanted) options.push({ bytes, mediaType: made.mediaType });
     };
     take(await generatePostImage(brief(master, first.kinds), first.images, imageDeps, wanted));
-    for (let attempt = options.length; attempt < wanted && options.length > 0 && left(deadline) >= JUDGE_MIN_MS; attempt++) {
-      const more = await generatePostImage(brief(master, first.kinds), first.images, imageDeps, 1);
-      if (more.images.length === 0) break;
-      take(more);
+    if (options.length > 0 && options.length < wanted && left(deadline) >= JUDGE_MIN_MS) {
+      const more = await Promise.all(Array.from({ length: wanted - options.length }, () => generatePostImage(brief(master, first.kinds), first.images, imageDeps, 1)));
+      for (const made of more) take(made);
     }
     if (options.length === 0) return { reason: `no image at ${master}` };
 

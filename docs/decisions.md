@@ -2614,8 +2614,8 @@ banner, with every part of it still editable.
      what the product photo shows. Without an answer the image model works
      from the post's idea;
   2. the image model makes three finished options at the first size of the
-     lead's channel in one request (generate_post, n=3, topped up one by one
-     if the model gives fewer) from the brief and the exact words, with the
+     lead's channel in one request (generate_post, n=3; a model that gives
+     fewer is asked for the rest side by side) from the brief and the exact words, with the
      product (its cutout when it has one), the logo and up to three of the
      business's style references (Library files marked style_reference)
      attached; the prompt names each attached image from the same list the
