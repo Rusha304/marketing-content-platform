@@ -11,11 +11,11 @@ import { AI_POST_DESCRIPTION } from "@/lib/jobs/handlers/pipeline";
 import type { Job } from "@/lib/jobs/runner";
 import { createUser, createWorkspace, deleteCreatedUsers, serviceClient, type TestUser } from "./clients";
 
-// The lead post made whole by the image model (offline here: a picture in
-// the brand's colours with the parts as plain shapes, and the reading that
-// matches it), rebuilt as editable layers on the clean plate, and taken by
-// every other post of the campaign in its own words. When the image cannot be
-// rebuilt, or there is no time, the art director's design stays.
+// The lead post made whole by the image model (offline here: a scene in the
+// brand's colours), for the places of the art director's layout, drawn as
+// editable layers on that plate, and taken by every other post of the
+// campaign in its own words. When it cannot be made, or there is no time, the
+// art director's design stays and the reason is kept.
 
 const db = serviceClient();
 let owner: TestUser;
@@ -116,7 +116,7 @@ function inputs(language: "en" | "ko"): DesignInputs {
 }
 
 describe("a post the image model makes whole", () => {
-  it("is the lead's design, rebuilt on clean plates, and every other post takes it in its own words", async () => {
+  it("is the lead's design, made on scenes for the layout's places, and every other post takes it in its own words", async () => {
     const since = new Date().toISOString();
     const { campaign, lead, followers } = await campaignWith();
     await run("design_post", { post_id: lead, campaign_id: campaign });
@@ -139,17 +139,24 @@ describe("a post the image model makes whole", () => {
       expect(file.error).toBeNull();
     }
 
-    // A brief, three options in one request, judged once; the winner made at the two other sizes; read and
-    // cleaned once per size, and the clean copy checked. Each call logged.
+    // A brief, three scenes in one request, judged once as finished posts; 4:5 cropped from the winner and
+    // 1.91:1 made again from it (no product to blend here); nothing read or cleaned any more. Each call logged.
     const calls = await callsSince(since);
     const ok = (task: string) => calls.filter((call) => call.task === task && call.status === "ok").length;
     expect({ brief: ok("post_brief"), generate: ok("generate_post"), judge: ok("judge_post"), read: ok("read_post_layout"), clean: ok("clean_post") }).toEqual({
       brief: 1,
-      generate: 3,
+      generate: 2,
       judge: 1,
-      read: 6,
-      clean: 3,
+      read: 0,
+      clean: 0,
     });
+    expect(calls.filter((call) => call.task === "ai_post")).toEqual([]);
+
+    // The places are the art director's layout's, at every size.
+    const layoutScene = composeScene({ ...doc, aiPost: undefined, frames: {} }, inputs("en"), 0, "4:5");
+    const headline = layoutScene.layers.find((layer) => layer.id === "headline")!;
+    expect(frames["4:5"]!.headline.box.x).toBeCloseTo(headline.x, 3);
+    expect(frames["4:5"]!.headline.box.width).toBeCloseTo(headline.width, 3);
 
     const leadRow = await db.from("post_variants").select("review_state, review").eq("id", lead).single();
     expect(leadRow.data?.review_state).toBe("reviewing");
@@ -200,7 +207,8 @@ describe("a post the image model makes whole", () => {
     }
   });
 
-  it("keeps the art director's design when the words would not fit the image's places, or there is no time", async () => {
+  it("keeps the art director's design when the words would not fit the image's places, or there is no time, and notes why", async () => {
+    const since = new Date().toISOString();
     // Longer words are given more room now; only words no room could hold keep the art director's design.
     const long = Array.from({ length: 6 }, () => "Two hand-stretched wood-fired pizzas for the price of one every single Friday night all through December").join(" ");
     const { campaign, lead } = await campaignWith(long);
@@ -214,6 +222,11 @@ describe("a post the image model makes whole", () => {
     const quick = await docOf(short.lead);
     expect(quick.art).toBeDefined();
     expect(quick.aiPost).toBeUndefined();
+    // Why each fell back is kept with the AI calls (never shown to people).
+    const { data: notes } = await db.from("ai_calls").select("task, model, status, error").eq("workspace_id", ws).eq("task", "ai_post").gte("created_at", since);
+    expect(notes).toHaveLength(2);
+    for (const note of notes!) expect(note).toMatchObject({ model: "fallback", status: "error", error: expect.any(String) });
+    expect(notes!.map((note) => note.error)).toContain("too little time left in this run");
   });
 
   it("is made once more for a review's redesign, then kept (never swapped for the art director's layout); a text fix keeps the plates", async () => {

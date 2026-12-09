@@ -366,7 +366,6 @@ describe("the real product", () => {
 
 describe("the places, from the art director's layout", () => {
   const content = { headline: "Fresh pasta every weekend", subhead: "Handmade, Saturday and Sunday", body: "", cta: "Book a table", badge: "$12", photo: PHOTO };
-  const look = { colors: DEFAULT_COLORS, fonts: DEFAULT_FONTS, hasLogo: true };
 
   it("takes each part's box from the engine at every size, and the words fit them as the engine set them", () => {
     for (const preset of PRESETS) {

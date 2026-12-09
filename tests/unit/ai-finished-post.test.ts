@@ -119,7 +119,7 @@ function fakeDb(styles = 0, product = false) {
           path.startsWith("style-")
             ? { data: new Blob([new Uint8Array([1, 2, 3])]), error: null }
             : path === "cutout.png"
-              ? { data: new Blob([CUTOUT]), error: null }
+              ? { data: new Blob([new Uint8Array(CUTOUT)]), error: null }
               : { data: null, error: { message: "not here" } },
       }),
     },

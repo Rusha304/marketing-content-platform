@@ -1001,8 +1001,8 @@ async function makeWhole(
   const concept = draft.concept;
   // The art director's own design at each size, with the lead's words and the brand as the layout draws it: the
   // places the scene is made for. A person's edits and an earlier AI-made post are left out.
-  const { aiPost: _earlier, ...base } = doc;
-  const layoutDoc: DesignDoc = { ...base, frames: {} };
+  const layoutDoc: DesignDoc = { ...doc, frames: {} };
+  delete layoutDoc.aiPost;
   const layoutInputs = (cutout: boolean): DesignInputs => ({
     ...words.inputs,
     brand: { colors: options.look.colors, fonts: options.look.fonts, hasLogo: options.hasLogo, logoTone: options.look.logoTone ?? null },
@@ -1039,7 +1039,8 @@ async function makeWhole(
   if ("reason" in made) {
     console.warn(`Post ${row.id} keeps the art director's design: ${made.reason}`);
     // Kept with the AI calls (never shown to people), so why a post fell back can be looked up afterwards.
-    if (!testDeps.mockMode && !env().AI_MOCK) {
+    // Only when it was tried: switched off, nothing was attempted.
+    if (!made.reason.startsWith("not switched on")) {
       await db
         .from("ai_calls")
         .insert({ workspace_id: campaign.workspace_id, task: "ai_post", provider: "app", model: "fallback", status: "error", latency_ms: 0, error: made.reason.slice(0, 500) })

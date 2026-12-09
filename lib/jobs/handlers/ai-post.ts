@@ -408,8 +408,11 @@ export async function makeAiPost(db: ServiceClient, input: AiPostInput, deps: Om
       const read = frameFromScene(scene, DRAFT_PLATE, input.drawn.colors.accent, product !== null);
       if ("reason" in read) return read;
       if (product && !read.frame.product) return { reason: `the layout shows no product at ${ratio}` };
+      // A part the layout leaves out at this size (no room for the badge) is left out here too, as the art director's design does.
+      const { frame } = read;
       for (const item of all) {
-        const problem = fitProblem(read.frame, ratio, item, input.drawn.hasLogo);
+        const shown = { ...item, badge: frame.badge ? item.badge : null, subhead: frame.subline ? item.subhead : "", cta: frame.button ? item.cta : "" };
+        const problem = fitProblem(frame, ratio, shown, input.drawn.hasLogo);
         if (problem) return { reason: problem };
       }
       frames.set(ratio, read.frame);
