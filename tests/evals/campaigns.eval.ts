@@ -364,7 +364,14 @@ describe.each(FIXTURES)("$name", (fixture) => {
     const unbacked = (flags.data ?? []).filter(
       (flag) => flag.kind === "unverified_claim" && (flag.detail as { kind?: string }).kind !== "statement",
     );
-    expect(unbacked.map((flag) => flag.field)).toEqual([]);
+    // Each one with its post and the words around it, so a failure shows what was written.
+    const around = (flag: { field: string | null; post_variant_id: string | null }) => {
+      const post = posts.data?.find((row) => row.id === flag.post_variant_id);
+      const text = JSON.stringify(post ? [post.headline, post.caption, post.cta, post.image_text] : []);
+      const at = flag.field ? text.indexOf(flag.field) : -1;
+      return `${flag.field} in ${post?.language} ${post?.channel}: ${at < 0 ? text.slice(0, 200) : text.slice(Math.max(0, at - 80), at + 80)}`;
+    };
+    expect(unbacked.map(around)).toEqual([]);
 
     // Every detail left out is flagged on every post, with a placeholder
     // there for a person to fill in.

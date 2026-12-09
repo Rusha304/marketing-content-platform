@@ -117,7 +117,9 @@ it("describes an image and builds a style profile", async () => {
 });
 
 it("used real models only", async () => {
-  const calls = await db.from("ai_calls").select("model, status").eq("workspace_id", ws);
+  const calls = await db.from("ai_calls").select("task, provider, model, status, error").eq("workspace_id", ws);
   expect(calls.data?.length).toBeGreaterThan(0);
-  expect(calls.data?.every((call) => call.model !== "mock" && call.status === "ok")).toBe(true);
+  // Each call that fell back or failed, with its error, so a wrong model id or setting shows by name.
+  const failed = (calls.data ?? []).filter((call) => call.model === "mock" || call.status !== "ok");
+  expect(failed.map((call) => `${call.task} ${call.provider}:${call.model} ${call.status}: ${String(call.error ?? "").slice(0, 300)}`)).toEqual([]);
 });
