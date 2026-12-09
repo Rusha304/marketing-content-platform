@@ -3,7 +3,7 @@ import { z } from "zod";
 import { CHANNEL_IMAGES } from "@/lib/channels/specs";
 import type { ServiceClient } from "@/lib/db/service";
 import type { Database, Json } from "@/lib/db/types";
-import { composeScene, frameKinds } from "@/lib/design/compose";
+import { composeScene, drawnImages, frameKinds } from "@/lib/design/compose";
 import { cutoutsIn, drawnImageUrls } from "@/lib/design/cutout-key";
 import { readDesign, type DesignDoc } from "@/lib/design/document";
 import type { DesignInputs } from "@/lib/design/inputs";
@@ -134,9 +134,8 @@ export async function postDrawing(db: ServiceClient, row: PostRow): Promise<{ fr
       delete doc.photo;
     }
   }
-  const photo = doc.photo === undefined ? row.asset_id : doc.photo;
-  const background = doc.art?.background ?? null;
-  const shown = [...new Set([photo, background].filter((id): id is string => typeof id === "string"))];
+  // Its photo, any generated background and an AI-made post's plates (drawn like photos), as on the page.
+  const shown = drawnImages(doc, row.asset_id);
 
   const [{ look, hasLogo }, badge, links, assetRows, logo] = await Promise.all([
     lookFor(db, row.workspace_id),
@@ -173,8 +172,8 @@ export async function postDrawing(db: ServiceClient, row: PostRow): Promise<{ fr
   };
 
   const frames = framesFor(doc, inputs, row.channel).map((frame) => ({ ...frame, scene: composeScene(doc, inputs, frame.slide, frame.ratio) }));
-  // The photo and background, and a cutout only where a frame draws one, as the page's graphic loads them.
-  const wanted = Object.assign({}, ...frames.map((frame) => drawnImageUrls(links, [photo, background], frame.scene))) as Record<string, string>;
+  // The photo, background and plates, and a cutout only where a frame draws one, as the page's graphic loads them.
+  const wanted = Object.assign({}, ...frames.map((frame) => drawnImageUrls(links, shown, frame.scene))) as Record<string, string>;
   // A photo, cutout or logo that does not download or decode stops the drawing too.
   const images: ServerImages = { photos: {}, logo: logo ? await decodeImage(logo) : null };
   for (const [key, url] of Object.entries(wanted)) images.photos[key] = await decodeImage(await linkedBytes(url));
