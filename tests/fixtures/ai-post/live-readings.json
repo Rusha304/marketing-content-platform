@@ -1,0 +1,980 @@
+[
+{
+"t": "16:10:22",
+"elements": [
+{
+"align": "left",
+"bold": false,
+"box": {
+"height": 73,
+"width": 832,
+"x": 51,
+"y": 42
+},
+"fill": null,
+"lines": 1,
+"role": "headline",
+"shape": null,
+"textColor": "#000000",
+"uppercase": false
+},
+{
+"align": "left",
+"bold": false,
+"box": {
+"height": 55,
+"width": 551,
+"x": 49,
+"y": 133
+},
+"fill": null,
+"lines": 1,
+"role": "subline",
+"shape": null,
+"textColor": "#000000",
+"uppercase": false
+},
+{
+"align": "center",
+"bold": false,
+"box": {
+"height": 233,
+"width": 235,
+"x": 718,
+"y": 719
+},
+"fill": "#d4aa41",
+"lines": 3,
+"role": "badge",
+"shape": "circle",
+"textColor": "#000000",
+"uppercase": false
+},
+{
+"align": "center",
+"bold": false,
+"box": {
+"height": 63,
+"width": 249,
+"x": 51,
+"y": 213
+},
+"fill": "#d4aa41",
+"lines": 1,
+"role": "button",
+"shape": "pill",
+"textColor": "#000000",
+"uppercase": false
+},
+{
+"align": "left",
+"bold": false,
+"box": {
+"height": 63,
+"width": 62,
+"x": 52,
+"y": 884
+},
+"fill": null,
+"lines": 1,
+"role": "logo",
+"shape": null,
+"textColor": "#000000",
+"uppercase": false
+},
+{
+"align": "left",
+"bold": false,
+"box": {
+"height": 811,
+"width": 322,
+"x": 338,
+"y": 147
+},
+"fill": null,
+"lines": 1,
+"role": "product",
+"shape": null,
+"textColor": null,
+"uppercase": false
+}
+]
+},
+{
+"t": "16:10:36",
+"elements": [
+{
+"align": "left",
+"bold": true,
+"box": {
+"height": 234,
+"width": 353,
+"x": 42,
+"y": 62
+},
+"fill": null,
+"lines": 2,
+"role": "headline",
+"shape": null,
+"textColor": "#141414",
+"uppercase": false
+},
+{
+"align": "left",
+"bold": false,
+"box": {
+"height": 45,
+"width": 432,
+"x": 39,
+"y": 307
+},
+"fill": null,
+"lines": 1,
+"role": "subline",
+"shape": null,
+"textColor": "#141414",
+"uppercase": false
+},
+{
+"align": "center",
+"bold": false,
+"box": {
+"height": 55,
+"width": 191,
+"x": 42,
+"y": 422
+},
+"fill": "#be9f63",
+"lines": 1,
+"role": "button",
+"shape": "pill",
+"textColor": "#141414",
+"uppercase": false
+},
+{
+"align": "center",
+"bold": false,
+"box": {
+"height": 170,
+"width": 170,
+"x": 783,
+"y": 619
+},
+"fill": "#ededed",
+"lines": 3,
+"role": "badge",
+"shape": "circle",
+"textColor": "#141414",
+"uppercase": false
+},
+{
+"align": "left",
+"bold": false,
+"box": {
+"height": 963,
+"width": 194,
+"x": 414,
+"y": 29
+},
+"fill": null,
+"lines": 1,
+"role": "product",
+"shape": null,
+"textColor": null,
+"uppercase": false
+},
+{
+"align": "left",
+"bold": false,
+"box": {
+"height": 48,
+"width": 48,
+"x": 43,
+"y": 880
+},
+"fill": null,
+"lines": 1,
+"role": "logo",
+"shape": null,
+"textColor": "#141414",
+"uppercase": false
+},
+{
+"align": "center",
+"bold": false,
+"box": {
+"height": 49,
+"width": 191,
+"x": 41,
+"y": 526
+},
+"fill": "#ededed",
+"lines": 1,
+"role": "other_text",
+"shape": "pill",
+"textColor": "#141414",
+"uppercase": false
+}
+]
+},
+{
+"t": "16:10:42",
+"elements": [
+{
+"align": "left",
+"bold": false,
+"box": {
+"height": 95,
+"width": 875,
+"x": 51,
+"y": 38
+},
+"fill": null,
+"lines": 1,
+"role": "headline",
+"shape": null,
+"textColor": "#000000",
+"uppercase": false
+},
+{
+"align": "left",
+"bold": false,
+"box": {
+"height": 55,
+"width": 579,
+"x": 48,
+"y": 114
+},
+"fill": null,
+"lines": 1,
+"role": "subline",
+"shape": null,
+"textColor": "#000000",
+"uppercase": false
+},
+{
+"align": "center",
+"bold": false,
+"box": {
+"height": 177,
+"width": 226,
+"x": 51,
+"y": 176
+},
+"fill": "#000000",
+"lines": 3,
+"role": "badge",
+"shape": "circle",
+"textColor": "#ffffff",
+"uppercase": false
+},
+{
+"align": "left",
+"bold": false,
+"box": {
+"height": 993,
+"width": 393,
+"x": 305,
+"y": 169
+},
+"fill": null,
+"lines": 1,
+"role": "product",
+"shape": null,
+"textColor": null,
+"uppercase": false
+},
+{
+"align": "left",
+"bold": false,
+"box": {
+"height": 69,
+"width": 69,
+"x": 51,
+"y": 898
+},
+"fill": null,
+"lines": 1,
+"role": "logo",
+"shape": null,
+"textColor": null,
+"uppercase": false
+},
+{
+"align": "center",
+"bold": false,
+"box": {
+"height": 55,
+"width": 277,
+"x": 673,
+"y": 875
+},
+"fill": "#d7b353",
+"lines": 1,
+"role": "button",
+"shape": "pill",
+"textColor": "#000000",
+"uppercase": false
+}
+]
+},
+{
+"t": "16:23:29",
+"elements": [
+{
+"align": "left",
+"bold": true,
+"box": {
+"height": 224,
+"width": 485,
+"x": 48,
+"y": 48
+},
+"fill": null,
+"lines": 2,
+"role": "headline",
+"shape": null,
+"textColor": "#7f2b2b",
+"uppercase": false
+},
+{
+"align": "left",
+"bold": false,
+"box": {
+"height": 71,
+"width": 393,
+"x": 57,
+"y": 227
+},
+"fill": null,
+"lines": 2,
+"role": "subline",
+"shape": null,
+"textColor": "#000000",
+"uppercase": false
+},
+{
+"align": "center",
+"bold": true,
+"box": {
+"height": 252,
+"width": 165,
+"x": 798,
+"y": 1
+},
+"fill": "#f2dec9",
+"lines": 2,
+"role": "badge",
+"shape": "circle",
+"textColor": "#000000",
+"uppercase": false
+},
+{
+"align": "center",
+"bold": true,
+"box": {
+"height": 65,
+"width": 326,
+"x": 626,
+"y": 884
+},
+"fill": "#ffffff",
+"lines": 1,
+"role": "button",
+"shape": "pill",
+"textColor": "#000000",
+"uppercase": false
+},
+{
+"align": "left",
+"bold": false,
+"box": {
+"height": 73,
+"width": 73,
+"x": 48,
+"y": 865
+},
+"fill": null,
+"lines": 1,
+"role": "logo",
+"shape": null,
+"textColor": null,
+"uppercase": false
+},
+{
+"align": "left",
+"bold": false,
+"box": {
+"height": 907,
+"width": 720,
+"x": 105,
+"y": 196
+},
+"fill": null,
+"lines": 1,
+"role": "product",
+"shape": null,
+"textColor": null,
+"uppercase": false
+}
+]
+},
+{
+"t": "16:23:43",
+"elements": [
+{
+"align": "left",
+"bold": true,
+"box": {
+"height": 298,
+"width": 341,
+"x": 35,
+"y": 67
+},
+"fill": null,
+"lines": 2,
+"role": "headline",
+"shape": null,
+"textColor": "#853634",
+"uppercase": false
+},
+{
+"align": "left",
+"bold": false,
+"box": {
+"height": 113,
+"width": 307,
+"x": 48,
+"y": 332
+},
+"fill": null,
+"lines": 2,
+"role": "subline",
+"shape": null,
+"textColor": "#000000",
+"uppercase": false
+},
+{
+"align": "center",
+"bold": true,
+"box": {
+"height": 272,
+"width": 102,
+"x": 863,
+"y": 14
+},
+"fill": "#f4e0cc",
+"lines": 2,
+"role": "badge",
+"shape": "circle",
+"textColor": "#000000",
+"uppercase": false
+},
+{
+"align": "center",
+"bold": true,
+"box": {
+"height": 260,
+"width": 134,
+"x": 694,
+"y": 309
+},
+"fill": "#ffebd6",
+"lines": 2,
+"role": "badge",
+"shape": "circle",
+"textColor": "#000000",
+"uppercase": false
+},
+{
+"align": "center",
+"bold": true,
+"box": {
+"height": 55,
+"width": 223,
+"x": 743,
+"y": 855
+},
+"fill": "#ffffff",
+"lines": 1,
+"role": "button",
+"shape": "pill",
+"textColor": "#000000",
+"uppercase": false
+},
+{
+"align": "left",
+"bold": false,
+"box": {
+"height": 50,
+"width": 50,
+"x": 36,
+"y": 875
+},
+"fill": null,
+"lines": 1,
+"role": "logo",
+"shape": null,
+"textColor": null,
+"uppercase": false
+},
+{
+"align": "left",
+"bold": false,
+"box": {
+"height": 929,
+"width": 482,
+"x": 239,
+"y": 147
+},
+"fill": null,
+"lines": 1,
+"role": "product",
+"shape": null,
+"textColor": null,
+"uppercase": false
+}
+]
+},
+{
+"t": "16:23:45",
+"elements": [
+{
+"align": "left",
+"bold": true,
+"box": {
+"height": 184,
+"width": 607,
+"x": 58,
+"y": 48
+},
+"fill": null,
+"lines": 2,
+"role": "headline",
+"shape": null,
+"textColor": "#732420",
+"uppercase": false
+},
+{
+"align": "left",
+"bold": false,
+"box": {
+"height": 281,
+"width": 435,
+"x": 60,
+"y": 213
+},
+"fill": null,
+"lines": 2,
+"role": "subline",
+"shape": null,
+"textColor": "#000000",
+"uppercase": false
+},
+{
+"align": "center",
+"bold": true,
+"box": {
+"height": 887,
+"width": 926,
+"x": 701,
+"y": 648
+},
+"fill": "#ecd9b9",
+"lines": 2,
+"role": "badge",
+"shape": "circle",
+"textColor": "#000000",
+"uppercase": false
+},
+{
+"align": "center",
+"bold": true,
+"box": {
+"height": 953,
+"width": 948,
+"x": 604,
+"y": 920
+},
+"fill": "#ffffff",
+"lines": 1,
+"role": "button",
+"shape": "pill",
+"textColor": "#000000",
+"uppercase": false
+},
+{
+"align": "left",
+"bold": false,
+"box": {
+"height": 76,
+"width": 941,
+"x": 857,
+"y": 21
+},
+"fill": null,
+"lines": 1,
+"role": "logo",
+"shape": null,
+"textColor": null,
+"uppercase": false
+},
+{
+"align": "left",
+"bold": false,
+"box": {
+"height": 890,
+"width": 673,
+"x": 64,
+"y": 215
+},
+"fill": null,
+"lines": 1,
+"role": "product",
+"shape": null,
+"textColor": null,
+"uppercase": false
+}
+]
+},
+{
+"t": "16:23:54",
+"elements": [
+{
+"align": "left",
+"bold": false,
+"box": {
+"height": 367,
+"width": 202,
+"x": 239,
+"y": 597
+},
+"fill": null,
+"lines": 1,
+"role": "product",
+"shape": null,
+"textColor": null,
+"uppercase": false
+}
+]
+},
+{
+"t": "16:23:57",
+"elements": [
+{
+"align": "left",
+"bold": true,
+"box": {
+"height": 178,
+"width": 485,
+"x": 48,
+"y": 48
+},
+"fill": null,
+"lines": 2,
+"role": "headline",
+"shape": null,
+"textColor": "#8b2c2c",
+"uppercase": false
+},
+{
+"align": "left",
+"bold": false,
+"box": {
+"height": 72,
+"width": 401,
+"x": 56,
+"y": 226
+},
+"fill": null,
+"lines": 2,
+"role": "subline",
+"shape": null,
+"textColor": "#000000",
+"uppercase": false
+},
+{
+"align": "center",
+"bold": true,
+"box": {
+"height": 252,
+"width": 170,
+"x": 798,
+"y": 2
+},
+"fill": "#f4e3d1",
+"lines": 2,
+"role": "badge",
+"shape": "circle",
+"textColor": "#000000",
+"uppercase": false
+},
+{
+"align": "center",
+"bold": true,
+"box": {
+"height": 55,
+"width": 326,
+"x": 625,
+"y": 883
+},
+"fill": "#ffffff",
+"lines": 1,
+"role": "button",
+"shape": "pill",
+"textColor": "#000000",
+"uppercase": false
+},
+{
+"align": "left",
+"bold": false,
+"box": {
+"height": 73,
+"width": 73,
+"x": 48,
+"y": 866
+},
+"fill": null,
+"lines": 1,
+"role": "logo",
+"shape": null,
+"textColor": null,
+"uppercase": false
+},
+{
+"align": "left",
+"bold": false,
+"box": {
+"height": 876,
+"width": 726,
+"x": 105,
+"y": 184
+},
+"fill": null,
+"lines": 1,
+"role": "product",
+"shape": null,
+"textColor": null,
+"uppercase": false
+}
+]
+},
+{
+"t": "16:24:16",
+"elements": [
+{
+"align": "left",
+"bold": true,
+"box": {
+"height": 144,
+"width": 526,
+"x": 48,
+"y": 42
+},
+"fill": null,
+"lines": 2,
+"role": "headline",
+"shape": null,
+"textColor": "#0e0902",
+"uppercase": false
+},
+{
+"align": "left",
+"bold": false,
+"box": {
+"height": 239,
+"width": 448,
+"x": 48,
+"y": 182
+},
+"fill": null,
+"lines": 2,
+"role": "subline",
+"shape": null,
+"textColor": "#0e0902",
+"uppercase": false
+},
+{
+"align": "center",
+"bold": true,
+"box": {
+"height": 204,
+"width": 169,
+"x": 792,
+"y": 19
+},
+"fill": "#f4dfd4",
+"lines": 2,
+"role": "badge",
+"shape": "circle",
+"textColor": "#0e0902",
+"uppercase": false
+},
+{
+"align": "center",
+"bold": true,
+"box": {
+"height": 208,
+"width": 180,
+"x": 771,
+"y": 223
+},
+"fill": "#f6dfd5",
+"lines": 2,
+"role": "badge",
+"shape": "circle",
+"textColor": "#0e0902",
+"uppercase": false
+},
+{
+"align": "center",
+"bold": true,
+"box": {
+"height": 961,
+"width": 952,
+"x": 619,
+"y": 904
+},
+"fill": "#fdfdfd",
+"lines": 1,
+"role": "button",
+"shape": "pill",
+"textColor": "#0e0902",
+"uppercase": false
+},
+{
+"align": "center",
+"bold": false,
+"box": {
+"height": 927,
+"width": 376,
+"x": 289,
+"y": 232
+},
+"fill": null,
+"lines": 1,
+"role": "product",
+"shape": null,
+"textColor": null,
+"uppercase": false
+},
+{
+"align": "center",
+"bold": false,
+"box": {
+"height": 988,
+"width": 121,
+"x": 48,
+"y": 917
+},
+"fill": null,
+"lines": 1,
+"role": "logo",
+"shape": null,
+"textColor": null,
+"uppercase": false
+}
+]
+},
+{
+"t": "16:24:16",
+"elements": [
+{
+"align": "left",
+"bold": false,
+"box": {
+"height": 283,
+"width": 358,
+"x": 38,
+"y": 66
+},
+"fill": null,
+"lines": 2,
+"role": "headline",
+"shape": null,
+"textColor": "#612e2c",
+"uppercase": false
+},
+{
+"align": "left",
+"bold": false,
+"box": {
+"height": 113,
+"width": 312,
+"x": 48,
+"y": 309
+},
+"fill": null,
+"lines": 2,
+"role": "subline",
+"shape": null,
+"textColor": "#0f0807",
+"uppercase": false
+},
+{
+"align": "center",
+"bold": true,
+"box": {
+"height": 331,
+"width": 122,
+"x": 857,
+"y": 28
+},
+"fill": "#f8e3d8",
+"lines": 2,
+"role": "badge",
+"shape": "circle",
+"textColor": "#1a110f",
+"uppercase": false
+},
+{
+"align": "center",
+"bold": false,
+"box": {
+"height": 100,
+"width": 264,
+"x": 700,
+"y": 831
+},
+"fill": "#ffffff",
+"lines": 1,
+"role": "button",
+"shape": "pill",
+"textColor": "#0e0909",
+"uppercase": false
+},
+{
+"align": "left",
+"bold": false,
+"box": {
+"height": 95,
+"width": 53,
+"x": 38,
+"y": 856
+},
+"fill": null,
+"lines": 1,
+"role": "logo",
+"shape": null,
+"textColor": null,
+"uppercase": false
+},
+{
+"align": "left",
+"bold": false,
+"box": {
+"height": 903,
+"width": 612,
+"x": 254,
+"y": 120
+},
+"fill": null,
+"lines": 1,
+"role": "product",
+"shape": null,
+"textColor": null,
+"uppercase": false
+}
+]
+}
+]

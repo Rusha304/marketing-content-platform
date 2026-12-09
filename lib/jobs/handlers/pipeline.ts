@@ -1020,6 +1020,13 @@ async function makeWhole(
   );
   if ("reason" in made) {
     console.warn(`Post ${row.id} keeps the art director's design: ${made.reason}`);
+    // Kept with the AI calls (never shown to people), so why a post fell back can be looked up afterwards.
+    if (!testDeps.mockMode && !env().AI_MOCK) {
+      await db
+        .from("ai_calls")
+        .insert({ workspace_id: campaign.workspace_id, task: "ai_post", provider: "app", model: "fallback", status: "error", latency_ms: 0, error: made.reason.slice(0, 500) })
+        .then(({ error }) => error && console.warn(`Could not note why post ${row.id} fell back: ${error.message}`));
+    }
     return;
   }
   const saved = await db

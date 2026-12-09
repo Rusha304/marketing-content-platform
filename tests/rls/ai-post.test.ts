@@ -201,7 +201,8 @@ describe("a post the image model makes whole", () => {
   });
 
   it("keeps the art director's design when the words would not fit the image's places, or there is no time", async () => {
-    const long = "Two hand-stretched wood-fired pizzas for the price of one every single Friday night all through December";
+    // Longer words are given more room now; only words no room could hold keep the art director's design.
+    const long = Array.from({ length: 6 }, () => "Two hand-stretched wood-fired pizzas for the price of one every single Friday night all through December").join(" ");
     const { campaign, lead } = await campaignWith(long);
     await run("design_post", { post_id: lead, campaign_id: campaign });
     const doc = await docOf(lead);

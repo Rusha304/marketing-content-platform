@@ -143,8 +143,15 @@ export interface PostNeeds {
  * is drawn back over it (two products would show). Null when it is clean.
  */
 export function plateProblem(reading: LayoutReading, productRemoved: boolean): string | null {
+  const left = plateLeftovers(reading, productRemoved);
+  return left.length ? `the clean copy still shows ${left.join(", ")}` : null;
+}
+
+/** What a clean copy still shows, in words a second clean can be asked to remove. */
+export function plateLeftovers(reading: LayoutReading, productRemoved: boolean): string[] {
+  const names: Record<string, string> = { headline: "the headline", subline: "the subline", badge: "the badge", button: "the button", logo: "the logo", other_text: "other text", product: "the product" };
   const left = new Set(reading.elements.map((element) => element.role).filter((role) => role !== "product" || productRemoved));
-  return left.size ? `the clean copy still shows ${[...left].join(", ").replaceAll("_", " ")}` : null;
+  return [...left].map((role) => names[role] ?? role.replaceAll("_", " "));
 }
 
 /**
@@ -223,7 +230,7 @@ export function frameFromReading(
     const others = [headline.box, subline?.box, button?.box, badge?.box, ...mapped(byRole("product"))];
     const read = byRole("logo");
     const grown = read.length ? readableLogoBox(union(mapped(read)), ratio) : null;
-    logo = grown && !outside(grown) && clearOf(grown, others) ? clampBox(grown) : (freeCorner(ratio, others) ?? undefined);
+    logo = grown && !outside(grown) && clearOf(grown, others) ? clampBox(grown) : (slidClear(grown, others) ?? freeCorner(ratio, others) ?? freeEdge(ratio, others) ?? undefined);
     if (!logo) return { reason: `no clear place for the logo at ${ratio}` };
   }
   return {
@@ -263,6 +270,41 @@ function readableLogoBox(box: Rect, ratio: Ratio): Rect {
 }
 
 const clearOf = (box: Rect, taken: (Rect | undefined)[]) => taken.every((other) => !other || overlapArea(box, other) === 0);
+
+/** The logo slid the least way (across or up and down) to touch none of `taken`, inside the margins; null when it cannot. */
+function slidClear(box: Rect | null, taken: (Rect | undefined)[]): AiBox | null {
+  if (!box) return null;
+  const others = taken.filter((other): other is Rect => other !== undefined);
+  const hits = others.filter((other) => overlapArea(box, other) > 0);
+  const moves = hits.flatMap((other) => [
+    { dx: other.x - (box.x + box.width) - GAP_LOGO, dy: 0 },
+    { dx: other.x + other.width + GAP_LOGO - box.x, dy: 0 },
+    { dx: 0, dy: other.y - (box.y + box.height) - GAP_LOGO },
+    { dx: 0, dy: other.y + other.height + GAP_LOGO - box.y },
+  ]);
+  const fits = (moved: Rect) => moved.x >= MARGIN - EDGE_SLACK && moved.y >= MARGIN - EDGE_SLACK && moved.x + moved.width <= 1 - MARGIN + EDGE_SLACK && moved.y + moved.height <= 1 - MARGIN + EDGE_SLACK && clearOf(moved, others);
+  const best = moves
+    .map(({ dx, dy }) => ({ ...box, x: box.x + dx, y: box.y + dy }))
+    .filter(fits)
+    .sort((a, b) => Math.abs(a.x - box.x) + Math.abs(a.y - box.y) - (Math.abs(b.x - box.x) + Math.abs(b.y - box.y)))[0];
+  return best ? clampBox(best) : null;
+}
+const GAP_LOGO = 0.012;
+
+/** A free place along the canvas's edges for a logo at its readable size (corners first, then between them); null when none. */
+function freeEdge(ratio: Ratio, taken: (Rect | undefined)[]): AiBox | null {
+  const { w, h } = logoMinimum(ratio);
+  const others = taken.filter((box): box is Rect => box !== undefined);
+  const spots: Rect[] = [];
+  for (let step = 0; step <= 10; step++) {
+    const along = MARGIN + ((1 - 2 * MARGIN - w) * step) / 10;
+    const down = MARGIN + ((1 - 2 * MARGIN - h) * step) / 10;
+    spots.push({ x: along, y: MARGIN, width: w, height: h }, { x: along, y: 1 - MARGIN - h, width: w, height: h });
+    spots.push({ x: MARGIN, y: down, width: w, height: h }, { x: 1 - MARGIN - w, y: down, width: w, height: h });
+  }
+  const free = spots.find((spot) => others.every((box) => overlapArea(spot, box) === 0));
+  return free ? clampBox(free) : null;
+}
 
 /** A corner where a logo at its readable size touches none of `taken`; null when every corner is taken. */
 function freeCorner(ratio: Ratio, taken: (Rect | undefined)[]): AiBox | null {
@@ -347,12 +389,38 @@ export function fitsBox(text: string, width: number, height: number, size: numbe
 function placeText(spec: AiText, text: string, ratio: Ratio, kind: "headline" | "subline"): { placed: PlacedText; fits: boolean } {
   const lineHeight = kind === "headline" ? HEADLINE_LINE : SUBLINE_LINE;
   const floor = kind === "headline" ? HEADLINE_FLOOR : SUBLINE_FLOOR;
-  const height = spec.box.height * tall(ratio);
-  const size = Math.min(kind === "headline" ? 0.16 : 0.07, height / (spec.lines * lineHeight));
-  const minSize = Math.min(size, Math.max(floor, size * 0.55));
-  const maxLines = Math.min(6, spec.lines + 1);
-  const placed = { box: spec.box, text, size: round(size), minSize: round(minSize), maxLines, lineHeight };
-  return { placed, fits: fitsBox(cased(text, spec.uppercase), spec.box.width, height, size, minSize, maxLines, lineHeight) };
+  const t = tall(ratio);
+  const words = cased(text, spec.uppercase);
+  const size = Math.min(kind === "headline" ? 0.16 : 0.07, (spec.box.height * t) / (spec.lines * lineHeight));
+  const attempt = (box: Rect, minSize: number) => {
+    const maxLines = Math.min(6, spec.lines + 1);
+    const placed = { box, text, size: round(size), minSize: round(Math.min(size, minSize)), maxLines, lineHeight };
+    return { placed, fits: fitsBox(words, box.width, box.height * t, size, Math.min(size, minSize), maxLines, lineHeight) };
+  };
+  // The image set its own words; ours may run longer. Rather than give up: smaller (never below the floor),
+  // then a taller box (downwards), then a wider one (away from its aligned side), all inside the margins.
+  const tries = [
+    attempt(spec.box, Math.max(floor, size * 0.55)),
+    attempt(spec.box, floor),
+    attempt(taller(spec.box, 1.5), floor),
+    attempt(wider(taller(spec.box, 1.5), spec.align, 1.4), floor),
+    attempt(wider(taller(spec.box, 2), spec.align, 2), floor),
+  ];
+  return tries.find((tried) => tried.fits) ?? tries[0]!;
+}
+
+/** The box made up to `factor` times taller, downwards, within the margins. */
+function taller(box: Rect, factor: number): Rect {
+  const height = Math.min(box.height * factor, 1 - MARGIN - box.y);
+  return { ...box, height: round(Math.max(box.height, height)) };
+}
+
+/** The box made up to `factor` times wider away from its aligned side (both ways when centred), within the margins. */
+function wider(box: Rect, align: "left" | "center" | "right", factor: number): Rect {
+  const width = Math.min(box.width * factor, 1 - 2 * MARGIN);
+  const x = align === "left" ? box.x : align === "right" ? box.x + box.width - width : box.x + box.width / 2 - width / 2;
+  const kept = Math.min(Math.max(MARGIN, x), 1 - MARGIN - width);
+  return { ...box, x: round(kept), width: round(Math.max(box.width, width)) };
 }
 
 /** A box `width` wide about the same centre, kept inside the margins. */
@@ -369,18 +437,26 @@ function placeShape(spec: AiShape, text: string, ratio: Ratio, role: "button" | 
   const t = tall(ratio);
   const label = cased(text, spec.uppercase);
   if (role === "badge" && isRound(spec.shape)) {
-    // Square in pixels, about the read box's centre, big enough for its words on two lines.
-    const diameter = Math.max(spec.box.width, spec.box.height * t);
-    const inner = diameter * (1 - 2 * ROUND_INSET) * (spec.shape === "burst" ? 0.9 : 1);
-    const size = Math.min(0.08, diameter * 0.24);
-    const minSize = Math.min(size, Math.max(LABEL_FLOOR, size * 0.7));
+    // Square in pixels, about the read box's centre, big enough for its words on two lines; grown (up to a third
+    // of the width, kept inside the margins) when they would not fit, then on three lines.
+    const start = Math.max(spec.box.width, spec.box.height * t);
     const cx = spec.box.x + spec.box.width / 2;
     const cy = spec.box.y + spec.box.height / 2;
-    const shape = { x: round(cx - diameter / 2), y: round(cy - diameter / t / 2), width: round(diameter), height: round(diameter / t) };
-    const inset = (diameter - inner) / 2;
-    const box = { x: round(shape.x + inset), y: round(shape.y + inset / t), width: round(inner), height: round(shape.height - (2 * inset) / t) };
-    const fits = fitsBox(label, inner, box.height * t, size, minSize, 2, 1.05);
-    return { placed: { shape, label: { box, text, size: round(size), minSize: round(minSize), maxLines: 2, lineHeight: 1.05 } }, fits };
+    const round_ = (diameter: number, lines: number) => {
+      const d = Math.min(diameter, 1 - 2 * MARGIN, (1 - 2 * MARGIN * t) * t);
+      const inner = d * (1 - 2 * ROUND_INSET) * (spec.shape === "burst" ? 0.9 : 1);
+      const size = Math.min(0.08, d * 0.24);
+      const minSize = Math.min(size, Math.max(LABEL_FLOOR, size * 0.6));
+      const x = Math.min(Math.max(MARGIN, cx - d / 2), 1 - MARGIN - d);
+      const y = Math.min(Math.max(MARGIN, cy - d / t / 2), 1 - MARGIN - d / t);
+      const shape = { x: round(x), y: round(y), width: round(d), height: round(d / t) };
+      const inset = (d - inner) / 2;
+      const box = { x: round(shape.x + inset), y: round(shape.y + inset / t), width: round(inner), height: round(shape.height - (2 * inset) / t) };
+      const fits = fitsBox(label, inner, box.height * t, size, minSize, lines, 1.05);
+      return { placed: { shape, label: { box, text, size: round(size), minSize: round(minSize), maxLines: lines, lineHeight: 1.05 } }, fits };
+    };
+    const tries = [start, start * 1.2, start * 1.45, Math.max(start, 0.34)].flatMap((d) => [round_(d, 2), round_(d, 3)]);
+    return tries.find((tried) => tried.fits) ?? tries[0]!;
   }
   const height = spec.box.height * t;
   const size = Math.min(0.06, Math.max(LABEL_FLOOR, height * (role === "button" ? 0.42 : 0.45)));
@@ -391,7 +467,17 @@ function placeShape(spec: AiShape, text: string, ratio: Ratio, role: "button" | 
   const shape = widened(spec.box, need(size) <= MAX_SHAPE_WIDTH ? need(size) : need(minSize));
   const box = { x: round(shape.x + shape.width * inset), y: shape.y, width: round(shape.width * (1 - 2 * inset)), height: shape.height };
   const fits = need(minSize) <= MAX_SHAPE_WIDTH + 1e-9 && fitsBox(label, box.width, height, size, minSize, 1, 1.1);
-  return { placed: { shape, label: { box, text, size: round(size), minSize: round(minSize), maxLines: 1, lineHeight: 1.1 } }, fits };
+  if (fits) return { placed: { shape, label: { box, text, size: round(size), minSize: round(minSize), maxLines: 1, lineHeight: 1.1 } }, fits };
+  // Too long for one line: a shape tall enough for two, as wide as half the label needs, kept inside the margins.
+  const floorSize = Math.max(LABEL_FLOOR, Math.min(size, minSize));
+  const twoHigh = Math.max(spec.box.height * 1.9, (floorSize * 2 * 1.15 + 0.02) / t);
+  const two = widened({ ...spec.box, height: twoHigh }, Math.min(MAX_SHAPE_WIDTH, need(floorSize) / 2 + 0.04));
+  const twoY = Math.min(Math.max(MARGIN, spec.box.y + spec.box.height / 2 - twoHigh / 2), 1 - MARGIN - twoHigh);
+  const twoShape = { ...two, y: round(twoY), height: round(twoHigh) };
+  const twoBox = { x: round(twoShape.x + twoShape.width * inset), y: twoShape.y, width: round(twoShape.width * (1 - 2 * inset)), height: twoShape.height };
+  const twoFits = fitsBox(label, twoBox.width, twoBox.height * t, floorSize, floorSize, 2, 1.1);
+  if (twoFits) return { placed: { shape: twoShape, label: { box: twoBox, text, size: round(floorSize), minSize: round(floorSize), maxLines: 2, lineHeight: 1.1 } }, fits: true };
+  return { placed: { shape, label: { box, text, size: round(size), minSize: round(minSize), maxLines: 1, lineHeight: 1.1 } }, fits: false };
 }
 
 const present = (value: string | null | undefined): value is string => typeof value === "string" && value.trim() !== "";
@@ -429,6 +515,37 @@ export function placeParts(frame: AiFrame, ratio: Ratio, content: TemplateConten
   const badge = shapePart(frame.badge, content.badge, "badge");
   const logo = hasLogo ? (frame.logo ?? null) : null;
   if (hasLogo && !logo) problems.push("no place for the logo");
+
+  // Grown words may now run into the next part: each part, in order of importance, is moved just clear of the
+  // ones before it (below them, else above), when there is room for it inside the margins.
+  const movable: { name: string; get: () => Rect; shift: (dy: number) => void }[] = [];
+  const shiftText = (placed: PlacedText) => (dy: number) => {
+    placed.box = { ...placed.box, y: round(placed.box.y + dy) };
+  };
+  const shiftShape = (placed: PlacedShape) => (dy: number) => {
+    placed.shape = { ...placed.shape, y: round(placed.shape.y + dy) };
+    placed.label = { ...placed.label, box: { ...placed.label.box, y: round(placed.label.box.y + dy) } };
+  };
+  if (headline) movable.push({ name: "headline", get: () => headline.box, shift: shiftText(headline) });
+  if (subhead) movable.push({ name: "subline", get: () => subhead.box, shift: shiftText(subhead) });
+  if (badge) movable.push({ name: "badge", get: () => badge.shape, shift: shiftShape(badge) });
+  if (button) movable.push({ name: "button", get: () => button.shape, shift: shiftShape(button) });
+  const GAP = 0.012;
+  for (let i = 1; i < movable.length; i++) {
+    const part = movable[i]!;
+    const fixed = [...movable.slice(0, i).map((other) => other.get()), ...(logo ? [logo] : [])];
+    const box = part.get();
+    const blocking = fixed.filter((other) => overlapArea(box, other) > 0);
+    if (blocking.length === 0) continue;
+    const clear = (dy: number) => {
+      const moved = { ...box, y: box.y + dy };
+      return !outside(moved) && moved.y >= MARGIN - EDGE_SLACK && moved.y + moved.height <= 1 - MARGIN + EDGE_SLACK && fixed.every((other) => overlapArea(moved, other) === 0);
+    };
+    const below = Math.max(...blocking.map((other) => other.y + other.height)) + GAP - box.y;
+    const above = Math.min(...blocking.map((other) => other.y)) - GAP - (box.y + box.height);
+    const dy = [below, above].sort((a, b) => Math.abs(a) - Math.abs(b)).find(clear);
+    if (dy !== undefined) part.shift(dy);
+  }
 
   const parts: [string, Rect][] = [
     ...(headline ? [["headline", headline.box] as [string, Rect]] : []),

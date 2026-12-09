@@ -17,7 +17,7 @@ import type { CampaignRow } from "@/lib/campaigns/context";
 import { CHANNEL_IMAGES } from "@/lib/channels/specs";
 import type { ServiceClient } from "@/lib/db/service";
 import type { Database } from "@/lib/db/types";
-import { coverCrop, fitProblem, frameFromReading, plateProblem, type PostNeeds } from "@/lib/design/ai-post";
+import { coverCrop, fitProblem, frameFromReading, plateLeftovers, plateProblem, type PostNeeds } from "@/lib/design/ai-post";
 import { AiPost, type AiFrame } from "@/lib/design/ai-post-schema";
 import { brandFont } from "@/lib/design/fonts";
 import { RATIO_KEYS, type Ratio } from "@/lib/design/scene";
@@ -87,6 +87,8 @@ const JUDGE_MIN_MS = 100_000;
 const SIZES_MIN_MS = 65_000;
 /** Enough for one more try at a size: a new image (or a clean copy), its reading and its check. */
 const RETRY_MIN_MS = 50_000;
+/** Enough for a second clean of one copy and its check. */
+const RECLEAN_MIN_MS = 35_000;
 /** Kept back from the run's deadline for storing the plates and saving the design. */
 const SAVE_MS = 10_000;
 /** Options made for a first design; a redesign from a reviewer's notes makes one, judged the same way. */
@@ -394,9 +396,26 @@ export async function makeAiPost(db: ServiceClient, input: AiPostInput, deps: Om
         (error: unknown) => `the clean copy could not be checked at ${ratio}: ${describe(error)}`,
       );
       if (typeof leftover === "string") return leftover;
+      let clean = { bytes: plate, mediaType: cleaned.mediaType };
       const dirty = plateProblem(leftover, needs.product === true);
-      if (dirty) return `${dirty} at ${ratio}`;
-      const id = await storePlate(db, input.lead, ratio, input.tries, plate, cleaned.mediaType);
+      if (dirty) {
+        // A clean that missed something is cleaned once more, told what is left, then checked again.
+        if (left(deadline) < RECLEAN_MIN_MS) return `${dirty} at ${ratio}`;
+        const still = plateLeftovers(leftover, needs.product === true);
+        const again = await cleanPostImage({ workspaceId, ratio, image: plate, colors: input.drawn.colors, product: needs.product, still }, imageDeps);
+        const second = again.images[0];
+        if (!second || second.byteLength === 0 || second.byteLength > MAX_PLATE_BYTES) return `${dirty} at ${ratio}`;
+        const secondSize = imageDimensions(second);
+        if (!secondSize || !sameShape(secondSize, size)) return `${dirty} at ${ratio}`;
+        const recheck = await readPlate({ workspaceId, image: second, mediaType: again.mediaType, productRemoved: needs.product === true }, { ...textDeps, deadline: imageDeps.deadline }).catch(
+          (error: unknown) => `the clean copy could not be checked at ${ratio}: ${describe(error)}`,
+        );
+        if (typeof recheck === "string") return recheck;
+        const still2 = plateProblem(recheck, needs.product === true);
+        if (still2) return `${still2} at ${ratio}`;
+        clean = { bytes: second, mediaType: again.mediaType };
+      }
+      const id = await storePlate(db, input.lead, ratio, input.tries, clean.bytes, clean.mediaType);
       return { ...read.frame, plate: id };
     };
 

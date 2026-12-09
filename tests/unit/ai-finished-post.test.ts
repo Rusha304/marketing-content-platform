@@ -194,7 +194,7 @@ describe("the finished post", () => {
     spy.dirtyPlate = true;
     const { db } = fakeDb();
     const made = await makeAiPost(db, input(), { mockMode: true }, undefined);
-    expect(made).toEqual({ reason: expect.stringContaining("the clean copy still shows headline") });
+    expect(made).toEqual({ reason: expect.stringContaining("the clean copy still shows the headline") });
   });
 
   it("tries a size once more when its first clean copy is not clean, and keeps the post", async () => {

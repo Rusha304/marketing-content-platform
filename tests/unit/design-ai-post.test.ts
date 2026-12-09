@@ -213,9 +213,12 @@ describe("the rebuilt post", () => {
       expect([b.x, b.y, b.width, b.height]).toEqual([a.x, a.y, a.width, a.height]);
     }
     expect(fitProblem(squareFrame(), "1:1", { headline: "주말마다 신선한 파스타", subhead: "토요일과 일요일", body: "", cta: "예약하기", badge: "₩12,000", photo: null }, true)).toBeNull();
-    // A headline far too long for its place is caught.
+    // A headline longer than the image's own is given more room (smaller, taller, wider) rather than refused...
     const long = "Handmade fresh pasta every single weekend of the year at our little family kitchen downtown, with sauces made from scratch";
-    expect(fitProblem(squareFrame(), "1:1", { headline: long, subhead: "", body: "", cta: "Book", badge: "$12", photo: null }, true)).toContain("headline too long");
+    expect(fitProblem(squareFrame(), "1:1", { headline: long, subhead: "", body: "", cta: "Book", badge: "$12", photo: null }, true)).toBeNull();
+    // ...and only one that no room could hold is caught.
+    const endless = Array.from({ length: 8 }, () => long).join(" ");
+    expect(fitProblem(squareFrame(), "1:1", { headline: endless, subhead: "", body: "", cta: "Book", badge: "$12", photo: null }, true)).toContain("headline too long");
   });
 
   it("types over a part, moves it, and switches back to a template or layout", () => {
@@ -286,16 +289,30 @@ describe("the quality gate", () => {
     }
   });
 
-  it("refuses parts that overlap, and anything over the logo", () => {
+  it("moves parts that run into each other apart, keeps everything off the logo, and refuses only when there is no room", () => {
     const content = { headline: "Fresh pasta", subhead: "Every weekend", body: "", cta: "Book", badge: "$12", photo: null };
     const frame = squareFrame();
     expect(fitProblem(frame, "1:1", content, true)).toBeNull();
-    // The button read on top of the subline.
+    const clear = (parts: ReturnType<typeof placeParts>) => {
+      const boxes = [parts.headline?.box, parts.subhead?.box, parts.button?.shape, parts.badge?.shape, parts.logo].filter((box) => box !== null && box !== undefined);
+      for (let i = 0; i < boxes.length; i++)
+        for (let j = i + 1; j < boxes.length; j++) {
+          const [a, b] = [boxes[i]!, boxes[j]!];
+          const overlap = Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
+          expect(overlap).toBeLessThan(1e-9);
+        }
+    };
+    // The button read on top of the subline: moved clear of it.
     const onSubline = { ...frame, button: { ...frame.button!, box: { ...frame.subline!.box } } };
-    expect(fitProblem(onSubline, "1:1", content, true)).toContain("overlap");
-    // The badge touching the logo even a little.
+    expect(fitProblem(onSubline, "1:1", content, true)).toBeNull();
+    clear(placeParts(onSubline, "1:1", content, true));
+    // The badge touching the logo: moved off it.
     const onLogo = { ...frame, badge: { ...frame.badge!, shape: "pill" as const, box: { x: frame.logo!.x + frame.logo!.width - 0.02, y: frame.logo!.y, width: 0.2, height: 0.05 } } };
-    expect(fitProblem(onLogo, "1:1", content, true)).toContain("logo overlap");
+    expect(fitProblem(onLogo, "1:1", content, true)).toBeNull();
+    clear(placeParts(onLogo, "1:1", content, true));
+    // A button over a headline that fills the canvas has nowhere to go.
+    const full = { ...frame, headline: { ...frame.headline, box: { x: 0.03, y: 0.03, width: 0.94, height: 0.94 } }, button: { ...frame.button!, box: { x: 0.3, y: 0.4, width: 0.3, height: 0.1 } } };
+    expect(fitProblem(full, "1:1", content, true)).toContain("overlap");
   });
 });
 
