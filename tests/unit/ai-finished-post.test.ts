@@ -267,11 +267,10 @@ describe("the finished post", () => {
     expect(calls[0]).toBe("post_brief");
     expect({ brief: count(calls, "post_brief"), images: count(calls, "generate_post"), judge: count(calls, "judge_post") }).toEqual({ brief: 1, images: 1 + 3 + 2 + 2, judge: 1 });
     expect(spy.scenes[0]).toMatchObject({ count: FIRST_OPTIONS });
-    // The scene is asked for without any words or product, for the layout's places.
+    // The scene is asked for as an empty set, for the layout's places, never naming what the post adds later.
     const prompt = spy.scenes[0]!.prompt;
-    expect(prompt).toContain("no words, letters, numbers, logos");
-    expect(prompt).toContain("Show no product");
-    expect(prompt).toMatch(/is EMPTY space reserved for the product/);
+    expect(prompt).toContain("An empty display surface: the floor, or the flat top of a low, wide plinth, is level at about");
+    expect(prompt).not.toMatch(/\b(words?|letters?|logos?|product|text|headline|badge|button)\b/i);
     expect(prompt).not.toContain(content.headline);
   });
 
@@ -352,11 +351,12 @@ describe("the finished post", () => {
     if (!("aiPost" in made)) throw new Error(made.reason);
     // Each option blended at the lead's size before judging; the winner's blend kept, never made again.
     expect(spy.blends.map((blend) => blend.ratio).sort()).toEqual(["1.91:1", "1:1", "1:1", "1:1", "4:5"]);
-    const [losing, winning, other] = spy.blends.filter((blend) => blend.ratio === "1:1");
-    // The offline blend changes nothing: what was stored is the scene with the product placed on it.
-    for (const blend of [winning!, ...spy.blends.filter((item) => item.ratio !== "1:1")]) expect(stored).toContainEqual(blend.image);
-    expect(stored).not.toContainEqual(losing!.image);
-    expect(stored).not.toContainEqual(other!.image);
+    // The options are blended side by side, so in any order: exactly one of them (the winner's) is kept, never made again.
+    const options = spy.blends.filter((blend) => blend.ratio === "1:1");
+    const kept = (blend: { image: Uint8Array }) => stored.some((image) => image.length === blend.image.length && image.every((byte, index) => byte === blend.image[index]));
+    expect(options.filter(kept)).toHaveLength(1);
+    // The offline blend changes nothing: what was stored at the other sizes is the scene with the product placed on it.
+    for (const blend of spy.blends.filter((item) => item.ratio !== "1:1")) expect(stored).toContainEqual(blend.image);
     for (const frame of Object.values(made.aiPost.frames)) expect(frame!.shadow).toBeUndefined();
   });
 
@@ -544,7 +544,12 @@ describe("the prompts", () => {
     expect(brief.colour).toContain(DEFAULT_COLORS.primary);
   });
 
-  it("describes the layout in plain words: calm where the words go, a surface where the product stands", () => {
+  it("describes the layout as an empty set plan, never naming words, logos or the product (an image model draws what a prompt names)", () => {
+    const named = {
+      ...brief,
+      composition: "A blush seamless backdrop with a low marble plinth. The headline sits top left in white letters. Gift boxes and satin ribbon stand behind the plinth. The pajama set stands on the plinth.",
+      mood: "warm, festive, quietly luxurious",
+    };
     const prompt = scenePrompt({
       workspaceId: WS,
       ratio: "4:5",
@@ -552,42 +557,36 @@ describe("the prompts", () => {
       mood: ["warm"],
       imagery: "",
       idea: "unused when there is a brief",
-      creative: brief,
-      map: { words: [{ x: 0.06, y: 0.06, width: 0.5, height: 0.2 }], product: { x: 0.55, y: 0.5, width: 0.4, height: 0.4 }, logo: null },
+      creative: named,
+      map: { words: [{ x: 0.06, y: 0.06, width: 0.5, height: 0.2 }], product: { x: 0.55, y: 0.5, width: 0.4, height: 0.4 }, logo: { x: 0.8, y: 0.04, width: 0.15, height: 0.06 } },
       styles: 2,
-      notes: ["warmer light"],
+      notes: ["warmer light", "make the logo bigger"],
+      product: "Flannel pajama set with a plaid print",
     });
-    expect(prompt).toContain(`- Concept: ${brief.concept}`);
-    expect(prompt).toContain(`Keep ${describeArea({ x: 0.06, y: 0.06, width: 0.5, height: 0.2 })} calm, plain and low in detail`);
     expect(describeArea({ x: 0.06, y: 0.06, width: 0.5, height: 0.2 })).toBe("the upper left of the frame (from 6% to 56% across, 6% to 26% down)");
-    expect(prompt).toContain("The lower right of the frame (from 55% to 95% across, 50% to 90% down) is EMPTY space reserved for the product");
-    expect(prompt).toContain("no objects, props, furniture or clutter inside it or directly behind it");
-    // A studio set for the product, never a lived-in room; the hard rules before anything else.
-    expect(prompt).toContain("styled product set");
-    expect(prompt).toContain("seamless backdrop or softly lit wall");
-    expect(prompt).toContain("themed props from the idea only behind or beside the product");
-    // The word areas a plain backdrop, the props kept out of them and out from before the product, which stands on the set's floor.
-    expect(prompt).toContain("Every word area is a plain, smooth, evenly lit backdrop: NO props, objects, highlights or texture in it.");
-    expect(prompt).toContain("Props only behind or beside the product's place, never in front of it and never in the word areas.");
-    expect(prompt).toContain("The product stands ON the set's floor or plinth surface there: that surface runs right under the bottom edge of this area");
-    expect(prompt).not.toContain("at the frame's edges");
-    expect(prompt.startsWith("Hard rules:")).toBe(true);
-    const order = ["EMPTY space reserved", "calm, plain and low in detail", "Show no product", "Absolutely no words", "styled product set", "- Concept:"].map((text) => prompt.indexOf(text));
-    expect(order).toEqual([...order].sort((a, b) => a - b));
-    expect(order.every((at) => at >= 0)).toBe(true);
-    const recompose = recomposePrompt({ workspaceId: WS, ratio: "4:5", colors: DEFAULT_COLORS, mood: [], imagery: "", idea: "", creative: null, map: { words: [], product: { x: 0.55, y: 0.5, width: 0.4, height: 0.4 }, logo: null }, styles: 0, notes: [] });
-    expect(recompose).toContain("is EMPTY space reserved for the product");
-    expect(recompose).toContain("styled product set");
-    expect(recompose).toContain("Props only behind or beside the product's place, never in front of it and never in the word areas.");
-    expect(recompose).toContain("The product stands ON the set's floor or plinth surface");
-    const recomposeWords = recomposePrompt({ workspaceId: WS, ratio: "1:1", colors: DEFAULT_COLORS, mood: [], imagery: "", idea: "", creative: null, map: { words: [{ x: 0.06, y: 0.06, width: 0.5, height: 0.2 }], product: null, logo: null }, styles: 0, notes: [] });
-    expect(recomposeWords).toContain("Every word area is a plain, smooth, evenly lit backdrop: NO props, objects, highlights or texture in it.");
-    expect(BRIEF_INSTRUCTIONS).toContain("Never a lived-in room");
-    expect(prompt).toContain("The attached images are the brand's own past work");
+    expect(prompt).toContain("is level at about 90% down and spans 49% to 100% across");
+    expect(prompt).toContain("from 50% to 90% down and 55% to 95% across, there is only open, plain backdrop");
+    expect(prompt).toContain(`Open, smooth, evenly lit backdrop wall at ${describeArea({ x: 0.06, y: 0.06, width: 0.5, height: 0.2 })}`);
+    expect(prompt).toContain("A few themed props only in the background behind and beside the empty surface");
+    expect(prompt).toContain("an empty studio set");
+    // The brief's sentences about the set are kept; those naming the words or the product are left out.
+    expect(prompt).toContain("A blush seamless backdrop with a low marble plinth.");
+    expect(prompt).toContain("Gift boxes and satin ribbon stand behind the plinth.");
+    expect(prompt).not.toContain("headline");
+    expect(prompt).not.toContain("pajama");
     expect(prompt).toContain("Change from the last version: warmer light");
+    expect(prompt).not.toContain("make the logo bigger");
+    expect(prompt).not.toMatch(/\b(words?|letters?|logos?|product|text|badge|button|sign|label)\b/i);
     expect(prompt).not.toContain("unused when there is a brief");
-    expect(prompt).not.toContain("- Words:");
+    expect(prompt.trim().endsWith("Every surface is plain and unmarked.")).toBe(true);
+    const recompose = recomposePrompt({ workspaceId: WS, ratio: "4:5", colors: DEFAULT_COLORS, mood: [], imagery: "", idea: "", creative: null, map: { words: [{ x: 0.06, y: 0.06, width: 0.5, height: 0.2 }], product: { x: 0.55, y: 0.5, width: 0.4, height: 0.4 }, logo: null }, styles: 0, notes: [] });
+    expect(recompose).toContain("An empty display surface: the floor, or the flat top of a low, wide plinth, is level at about");
+    expect(recompose).toContain("Open, smooth, evenly lit backdrop wall at");
+    expect(recompose).not.toMatch(/\b(words?|letters?|logos?|product|text|badge|button)\b/i);
+    expect(BRIEF_INSTRUCTIONS).toContain("Never a lived-in room");
+    expect(BRIEF_INSTRUCTIONS).toContain("never mention the product, people, words, letters, logos, signs, labels or the offer in it");
     expect(BLEND_PROMPT).toContain("Do not redraw or alter the product");
+    expect(BLEND_PROMPT).not.toMatch(/\btext\b|letters|logos/i);
   });
 
   it("keeps the layout map and the rules within the 5000 characters the image model reads, however long the brief", () => {
@@ -596,13 +595,12 @@ describe("the prompts", () => {
     const map = { words: [{ x: 0.06, y: 0.06, width: 0.5, height: 0.2 }, { x: 0.06, y: 0.8, width: 0.3, height: 0.08 }], product: { x: 0.55, y: 0.5, width: 0.4, height: 0.4 }, logo: { x: 0.8, y: 0.9, width: 0.15, height: 0.06 } };
     const prompt = scenePrompt({ workspaceId: WS, ratio: "1:1", colors: DEFAULT_COLORS, mood: [], imagery: "", idea: "", creative: huge, map, styles: 3, notes: [long(300)] });
     const kept = prompt.slice(0, 5000);
-    expect(kept).toContain("is EMPTY space reserved for the product");
-    expect(kept).toContain("styled product set");
-    expect(kept).toContain("Show no product");
-    expect(kept).toContain("Absolutely no words, letters, numbers");
-    expect(kept).toContain(`Keep ${describeArea(map.words[1]!)} calm`);
-    expect(kept).toContain("Every word area is a plain, smooth, evenly lit backdrop");
-    expect(kept).toContain("never in front of it and never in the word areas");
+    expect(kept).toContain("An empty display surface: the floor, or the flat top of a low, wide plinth, is level at about");
+    expect(kept).toContain("an empty studio set");
+    expect(kept).toContain(`Open, smooth, evenly lit backdrop wall at ${describeArea(map.words[1]!)}`);
+    expect(kept).toContain(`Open, smooth, evenly lit backdrop wall at ${describeArea(map.logo)}`);
+    expect(kept).toContain("A few themed props only in the background");
+    expect(kept).toContain("Every surface is plain and unmarked.");
     expect(prompt.length).toBeLessThan(5000);
   });
 });

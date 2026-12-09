@@ -19,3 +19,13 @@ describe("the judge's own chain", () => {
     expect(chainVariableFor("review_post")).toBe("AI_CHAIN_REVIEW");
   });
 });
+
+describe("what one AI-made post may cost", () => {
+  it("follows the image model first in the chain", async () => {
+    const { postCostUsd } = await import("@/lib/jobs/handlers/ai-post");
+    settings.env = { AI_CHAIN_IMAGE: "azure:FLUX.2-pro", AZURE_OPENAI_ENDPOINT: "https://r.openai.azure.com", AZURE_OPENAI_API_KEY: "k" };
+    expect(postCostUsd()).toBeCloseTo(0.48, 2);
+    settings.env = { AI_CHAIN_IMAGE: "openrouter:google/gemini-3-pro-image-preview", OPENROUTER_API_KEY: "k" };
+    expect(postCostUsd()).toBeCloseTo(1.42, 2);
+  });
+});

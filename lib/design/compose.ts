@@ -229,7 +229,9 @@ export function composeScene(doc: DesignDoc, inputs: DesignInputs, slide: number
     // A finished post an image model made: its plate, with the post's own words, the real logo, the button and
     // the badge drawn on it where the image model put them. The rules every design keeps still apply (a readable
     // logo with a plate where it would not show, a framed button), then the person's own edits.
-    const rebuilt = keepDesignRules(builtScene(ratio, buildAiPost(aiFrame, ratio, look, content)), doc.logoScale ?? 1);
+    // Drawn in the brand's own fonts: on a photographic scene a pairing picked for a plain layout (a single-weight
+    // display face) reads thin and off-brand.
+    const rebuilt = keepDesignRules(builtScene(ratio, buildAiPost(aiFrame, ratio, { ...look, fonts: inputs.brand.fonts }, content)), doc.logoScale ?? 1);
     const scene = look.hasLogo ? plateLogo(rebuilt, inputs.brand.logoTone ?? null) : rebuilt;
     const frame = doc.frames[frameKey(index, ratio)];
     return { ...applyFrameEdits(scene, frame, inputs.brand.colors), language: inputs.post.language };

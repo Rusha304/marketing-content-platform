@@ -10,7 +10,8 @@ import {
   type SceneBrief,
   type SceneMap,
 } from "@/lib/ai/post-image";
-import { configuredChain, dailyBudgetUsd, spentTodayUsd, type RouterDeps } from "@/lib/ai/router";
+import { azureImageCost } from "@/lib/ai/azure";
+import { configuredChain, dailyBudgetUsd, imageCostEstimate, spentTodayUsd, type RouterDeps } from "@/lib/ai/router";
 import type { EffectiveLook } from "@/lib/brand/look";
 import type { CampaignRow } from "@/lib/campaigns/context";
 import { CHANNEL_IMAGES } from "@/lib/channels/specs";
@@ -105,12 +106,22 @@ export const FIRST_OPTIONS = 3;
 const MAX_STYLE_REFERENCES = 3;
 /** A style reference larger than this is left out: a few large attachments could sink the request. */
 const MAX_STYLE_BYTES = 3 * 1024 * 1024;
+/** The images one finished post makes at most: three options and their blends, then two sizes made again and theirs. */
+const POST_IMAGES = 10;
+/** The text calls around them (the brief and the judge), with room to spare. */
+const POST_TEXT_USD = 0.08;
+
 /**
- * What a whole finished post may cost (about ten images with Nano Banana
- * Pro: the options, their blends, the other sizes and theirs): with less of
- * the day's budget left, nothing is paid for that could not be finished.
+ * What a whole finished post may cost with the image model first in the
+ * chain (about $0.48 with FLUX.2-pro on Azure, $1.42 with Nano Banana Pro):
+ * with less of the day's budget left, nothing is paid for that could not be
+ * finished.
  */
-const MIN_BUDGET_LEFT_USD = 1.5;
+export function postCostUsd(): number {
+  const first = configuredChain("generate_post", "none")[0];
+  const perImage = !first ? 0 : first.provider === "azure" ? azureImageCost(first.model) : imageCostEstimate(first.model);
+  return POST_IMAGES * perImage + POST_TEXT_USD;
+}
 const MAX_REFERENCE_BYTES = 8 * 1024 * 1024;
 const MAX_PLATE_BYTES = 9 * 1024 * 1024;
 const RASTER = new Set(["image/png", "image/jpeg", "image/webp"]);
@@ -453,7 +464,7 @@ export async function makeAiPost(db: ServiceClient, input: AiPostInput, deps: Om
   const textDeps = { db, deadline, ...deps };
   const imageDeps = { db, deadline: deadline === undefined ? undefined : deadline - SAVE_MS, ...(deps.mockMode !== undefined ? { mockMode: deps.mockMode } : {}) };
   try {
-    if (!(deps.mockMode ?? env().AI_MOCK) && dailyBudgetUsd() - (await spentTodayUsd(db, workspaceId)) < MIN_BUDGET_LEFT_USD) {
+    if (!(deps.mockMode ?? env().AI_MOCK) && dailyBudgetUsd() - (await spentTodayUsd(db, workspaceId)) < postCostUsd()) {
       return { reason: "too little of the day's AI budget left" };
     }
     const [product, logo, styles] = await Promise.all([
@@ -514,6 +525,7 @@ export async function makeAiPost(db: ServiceClient, input: AiPostInput, deps: Om
       map: mapOf(frames.get(ratio)!),
       styles: styleCount,
       notes: input.notes,
+      product: product ? (product.description ?? null) : null,
     });
 
     // 3. The scenes at the lead's first size, side by side.

@@ -97,7 +97,10 @@ async function main() {
   if (created.error) fail(`Could not create the workspace: ${created.error.message}`);
   const ws = created.data as string;
   await db.from("workspaces").update({ review_written_posts: false }).eq("id", ws);
-  const kit = await db.from("brand_kits").insert({ workspace_id: ws, colors: DEFAULT_COLORS, fonts: DEFAULT_FONTS });
+  // The live test campaign's brand (blush and soft white, black type), or the defaults with REAL_DEFAULT_BRAND=1.
+  const brandColors = process.env.REAL_DEFAULT_BRAND ? DEFAULT_COLORS : { primary: "#111111", secondary: "#f8d7e3", accent: "#e8457f", background: "#fff8f2", text: "#111111" };
+  const brandFonts = process.env.REAL_DEFAULT_BRAND ? DEFAULT_FONTS : { heading: "fraunces", body: DEFAULT_FONTS.body };
+  const kit = await db.from("brand_kits").insert({ workspace_id: ws, colors: brandColors, fonts: brandFonts });
   if (kit.error) fail(`Could not save the brand kit: ${kit.error.message}`);
 
   // The product as a library photo, with its cutout as ingest computes it.
@@ -123,7 +126,7 @@ async function main() {
       kind: "image",
       mime,
       size_bytes: bytes.byteLength,
-      description: "The business's product.",
+      description: "Flannel long pajama set: red long-sleeve top with \"it's nice to be naughty\" print and red-and-white plaid trousers.",
       cutout_path: cutoutPath,
       tags: cut ? { backdrop: cut.backdrop } : { cutout: false },
     })
@@ -135,11 +138,13 @@ async function main() {
   // A campaign with a lead post (Instagram) and a Facebook post: the 1:1, 4:5 and 1.91:1 sizes.
   const campaign = await db
     .from("campaigns")
-    .insert({ workspace_id: ws, name: "Real scene run", audience: "Locals", objective: "promotion", languages: ["en"], channels: ["instagram", "facebook"], desired_action: "buy", status: "generating" })
+    .insert({ workspace_id: ws, name: "Holiday Gift Event", audience: "Women shopping for themselves or as gifts", objective: "promotion", languages: ["en"], channels: ["instagram", "facebook"], desired_action: "buy", status: "generating" })
     .select("id")
     .single();
   if (campaign.error) fail(`Could not create the campaign: ${campaign.error.message}`);
-  const words = { headline: "Made for slow mornings", subline: "Our new blend, roasted in small batches", cta: "Shop now", badge: "20% off" };
+  // The live test campaign's words (a pajama set at 30% off for the holidays).
+  const words = { headline: "One for her. One for you.", subline: "30% off all pajama sets, now to Dec 25, 2026", cta: "Shop the event", badge: "30% off" };
+  const caption = "POV: you're wrapping a gift, and the pajama sets keep winking at you. One for her, one for you? No judgment. Enjoy 30% off all pajama sets from December 1 to December 25, 2026.";
   const posts = await db
     .from("post_variants")
     .insert(
@@ -149,7 +154,7 @@ async function main() {
         channel,
         language: "en",
         headline: words.headline,
-        caption: `${words.subline}.`,
+        caption,
         cta: words.cta,
         slides: [],
         asset_id: asset.data.id,

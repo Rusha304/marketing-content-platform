@@ -985,7 +985,8 @@ async function makeWhole(
   if (!stored.data) return;
   const doc = readDesign(stored.data.scene, stored.data.template_key as TemplateKey);
   if (!doc.art) return;
-  const drawn = lookAsDrawn(options.look, options.hasLogo, doc.art, doc.logoScale);
+  // The AI-made post is drawn in the brand's own fonts (as composeScene draws it), whatever pairing the layout picked.
+  const drawn = { ...lookAsDrawn(options.look, options.hasLogo, doc.art, doc.logoScale), fonts: options.look.fonts };
   const lead = { ...row, asset_id: options.photo };
   const words = graphicWords(lead, options.photo, await offerBadge(db, draftOf(lead)), drawn, doc);
   if (words.kind !== "single") return;
