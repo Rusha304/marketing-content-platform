@@ -10,7 +10,7 @@ import {
   type PostWords,
   type ReferenceKind,
 } from "@/lib/ai/post-image";
-import { configuredChain, type RouterDeps } from "@/lib/ai/router";
+import { configuredChain, dailyBudgetUsd, spentTodayUsd, type RouterDeps } from "@/lib/ai/router";
 import type { EffectiveLook } from "@/lib/brand/look";
 import type { CampaignRow } from "@/lib/campaigns/context";
 import { CHANNEL_IMAGES } from "@/lib/channels/specs";
@@ -88,6 +88,14 @@ const SAVE_MS = 10_000;
 /** Options made for a first design; a redesign from a reviewer's notes makes one, judged the same way. */
 export const FIRST_OPTIONS = 3;
 const MAX_STYLE_REFERENCES = 3;
+/** A style reference larger than this is left out: a few large attachments could sink the request. */
+const MAX_STYLE_BYTES = 3 * 1024 * 1024;
+/**
+ * What a whole finished post may cost (about eight images with Nano Banana
+ * Pro): with less of the day's budget left, nothing is paid for that could
+ * not be finished.
+ */
+const MIN_BUDGET_LEFT_USD = 1.2;
 const MAX_REFERENCE_BYTES = 8 * 1024 * 1024;
 const MAX_PLATE_BYTES = 9 * 1024 * 1024;
 const RASTER = new Set(["image/png", "image/jpeg", "image/webp"]);
@@ -141,8 +149,14 @@ interface ProductImage {
   description: string | null;
 }
 
-/** The business's product photo to work from: its cutout when there is one (a clean product on transparency), else the photo. */
-async function productImage(db: ServiceClient, workspaceId: string, assetId: string | null): Promise<ProductImage | null> {
+/**
+ * The business's product photo to work from: its cutout when there is one (a
+ * clean product on transparency), else the photo. Null when there is no
+ * product (no photo, or an illustration the app made); "unusable" when there
+ * is one the image model cannot be given (too large, not a picture it
+ * takes): the post would show no product, so the flow gives up.
+ */
+async function productImage(db: ServiceClient, workspaceId: string, assetId: string | null): Promise<ProductImage | null | "unusable"> {
   if (!assetId) return null;
   const { data } = await db.from("assets").select("kind, mime, bucket, storage_path, cutout_path, description, tags").eq("id", assetId).eq("workspace_id", workspaceId).maybeSingle();
   // An illustration the app made is no product: the image model pictures the idea itself.
@@ -152,7 +166,7 @@ async function productImage(db: ServiceClient, workspaceId: string, assetId: str
     if (bytes) return { bytes, kind: "cutout", description: data.description };
   }
   const bytes = RASTER.has(data.mime ?? "") ? await download(db, data.bucket, data.storage_path) : null;
-  return bytes ? { bytes, kind: "photo", description: data.description } : null;
+  return bytes ? { bytes, kind: "photo", description: data.description } : "unusable";
 }
 
 /**
@@ -176,7 +190,7 @@ async function styleReferences(db: ServiceClient, workspaceId: string): Promise<
   for (const asset of assets.data ?? []) {
     if (pictures.length >= MAX_STYLE_REFERENCES || !RASTER.has(asset.mime ?? "")) continue;
     const bytes = await download(db, asset.bucket, asset.storage_path);
-    if (bytes) pictures.push(bytes);
+    if (bytes && bytes.byteLength <= MAX_STYLE_BYTES) pictures.push(bytes);
   }
   return pictures;
 }
@@ -259,11 +273,15 @@ export async function makeAiPost(db: ServiceClient, input: AiPostInput, deps: Om
   const imageDeps = { db, deadline: deadline === undefined ? undefined : deadline - SAVE_MS };
   const fonts = { heading: brandFont(input.drawn.fonts.heading).family, body: brandFont(input.drawn.fonts.body).family };
   try {
+    if (!(deps.mockMode ?? env().AI_MOCK) && dailyBudgetUsd() - (await spentTodayUsd(db, workspaceId)) < MIN_BUDGET_LEFT_USD) {
+      return { reason: "too little of the day's AI budget left" };
+    }
     const [product, logo, styles] = await Promise.all([
       productImage(db, workspaceId, input.photo),
       input.drawn.hasLogo ? logoImage(db, workspaceId) : null,
       input.tries === 1 ? styleReferences(db, workspaceId) : [],
     ]);
+    if (product === "unusable") return { reason: "the product photo cannot be given to the image model" };
     const needs: PostNeeds = {
       subline: all.some((item) => present(item.subhead)),
       button: all.some((item) => present(item.cta)),

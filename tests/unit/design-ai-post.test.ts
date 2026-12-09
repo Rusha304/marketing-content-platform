@@ -4,6 +4,7 @@ import { DEFAULT_COLORS, DEFAULT_FONTS } from "@/lib/brand/defaults";
 import { buildAiPost, coverCrop, fitProblem, frameFromReading, placeParts, type LayoutReading, type ReadElement } from "@/lib/design/ai-post";
 import type { AiFrame } from "@/lib/design/ai-post-schema";
 import { composeScene, drawnImages } from "@/lib/design/compose";
+import { drawnImageUrls } from "@/lib/design/cutout-key";
 import { DesignDoc, defaultDesign } from "@/lib/design/document";
 import { setAiPost, setLayout, setTemplate } from "@/lib/design/edits";
 import type { DesignInputs, PostCopy } from "@/lib/design/inputs";
@@ -323,5 +324,23 @@ describe("the real product", () => {
     expect(photo[1]).toMatchObject({ id: "photo", assetId: PHOTO_ID, style: { fit: "contain" } });
     // A plate that keeps its product draws no other.
     expect(buildAiPost(squareFrame(), "1:1", look, content).layers.some((layer) => layer?.id === "photo")).toBe(false);
+  });
+
+  it("survives the design rules and a person's move, and its cutout is the image the graphic loads", () => {
+    const product = { x: 0.5, y: 0.55, width: 0.4, height: 0.35 };
+    const doc = DesignDoc.parse({ ...defaultDesign("announcement"), aiPost: { tries: 1, frames: { "1:1": { ...squareFrame(), product } } } });
+    const withCutout = inputs({}, { photoCutouts: { [PHOTO]: true } });
+    const scene = composeScene(doc, withCutout, 0, "1:1");
+    const drawn = layer(scene, "photo");
+    expect(drawn).toMatchObject({ type: "image", assetId: `${PHOTO}:cutout`, ...product, style: { fit: "contain" } });
+    expect(scene.layers.findIndex((item) => item.id === "photo")).toBe(1);
+    const links = { [PHOTO]: "https://example.test/photo.png", [`${PHOTO}:cutout`]: "https://example.test/cutout.png", [PLATE]: "https://example.test/plate.png" };
+    expect(drawnImageUrls(links, drawnImages(doc, PHOTO), scene)).toEqual(links);
+
+    // Moved by a person: drawn where they put it.
+    const moved = composeScene({ ...doc, frames: { "0:1:1": { layers: { photo: { x: 0.1, y: 0.2 } } } } }, withCutout, 0, "1:1");
+    expect(layer(moved, "photo")).toMatchObject({ x: 0.1, y: 0.2, assetId: `${PHOTO}:cutout` });
+    // Without a cutout, the photo itself, whole.
+    expect(layer(composeScene(doc, inputs(), 0, "1:1"), "photo")).toMatchObject({ assetId: PHOTO, style: { fit: "contain" } });
   });
 });
