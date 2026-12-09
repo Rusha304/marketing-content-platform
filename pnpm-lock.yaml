@@ -230,6 +230,9 @@ importers:
       '@mozilla/readability':
         specifier: 0.6.0
         version: 0.6.0
+      '@napi-rs/canvas':
+        specifier: 1.2.1
+        version: 1.2.1
       '@openrouter/ai-sdk-provider':
         specifier: ^3.1.0
         version: 3.1.0(ai@7.0.186(zod@4.6.7))(zod@4.6.7)
@@ -5571,7 +5574,6 @@ snapshots:
       '@napi-rs/canvas-linux-x64-musl': 1.2.1
       '@napi-rs/canvas-win32-arm64-msvc': 1.2.1
       '@napi-rs/canvas-win32-x64-msvc': 1.2.1
-    optional: true
 
   '@next/env@16.4.6': {}
 

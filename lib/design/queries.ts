@@ -2,12 +2,13 @@ import "server-only";
 import type { BrandColors, BrandFonts } from "@/lib/brand/defaults";
 import { effectiveLook } from "@/lib/brand/look";
 import { getBrandKit } from "@/lib/brand/queries";
-import { defaultTemplate, TEMPLATE_KEYS, type Channel, type TemplateKey } from "@/lib/campaigns/model";
+import type { Channel } from "@/lib/campaigns/model";
 import { createClient } from "@/lib/db/server";
 import type { Json } from "@/lib/db/types";
 import { pickBadge } from "@/lib/design/badge";
 import { cutoutOf } from "@/lib/design/cutout-key";
 import { readDesign, type DesignDoc } from "@/lib/design/document";
+import { asSlides, fallbackTemplate, imageTextOf } from "@/lib/design/post-copy";
 import type { PostCopy } from "@/lib/design/inputs";
 import { designImageLinks } from "@/lib/design/photo-links";
 
@@ -63,21 +64,6 @@ interface PostRowForDesign {
   review_state: string;
 }
 
-/** The template a post's design falls back to when its stored document cannot be read. */
-function fallbackTemplate(post: PostRowForDesign): TemplateKey {
-  const known = (TEMPLATE_KEYS as readonly string[]).includes(post.template_key ?? "");
-  return known ? (post.template_key as TemplateKey) : defaultTemplate(post.format, post.asset_id !== null);
-}
-
-function asSlides(value: Json): PostCopy["slides"] {
-  if (!Array.isArray(value)) return [];
-  return value.flatMap((slide) => {
-    if (!slide || typeof slide !== "object" || Array.isArray(slide)) return [];
-    const { headline, body } = slide as { headline?: unknown; body?: unknown };
-    return [{ headline: typeof headline === "string" ? headline : undefined, body: typeof body === "string" ? body : undefined }];
-  });
-}
-
 /** The post's checked copy, as one text: what a badge's words must come from. */
 function copyOf(post: PostRowForDesign): string {
   const slides = asSlides(post.slides).flatMap((slide) => [slide.headline ?? "", slide.body ?? ""]);
@@ -125,20 +111,6 @@ function withoutDeletedPhoto(doc: DesignDoc, existing: Set<string>): DesignDoc {
   const rest: DesignDoc = { ...doc };
   delete rest.photo;
   return rest;
-}
-
-/** The words written for the graphic, when the writer gave any. */
-function imageTextOf(value: Json): PostCopy["imageText"] {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
-  const text = value as { headline?: unknown; subline?: unknown; cta?: unknown; badge?: unknown };
-  const string = (field: unknown) => (typeof field === "string" && field.trim() ? field : undefined);
-  const found = {
-    headline: string(text.headline),
-    subline: string(text.subline),
-    cta: string(text.cta),
-    badge: string(text.badge) ?? null,
-  };
-  return found.headline || found.subline || found.cta || found.badge ? found : undefined;
 }
 
 function toDesignPost(post: PostRowForDesign, badge: string | null): DesignPost {

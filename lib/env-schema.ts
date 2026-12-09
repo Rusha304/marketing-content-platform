@@ -61,9 +61,11 @@ export const envSchema = z.object({
   // The most a workspace's OpenRouter calls may cost in a day (UTC), in US dollars.
   // Beyond it, chains skip OpenRouter and fall back to the free providers.
   AI_DAILY_BUDGET_USD: z.preprocess(blankToUndefined, z.coerce.number().min(0).max(1000).optional()),
-  // "browser": the open campaign page draws each post for the AI review.
+  // "server": the job runner draws each post for the AI review (draw_post),
+  // and the open campaign page draws one it could not.
+  // "browser": only the open campaign page draws them.
   // "skip": the review reads the layout without images (tests, seeds).
-  REVIEW_PREVIEWS: z.preprocess(blankToUndefined, z.enum(["browser", "skip"]).default("browser")),
+  REVIEW_PREVIEWS: z.preprocess(blankToUndefined, z.enum(["server", "browser", "skip"]).default("server")),
   EMBEDDING_MODEL: optionalString,
   EMBEDDING_DIM: z.preprocess(
     blankToUndefined,

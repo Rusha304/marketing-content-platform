@@ -137,7 +137,8 @@ async function markSubject(
   code: string,
   params: Record<string, string | number> = {},
 ) {
-  if (job.type === "generate_backgrounds") return;
+  // Neither holds a post back: backgrounds are decoration, and a post the server could not draw waits for the page.
+  if (job.type === "generate_backgrounds" || job.type === "draw_post") return;
   const payload = job.payload as { source_id?: unknown; campaign_id?: unknown; post_id?: unknown };
   if (typeof payload.source_id === "string") {
     await db

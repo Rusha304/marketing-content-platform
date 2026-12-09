@@ -3,9 +3,10 @@ import Konva from "konva";
 import { averageColor } from "@/lib/design/browser/image-tone";
 import { loadSceneFonts } from "@/lib/design/browser/fonts";
 import { canvasMeasure } from "@/lib/design/browser/measure";
-import type { SampleImage } from "@/lib/design/contrast";
-import { coverCrop, EXPORT_PIXEL_RATIO, focusPlace, nodeSpecs, prepareScene, type NodeSpec, type PreparedScene, type SceneImages } from "@/lib/design/render";
-import { RATIOS, type Scene } from "@/lib/design/scene";
+import { konvaNode } from "@/lib/design/konva-node";
+import { photoSampler, withLoadedPhotos } from "@/lib/design/photo-sample";
+import { EXPORT_PIXEL_RATIO, nodeSpecs, prepareScene, type PreparedScene, type SceneImages } from "@/lib/design/render";
+import type { Scene } from "@/lib/design/scene";
 
 /** Loads an image the canvas may export: storage links allow any origin. */
 export function loadImage(url: string): Promise<HTMLImageElement> {
@@ -19,10 +20,6 @@ export function loadImage(url: string): Promise<HTMLImageElement> {
   });
 }
 
-function size(image: HTMLImageElement | ImageBitmap) {
-  return "naturalWidth" in image ? { width: image.naturalWidth, height: image.naturalHeight } : { width: image.width, height: image.height };
-}
-
 /**
  * Loads the fonts a scene draws, then fits its text and adds scrims where
  * contrast needs them, judging each text against the part of the photo that is
@@ -30,60 +27,10 @@ function size(image: HTMLImageElement | ImageBitmap) {
  */
 export async function prepareInBrowser(scene: Scene, images: SceneImages): Promise<PreparedScene> {
   await loadSceneFonts(scene);
-  // A photo that did not load draws nothing; contrast is judged against what shows instead.
-  const drawn: Scene = {
-    ...scene,
-    layers: scene.layers.map((layer) =>
-      layer.type === "image" && layer.assetId && !images.photos[layer.assetId] ? { ...layer, assetId: null } : layer,
-    ),
-  };
-  const sample: SampleImage = (layer, area) => {
-    const image = layer.assetId ? images.photos[layer.assetId] : undefined;
-    if (!image) return null;
-    const natural = size(image);
-    if (layer.style.fit !== "cover") return averageColor(image);
-    // Where the layer's box sits in the photo, then where the text's box sits in that.
-    const crop = coverCrop(natural, { width: layer.width, height: layer.height * aspect(scene) }, layer.style.focus, focusPlace(layer));
-    const left = Math.max(area.x, layer.x);
-    const top = Math.max(area.y, layer.y);
-    const right = Math.min(area.x + area.width, layer.x + layer.width);
-    const bottom = Math.min(area.y + area.height, layer.y + layer.height);
-    if (right <= left || bottom <= top) return averageColor(image);
-    const fx = (value: number) => (crop.x + ((value - layer.x) / layer.width) * crop.width) / natural.width;
-    const fy = (value: number) => (crop.y + ((value - layer.y) / layer.height) * crop.height) / natural.height;
-    return averageColor(image, { x: fx(left), y: fy(top), width: fx(right) - fx(left), height: fy(bottom) - fy(top) });
-  };
-  return prepareScene(drawn, canvasMeasure(), sample);
+  return prepareScene(withLoadedPhotos(scene, images.photos), canvasMeasure(), photoSampler(scene, images.photos, averageColor));
 }
 
-/** Height over width of the scene's canvas, so a box's fractions can be compared as lengths. */
-function aspect(scene: Scene) {
-  const { width, height } = RATIOS[scene.ratio];
-  return height / width;
-}
-
-/** A Konva node for a spec; the editor's view draws the same specs through react-konva (see `SpecNode`). */
-export function konvaNode(spec: NodeSpec): Konva.Shape {
-  switch (spec.kind) {
-    case "rect":
-      return new Konva.Rect({ id: spec.id, ...spec.attrs });
-    case "ellipse":
-      return new Konva.Ellipse({ id: spec.id, ...spec.attrs });
-    case "star":
-      return new Konva.Star({ id: spec.id, ...spec.attrs });
-    case "ring":
-      return new Konva.Ring({ id: spec.id, ...spec.attrs });
-    case "blob":
-      return new Konva.Line({ id: spec.id, ...spec.attrs });
-    case "pattern":
-    case "clipped":
-      return new Konva.Shape({ id: spec.id, ...spec.attrs });
-    case "image":
-      return new Konva.Image({ id: spec.id, ...spec.attrs });
-    case "text":
-      return new Konva.Text({ id: spec.id, ...spec.attrs });
-  }
-}
+export { konvaNode };
 
 export interface ExportOptions {
   /** JPEG suits every channel (Instagram takes nothing else) and keeps files small. */

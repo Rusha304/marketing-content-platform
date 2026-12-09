@@ -2558,3 +2558,31 @@ Older stored designs still draw as composed.
 - **Keys from the arrangement.** `compositionKey`/`lookKey` no longer carry the
   preset's name; each layout has its own arrangement at every size.
 
+## Posts drawn on the server (Dec 9)
+
+A post's review images were drawn only by an open campaign page; with the
+page closed the post waited 20 minutes and was reviewed from its words alone.
+
+- **The job runner draws each post** (draw_post, lib/jobs/handlers/draw.ts)
+  as soon as it is designed and its words are checked: the same scene the
+  page draws (composeScene, prepareScene, nodeSpecs and the same Konva nodes,
+  lib/design/konva-node.ts), rendered in Node by Konva on @napi-rs/canvas (a
+  prebuilt Skia, no system libraries). It claims the post as claim_preview
+  does, uploads to the page's path in the private previews bucket and moves
+  the post on as submit_previews does, so the review starts at once.
+- **Same fonts as the browser.** The server reads the stylesheets
+  components/design/brand-fonts.ts imports (a test keeps the lists equal)
+  and registers each unicode-range slice under a name of its own (the canvas
+  picks one face per family, not one per character); a family is drawn as
+  the slices the scene's words need. Measuring and drawing use the same
+  lists, so text fits as it is drawn. Scrims sample the photo with the same
+  crop maths (lib/design/photo-sample.ts).
+- **The page stays the fallback.** Words no font file draws (an emoji), an
+  image that does not decode, or any other failure lets the claim go at once
+  and the post waits as before: an open page draws it, or it is reviewed
+  from its layout after 20 minutes. draw_post never fails a post.
+  REVIEW_PREVIEWS is "server" by default; "browser" turns the server's
+  drawing off; "skip" is unchanged. Downloads are still drawn in the browser.
+- **Vercel**: @napi-rs/canvas is a server external package, and the tick
+  route's bundle includes the fontsource stylesheets and their 400/700 (and
+  variable) woff2 files (next.config.ts).

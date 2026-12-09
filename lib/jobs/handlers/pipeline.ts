@@ -34,10 +34,10 @@ import type { JobContext } from "@/lib/jobs/runner";
 /**
  * The AI pipeline's jobs, per post:
  *
- *   design_post → (the open page draws previews) → review_post → polish_post → …
+ *   design_post → draw_post (or the open page) draws previews → review_post → polish_post → …
  *
- * A post is designed by the art director, drawn by the campaign page at review
- * size, and reviewed (copy and graphic together). A post that does not pass is
+ * A post is designed by the art director, drawn at review size by the server
+ * (draw.ts; an open campaign page draws one the server could not), and reviewed (copy and graphic together). A post that does not pass is
  * polished (its words by the writer, its design by the art director) and
  * reviewed again, at most limits.review.maxRounds times; then it is shown with
  * what is left for a person. The campaign's stage follows its posts.
@@ -123,7 +123,13 @@ export const settled = (state: string) => state === "passed" || state === "atten
 /** Whether the post may still change: not yet submitted for review, or sent back. */
 const editable = (row: PostRow) => row.status === "draft" || row.status === "changes_requested";
 
-const previewsSkipped = () => env().REVIEW_PREVIEWS === "skip";
+/** How review images are drawn: by the server (the page as a fallback), by the open page alone, or not at all. */
+let previewModeForTests: "server" | "browser" | "skip" | null = null;
+export function setPreviewModeForTests(mode: "server" | "browser" | "skip" | null) {
+  previewModeForTests = mode;
+}
+const previewMode = () => previewModeForTests ?? env().REVIEW_PREVIEWS;
+const previewsSkipped = () => previewMode() === "skip";
 
 /**
  * Whether no model is set up for a task at all (a deployment without that
@@ -309,7 +315,7 @@ async function showAsIs(db: ServiceClient, campaign: CampaignRow, row: PostRow, 
 }
 
 /** The brand look, and whether a logo is ready to draw. */
-async function lookFor(db: ServiceClient, workspaceId: string): Promise<{ look: EffectiveLook; hasLogo: boolean }> {
+export async function lookFor(db: ServiceClient, workspaceId: string): Promise<{ look: EffectiveLook; hasLogo: boolean }> {
   const [look, kit] = await Promise.all([
     effectiveLook(db, workspaceId),
     db.from("brand_kits").select("logo_source_id").eq("workspace_id", workspaceId).maybeSingle(),
@@ -622,14 +628,17 @@ async function claimLayout(
   return fitLayout(layout, material);
 }
 
-/** The post goes to review: drawn by the open page first, unless previews are skipped. */
+/**
+ * The post goes to review: drawn first, by the server (draw_post) with the
+ * open page as its fallback, unless previews are skipped.
+ */
 async function toReview(db: ServiceClient, row: PostRow, from: ReviewState) {
   const fields: PostUpdate = { preview_token: null, preview_claimed_until: null };
   if (previewsSkipped()) {
     if (await transition(db, row, from, { ...fields, review_state: "reviewing" })) await queueReview(db, row);
     return;
   }
-  await transition(db, row, from, { ...fields, review_state: "awaiting_preview" });
+  if ((await transition(db, row, from, { ...fields, review_state: "awaiting_preview" })) && previewMode() === "server") await queueDraw(db, row);
 }
 
 /** How long a post waits for an open page to draw it before it is reviewed from its words and design alone. */
@@ -662,6 +671,8 @@ export async function reviewUndrawnPosts(db: ServiceClient, olderThanMs = UNDRAW
   return moved;
 }
 
+const queueDraw = (db: ServiceClient, row: PostRow) =>
+  enqueue(db, row.workspace_id, "draw_post", { post_id: row.id, campaign_id: row.campaign_id }, `draw_post:${row.id}`);
 const queueReview = (db: ServiceClient, row: PostRow) =>
   enqueue(db, row.workspace_id, "review_post", { post_id: row.id, campaign_id: row.campaign_id }, `review_post:${row.id}`);
 const queuePolish = (db: ServiceClient, row: PostRow) =>
@@ -672,7 +683,7 @@ const queuePolish = (db: ServiceClient, row: PostRow) =>
  * discount or price in the post's own words, picked as the graphic picks it
  * (lib/design/queries.ts).
  */
-async function offerBadge(db: ServiceClient, post: PostDraft): Promise<string | null> {
+export async function offerBadge(db: ServiceClient, post: PostDraft): Promise<string | null> {
   const claims = post.claims.flatMap((claim) => (claim.factId ? [{ text: claim.text, factId: claim.factId }] : []));
   if (claims.length === 0) return null;
   const { data } = await db.from("facts").select("id, attribute, status").in("id", claims.map((claim) => claim.factId));
@@ -898,6 +909,11 @@ export async function designPostJob({ db, job, deadline }: JobContext) {
   // Run again after it sent the post to review: the review is queued again.
   if (row.review_state === "reviewing" && previewsSkipped()) {
     await queueReview(db, row);
+    return;
+  }
+  // ...or to be drawn.
+  if (row.review_state === "awaiting_preview" && previewMode() === "server") {
+    await queueDraw(db, row);
     return;
   }
   if (row.review_state !== "designing") return;

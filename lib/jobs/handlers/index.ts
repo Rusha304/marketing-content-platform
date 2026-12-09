@@ -11,6 +11,7 @@ import { computeRecommendations } from "@/lib/jobs/handlers/recommendations";
 import { ingestStyle } from "@/lib/jobs/handlers/style";
 import { checkCopyJob, checkPost, generateCampaign, rewritePostJob, transcreateCampaignJob, verifyClaimsJob } from "@/lib/jobs/handlers/campaign";
 import { analyzeBrandJob, generateBackgroundsJob, suggestCampaignJob } from "@/lib/jobs/handlers/brand";
+import { drawPostJob } from "@/lib/jobs/handlers/draw";
 import { adjustCampaignLookJob, designPostJob, polishPostJob, reviewPostJob } from "@/lib/jobs/handlers/pipeline";
 import type { JobContext } from "@/lib/jobs/runner";
 
@@ -44,4 +45,5 @@ export const handlers: Record<JobType, JobHandler> = {
   generate_backgrounds: generateBackgroundsJob,
   suggest_campaign: suggestCampaignJob,
   adjust_campaign_look: adjustCampaignLookJob,
+  draw_post: drawPostJob,
 };
