@@ -138,11 +138,17 @@ describe("a post the image model makes whole", () => {
       expect(file.error).toBeNull();
     }
 
-    // Made, read and cleaned once per size, each call logged.
+    // A brief, three options in one request, judged once; the winner made at the two other sizes; read and
+    // cleaned once per size. Each call logged.
     const calls = await callsSince(since);
-    for (const task of ["generate_post", "read_post_layout", "clean_post"]) {
-      expect(calls.filter((call) => call.task === task && call.status === "ok"), task).toHaveLength(3);
-    }
+    const ok = (task: string) => calls.filter((call) => call.task === task && call.status === "ok").length;
+    expect({ brief: ok("post_brief"), generate: ok("generate_post"), judge: ok("judge_post"), read: ok("read_post_layout"), clean: ok("clean_post") }).toEqual({
+      brief: 1,
+      generate: 3,
+      judge: 1,
+      read: 3,
+      clean: 3,
+    });
 
     const leadRow = await db.from("post_variants").select("review_state, review").eq("id", lead).single();
     expect(leadRow.data?.review_state).toBe("reviewing");
@@ -159,6 +165,28 @@ describe("a post the image model makes whole", () => {
     const words = Object.fromEntries(scene.layers.flatMap((layer) => (layer.type === "text" ? [[layer.id, layer.text]] : [])));
     expect(words).toMatchObject({ headline: WORDS.ko.headline, subhead: WORDS.ko.subline, cta: WORDS.ko.cta, badge: WORDS.ko.badge });
     expect(scene.layers.find((layer) => layer.type === "logo")).toBeDefined();
+  });
+
+  it("is not made with AI_FINISHED_POSTS off: today's design, and no model asked for it", async () => {
+    // As with AI_FINISHED_POSTS unset or 0, whatever this machine's .env.local says.
+    setAiPostForTests(false);
+    try {
+      const since = new Date().toISOString();
+      const { campaign, lead, followers } = await campaignWith();
+      await run("design_post", { post_id: lead, campaign_id: campaign });
+      const doc = await docOf(lead);
+      expect(doc.art).toBeDefined();
+      expect(doc.layout).toBeDefined();
+      expect(doc.aiPost).toBeUndefined();
+      const calls = await callsSince(since);
+      expect(calls.filter((call) => ["post_brief", "generate_post", "judge_post", "read_post_layout", "clean_post"].includes(call.task))).toEqual([]);
+      const leadRow = await db.from("post_variants").select("review_state, review").eq("id", lead).single();
+      expect(leadRow.data?.review_state).toBe("reviewing");
+      expect((leadRow.data?.review as { design?: string }).design).not.toBe(AI_POST_DESCRIPTION);
+      for (const follower of followers) expect((await docOf(follower.id)).aiPost, follower.id).toBeUndefined();
+    } finally {
+      setAiPostForTests(true);
+    }
   });
 
   it("keeps the art director's design when the words would not fit the image's places, or there is no time", async () => {

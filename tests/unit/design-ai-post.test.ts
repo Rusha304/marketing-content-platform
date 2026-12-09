@@ -297,3 +297,31 @@ describe("the quality gate", () => {
     expect(fitProblem(onLogo, "1:1", content, true)).toContain("logo overlap");
   });
 });
+
+describe("the real product", () => {
+  const PHOTO_ID = "8f0c1d2e-3b4a-4c5d-9e6f-7a8b9c0d1e2f";
+  const content = { headline: "Fresh pasta", subhead: "Every weekend", body: "", cta: "Book", badge: "$12", photo: PHOTO_ID };
+
+  it("is placed where the image showed it, and an image without one is refused when the plate was cleaned of it", () => {
+    const read = frameFromReading(mockPostReading("4:5", NEEDS), { width: 1000, height: 1250 }, "4:5", PLATE, { ...NEEDS, product: true });
+    if (!("frame" in read)) throw new Error(read.reason);
+    expect(read.frame.product).toEqual({ x: 0.5, y: 0.6, width: 0.42, height: 0.34 });
+    const without = { elements: mockPostReading("4:5", NEEDS).elements.filter((item) => item.role !== "product") };
+    expect(frameFromReading(without, { width: 1000, height: 1250 }, "4:5", PLATE, { ...NEEDS, product: true })).toEqual({ reason: "no product was found at 4:5" });
+    // Kept in the plate (no product photo was given): no place is stored for it.
+    const kept = frameFromReading(mockPostReading("4:5", NEEDS), { width: 1000, height: 1250 }, "4:5", PLATE, NEEDS);
+    expect("frame" in kept && kept.frame.product).toBeFalsy();
+  });
+
+  it("is drawn whole from its cutout, else from the photo, over the plate and under the words", () => {
+    const frame = { ...squareFrame(), product: { x: 0.5, y: 0.55, width: 0.4, height: 0.35 } };
+    const look = { colors: DEFAULT_COLORS, fonts: DEFAULT_FONTS, hasLogo: true };
+    const cut = buildAiPost(frame, "1:1", look, { ...content, photoCutout: true }).layers.filter(Boolean);
+    expect(cut[1]).toMatchObject({ id: "photo", type: "image", slot: "photo", ...frame.product, assetId: `${PHOTO_ID}:cutout`, style: { fit: "contain" } });
+    expect(cut.findIndex((layer) => layer!.id === "headline")).toBeGreaterThan(1);
+    const photo = buildAiPost(frame, "1:1", look, content).layers.filter(Boolean);
+    expect(photo[1]).toMatchObject({ id: "photo", assetId: PHOTO_ID, style: { fit: "contain" } });
+    // A plate that keeps its product draws no other.
+    expect(buildAiPost(squareFrame(), "1:1", look, content).layers.some((layer) => layer?.id === "photo")).toBe(false);
+  });
+});
