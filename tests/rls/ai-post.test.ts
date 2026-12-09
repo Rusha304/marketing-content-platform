@@ -6,6 +6,7 @@ import { readDesign, type DesignDoc } from "@/lib/design/document";
 import type { DesignInputs } from "@/lib/design/inputs";
 import { handlers } from "@/lib/jobs/handlers";
 import { setAiPostForTests } from "@/lib/jobs/handlers/ai-post";
+import { postDrawing } from "@/lib/jobs/handlers/draw";
 import { AI_POST_DESCRIPTION } from "@/lib/jobs/handlers/pipeline";
 import type { Job } from "@/lib/jobs/runner";
 import { createUser, createWorkspace, deleteCreatedUsers, serviceClient, type TestUser } from "./clients";
@@ -153,6 +154,16 @@ describe("a post the image model makes whole", () => {
     const leadRow = await db.from("post_variants").select("review_state, review").eq("id", lead).single();
     expect(leadRow.data?.review_state).toBe("reviewing");
     expect((leadRow.data?.review as { design?: string }).design).toBe(AI_POST_DESCRIPTION);
+
+    // The server draws it for review as the page does: each size on its own plate.
+    const full = await db.from("post_variants").select("*").eq("id", lead).single();
+    const drawing = await postDrawing(db, full.data!);
+    expect(drawing.frames.map((frame) => frame.ratio).sort()).toEqual(["1.91:1", "1:1", "4:5"]);
+    for (const frame of drawing.frames) {
+      const plate = frames[frame.ratio]!.plate;
+      expect(frame.scene.layers[0], frame.ratio).toMatchObject({ type: "image", assetId: plate });
+      expect(drawing.images.photos[plate], frame.ratio).toBeDefined();
+    }
 
     // Every follower took the same plates and places, and draws its own words on them.
     for (const follower of followers) {
