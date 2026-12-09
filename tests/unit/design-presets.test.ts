@@ -131,7 +131,8 @@ describe("ad layouts (presets)", () => {
       .filter((item) => item.kind === "single")
       .filter((c) => {
         const { layout, content } = draw(c);
-        return composedFallbacks(layout, c.kind, c.ratio, LOOK, content).some((reason) => reason.includes("plain poster"));
+        // As the pipeline judges a layout crammed (lib/jobs/handlers/pipeline.ts): a plain poster, or the smallest words.
+        return composedFallbacks(layout, c.kind, c.ratio, LOOK, content).some((reason) => reason.includes("plain poster") || reason.includes("words level 2"));
       })
       .map((c) => `${c.preset} ${c.ratio} ${c.lang} ${c.photo}${c.offer ? " offer" : ""}`);
     expect(plain).toEqual([]);
@@ -147,6 +148,9 @@ describe("ad layouts (presets)", () => {
     expect(presetFits("cutout", { picture: true, cutout: false, offer: true })).toBe(false);
     expect(presetFits("poster", { picture: false, cutout: false, offer: false })).toBe(false);
     expect(presetFits("statement", { picture: false, cutout: false, offer: false })).toBe(true);
+    // Words over a full-bleed product shot would cover the product: a product photo goes to another layout.
+    expect(presetFits("hero", { picture: true, cutout: false, offer: false, product: true })).toBe(false);
+    expect(nearestPreset(presetComposition("hero"), { picture: true, cutout: false, offer: false, product: true })).toBe("caption");
     expect(nearestPreset(presetComposition("hero"), { picture: false, cutout: false, offer: false })).toBe("statement");
     expect(nearestPreset({ photo: { placement: "inset", shape: "rounded", scale: 0.7, tilt: 0 }, badge: "burst" }, { picture: true, cutout: false, offer: true })).toBe("split");
   });

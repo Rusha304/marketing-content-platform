@@ -457,7 +457,7 @@ export function sanitizeLayout(
  * photo in a rounded card on a plain page and badges stuck on photos read as
  * templates); the composition's side and seed carry over for variety.
  */
-export function asPreset(free: Composition, named: Preset | null, needs: { picture: boolean; cutout: boolean; offer: boolean }, length: number): Composition {
+export function asPreset(free: Composition, named: Preset | null, needs: { picture: boolean; cutout: boolean; offer: boolean; product?: boolean }, length: number): Composition {
   const preset = named && presetFits(named, needs) ? named : nearestPreset(free, needs);
   // Read back as presetComposition writes it: the photo on the right, or (with the photo across the page or none) the words centred.
   const mirror = free.photo.placement === "right" || (free.photo.placement !== "left" && free.text.align === "center");
@@ -485,8 +485,9 @@ export function sanitizeDesign(answer: ArtAnswer, brief: DesignBrief): DesignCho
     hasOffer: brief.hasOffer,
     headlineLength: headlineLength(brief.post),
   });
-  const cutout = offered !== null && brief.context.assets.some((asset) => asset.id === offered && asset.cutout === true);
-  const layout = asPreset(free, answer.layout.preset ?? null, { picture: free.photo.placement !== "none", cutout, offer: brief.hasOffer }, headlineLength(brief.post));
+  const chosen = offered !== null ? brief.context.assets.find((asset) => asset.id === offered) : undefined;
+  const needs = { picture: free.photo.placement !== "none", cutout: chosen?.cutout === true, offer: brief.hasOffer, product: chosen?.role === "product" };
+  const layout = asPreset(free, answer.layout.preset ?? null, needs, headlineLength(brief.post));
   const shown = layout.photo.placement !== "none";
   // A photo the layout has no place for is not kept: the post would carry a picture it does not show.
   const photo = shown ? offered : null;
@@ -711,7 +712,7 @@ const asDrawn = (layout: LayoutAnswer, brief: DesignBrief): Composition => {
   const free = sanitizeLayout(layout, { photo: true, illustration: true, background: true, hasOffer: brief.hasOffer, headlineLength: headlineLength(brief.post) });
   const pictured = free.photo.placement !== "none";
   const photo = pictured && brief.context.assets.length ? pick(brief.context.assets, brief.index) : null;
-  return asPreset(free, layout.preset ?? null, { picture: pictured, cutout: photo?.cutout === true, offer: brief.hasOffer }, headlineLength(brief.post));
+  return asPreset(free, layout.preset ?? null, { picture: pictured, cutout: photo?.cutout === true, offer: brief.hasOffer, product: photo?.role === "product" }, headlineLength(brief.post));
 };
 
 /**

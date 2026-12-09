@@ -27,6 +27,8 @@ export interface PresetNeeds {
   cutout: boolean;
   /** The post has an offer to show. */
   offer: boolean;
+  /** The photo is a product shot (the vision model's role): words over it would cover the product. */
+  product?: boolean;
 }
 
 /** Whether a preset can be drawn as meant with what the post has. */
@@ -38,6 +40,9 @@ export function presetFits(preset: Preset, needs: PresetNeeds): boolean {
       return needs.offer;
     case "statement":
       return true;
+    case "hero":
+      // The words sit over a full-bleed photo: fine on a scene, never over a product.
+      return needs.picture && needs.product !== true;
     default:
       return needs.picture;
   }

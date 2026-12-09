@@ -11,9 +11,9 @@ import { RATIOS, type Layer, type Scene } from "@/lib/design/scene";
  * - the words never leave a large empty band in the space they were given
  *   (they move toward the middle; their size is the layout's own);
  * - a badge never lies across the split between two fields of the page (a
- *   duo, diagonal or band page), and never on the button or the headline. It
- *   may still sit on a photo's or a panel's edge like a sticker: that is a
- *   choice of the layout, not a collision;
+ *   duo, diagonal or band page), never on the button or the headline, and
+ *   never on a photo (on a full-page photo, never on its subject): it may sit
+ *   on a panel's edge, and the ad layouts set it in the words (engine.ts);
  * - a badge has no dot in it (the tag's punched hole read as a stray bullet);
  * - the call to action always has a visible button frame.
  */

@@ -1665,8 +1665,8 @@ export function drawableLayout(layout: Composition, ratio: Ratio, content: Pick<
   const sideways = out.photo.placement === "left" || out.photo.placement === "right";
   if (sideways && m.orient === "tall") {
     out = { ...out, photo: { ...out.photo, placement: "top", scale: out.photo.shape === "cutout" ? 0.9 : 0.78 }, text: { ...out.text, anchor: out.text.align === "center" ? "bottom" : "bottom-left" } };
-  } else if (out.preset === "poster" && (m.orient === "square" || m.orient === "wide")) {
-    // The offer is the poster's hero: on a square or a banner there is no room for a strip of photo under it as well.
+  } else if (out.preset === "poster" && m.orient !== "tall") {
+    // The offer is the poster's hero: only a story has room for a strip of photo under it as well.
     out = { ...out, photo: { ...out.photo, placement: "none" } };
   } else if (out.preset === "caption" && (m.orient === "wide" || (m.orient === "square" && !isEmpty(content.badge ?? null)))) {
     // A banner (or a square with an offer label too) has no height for a photo over a caption: the photo takes the left edge instead.

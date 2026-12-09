@@ -129,7 +129,7 @@ export function proTiles(params: Record<string, string | string[] | undefined>):
     if (presets && !presets.has(preset)) return;
     PRO_SAMPLES.forEach((sample, index) => {
       if (samples && !samples.has(String(index))) return;
-      const needs = { picture: sample.photo !== null, cutout: sample.cutout, offer: sample.badge !== null };
+      const needs = { picture: sample.photo !== null, cutout: sample.cutout, offer: sample.badge !== null, product: sample.photo !== PRO_PHOTOS.lifestyle && sample.photo !== null };
       if (!presetFits(preset, needs)) return;
       const layout = presetComposition(preset, { mirror: index % 2 === 1, seed: index * 37, offer: needs.offer, picture: needs.picture, headlineLength: Array.from(sample.headline).length });
       const art = {

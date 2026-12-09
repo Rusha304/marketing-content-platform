@@ -2505,8 +2505,9 @@ Older stored designs still draw as composed.
   whose `assets.cutout_path` is set, contained and unframed; without one
   the photo runs edge to edge instead. The column is read defensively
   (`select("*")`) until its migration lands.
-- **Sizes**: on a story a side photo stacks on top; on a square or banner
-  the poster drops its photo strip and a caption with an offer turns its
+- **Hero never over a product**: a photo the vision model tagged "product" goes to another layout (the words would cover it).
+- **Sizes**: on a story a side photo stacks on top; off a story
+  the poster drops its photo strip; on a square or banner a caption with an offer turns its
   photo to the side, so the words never collapse to a plain poster.
 - Generated pages are not used by the ad layouts yet (a cutout on an AI
   scene would need its own asset slot); the page is the brand's colour.
