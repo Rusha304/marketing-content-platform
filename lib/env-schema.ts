@@ -52,6 +52,8 @@ export const envSchema = z.object({
   /** Azure OpenAI in Microsoft Foundry, for images ("azure:<deployment>" in AI_CHAIN_IMAGE): the resource's endpoint and key. */
   AZURE_OPENAI_ENDPOINT: optionalString,
   AZURE_OPENAI_API_KEY: optionalString,
+  /** A FLUX deployment's endpoint, copied from Foundry's "View code" (…/providers/blackforestlabs/…). */
+  AZURE_FLUX_ENDPOINT: optionalString,
   AI_CHAIN_DRAFT: optionalString,
   AI_CHAIN_EXTRACT: optionalString,
   AI_CHAIN_CROSSCHECK: optionalString,

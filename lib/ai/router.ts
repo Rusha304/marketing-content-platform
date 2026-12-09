@@ -496,7 +496,7 @@ export async function runImageTask(request: ImageRequest, deps: ImageDeps): Prom
     const left = deadline - Date.now();
     if (left < MIN_CALL_MS) break;
     if (link.provider === "azure") {
-      const { AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_API_KEY } = env();
+      const { AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_API_KEY, AZURE_FLUX_ENDPOINT } = env();
       if (!AZURE_OPENAI_ENDPOINT || !AZURE_OPENAI_API_KEY) continue;
       const started = Date.now();
       try {
@@ -508,6 +508,7 @@ export async function runImageTask(request: ImageRequest, deps: ImageDeps): Prom
           count: request.count,
           aspectRatio: request.aspectRatio,
           signal: AbortSignal.timeout(Math.min(IMAGE_TIMEOUT_MS, left)),
+          ...(AZURE_FLUX_ENDPOINT ? { fluxEndpoint: AZURE_FLUX_ENDPOINT } : {}),
           ...(deps.fetch ? { fetch: deps.fetch } : {}),
         });
         await log(link, "ok", { latencyMs: Date.now() - started, costUsd: images.length * azureImageCost(link.model) });

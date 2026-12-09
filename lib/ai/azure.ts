@@ -38,8 +38,30 @@ export function azureSize(aspectRatio: string | undefined): "1024x1024" | "1024x
 
 const base = (endpoint: string) => endpoint.replace(/\/+$/, "").replace(/\/openai.*$/, "");
 
-/** FLUX deployments (Black Forest Labs, sold by Azure) make one image per request and take only the prompt, size and format. */
+/** FLUX deployments (Black Forest Labs, sold by Azure) have their own endpoint and make one image per request. */
 export const isFlux = (deployment: string) => /flux/i.test(deployment);
+
+/** FLUX takes pixel sizes (multiples of 16, about a megapixel): the one closest to the wanted shape. */
+export function fluxSize(aspectRatio: string | undefined): { width: number; height: number } {
+  const [w, h] = (aspectRatio ?? "1:1").split(":").map(Number);
+  const ratio = w && h ? w / h : 1;
+  if (ratio >= 1.6) return { width: 1344, height: 704 };
+  if (ratio > 1.15) return { width: 1216, height: 832 };
+  if (ratio <= 0.6) return { width: 768, height: 1344 };
+  if (ratio < 0.87) return { width: 1024, height: 1280 };
+  return { width: 1024, height: 1024 };
+}
+
+/**
+ * Where a FLUX deployment answers: AZURE_FLUX_ENDPOINT as Foundry's sample code
+ * shows it (".../providers/blackforestlabs/...?api-version=..."), else the
+ * same path built from the resource's endpoint.
+ */
+export function fluxUrl(endpoint: string, deployment: string, fluxEndpoint?: string): string {
+  if (fluxEndpoint) return fluxEndpoint;
+  const host = new URL(endpoint).host.replace(".openai.azure.com", ".services.ai.azure.com").replace(".cognitiveservices.azure.com", ".services.ai.azure.com");
+  return `https://${host}/providers/blackforestlabs/v1/${deployment.toLowerCase().replace(/\./g, "-")}?api-version=preview`;
+}
 
 /** Makes `count` images (up to 4): in one request for gpt-image, one request each for FLUX. */
 export async function azureImages(input: {
@@ -51,22 +73,27 @@ export async function azureImages(input: {
   aspectRatio?: string;
   signal?: AbortSignal;
   fetch?: typeof fetch;
+  /** FLUX's endpoint, from AZURE_FLUX_ENDPOINT. */
+  fluxEndpoint?: string;
 }): Promise<Uint8Array[]> {
   const run = input.fetch ?? globalThis.fetch;
   const url = `${base(input.endpoint)}/openai/deployments/${encodeURIComponent(input.deployment)}/images/generations?api-version=${AZURE_API_VERSION}`;
   const count = Math.min(Math.max(1, input.count), 4);
   const flux = isFlux(input.deployment);
   const ask = async (n: number) => {
-    const response = await run(url, {
-      method: "POST",
-      headers: { "api-key": input.apiKey, "content-type": "application/json" },
-      body: JSON.stringify(
-        flux
-          ? { prompt: input.prompt.slice(0, 5000), n: 1, size: azureSize(input.aspectRatio), output_format: "png" }
-          : { prompt: input.prompt.slice(0, 32000), n, size: azureSize(input.aspectRatio), quality: "medium", output_format: "png" },
-      ),
-      signal: input.signal,
-    });
+    const response = flux
+      ? await run(fluxUrl(input.endpoint, input.deployment, input.fluxEndpoint), {
+          method: "POST",
+          headers: { authorization: `Bearer ${input.apiKey}`, "content-type": "application/json" },
+          body: JSON.stringify({ prompt: input.prompt.slice(0, 5000), model: input.deployment, ...fluxSize(input.aspectRatio), n: 1 }),
+          signal: input.signal,
+        })
+      : await run(url, {
+          method: "POST",
+          headers: { "api-key": input.apiKey, "content-type": "application/json" },
+          body: JSON.stringify({ prompt: input.prompt.slice(0, 32000), n, size: azureSize(input.aspectRatio), quality: "medium", output_format: "png" }),
+          signal: input.signal,
+        });
     const body = (await response.json().catch(() => null)) as { data?: { b64_json?: unknown }[]; error?: { message?: unknown } } | null;
     if (!response.ok) {
       throw new AzureImageError(`Azure answered ${response.status}: ${String(body?.error?.message ?? "").slice(0, 300)}`, response.status);

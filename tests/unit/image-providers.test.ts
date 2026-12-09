@@ -74,16 +74,24 @@ describe("Azure images", () => {
 });
 
 describe("Azure FLUX deployments", () => {
-  it("ask FLUX for one image per request with only the prompt, size and format", async () => {
+  it("asks FLUX at its own endpoint, as Foundry's sample code does: Bearer key, model, width and height, one image a request", async () => {
     const { azureImages } = await import("@/lib/ai/azure");
-    const bodies: Record<string, unknown>[] = [];
-    const run = (async (_url: string, init: RequestInit) => {
-      bodies.push(JSON.parse(String(init.body)));
+    const calls: { url: string; body: Record<string, unknown>; auth: string | null }[] = [];
+    const run = (async (url: string, init: RequestInit) => {
+      calls.push({ url, body: JSON.parse(String(init.body)), auth: new Headers(init.headers).get("authorization") });
       return new Response(JSON.stringify({ data: [{ b64_json: Buffer.from(PNG).toString("base64") }] }), { headers: { "content-type": "application/json" } });
     }) as unknown as typeof fetch;
-    const images = await azureImages({ endpoint: "https://r.services.ai.azure.com", apiKey: "k", deployment: "FLUX.1-Kontext-pro", prompt: "a cosy bedroom", count: 2, aspectRatio: "1:1", fetch: run });
+    const flux = "https://res.services.ai.azure.com/providers/blackforestlabs/v1/flux-2-pro?api-version=preview";
+    const images = await azureImages({ endpoint: "https://res.openai.azure.com/openai/v1", apiKey: "k", deployment: "FLUX.2-pro", prompt: "a cosy bedroom", count: 2, aspectRatio: "4:5", fluxEndpoint: flux, fetch: run });
     expect(images).toHaveLength(2);
-    expect(bodies).toHaveLength(2);
-    expect(bodies[0]).toEqual({ prompt: "a cosy bedroom", n: 1, size: "1024x1024", output_format: "png" });
+    expect(calls).toHaveLength(2);
+    expect(calls[0]!.url).toBe(flux);
+    expect(calls[0]!.auth).toBe("Bearer k");
+    expect(calls[0]!.body).toEqual({ prompt: "a cosy bedroom", model: "FLUX.2-pro", width: 1024, height: 1280, n: 1 });
+  });
+
+  it("builds the FLUX endpoint from the resource when none is given", async () => {
+    const { fluxUrl } = await import("@/lib/ai/azure");
+    expect(fluxUrl("https://res.openai.azure.com/openai/v1", "FLUX.2-pro")).toBe("https://res.services.ai.azure.com/providers/blackforestlabs/v1/flux-2-pro?api-version=preview");
   });
 });
