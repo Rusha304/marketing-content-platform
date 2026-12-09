@@ -6,11 +6,12 @@ import type { Channel } from "@/lib/campaigns/model";
 import { createClient } from "@/lib/db/server";
 import type { Json } from "@/lib/db/types";
 import { pickBadge } from "@/lib/design/badge";
-import { cutoutOf } from "@/lib/design/cutout-key";
+import { cutoutsIn } from "@/lib/design/cutout-key";
 import { readDesign, type DesignDoc } from "@/lib/design/document";
 import { asSlides, fallbackTemplate, imageTextOf } from "@/lib/design/post-copy";
 import type { PostCopy } from "@/lib/design/inputs";
 import { designImageLinks } from "@/lib/design/photo-links";
+import { readPhotoTags, type PhotoTags } from "@/lib/design/photo-tags";
 
 /** What a graphic needs from its post, besides the stored design. */
 export interface DesignPost {
@@ -143,11 +144,6 @@ export async function imageLinks(workspace: string, ids: (string | null | undefi
   return designImageLinks(await createClient(), workspace, ids);
 }
 
-/** The photos among these links that have a cutout, by asset id. */
-function cutoutsIn(links: Record<string, string>): Record<string, true> {
-  return Object.fromEntries(Object.keys(links).flatMap((key) => (cutoutOf(key) ? [[cutoutOf(key)!, true] as const] : [])));
-}
-
 /**
  * The colours, fonts and logo designs are drawn with: what an owner saved in
  * the brand kit; until then what the AI read off the brand, else the palette
@@ -161,23 +157,12 @@ export async function designLook(workspace: string): Promise<DesignLook> {
 }
 
 /** Where each image's subject is, as the AI read it, and the plain backdrop a studio shot was taken on, by asset id. */
-async function focalPoints(
-  workspace: string,
-  ids: (string | null | undefined)[],
-): Promise<{ focus: Record<string, { x: number; y: number }>; backdrops: Record<string, string> }> {
+async function focalPoints(workspace: string, ids: (string | null | undefined)[]): Promise<PhotoTags> {
   const wanted = [...new Set(ids.filter((id): id is string => typeof id === "string"))];
   if (wanted.length === 0) return { focus: {}, backdrops: {} };
   const supabase = await createClient();
   const { data } = await supabase.from("assets").select("id, tags").eq("workspace_id", workspace).in("id", wanted);
-  const found: Record<string, { x: number; y: number }> = {};
-  const backdrops: Record<string, string> = {};
-  for (const row of data ?? []) {
-    const tags = row.tags as { focus?: { x?: unknown; y?: unknown }; backdrop?: unknown } | null;
-    const focus = tags?.focus;
-    if (focus && typeof focus.x === "number" && typeof focus.y === "number") found[row.id] = { x: focus.x, y: focus.y };
-    if (typeof tags?.backdrop === "string" && /^#[0-9a-f]{6}$/i.test(tags.backdrop)) backdrops[row.id] = tags.backdrop;
-  }
-  return { focus: found, backdrops };
+  return readPhotoTags(data ?? []);
 }
 
 const POST_COLUMNS =

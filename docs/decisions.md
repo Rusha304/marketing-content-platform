@@ -2577,6 +2577,14 @@ page closed the post waited 20 minutes and was reviewed from its words alone.
   the slices the scene's words need. Measuring and drawing use the same
   lists, so text fits as it is drawn. Scrims sample the photo with the same
   crop maths (lib/design/photo-sample.ts).
+- **Cutouts and backdrops as on the page.** The server links a post's
+  images with designImageLinks (each photo under its id, its cutout under
+  `cutoutKey(id)`), takes `photoCutouts` from those links and focus and
+  backdrops from the photos' tags (lib/design/photo-tags.ts, shared with
+  queries.ts), and loads what each frame's scene draws (drawnImageUrls), so
+  the cutout layout and products shown whole draw as in the browser. An
+  image that is there but cannot be linked, downloaded or decoded leaves the
+  post to the page.
 - **The page stays the fallback.** Words no font file draws (an emoji), an
   image that does not decode, or any other failure lets the claim go at once
   and the post waits as before: an open page draws it, or it is reviewed

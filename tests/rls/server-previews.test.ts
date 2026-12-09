@@ -1,6 +1,11 @@
+import sharp from "sharp";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import type { ArtDirection } from "@/lib/design/art-schema";
+import { cutoutKey } from "@/lib/design/cutout-key";
+import { DESIGN_VERSION, type DesignDoc } from "@/lib/design/document";
+import { PRESET_TEMPLATE, presetComposition } from "@/lib/design/layout/presets";
 import { handlers } from "@/lib/jobs/handlers";
-import { failServerDrawingForTests } from "@/lib/jobs/handlers/draw";
+import { drawFrames, failServerDrawingForTests, postDrawing } from "@/lib/jobs/handlers/draw";
 import { setPreviewModeForTests } from "@/lib/jobs/handlers/pipeline";
 import type { Job } from "@/lib/jobs/runner";
 import { createUser, createWorkspace, deleteCreatedUsers, serviceClient, type TestUser } from "./clients";
@@ -127,5 +132,98 @@ describe("a designed post", () => {
     expect((await owner.client.rpc("claim_preview", { post })).data).toHaveLength(1);
     await expect(runQueued(`draw_post:${post}`)).rejects.toThrow(/Waiting to draw/);
     expect((await postRow(post)).data?.review_state).toBe("awaiting_preview");
+  });
+});
+
+/** A red product on a plain green studio backdrop, and its cutout: the same product on nothing. */
+async function productShot(): Promise<{ photo: Buffer; cutout: Buffer }> {
+  const width = 240;
+  const height = 240;
+  const photo = new Uint8Array(width * height * 4);
+  const cutout = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const product = x >= 70 && x < 170 && y >= 40 && y < 200;
+      photo.set(product ? [210, 20, 30, 255] : [0, 200, 0, 255], (y * width + x) * 4);
+      cutout.set(product ? [210, 20, 30, 255] : [0, 0, 0, 0], (y * width + x) * 4);
+    }
+  }
+  const png = (data: Uint8Array) => sharp(data, { raw: { width, height, channels: 4 } }).png().toBuffer();
+  return { photo: await png(photo), cutout: await png(cutout) };
+}
+
+/** How much of a drawn frame is the product's red, and how much the photo's green backdrop. */
+async function shares(jpeg: Buffer): Promise<{ red: number; green: number }> {
+  const { data, info } = await sharp(jpeg).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  let red = 0;
+  let green = 0;
+  for (let i = 0; i < data.length; i += info.channels) {
+    const [r, g, b] = [data[i]!, data[i + 1]!, data[i + 2]!];
+    if (r > 170 && g < 70 && b < 80) red += 1;
+    if (g > 150 && r < 70 && b < 70) green += 1;
+  }
+  const total = data.length / info.channels;
+  return { red: red / total, green: green / total };
+}
+
+describe("a design with a product cutout", () => {
+  it("is drawn on the server from the cutout, as the page draws it", async () => {
+    const { photo, cutout } = await productShot();
+    const asset = crypto.randomUUID();
+    const photoPath = `${ws}/server-previews/${asset}.png`;
+    const cutoutPath = `${ws}/cutouts/${asset}.png`;
+    for (const [path, bytes] of [[photoPath, photo], [cutoutPath, cutout]] as const) {
+      const put = await db.storage.from("assets").upload(path, bytes, { contentType: "image/png", upsert: true });
+      expect(put.error).toBeNull();
+    }
+    const added = await db.from("assets").insert({ id: asset, workspace_id: ws, bucket: "assets", storage_path: photoPath, kind: "image", cutout_path: cutoutPath, tags: {} });
+    expect(added.error).toBeNull();
+
+    const { campaign, post } = await designingPost();
+    await db.from("post_variants").update({ asset_id: asset, review_state: "awaiting_preview" }).eq("id", post);
+    const art: ArtDirection = { mode: "brand", accent: "accent", fonts: "brand", decor: "minimal", seed: 3, mirror: false, photo: "natural", logo: "auto", background: null, extras: [] };
+    const doc: DesignDoc = {
+      version: DESIGN_VERSION,
+      template: PRESET_TEMPLATE.cutout,
+      text: {},
+      frames: {},
+      art,
+      layout: presetComposition("cutout", { picture: true, product: true, headlineLength: 21 }),
+    };
+    const saved = await db
+      .from("designs")
+      .upsert({ workspace_id: ws, post_variant_id: post, scene: doc as never, template_key: PRESET_TEMPLATE.cutout }, { onConflict: "post_variant_id" });
+    expect(saved.error).toBeNull();
+    const row = (await db.from("post_variants").select("*").eq("id", post).single()).data!;
+
+    // The page's inputs: the photo has a cutout, so the layout draws it under cutoutKey(photo), and that image is loaded.
+    const drawing = await postDrawing(db, row);
+    expect(drawing.frames.map((frame) => frame.ratio).sort()).toEqual(["1.91:1", "1:1", "4:5"]);
+    for (const frame of drawing.frames) {
+      expect(frame.scene.layers.some((layer) => layer.type === "image" && layer.assetId === cutoutKey(asset))).toBe(true);
+    }
+    expect(Object.keys(drawing.images.photos)).toContain(cutoutKey(asset));
+
+    // Drawn: the product shows, its green studio backdrop does not.
+    const frames = await drawFrames(db, row);
+    expect(frames).toHaveLength(3);
+    for (const frame of frames) {
+      const { red, green } = await shares(frame.bytes);
+      expect(red).toBeGreaterThan(0.01);
+      expect(green).toBeLessThan(0.001);
+    }
+
+    // The same post without a cutout is drawn from the photo, backdrop and all: the check above tells them apart.
+    await db.from("assets").update({ cutout_path: null }).eq("id", asset);
+    const plain = await postDrawing(db, row);
+    expect(Object.keys(plain.images.photos)).not.toContain(cutoutKey(asset));
+    const withBackdrop = await drawFrames(db, row);
+    expect(Math.max(...(await Promise.all(withBackdrop.map(async (frame) => (await shares(frame.bytes)).green))))).toBeGreaterThan(0.01);
+
+    // And the job hands it to review with its images, as for any post.
+    await db.from("assets").update({ cutout_path: cutoutPath }).eq("id", asset);
+    await run("draw_post", { post_id: post, campaign_id: campaign });
+    expect((await postRow(post)).data?.review_state).toBe("reviewing");
+    await db.storage.from("assets").remove([photoPath, cutoutPath]);
   });
 });

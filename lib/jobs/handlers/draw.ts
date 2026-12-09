@@ -4,10 +4,13 @@ import { CHANNEL_IMAGES } from "@/lib/channels/specs";
 import type { ServiceClient } from "@/lib/db/service";
 import type { Database, Json } from "@/lib/db/types";
 import { composeScene, frameKinds } from "@/lib/design/compose";
+import { cutoutsIn, drawnImageUrls } from "@/lib/design/cutout-key";
 import { readDesign, type DesignDoc } from "@/lib/design/document";
 import type { DesignInputs } from "@/lib/design/inputs";
+import { designImageLinks } from "@/lib/design/photo-links";
+import { readPhotoTags } from "@/lib/design/photo-tags";
 import { asSlides, fallbackTemplate, imageTextOf } from "@/lib/design/post-copy";
-import type { Ratio } from "@/lib/design/scene";
+import type { Ratio, Scene } from "@/lib/design/scene";
 import type { ServerImages } from "@/lib/design/server/render";
 import { CHECKLIST_FIELDS } from "@/lib/facts/placeholders";
 import { RetryLaterError } from "@/lib/jobs/errors";
@@ -92,9 +95,34 @@ async function logoBytes(db: ServiceClient, workspace: string): Promise<Uint8Arr
   return id ? assetBytes(db, workspace, id) : null;
 }
 
-/** The post's frames drawn as the page draws them: the stored design, the post's words, the brand look, photo and logo. */
+/** An image's bytes from its short-lived link. */
+async function linkedBytes(url: string): Promise<Uint8Array> {
+  const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+  if (!response.ok) throw new Error(`Could not download an image: ${response.status}`);
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+/**
+ * The post's frames drawn as the page draws them: the stored design, the
+ * post's words, the brand look, photo and logo. Its images are linked and
+ * chosen as the page links and chooses them (designImageLinks, then
+ * drawnImageUrls per frame), so a photo with a cutout is drawn from the
+ * cutout where its layout stands the product on its own colours, and the
+ * inputs carry the same photoCutouts and photoBackdrops.
+ */
 export async function drawFrames(db: ServiceClient, row: PostRow): Promise<{ slide: number; ratio: Ratio; bytes: Buffer }[]> {
-  const { decodeImage, renderOnServer } = await import("@/lib/design/server/render");
+  const { renderOnServer } = await import("@/lib/design/server/render");
+  const { frames, images } = await postDrawing(db, row);
+  const drawn = [];
+  for (const { scene, ...frame } of frames) {
+    drawn.push({ ...frame, bytes: await renderOnServer(scene, images, { pixelRatio: 1, quality: QUALITY }) });
+  }
+  return drawn;
+}
+
+/** What drawFrames draws: each frame's scene, and the images loaded for them. */
+export async function postDrawing(db: ServiceClient, row: PostRow): Promise<{ frames: { slide: number; ratio: Ratio; scene: Scene }[]; images: ServerImages }> {
+  const { decodeImage } = await import("@/lib/design/server/render");
   const design = await db.from("designs").select("scene").eq("post_variant_id", row.id).maybeSingle();
   if (design.error) throw new Error(`Could not read the design: ${design.error.message}`);
   let doc = readDesign(design.data?.scene, fallbackTemplate(row));
@@ -110,17 +138,21 @@ export async function drawFrames(db: ServiceClient, row: PostRow): Promise<{ sli
   const background = doc.art?.background ?? null;
   const shown = [...new Set([photo, background].filter((id): id is string => typeof id === "string"))];
 
-  const [{ look, hasLogo }, badge, focusRows, logo] = await Promise.all([
+  const [{ look, hasLogo }, badge, links, assetRows, logo] = await Promise.all([
     lookFor(db, row.workspace_id),
     offerBadge(db, draftOf(row)),
-    shown.length ? db.from("assets").select("id, tags").eq("workspace_id", row.workspace_id).in("id", shown) : Promise.resolve({ data: [] as { id: string; tags: Json }[] }),
+    designImageLinks(db, row.workspace_id, shown),
+    shown.length
+      ? db.from("assets").select("id, kind, tags").eq("workspace_id", row.workspace_id).in("id", shown)
+      : Promise.resolve({ data: [] as { id: string; kind: string; tags: Json }[], error: null }),
     logoBytes(db, row.workspace_id),
   ]);
-  const photoFocus: Record<string, { x: number; y: number }> = {};
-  for (const asset of focusRows.data ?? []) {
-    const focus = (asset.tags as { focus?: { x?: unknown; y?: unknown } } | null)?.focus;
-    if (focus && typeof focus.x === "number" && typeof focus.y === "number") photoFocus[asset.id] = { x: focus.x, y: focus.y };
-  }
+  if (assetRows.error) throw new Error(`Could not read the post's images: ${assetRows.error.message}`);
+  // An image that is there but could not be linked stops the drawing: a post drawn without it is not the post.
+  for (const asset of assetRows.data) if (asset.kind !== "video" && !links[asset.id]) throw new Error("An image of the post could not be linked");
+  const { focus, backdrops } = readPhotoTags(assetRows.data);
+  const cutouts = cutoutsIn(links);
+  // As useDesignInputs builds them on the page.
   const inputs: DesignInputs = {
     post: {
       format: row.format,
@@ -135,21 +167,18 @@ export async function drawFrames(db: ServiceClient, row: PostRow): Promise<{ sli
     badge,
     brand: { colors: look.colors, fonts: look.fonts, hasLogo: hasLogo && logo !== null, logoTone: look.logoTone ?? null },
     placeholder: placeholderFor(row.language),
-    photoFocus,
+    photoFocus: focus,
+    ...(Object.keys(cutouts).length ? { photoCutouts: cutouts } : {}),
+    ...(Object.keys(backdrops).length ? { photoBackdrops: backdrops } : {}),
   };
 
-  // A photo or logo that is there but does not decode stops the drawing: a post drawn without it is not the post.
+  const frames = framesFor(doc, inputs, row.channel).map((frame) => ({ ...frame, scene: composeScene(doc, inputs, frame.slide, frame.ratio) }));
+  // The photo and background, and a cutout only where a frame draws one, as the page's graphic loads them.
+  const wanted = Object.assign({}, ...frames.map((frame) => drawnImageUrls(links, [photo, background], frame.scene))) as Record<string, string>;
+  // A photo, cutout or logo that does not download or decode stops the drawing too.
   const images: ServerImages = { photos: {}, logo: logo ? await decodeImage(logo) : null };
-  for (const id of shown) {
-    const bytes = await assetBytes(db, row.workspace_id, id);
-    if (bytes) images.photos[id] = await decodeImage(bytes);
-  }
-  const frames = [];
-  for (const frame of framesFor(doc, inputs, row.channel)) {
-    const scene = composeScene(doc, inputs, frame.slide, frame.ratio);
-    frames.push({ ...frame, bytes: await renderOnServer(scene, images, { pixelRatio: 1, quality: QUALITY }) });
-  }
-  return frames;
+  for (const [key, url] of Object.entries(wanted)) images.photos[key] = await decodeImage(await linkedBytes(url));
+  return { frames, images };
 }
 
 /** Lets tests make the drawing fail, to see the page's way still works. */

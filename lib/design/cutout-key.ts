@@ -24,11 +24,16 @@ export function cutoutOf(key: string): string | null {
   return key.endsWith(SUFFIX) ? key.slice(0, -SUFFIX.length) : null;
 }
 
+/** The photos among a design's image links that have a cutout, by asset id (the design inputs' `photoCutouts`). */
+export function cutoutsIn(links: Record<string, unknown>): Record<string, true> {
+  return Object.fromEntries(Object.keys(links).flatMap((key) => (cutoutOf(key) ? [[cutoutOf(key)!, true] as const] : [])));
+}
+
 /**
  * The links a graphic loads: the given images (its photo, its background)
  * and any cutout its scene draws, so a cutout is fetched only when drawn.
  */
-export function drawnImageUrls(photoUrls: Record<string, string>, ids: (string | null | undefined)[], scene: Pick<Scene, "layers">): Record<string, string> {
+export function drawnImageUrls<T>(photoUrls: Record<string, T>, ids: (string | null | undefined)[], scene: Pick<Scene, "layers">): Record<string, T> {
   const cutouts = scene.layers.flatMap((layer) => (layer.type === "image" && layer.assetId && cutoutOf(layer.assetId) ? [layer.assetId] : []));
   return Object.fromEntries([...ids, ...cutouts].flatMap((id) => (id && photoUrls[id] ? [[id, photoUrls[id]] as const] : [])));
 }
