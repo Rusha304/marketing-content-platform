@@ -56,7 +56,7 @@ export const limits = {
      * (the same photo laid out anew, then another photo, then another
      * arrangement), so a person sees only finished posts.
      */
-    designRounds: 4,
+    designRounds: 2,
     /** The reviewer's 1–10 score a post needs to pass. */
     passScore: 7,
     /** Background images made per campaign, when an image model is set up. */
