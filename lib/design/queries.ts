@@ -6,9 +6,10 @@ import { defaultTemplate, TEMPLATE_KEYS, type Channel, type TemplateKey } from "
 import { createClient } from "@/lib/db/server";
 import type { Json } from "@/lib/db/types";
 import { pickBadge } from "@/lib/design/badge";
+import { cutoutOf } from "@/lib/design/cutout-key";
 import { readDesign, type DesignDoc } from "@/lib/design/document";
 import type { PostCopy } from "@/lib/design/inputs";
-import { SIGNED_URL_SECONDS } from "@/lib/config";
+import { designImageLinks } from "@/lib/design/photo-links";
 
 /** What a graphic needs from its post, besides the stored design. */
 export interface DesignPost {
@@ -35,10 +36,10 @@ export interface DesignLook {
   logoUrl: string | null;
   /** Where each photo's subject is, by asset id, as the AI read it. */
   focus?: Record<string, { x: number; y: number }>;
-  /** Photos (asset ids) with a cutout: their image link shows the product without its plain background. */
-  cutouts?: string[];
   /** How the logo is drawn, as the AI read it: a page that would hide it is not used. */
   logoTone?: "dark" | "light" | "colorful" | null;
+  /** The photos that have a cutout (drawn from the images under cutoutKey(id)), by asset id. */
+  cutouts?: Record<string, true>;
 }
 
 interface PostRowForDesign {
@@ -160,29 +161,17 @@ function toDesignPost(post: PostRowForDesign, badge: string | null): DesignPost 
   };
 }
 
-/** Short-lived links to the given images, by asset id. Ids from another workspace are left out. */
+/**
+ * Short-lived links to the given images, by asset id, and to their cutouts by
+ * cutoutKey(id) (see designImageLinks). Ids from another workspace are left out.
+ */
 export async function imageLinks(workspace: string, ids: (string | null | undefined)[]): Promise<Record<string, string>> {
-  const wanted = [...new Set(ids.filter((id): id is string => typeof id === "string"))];
-  if (wanted.length === 0) return {};
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("assets")
-    .select("id, bucket, storage_path, kind")
-    .eq("workspace_id", workspace)
-    .in("id", wanted);
-  if (error) throw new Error(`Could not read assets: ${error.message}`);
-  const links: Record<string, string> = {};
-  for (const bucket of ["sources", "assets"] as const) {
-    const rows = data.filter((row) => row.bucket === bucket && row.kind !== "video");
-    if (rows.length === 0) continue;
-    const signed = await supabase.storage.from(bucket).createSignedUrls(rows.map((row) => row.storage_path), SIGNED_URL_SECONDS);
-    const byPath = new Map((signed.data ?? []).map((entry) => [entry.path, entry.signedUrl]));
-    for (const row of rows) {
-      const url = byPath.get(row.storage_path);
-      if (url) links[row.id] = url;
-    }
-  }
-  return links;
+  return designImageLinks(await createClient(), workspace, ids);
+}
+
+/** The photos among these links that have a cutout, by asset id. */
+function cutoutsIn(links: Record<string, string>): Record<string, true> {
+  return Object.fromEntries(Object.keys(links).flatMap((key) => (cutoutOf(key) ? [[cutoutOf(key)!, true] as const] : [])));
 }
 
 /**
@@ -197,21 +186,18 @@ export async function designLook(workspace: string): Promise<DesignLook> {
   return { colors: look.colors, fonts: look.fonts, logoUrl, logoTone: look.logoTone };
 }
 
-/** Where each image's subject is, as the AI read it, by asset id, and which images have a cutout. */
-async function focalPoints(workspace: string, ids: (string | null | undefined)[]): Promise<{ focus: Record<string, { x: number; y: number }>; cutouts: string[] }> {
+/** Where each image's subject is, as the AI read it, by asset id. */
+async function focalPoints(workspace: string, ids: (string | null | undefined)[]): Promise<Record<string, { x: number; y: number }>> {
   const wanted = [...new Set(ids.filter((id): id is string => typeof id === "string"))];
-  if (wanted.length === 0) return { focus: {}, cutouts: [] };
+  if (wanted.length === 0) return {};
   const supabase = await createClient();
-  // Every column, so the cutout (assets.cutout_path, added with the cutout migration) is read without naming it.
-  const { data } = await supabase.from("assets").select("*").eq("workspace_id", workspace).in("id", wanted);
+  const { data } = await supabase.from("assets").select("id, tags").eq("workspace_id", workspace).in("id", wanted);
   const found: Record<string, { x: number; y: number }> = {};
-  const cutouts: string[] = [];
   for (const row of data ?? []) {
     const focus = (row.tags as { focus?: { x?: unknown; y?: unknown } } | null)?.focus;
     if (focus && typeof focus.x === "number" && typeof focus.y === "number") found[row.id] = { x: focus.x, y: focus.y };
-    if (typeof (row as { cutout_path?: string | null }).cutout_path === "string") cutouts.push(row.id);
   }
-  return { focus: found, cutouts };
+  return found;
 }
 
 const POST_COLUMNS =
@@ -242,8 +228,8 @@ export async function campaignDesigns(workspace: string, campaign: string) {
     // A generated background is drawn like a photo.
     design.doc.art?.background ?? null,
   ]);
-  const [images, look, { focus, cutouts }] = await Promise.all([imageLinks(workspace, photos), designLook(workspace), focalPoints(workspace, photos)]);
-  return { entries, images, look: { ...look, focus, cutouts } };
+  const [images, look, focus] = await Promise.all([imageLinks(workspace, photos), designLook(workspace), focalPoints(workspace, photos)]);
+  return { entries, images, look: { ...look, focus, cutouts: cutoutsIn(images) } };
 }
 
 /** One post's design for the editor, or null when the post is not in this campaign. */
@@ -269,6 +255,6 @@ export async function postDesign(workspace: string, campaign: string, postId: st
   const stored: PostDesign = { doc: withoutDeletedPhoto(doc, existing), revision: design.data?.revision ?? 0 };
   // The post's own photo too, so "Use the post's photo" draws at once.
   const shown = [stored.doc.photo, row.asset_id, stored.doc.art?.background ?? null];
-  const [images, look, { focus, cutouts }] = await Promise.all([imageLinks(workspace, shown), designLook(workspace), focalPoints(workspace, shown)]);
-  return { post: toDesignPost(row, badge.get(row.id) ?? null), design: stored, images, look: { ...look, focus, cutouts } };
+  const [images, look, focus] = await Promise.all([imageLinks(workspace, shown), designLook(workspace), focalPoints(workspace, shown)]);
+  return { post: toDesignPost(row, badge.get(row.id) ?? null), design: stored, images, look: { ...look, focus, cutouts: cutoutsIn(images) } };
 }

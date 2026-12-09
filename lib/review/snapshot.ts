@@ -43,9 +43,17 @@ const Snapshot = z.object({
     .object({ colors: z.unknown(), fonts: z.unknown(), logo: z.unknown(), palette: z.unknown(), colors_saved: z.unknown(), suggestion: z.unknown() })
     .partial(),
   facts: z.record(z.string(), z.object({ attribute: z.string(), status: z.string() })).catch({}),
-  /** Each frozen image's focal point, when the AI read one. */
+  /** Each frozen image's focal point, when the AI read one, and its cutout's path (assets bucket), when it has one. */
   photos: z
-    .record(z.string(), z.object({ focus: z.object({ x: z.number(), y: z.number() }).nullable().optional().catch(null) }).passthrough())
+    .record(
+      z.string(),
+      z
+        .object({
+          focus: z.object({ x: z.number(), y: z.number() }).nullable().optional().catch(null),
+          cutout: z.string().nullable().optional().catch(null),
+        })
+        .passthrough(),
+    )
     .optional()
     .catch({}),
 });
@@ -97,6 +105,9 @@ export function snapshotInputs(snapshot: Snapshot, placeholder: DesignInputs["pl
   const focus = Object.fromEntries(
     Object.entries(snapshot.photos ?? {}).flatMap(([id, photo]) => (photo.focus ? [[id, photo.focus] as const] : [])),
   );
+  const cutouts = Object.fromEntries(
+    Object.entries(snapshot.photos ?? {}).flatMap(([id, photo]) => (photo.cutout ? [[id, true] as const] : [])),
+  );
   const copy = [post.headline, post.caption, post.cta, ...post.slides.flatMap((slide) => [slide.headline ?? "", slide.body ?? ""])].join("\n");
   const claims = post.claims.flatMap((claim) => (claim.factId ? [{ text: claim.text, factId: claim.factId }] : []));
   return {
@@ -114,5 +125,6 @@ export function snapshotInputs(snapshot: Snapshot, placeholder: DesignInputs["pl
     brand: { colors: look.colors, fonts: look.fonts, hasLogo, logoTone: frozenLogoTone(snapshot.brand) },
     placeholder,
     ...(Object.keys(focus).length ? { photoFocus: focus } : {}),
+    ...(Object.keys(cutouts).length ? { photoCutouts: cutouts } : {}),
   };
 }

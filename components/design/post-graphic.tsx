@@ -10,6 +10,7 @@ import { useSceneImages } from "@/components/design/use-scene-images";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { CHANNEL_IMAGES } from "@/lib/channels/specs";
 import { composeScene, frameKinds } from "@/lib/design/compose";
+import { drawnImageUrls } from "@/lib/design/cutout-key";
 import type { DesignLook, DesignPost, PostDesign } from "@/lib/design/queries";
 import { clampSlide, slideForKey, stepSlide } from "@/lib/design/slide-step";
 import { cn } from "cn";
@@ -67,10 +68,8 @@ export function PostGraphic({
   // Only the images this graphic shows are needed here: its photo and any generated background.
   const photo = design.doc.photo === undefined ? post.copy.assetId : design.doc.photo;
   const background = design.doc.art?.background ?? null;
-  const urls = useMemo(
-    () => Object.fromEntries([photo, background].flatMap((id) => (id && photoUrls[id] ? [[id, photoUrls[id]] as const] : []))),
-    [photo, background, photoUrls],
-  );
+  // A cutout of the photo only when the scene draws one.
+  const urls = useMemo(() => drawnImageUrls(photoUrls, [photo, background], scene), [photo, background, photoUrls, scene]);
   const { images, loading } = useSceneImages(urls, look.logoUrl);
 
   return (

@@ -31,6 +31,10 @@ export interface DesignInputs {
   placeholder: (field: string) => string;
   /** Where each photo's subject is (fractions of the image, by asset id), so a crop keeps it in view. */
   photoFocus?: Record<string, { x: number; y: number }>;
-  /** Photos (asset ids) that have a cutout, a copy with their plain background removed, which their image link shows. */
-  photoCutouts?: string[];
+  /**
+   * The photos that have a cutout (the product with its plain background
+   * removed), by asset id. A layout that stands the product on its own colours
+   * draws an image layer whose assetId is cutoutKey(photo) (lib/design/cutout-key.ts).
+   */
+  photoCutouts?: Record<string, true>;
 }

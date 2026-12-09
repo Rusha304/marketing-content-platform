@@ -12,6 +12,7 @@ import { useSceneImages } from "@/components/design/use-scene-images";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { CHANNEL_IMAGES } from "@/lib/channels/specs";
 import { composeScene, frameKinds } from "@/lib/design/compose";
+import { drawnImageUrls } from "@/lib/design/cutout-key";
 import type { DesignLook, DesignPost, PostDesign } from "@/lib/design/queries";
 
 /** The post as its channel would show it, with the way to edit its copy and graphic. */
@@ -54,10 +55,7 @@ export function PostPreview({
   // on the campaign page and in the export, so the reviewer approves what goes out.
   const photo = design.doc.photo === undefined ? post.copy.assetId : design.doc.photo;
   const background = design.doc.art?.background ?? null;
-  const urls = useMemo(
-    () => Object.fromEntries([photo, background].flatMap((id) => (id && photoUrls[id] ? [[id, photoUrls[id]] as const] : []))),
-    [photo, background, photoUrls],
-  );
+  const urls = useMemo(() => drawnImageUrls(photoUrls, [photo, background], scene), [photo, background, photoUrls, scene]);
   const { images, loading } = useSceneImages(urls, look.logoUrl);
 
   return (

@@ -18,6 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { ContentType } from "@/lib/analytics/taxonomy";
 import { CHANNEL_IMAGES } from "@/lib/channels/specs";
 import { composeScene } from "@/lib/design/compose";
+import { drawnImageUrls } from "@/lib/design/cutout-key";
 import type { DesignLook, DesignPost, PostDesign } from "@/lib/design/queries";
 import { reach } from "@/lib/reach";
 import { movePost, type ReviewResult } from "@/lib/review/actions";
@@ -372,10 +373,7 @@ function Thumbnail({ post, design, images, look }: { post: DesignPost; design: P
   // Its photo and any generated background, as the post page and the export draw it.
   const photo = design.doc.photo === undefined ? post.copy.assetId : design.doc.photo;
   const background = design.doc.art?.background ?? null;
-  const urls = useMemo(
-    () => Object.fromEntries([photo, background].flatMap((id) => (id && images[id] ? [[id, images[id]] as const] : []))),
-    [photo, background, images],
-  );
+  const urls = useMemo(() => drawnImageUrls(images, [photo, background], scene), [photo, background, images, scene]);
   const { images: loaded, loading } = useSceneImages(urls, look.logoUrl);
   return (
     <div className="overflow-hidden rounded-md border">

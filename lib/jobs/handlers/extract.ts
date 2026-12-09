@@ -30,6 +30,7 @@ import {
 } from "@/lib/security/injection";
 import { localExceptions, safeFetch, SsrfError } from "@/lib/security/ssrf";
 import { checkUrl, ownDomainsFrom, type UrlVerdict } from "@/lib/security/url-check";
+import { cutoutOnIngest } from "@/lib/jobs/handlers/cutout";
 import { afterChunks, loadSource, setSource, SourcePayload, type Source } from "@/lib/jobs/handlers/shared";
 
 /** Larger files cannot be sent to a model inline; they are read without AI. */
@@ -399,6 +400,8 @@ async function extractFile(
         ...(description.quality ? { quality: description.quality } : {}),
       };
       await addAsset(db, source, { ...image, description: description.description, tags });
+      // A product shot on a plain background also gets a copy without it; never fails the file.
+      await cutoutOnIngest(db, { bucket: image.bucket, path }, bytes);
       const text = [description.description, description.visibleText].filter(Boolean).join("\n");
       return { pages: [{ page: null, text }], summary: description.description };
     }

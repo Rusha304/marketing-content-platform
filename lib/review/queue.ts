@@ -112,7 +112,11 @@ export async function reviewQueue(workspace: string, viewer: { id: string; role:
   // points are read per campaign for its own images, so every campaign's are
   // kept (by asset id) and each thumbnail crops as its post page does.
   const look: DesignLook | null = designs[0]
-    ? { ...designs[0].look, focus: Object.assign({}, ...designs.map((set) => set.look.focus)) as NonNullable<DesignLook["focus"]> }
+    ? {
+        ...designs[0].look,
+        focus: Object.assign({}, ...designs.map((set) => set.look.focus)) as NonNullable<DesignLook["focus"]>,
+        cutouts: Object.assign({}, ...designs.map((set) => set.look.cutouts)) as NonNullable<DesignLook["cutouts"]>,
+      }
     : null;
 
   return {

@@ -2483,6 +2483,28 @@ small", "vast empty space") as "Worth a look".
   campaigns unless someone keeps it as a business file; the form says how
   many were left out. "Move to a campaign" gives it to one campaign.
 
+## Product cutouts (Dec 9)
+
+- **A product shot also gets a cutout** (assets.cutout_path): the photo with
+  its plain background removed, a transparent PNG trimmed to the product
+  with a small margin, made in Node with sharp when the image is read
+  (lib/ingest/cutout.ts) and kept beside the source in the assets bucket.
+  The outer ring must be one plain colour (any colour) the subject barely
+  touches; the backdrop is flooded in from the edges (its soft shadow with
+  it), the one subject left is kept and its edge softened. Logos, textures,
+  drawings, pictures of words, AI-made images, busy or unevenly dark edges
+  and a product that melts into its backdrop get none: the photo is drawn as
+  it is. A cutout never fails a file.
+- **Photos read before this** get theirs the first time a design picks them
+  (ensureCutout in pictureFor); an image looked at once is marked
+  (tags.cutout false) and not decoded again.
+- **The photo stays the photo.** Design links keep each photo under its
+  asset id and add its cutout under `cutoutKey(id)` ("<id>:cutout"); a layout
+  draws the cutout only by naming that key, and `photoCutouts` in the design
+  inputs says which photos have one. Approved versions freeze the cutout's
+  path too, so the export draws what the reviewer saw. Cutouts do not count
+  against storage, and the orphan sweep keeps them while their asset lives.
+
 ## Ad layouts instead of free compositions (Dec 9)
 
 A pajama sale came out as a cream page with the studio shot in a white

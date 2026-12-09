@@ -5,6 +5,7 @@ import { getTranslations } from "next-intl/server";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth/session";
 import { databaseFailure } from "@/lib/db/errors";
+import { cutoutKey } from "@/lib/design/cutout-key";
 import { createClient } from "@/lib/db/server";
 import { sendEmail } from "@/lib/email/send";
 import { env } from "@/lib/env";
@@ -226,13 +227,18 @@ export async function exportPlan(input: unknown): Promise<ExportPlan | { error: 
   ]);
   if (!version.data) return { error: "notFound" };
   const snapshot = version.data.snapshot as {
-    photos?: Record<string, { bucket: string; path: string }>;
+    photos?: Record<string, { bucket: string; path: string; cutout?: string | null }>;
     brand?: { logo?: { bucket: string; path: string } | null };
   };
   const photoUrls: Record<string, string> = {};
   for (const [id, where] of Object.entries(snapshot.photos ?? {})) {
     const signed = await supabase.storage.from(where.bucket).createSignedUrl(where.path, SIGNED_URL_SECONDS);
     if (signed.data) photoUrls[id] = signed.data.signedUrl;
+    // The cutout the version froze too, under its own key: drawn only where the design asks for it.
+    if (where.cutout) {
+      const cutout = await supabase.storage.from("assets").createSignedUrl(where.cutout, SIGNED_URL_SECONDS);
+      if (cutout.data) photoUrls[cutoutKey(id)] = cutout.data.signedUrl;
+    }
   }
   const logo = snapshot.brand?.logo;
   const logoUrl = logo ? ((await supabase.storage.from(logo.bucket).createSignedUrl(logo.path, SIGNED_URL_SECONDS)).data?.signedUrl ?? null) : null;

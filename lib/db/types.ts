@@ -79,14 +79,14 @@ isOneToOne: false
                   ]
                 },"assets": {
                   Row: {
-                    "bucket": string,"created_at": string,"description": string | null,"description_edited": boolean,"focal_point": Json | null,"height": number | null,"id": string,"kind": Database["public"]['Enums']["asset_kind"],"mime": string | null,"size_bytes": number | null,"source_id": string | null,"storage_path": string,"tags": NonNullable<Json>,"width": number | null,"workspace_id": string
+                    "bucket": string,"created_at": string,"cutout_path": string | null,"description": string | null,"description_edited": boolean,"focal_point": Json | null,"height": number | null,"id": string,"kind": Database["public"]['Enums']["asset_kind"],"mime": string | null,"size_bytes": number | null,"source_id": string | null,"storage_path": string,"tags": NonNullable<Json>,"width": number | null,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "bucket"?: string,"created_at"?: string,"description"?: string | null,"description_edited"?: boolean,"focal_point"?: Json | null,"height"?: number | null,"id"?: string,"kind": Database["public"]['Enums']["asset_kind"],"mime"?: string | null,"size_bytes"?: number | null,"source_id"?: string | null,"storage_path": string,"tags"?: NonNullable<Json>,"width"?: number | null,"workspace_id": string
+                    "bucket"?: string,"created_at"?: string,"cutout_path"?: string | null,"description"?: string | null,"description_edited"?: boolean,"focal_point"?: Json | null,"height"?: number | null,"id"?: string,"kind": Database["public"]['Enums']["asset_kind"],"mime"?: string | null,"size_bytes"?: number | null,"source_id"?: string | null,"storage_path": string,"tags"?: NonNullable<Json>,"width"?: number | null,"workspace_id": string
                   }
                   Update: {
-                    "bucket"?: string,"created_at"?: string,"description"?: string | null,"description_edited"?: boolean,"focal_point"?: Json | null,"height"?: number | null,"id"?: string,"kind"?: Database["public"]['Enums']["asset_kind"],"mime"?: string | null,"size_bytes"?: number | null,"source_id"?: string | null,"storage_path"?: string,"tags"?: NonNullable<Json>,"width"?: number | null,"workspace_id"?: string
+                    "bucket"?: string,"created_at"?: string,"cutout_path"?: string | null,"description"?: string | null,"description_edited"?: boolean,"focal_point"?: Json | null,"height"?: number | null,"id"?: string,"kind"?: Database["public"]['Enums']["asset_kind"],"mime"?: string | null,"size_bytes"?: number | null,"source_id"?: string | null,"storage_path"?: string,"tags"?: NonNullable<Json>,"width"?: number | null,"workspace_id"?: string
                   }
                   Relationships: [
                     {

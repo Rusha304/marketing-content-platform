@@ -27,6 +27,7 @@ import { env } from "@/lib/env";
 import { imageDimensions } from "@/lib/ingest/image";
 import { RetryLaterError } from "@/lib/jobs/errors";
 import { checkedAltText, copyFields, typedText } from "@/lib/jobs/handlers/copy";
+import { ensureCutout } from "@/lib/jobs/handlers/cutout";
 import { fitLayout, layoutKey, makeLayoutUnique, type LayoutMaterial } from "@/lib/jobs/handlers/layouts";
 import type { JobContext } from "@/lib/jobs/runner";
 
@@ -850,7 +851,8 @@ async function illustrate(db: ServiceClient, row: PostRow, prompt: string, look:
  * The post's photo: the one the art director chose; else, when its layout
  * has a place for a photo and it asked for an illustration (no offered photo
  * fits), one made for this post. Without either the layout is drawn as a
- * typographic poster (saveDesign).
+ * typographic poster (saveDesign). A chosen photo read before cutouts existed
+ * gets its cutout now, when it qualifies (never fails the design).
  */
 async function pictureFor(
   db: ServiceClient,
@@ -859,7 +861,10 @@ async function pictureFor(
   look: EffectiveLook,
   deadline: number | undefined,
 ): Promise<string | null> {
-  if (choice.photo) return choice.photo;
+  if (choice.photo) {
+    await ensureCutout(db, row.workspace_id, choice.photo);
+    return choice.photo;
+  }
   const prompt = choice.illustration?.trim();
   if (!prompt || !choice.layout || choice.layout.photo.placement === "none") return null;
   return illustrate(db, row, prompt, look, deadline);
