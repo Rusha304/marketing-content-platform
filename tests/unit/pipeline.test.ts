@@ -313,16 +313,22 @@ describe("the design a model answers is made safe", () => {
   it("keeps generated backgrounds off the ad layouts, whose pages are the brand's colour", () => {
     expect(sanitizeDesign(answer({ background: id(11) }, { background: "generated", preset: "split" }), brief()).art.background).toBeNull();
     expect(sanitizeDesign(answer({ background: id(11) }, { background: "duo" }), brief()).art.background).toBeNull();
-    // A free composition keeps its generated page.
-    expect(sanitizeDesign(answer({ background: id(11) }, { background: "generated" }), brief()).art.background).toBe(id(11));
+    // A free composition (of a lifestyle photo) keeps its generated page.
+    expect(sanitizeDesign(answer({ background: id(11) }, { background: "generated" }), brief({ context: context({ assets: [{ ...context().assets[0]!, role: "lifestyle" }] }) })).art.background).toBe(id(11));
   });
 
   it("keeps a free composition as composed, and retires only the small card on a plain page", () => {
-    const free = sanitizeDesign(answer({}, { photo: { placement: "right", shape: "arch", scale: 0.8, tilt: 4 }, preset: null }), brief());
+    const free = sanitizeDesign(answer({}, { photo: { placement: "right", shape: "arch", scale: 0.8, tilt: 4 }, preset: null }), brief({ context: context({ assets: [{ ...context().assets[0]!, role: "lifestyle" }] }) }));
     expect(free.layout.preset).toBeUndefined();
     expect(free.layout.photo.shape).toBe("arch");
-    const card = sanitizeDesign(answer({}, { photo: { placement: "inset", shape: "rounded", scale: 0.5, tilt: 0 }, background: "solid", preset: null }), brief());
+    const card = sanitizeDesign(answer({}, { photo: { placement: "inset", shape: "rounded", scale: 0.5, tilt: 0 }, background: "solid", preset: null }), brief({ context: context({ assets: [{ ...context().assets[0]!, role: "lifestyle" }] }) }));
     expect(card.layout.preset).toBeDefined();
+    // A product shot composed freely in a frame that would crop it goes to a preset that shows it whole.
+    const product = context({ assets: [{ ...context().assets[0]!, role: "product" }] });
+    const productBrief = brief({ context: product });
+    const framed = sanitizeDesign(answer({ photo: product.assets[0]!.id }, { photo: { placement: "right", shape: "arch", scale: 0.8, tilt: 0 }, preset: null }), productBrief);
+    expect(framed.layout.preset).toBeDefined();
+    expect(["hero", "caption"]).not.toContain(framed.layout.preset);
     // A named preset the post can carry is used as named.
     expect(sanitizeDesign(answer({}, { preset: "luxe" }), brief()).layout.preset).toBe("luxe");
   });
@@ -349,7 +355,7 @@ describe("the design a model answers is made safe", () => {
     expect(free(wild).photo).toMatchObject({ scale: 1, tilt: 10 });
     expect(free(wild).motif.intensity).toBe(0.1);
     expect(free(wild).seed).toBe(9999);
-    const choice = sanitizeDesign(answer({}, wild), brief());
+    const choice = sanitizeDesign(answer({}, wild), brief({ context: context({ assets: [{ ...context().assets[0]!, role: "lifestyle" }] }) }));
     expect(choice.layout.seed).toBe(9999);
     expect(choice.art.seed).toBe(9999);
     // A rect or slant runs to the edge beside the words, so it is never tilted; an arch there floats inside the margins.
@@ -384,7 +390,7 @@ describe("the design a model answers is made safe", () => {
   });
 
   it("never mirrors the built layout, and keeps its motif when the art is applied", () => {
-    const choice = sanitizeDesign(answer({}, { motif: { kind: "dots", place: "edges", intensity: 0.5 } }), brief());
+    const choice = sanitizeDesign(answer({}, { motif: { kind: "dots", place: "edges", intensity: 0.5 } }), brief({ context: context({ assets: [{ ...context().assets[0]!, role: "lifestyle" }] }) }));
     expect(choice.art.mirror).toBe(false);
     expect(choice.art.extras).toEqual([]);
     // A free composition keeps its motif; an ad layout carries none.

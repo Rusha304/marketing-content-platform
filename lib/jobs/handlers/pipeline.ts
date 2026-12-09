@@ -519,7 +519,8 @@ function graphicWords(row: PostRow, assetId: string | null, badge: string | null
  * (a person's bigger logo), which takes room from the words.
  */
 export function lookAsDrawn(look: Pick<EffectiveLook, "colors" | "fonts" | "logoTone">, hasLogo: boolean, art: ArtDirection | undefined, logoScale: number | undefined): TemplateLook {
-  return { ...artLook({ colors: look.colors, fonts: look.fonts, hasLogo, logoTone: look.logoTone }, art), ...(logoScale ? { logoScale } : {}) };
+  // Used for composed layouts, which plate the logo (art.ts logoChip): drawn in the mode chosen, as composeScene draws them.
+  return { ...artLook({ colors: look.colors, fonts: look.fonts, hasLogo, logoTone: look.logoTone, logoChip: true }, art), ...(logoScale ? { logoScale } : {}) };
 }
 
 /** The words collapsing to a plain poster, or to the smallest type, is a layout that does not suit them. */
@@ -724,7 +725,8 @@ async function saveDesign(
   // A photo a typographic layout leaves out is not drawn, so its treatment makes no difference.
   const photoShown = choice.photo !== null && (!layout || layout.photo.placement !== "none");
   const drawn = { photo: photoShown || choice.art.background !== null, logo: hasLogo };
-  const allowed = (art: ArtDirection) => logoShows({ colors: look.colors, fonts: look.fonts, hasLogo, logoTone: look.logoTone }, art.mode, art.accent);
+  // A composed layout plates its logo where the page would hide it (art.ts logoChip), so any mode shows it there.
+  const allowed = (art: ArtDirection) => logoShows({ colors: look.colors, fonts: look.fonts, hasLogo, logoTone: look.logoTone, logoChip: layout !== undefined }, art.mode, art.accent);
   let unique = makeUnique(choice.template, choice.art, avoid.fingerprints, drawn, allowed, layout);
   if (!unique.unique) console.warn(`Design for post ${row.id} repeats an earlier one: every variant is taken`);
   let revision = stored.data?.revision ?? 0;

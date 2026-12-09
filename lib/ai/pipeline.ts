@@ -468,12 +468,14 @@ export function retiredComposition(free: Composition): boolean {
  * names an ad layout the post can carry, that preset (its side and seed
  * carried over); when it composes freely, its own composition, kept as
  * composed (arches, circles, polaroids, slants, a full photo under a glass
- * panel, motifs), but for the one retired arrangement, which goes to the
- * nearest preset. A named preset the post cannot carry (a cutout without
+ * panel, motifs), but for the one retired arrangement and a product shot
+ * in any frame but its own cutout, which go to the nearest preset. A named preset the post cannot carry (a cutout without
  * one) also goes to the nearest that fits.
  */
 export function asPreset(free: Composition, named: Preset | null, needs: { picture: boolean; cutout: boolean; offer: boolean; product?: boolean }, length: number): Composition {
-  if (named === null && !retiredComposition(free)) return free;
+  // A product shot stays free only standing as its own cutout: any other frame (an arch, a circle, a card, words over it) crops or covers it.
+  const productSafe = needs.product !== true || (free.photo.shape === "cutout" && needs.cutout);
+  if (named === null && !retiredComposition(free) && productSafe) return free;
   const preset = named && presetFits(named, needs) ? named : nearestPreset(free, needs);
   // Read back as presetComposition writes it: the photo on the right, or (with the photo across the page or none) the words centred.
   const mirror = free.photo.placement === "right" || (free.photo.placement !== "left" && free.text.align === "center");

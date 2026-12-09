@@ -153,14 +153,17 @@ describe("ad layouts (presets)", () => {
   });
 
   it("gives split, caption, luxe and cutout arrangements of their own at every size", () => {
-    const drawn = (preset: "split" | "caption" | "luxe" | "cutout", ratio: (typeof RATIO_KEYS)[number], badge: string | null) => {
-      const layout = drawableLayout(presetComposition(preset), ratio, { photo: PHOTO, photoCutout: true, badge });
-      return [layout.photo.placement, layout.photo.shape, layout.photo.scale, layout.text.anchor, layout.text.align, layout.text.headline].join("/");
+    // Where the photo is, its frame, where the words sit and how: never only a photo's size.
+    const drawn = (preset: "split" | "caption" | "luxe" | "cutout", ratio: (typeof RATIO_KEYS)[number], badge: string | null, mirror: boolean) => {
+      const layout = drawableLayout(presetComposition(preset, { mirror }), ratio, { photo: PHOTO, photoCutout: true, badge });
+      return [layout.photo.placement, layout.photo.shape, layout.text.anchor, layout.text.align, layout.text.headline].join("/");
     };
     for (const ratio of RATIO_KEYS) {
       for (const badge of [null, "30% off"]) {
-        const arrangements = (["split", "caption", "luxe", "cutout"] as const).map((preset) => drawn(preset, ratio, badge));
-        expect(new Set(arrangements).size, `${ratio} ${badge}`).toBe(4);
+        for (const mirror of [false, true]) {
+          const arrangements = (["split", "caption", "luxe", "cutout"] as const).map((preset) => drawn(preset, ratio, badge, mirror));
+          expect(new Set(arrangements).size, `${ratio} ${badge} ${mirror}`).toBe(4);
+        }
       }
     }
   });

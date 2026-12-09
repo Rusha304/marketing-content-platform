@@ -1705,6 +1705,9 @@ export function drawableLayout(layout: Composition, ratio: Ratio, content: Pick<
       // Split: the photo edge to edge over the top, the words on the brand's field below.
       out = { ...out, photo: { ...out.photo, placement: "top", scale: 0.6 }, text: { ...out.text, anchor: out.text.align === "center" ? "bottom" : "bottom-left" } };
     }
+  } else if (preset === "caption" && m.orient === "tall") {
+    // A story: the photo over the top, the words centred in the band below (split's sit flush left).
+    out = { ...out, text: { ...out.text, anchor: "bottom", align: "center" } };
   } else if (preset === "poster" && out.photo.placement !== "none") {
     // The offer stays the hero; the product keeps a place: edge to edge on the right of a banner, a strip below on a story.
     // (A square or portrait has no height for a strip under the huge number and the words: the offer alone is the hero there.)
@@ -1713,11 +1716,12 @@ export function drawableLayout(layout: Composition, ratio: Ratio, content: Pick<
     else out = { ...out, photo: { ...out.photo, placement: "none" } };
   } else if (preset === "caption" && m.orient === "wide") {
     // A banner has no height for a photo over a caption: a wide photo fills the right two thirds, the words stand in a narrow column at the left.
-    out = { ...out, photo: { ...out.photo, placement: "right", scale: 0.64 }, text: { ...out.text, anchor: "bottom-left", align: "left" } };
+    // On the side split leaves free for the same mirroring (split's words are always left-aligned; a mirrored caption's are centred).
+    out = { ...out, photo: { ...out.photo, placement: out.text.align === "center" ? "left" : "right", scale: 0.64 }, text: { ...out.text, anchor: out.text.align === "center" ? "bottom-right" : "bottom-left", align: "left" } };
   } else if (preset === "caption" && m.orient === "square" && !isEmpty(content.badge ?? null)) {
     // A square with an offer label too has no height for a photo over the words: the photo takes the wider right part, edge to edge,
     // and the words settle low in a narrow column at the left (split keeps them in the middle of half the page).
-    out = { ...out, photo: { ...out.photo, placement: "right", scale: 0.6 }, text: { ...out.text, anchor: "bottom-left", align: "left" } };
+    out = { ...out, photo: { ...out.photo, placement: out.text.align === "center" ? "left" : "right", scale: 0.6 }, text: { ...out.text, anchor: out.text.align === "center" ? "bottom-right" : "bottom-left", align: "left" } };
   } else if (sideways && m.orient === "portrait" && out.photo.shape === "cutout") {
     // The product large across the lower part, the words above.
     out = { ...out, photo: { ...out.photo, placement: "bottom", scale: 0.6 }, text: { ...out.text, anchor: "top-left", align: "left" } };
