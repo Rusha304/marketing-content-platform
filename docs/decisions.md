@@ -2535,3 +2535,26 @@ Older stored designs still draw as composed.
   scene would need its own asset slot); the page is the brand's colour.
 - `/dev/gallery/pro` draws every layout through `composeScene` with
   realistic posts in English, Korean and Hindi.
+
+## Ad layouts beside free compositions (Dec 9)
+
+- **Both stay.** The art director names an ad layout (`layout.preset`) for
+  product, sale and studio posts, or composes freely (null) for playful,
+  illustrated and lifestyle ones: arches, circles, polaroids, slants, a full
+  photo under glass, motifs are kept as composed. Only the small photo in a
+  rounded card floating on a plain page is retired (`retiredComposition`); it
+  goes to the nearest preset. The badge rule holds for both: never on the
+  photo's subject, the headline, the logo or the button.
+- **Cutouts by their own key.** Only the cutout layout draws `cutoutKey(photo)`;
+  every other layout draws the photo itself. `campaign_assets` returns
+  `cutout_path`, so the photos list marks "| cutout".
+- **Products are never cropped.** Caption and hero are not offered for a
+  product shot; split, luxe and the poster's strip show it whole
+  (`photo.fit` "contain") on its own backdrop colour, read when its cutout is
+  made (`tags.backdrop`, frozen with approved versions).
+- **Brand colour and dark pages for every logo.** A composed layout's logo is
+  plated wherever the page would hide it, so `logoShows`/`artLook` keep the
+  chosen mode (`logoChip`) and brands no longer all fall back to pale pages.
+- **Keys from the arrangement.** `compositionKey`/`lookKey` no longer carry the
+  preset's name; each layout has its own arrangement at every size.
+

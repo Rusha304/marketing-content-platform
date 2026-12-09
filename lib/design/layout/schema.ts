@@ -90,6 +90,11 @@ export const Composition = z.object({
     scale: between(0.3, 1).default(0.7),
     /** Degrees, for a playful tilt; 0 for none. */
     tilt: between(-10, 10).default(0),
+    /**
+     * "contain": the photo is shown whole (a product shot is never cropped),
+     * its frame filled with the photo's own backdrop colour. Absent: it fills its frame.
+     */
+    fit: z.enum(["contain"]).optional(),
   }),
   background: z.enum(BACKGROUND_STYLES),
   text: z.object({
@@ -131,8 +136,8 @@ export function compositionKey(layout: Composition): string {
     layout.motif.kind,
     layout.badge,
     layout.cta,
-    // Last, so keys stored before presets read the same.
-    ...(layout.preset ? [layout.preset] : []),
+    // The arrangement drawn, not the ad layout's name: two presets that draw the same picture share a key.
+    ...(layout.photo.fit ? [`fit-${layout.photo.fit}`] : []),
   ].join("/");
 }
 
@@ -205,10 +210,11 @@ const HEADLINE_LOOK: Record<HeadlineStyle, string> = {
   quiet: "plain",
 };
 
-function look(parts: { placement: PhotoPlacement; shape: PhotoShape; background: BackgroundStyle; panel: TextPanel; headline: HeadlineStyle; preset?: Preset }): string {
+function look(parts: { placement: PhotoPlacement; shape: PhotoShape; background: BackgroundStyle; panel: TextPanel; headline: HeadlineStyle }): string {
   const placement = PLACEMENT_LOOK[parts.placement];
   const shape = parts.placement === "none" || parts.placement === "full" ? "-" : SHAPE_LOOK[parts.shape];
-  return [placement, shape, BACKGROUND_LOOK[parts.background], PANEL_LOOK[parts.panel], HEADLINE_LOOK[parts.headline], ...(parts.preset ? [parts.preset] : [])].join("/");
+  // From the arrangement drawn only (never a preset's name), so look-alikes are known as such.
+  return [placement, shape, BACKGROUND_LOOK[parts.background], PANEL_LOOK[parts.panel], HEADLINE_LOOK[parts.headline]].join("/");
 }
 
 /**
@@ -225,14 +231,14 @@ export function lookKey(layout: Composition): string {
     background: layout.background,
     panel: layout.text.panel,
     headline: layout.text.headline,
-    preset: layout.preset,
   });
 }
 
 /** The look of a composition known only by its key (compositionKey's format), or null for a key it cannot read. */
 export function lookOfKey(key: string): string | null {
-  const [placement, shape, background, , panel, headline, , , , preset] = key.split("/");
+  // Keys stored with a preset's name or a fit after the cta read the same: only the arrangement counts.
+  const [placement, shape, background, , panel, headline] = key.split("/");
   const known = <T extends string>(list: readonly T[], value: string | undefined): value is T => value !== undefined && (list as readonly string[]).includes(value);
   if (!known(PHOTO_PLACEMENTS, placement) || !known(BACKGROUND_STYLES, background) || !known(TEXT_PANELS, panel) || !known(HEADLINE_STYLES, headline)) return null;
-  return look({ placement, shape: known(PHOTO_SHAPES, shape) ? shape : "rect", background, panel, headline, ...(known(PRESETS, preset) ? { preset } : {}) });
+  return look({ placement, shape: known(PHOTO_SHAPES, shape) ? shape : "rect", background, panel, headline });
 }

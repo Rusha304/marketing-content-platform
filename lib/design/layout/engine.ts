@@ -1,6 +1,7 @@
 import type { BrandColors } from "@/lib/brand/defaults";
 import { contrastRatio, MIN_TEXT_CONTRAST, mix, relativeLuminance } from "@/lib/design/color";
 import { backdropColor } from "@/lib/design/contrast";
+import { cutoutKey } from "@/lib/design/cutout-key";
 import { labelEms } from "@/lib/design/designs/label-width";
 import { seededRandom } from "@/lib/design/layout/random";
 import { anchorParts, bottom, inset, intersects, metrics, rect, regions, right, type Metrics, type Rect, type Regions } from "@/lib/design/layout/regions";
@@ -744,11 +745,38 @@ function photoLayer(ctx: Ctx, r: Rect, style: Partial<ImageLayer["style"]>): Ima
   };
 }
 
+/** The photo's cutout (the product without its plain background) contained in a box: only a photo that has one. */
+function cutoutLayer(ctx: Ctx, r: Rect): ImageLayer {
+  return { id: "photo", type: "image", slot: "photo", x: r.x, y: r.y, width: r.w, height: r.h, assetId: cutoutKey(ctx.content.photo!), style: { fit: "contain", focus: { x: 0.5, y: 0.5 } } };
+}
+
+/**
+ * A product photo in a side column, whole: never cropped. On its own backdrop
+ * colour the photo is contained in the column, which is filled with that
+ * colour, so the frame reads as one studio shot; without a known backdrop, a
+ * photo with a cutout stands contained on a pale field of the brand's colour;
+ * any other photo fills its column as before.
+ */
+function productParts(ctx: Ctx, box: Rect): PhotoPart | null {
+  const { content, colors } = ctx;
+  if (ctx.layout.photo.fit !== "contain" || isEmpty(content.photo)) return null;
+  if (content.photoBackdrop) {
+    return { layers: [{ ...shapeLayer("photo-backdrop", box, content.photoBackdrop), slot: "photo" }, photoLayer(ctx, box, { fit: "contain" })], box };
+  }
+  if (content.photoCutout) {
+    const pad = Math.min(box.w, box.h) * 0.08;
+    const field = mix(colors.primary, WHITE, 0.82);
+    return { layers: [{ ...shapeLayer("photo-backdrop", box, field), slot: "photo" }, cutoutLayer(ctx, inset(box, pad))], box };
+  }
+  return null;
+}
+
 /** The photo fitted into its region in its frame: cut to its outline, tilted, and for a polaroid set in a white card. */
 function photoParts(ctx: Ctx, region: Regions): PhotoPart | null {
   const box = region.photo;
   if (!box) return null;
   const { shape, tilt } = ctx.layout.photo;
+  const { content } = ctx;
   const bleeding = region.bleed.left || region.bleed.right || region.bleed.top || region.bleed.bottom;
   // Frames that sit inside the margins may tilt; one that runs off the canvas stays square to it.
   const turn = bleeding ? 0 : Math.round(tilt * 10) / 10;
@@ -759,7 +787,7 @@ function photoParts(ctx: Ctx, region: Regions): PhotoPart | null {
   };
   switch (shape) {
     case "rect":
-      return { layers: [photoLayer(ctx, fitTurned(box, turn), { ...(turn ? { rotation: turn } : {}) })], box };
+      return productParts(ctx, box) ?? { layers: [photoLayer(ctx, fitTurned(box, turn), { ...(turn ? { rotation: turn } : {}) })], box };
     case "rounded": {
       const r = fitTurned(box, turn);
       return { layers: [photoLayer(ctx, r, { radius: 0.08, ...(turn ? { rotation: turn } : {}) })], box: r };
@@ -793,7 +821,8 @@ function photoParts(ctx: Ctx, region: Regions): PhotoPart | null {
     }
     case "cutout":
       // A product cut out of its background stands free on the page: whole (contained), never cropped, boxed or framed.
-      return { layers: [photoLayer(ctx, box, { fit: "contain" })], box };
+      // Drawn from its cutout (cutoutKey); drawableLayout gives a photo without one another frame.
+      return { layers: [content.photoCutout && !isEmpty(content.photo) ? cutoutLayer(ctx, box) : photoLayer(ctx, box, { fit: "contain" })], box };
     case "polaroid": {
       // A white card, a soft shadow below it, the photo in its upper part; all turn about the card's centre.
       const angle = turn || 0;
@@ -1663,16 +1692,35 @@ export function drawableLayout(layout: Composition, ratio: Ratio, content: Pick<
   if (!out.preset) return out;
   const m = metrics(ratio);
   const sideways = out.photo.placement === "left" || out.photo.placement === "right";
+  const preset = out.preset;
+  // Each layout keeps an arrangement of its own at every size, so split, caption, luxe and cutout never collapse into one picture.
   if (sideways && m.orient === "tall") {
-    out = { ...out, photo: { ...out.photo, placement: "top", scale: out.photo.shape === "cutout" ? 0.9 : 0.78 }, text: { ...out.text, anchor: out.text.align === "center" ? "bottom" : "bottom-left" } };
-  } else if (out.preset === "poster" && m.orient !== "tall") {
-    // The offer is the poster's hero: only a story has room for a strip of photo under it as well.
-    out = { ...out, photo: { ...out.photo, placement: "none" } };
-  } else if (out.preset === "caption" && (m.orient === "wide" || (m.orient === "square" && !isEmpty(content.badge ?? null)))) {
-    // A banner (or a square with an offer label too) has no height for a photo over a caption: the photo takes the left edge instead.
-    out = { ...out, photo: { ...out.photo, placement: "left", scale: 0.6 }, text: { ...out.text, anchor: "middle-right", align: "left" } };
+    if (preset === "cutout" || out.photo.shape === "cutout") {
+      // The product large in the lower part, the words above it.
+      out = { ...out, photo: { ...out.photo, placement: "bottom", scale: 0.62 }, text: { ...out.text, anchor: "top-left", align: "left" } };
+    } else if (preset === "luxe") {
+      // A framed picture in the upper half, quiet centred words under it.
+      out = { ...out, photo: { ...out.photo, placement: "top", scale: 0.52 }, text: { ...out.text, anchor: "bottom", align: "center" } };
+    } else {
+      // Split: the photo edge to edge over the top, the words on the brand's field below.
+      out = { ...out, photo: { ...out.photo, placement: "top", scale: 0.6 }, text: { ...out.text, anchor: out.text.align === "center" ? "bottom" : "bottom-left" } };
+    }
+  } else if (preset === "poster" && out.photo.placement !== "none") {
+    // The offer stays the hero; the product keeps a place: edge to edge on the right of a banner, a strip below on a story.
+    // (A square or portrait has no height for a strip under the huge number and the words: the offer alone is the hero there.)
+    if (m.orient === "wide") out = { ...out, photo: { ...out.photo, placement: "right", scale: 0.42 }, text: { ...out.text, anchor: "middle-left", align: "left" } };
+    else if (m.orient === "tall") out = { ...out, photo: { ...out.photo, scale: 0.44 } };
+    else out = { ...out, photo: { ...out.photo, placement: "none" } };
+  } else if (preset === "caption" && m.orient === "wide") {
+    // A banner has no height for a photo over a caption: a wide photo fills the right two thirds, the words stand in a narrow column at the left.
+    out = { ...out, photo: { ...out.photo, placement: "right", scale: 0.64 }, text: { ...out.text, anchor: "bottom-left", align: "left" } };
+  } else if (preset === "caption" && m.orient === "square" && !isEmpty(content.badge ?? null)) {
+    // A square with an offer label too has no height for a photo over the words: the photo takes the wider right part, edge to edge,
+    // and the words settle low in a narrow column at the left (split keeps them in the middle of half the page).
+    out = { ...out, photo: { ...out.photo, placement: "right", scale: 0.6 }, text: { ...out.text, anchor: "bottom-left", align: "left" } };
   } else if (sideways && m.orient === "portrait" && out.photo.shape === "cutout") {
-    out = { ...out, photo: { ...out.photo, placement: "bottom", scale: 0.86 }, text: { ...out.text, anchor: "top-left" } };
+    // The product large across the lower part, the words above.
+    out = { ...out, photo: { ...out.photo, placement: "bottom", scale: 0.6 }, text: { ...out.text, anchor: "top-left", align: "left" } };
   }
   return out;
 }

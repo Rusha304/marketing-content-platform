@@ -15,7 +15,7 @@ import { Composition, type BadgeStyle, type Preset } from "@/lib/design/layout/s
  * - split: the photo edge to edge down one side, the words on a field of brand colour;
  * - poster: the offer number huge as the hero, the photo (if any) a strip below;
  * - cutout: the product cut out of its background, large and free-standing on brand colour;
- * - caption: a lifestyle photo over the top, the words in a band of brand colour below;
+ * - caption: a lifestyle photo over the top, the words in a band of brand colour below (never a product: the crop would cut it);
  * - luxe: minimal luxury, a framed page, the photo to one side and quiet centred capitals;
  * - statement: no photo, a big headline on brand colour (awareness, news, a quote).
  */
@@ -41,7 +41,8 @@ export function presetFits(preset: Preset, needs: PresetNeeds): boolean {
     case "statement":
       return true;
     case "hero":
-      // The words sit over a full-bleed photo: fine on a scene, never over a product.
+    case "caption":
+      // Words over a full-bleed photo, or a wide crop over a caption: fine for a scene, never for a product (it would be covered or cut).
       return needs.picture && needs.product !== true;
     default:
       return needs.picture;
@@ -77,8 +78,10 @@ export const PRESET_TEMPLATE = {
  */
 export function presetComposition(
   preset: Preset,
-  options: { mirror?: boolean; seed?: number; offer?: boolean; picture?: boolean; headlineLength?: number } = {},
+  options: { mirror?: boolean; seed?: number; offer?: boolean; picture?: boolean; headlineLength?: number; product?: boolean } = {},
 ): Composition {
+  // A product photo is shown whole, its frame filled with its own backdrop (engine.ts productParts).
+  const whole = options.product === true ? ({ fit: "contain" } as const) : {};
   const mirror = options.mirror === true;
   const side = (value: "left" | "right") => (mirror ? (value === "left" ? "right" : "left") : value);
   const short = (options.headlineLength ?? 0) <= 28;
@@ -98,7 +101,7 @@ export function presetComposition(
     case "split":
       return Composition.parse({
         ...base,
-        photo: { placement: side("left"), shape: "rect", scale: 0.52, tilt: 0 },
+        photo: { placement: side("left"), shape: "rect", scale: 0.52, tilt: 0, ...whole },
         background: "solid",
         text: { anchor: `middle-${side("right")}`, align: "left", panel: "none", headline: "bold", scale: "bold" },
         badge,
@@ -107,7 +110,7 @@ export function presetComposition(
     case "poster":
       return Composition.parse({
         ...base,
-        photo: options.picture === false ? { placement: "none", shape: "rect", scale: 0.7, tilt: 0 } : { placement: "bottom", shape: "rect", scale: 0.4, tilt: 0 },
+        photo: options.picture === false ? { placement: "none", shape: "rect", scale: 0.7, tilt: 0 } : { placement: "bottom", shape: "rect", scale: 0.4, tilt: 0, ...whole },
         background: "solid",
         text: { anchor: mirror ? "top" : "top-left", align: mirror ? "center" : "left", panel: "none", headline: "bold", scale: "bold" },
         badge: options.offer === false ? badge : "number",
@@ -135,7 +138,7 @@ export function presetComposition(
     case "luxe":
       return Composition.parse({
         ...base,
-        photo: { placement: side("left"), shape: "rect", scale: 0.78, tilt: 0 },
+        photo: { placement: side("left"), shape: "rect", scale: 0.78, tilt: 0, ...whole },
         background: "solid",
         text: { anchor: "center", align: "center", panel: "none", headline: "caps", scale: "balanced" },
         badge,

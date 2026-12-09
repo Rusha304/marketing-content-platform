@@ -2,6 +2,7 @@ import type { BrandColors } from "@/lib/brand/defaults";
 import { FONT_PAIRINGS, type AccentRole, type ArtColor, type ArtDirection, type ColorMode, type CreativeLayer, type LogoSpot, type PhotoTreatment } from "@/lib/design/art-schema";
 import { bestTextOn, contrastRatio, MIN_TEXT_CONTRAST, mix } from "@/lib/design/color";
 import { backdropColor } from "@/lib/design/contrast";
+import { cutoutOf } from "@/lib/design/cutout-key";
 import { labelEms } from "@/lib/design/designs/label-width";
 import { RATIOS, type Clip, type ImageLayer, type Layer, type LogoLayer, type Ratio, type Scene, type ShapeKind, type ShapeLayer, type TextLayer } from "@/lib/design/scene";
 import type { TemplateLook } from "@/lib/design/template-kit";
@@ -91,10 +92,19 @@ export type LogoTone = "dark" | "light" | "colorful";
  */
 export interface ArtLook extends TemplateLook {
   logoTone?: LogoTone | null;
+  /**
+   * The design is a composed layout (lib/design/layout/engine.ts): its logo
+   * sits in a corner of its own, where plateLogo sets a dark or light logo on
+   * a chip whenever the page would hide it, so every colour mode shows it and
+   * the brand's own colour or a dark page can be used with any logo. A fixed
+   * template's logo may share a field with other things, so it keeps the
+   * mode fallback.
+   */
+  logoChip?: boolean;
 }
 
-// The logo is drawn as it is, with no plate behind it, so the page has to
-// show it. Only the page is judged: it is the same in every size and frame,
+// On a fixed template the logo is drawn as it is, so the page has to show it
+// (a composed layout plates it instead: ArtLook.logoChip). Only the page is judged: it is the same in every size and frame,
 // so the whole post keeps one colour mode. A template that sets its logo on a
 // field of brand colour (announcement on the primary, sticker on the accent)
 // shows it there in every mode, and no mode can change that. A dark logo is
@@ -128,7 +138,7 @@ function modeForLogo(colors: BrandColors, mode: ColorMode, tone: LogoTone | null
  * design's fingerprint) would not be the one drawn.
  */
 export function logoShows(look: ArtLook, mode: ColorMode, accent: AccentRole = "accent"): boolean {
-  return !look.hasLogo || pageShowsLogo(swapAccent(look.colors, accent), mode, look.logoTone);
+  return !look.hasLogo || look.logoChip === true || pageShowsLogo(swapAccent(look.colors, accent), mode, look.logoTone);
 }
 
 /**
@@ -140,7 +150,8 @@ export function logoShows(look: ArtLook, mode: ColorMode, accent: AccentRole = "
  */
 export function artLook(look: ArtLook, art?: ArtDirection): TemplateLook {
   if (!art) return look;
-  const tone = look.hasLogo ? look.logoTone : null;
+  // A composed layout chips the logo where the page would hide it: the mode is drawn as chosen.
+  const tone = look.hasLogo && !look.logoChip ? look.logoTone : null;
   const swapped = swapAccent(look.colors, art.accent);
   let colors = moded(swapped, modeForLogo(swapped, art.mode, tone));
   if (art.accent !== "accent" && contrastRatio(colors.accent, colors.background) < 1.5) colors = moded(look.colors, modeForLogo(look.colors, art.mode, tone));
@@ -563,7 +574,8 @@ function washPhotos(scene: Scene, treatment: PhotoTreatment, colors: BrandColors
   if (treatment === "natural") return scene;
   const paint = TREATMENTS[treatment](colors);
   const layers = scene.layers.flatMap((layer): Layer[] => {
-    if (layer.type !== "image" || layer.slot !== "photo" || !layer.assetId) return [layer];
+    // A cutout stands free on the page: a wash in its box would paint a tinted rectangle round the product.
+    if (layer.type !== "image" || layer.slot !== "photo" || !layer.assetId || cutoutOf(layer.assetId)) return [layer];
     const wash: ShapeLayer = {
       id: `${layer.id}${WASH}`,
       type: "shape",

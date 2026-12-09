@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ProGallery } from "@/app/dev/gallery/pro/pro-gallery";
 import { galleryEnabled } from "@/lib/dev/gallery";
+import { cutoutKey } from "@/lib/design/cutout-key";
 import { PRO_PHOTOS } from "@/lib/dev/pro-gallery";
 import { env } from "@/lib/env";
 
@@ -21,7 +22,8 @@ export default async function ProGalleryPage({ searchParams }: { searchParams: P
   const root = path.join(process.cwd(), ".gallery-photos");
   const files: [string, string, string][] = [
     [PRO_PHOTOS.studio, "pro/studio.jpg", "image/jpeg"],
-    [PRO_PHOTOS.cutout, "pro/cutout.png", "image/png"],
+    // The studio shot's cutout, served under its cutout key as a design's links are.
+    [cutoutKey(PRO_PHOTOS.studio), "pro/cutout.png", "image/png"],
     [PRO_PHOTOS.lifestyle, "2.jpg", "image/jpeg"],
   ];
   const photos: Record<string, string> = {};

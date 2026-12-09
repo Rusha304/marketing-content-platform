@@ -9,6 +9,7 @@ import {
   passes,
   REVIEW_INSTRUCTIONS,
   reviewPrompt,
+  retiredComposition,
   sanitizeDesign,
   sanitizeLayout,
   type DesignBrief,
@@ -142,9 +143,10 @@ describe("the offline art director", () => {
         for (const assets of [context().assets, []]) {
           const ctx = context({ assets, campaign: { ...context().campaign, id: id(1000 + n), tone } });
           const layouts = Array.from({ length: 12 }, (_, index) => sanitizeDesign(mockDesign(brief({ index, context: ctx })), brief({ index, context: ctx })).layout);
-          // Every design is one of the ad layouts now; a campaign designs one post, so variety is between campaigns.
-          for (const layout of layouts) expect(layout.preset).toBeDefined();
-          expect(new Set(layouts.map(compositionKey)).size).toBeGreaterThanOrEqual(4);
+          // An ad layout or a free composition, never the retired small card on a plain page.
+          for (const layout of layouts) expect(layout.preset !== undefined || !retiredComposition(layout)).toBe(true);
+          // Keys are the arrangement drawn (two presets drawing one picture count once).
+          expect(new Set(layouts.map(compositionKey)).size).toBeGreaterThanOrEqual(3);
         }
       }
     }
@@ -157,7 +159,7 @@ describe("the offline art director", () => {
         return compositionKey(sanitizeDesign(mockDesign(b), b).layout);
       }),
     );
-    expect(first.size).toBeGreaterThan(3);
+    expect(first.size).toBeGreaterThanOrEqual(3);
   });
 
   it("answers the same for the same post", () => {
@@ -309,8 +311,20 @@ describe("the design a model answers is made safe", () => {
   });
 
   it("keeps generated backgrounds off the ad layouts, whose pages are the brand's colour", () => {
-    expect(sanitizeDesign(answer({ background: id(11) }, { background: "generated" }), brief()).art.background).toBeNull();
+    expect(sanitizeDesign(answer({ background: id(11) }, { background: "generated", preset: "split" }), brief()).art.background).toBeNull();
     expect(sanitizeDesign(answer({ background: id(11) }, { background: "duo" }), brief()).art.background).toBeNull();
+    // A free composition keeps its generated page.
+    expect(sanitizeDesign(answer({ background: id(11) }, { background: "generated" }), brief()).art.background).toBe(id(11));
+  });
+
+  it("keeps a free composition as composed, and retires only the small card on a plain page", () => {
+    const free = sanitizeDesign(answer({}, { photo: { placement: "right", shape: "arch", scale: 0.8, tilt: 4 }, preset: null }), brief());
+    expect(free.layout.preset).toBeUndefined();
+    expect(free.layout.photo.shape).toBe("arch");
+    const card = sanitizeDesign(answer({}, { photo: { placement: "inset", shape: "rounded", scale: 0.5, tilt: 0 }, background: "solid", preset: null }), brief());
+    expect(card.layout.preset).toBeDefined();
+    // A named preset the post can carry is used as named.
+    expect(sanitizeDesign(answer({}, { preset: "luxe" }), brief()).layout.preset).toBe("luxe");
   });
 
   it("gives an offer template only to a post with an offer, and a photo template only with a photo", () => {
@@ -344,9 +358,11 @@ describe("the design a model answers is made safe", () => {
     expect(free({ photo: { placement: "inset", shape: "rect", scale: 0.6, tilt: -4 } }).photo.tilt).toBe(-4);
     // A full placement keeps its frame: a circle makes one large framed photo.
     expect(free({ photo: { placement: "full", shape: "circle", scale: 0.8, tilt: 0 } }).photo.shape).toBe("circle");
-    // The design drawn is an ad layout: never tilted, never a floating frame.
-    expect(choice.layout.photo.tilt).toBe(0);
-    expect(["rect", "cutout"]).toContain(choice.layout.photo.shape);
+    // A free polaroid keeps its (clamped) tilt; an ad layout is never tilted, never a floating frame.
+    expect(choice.layout.photo).toMatchObject({ shape: "polaroid", tilt: 10 });
+    const preset = sanitizeDesign(answer({}, { ...wild, preset: "split" }), brief());
+    expect(preset.layout.photo.tilt).toBe(0);
+    expect(["rect", "cutout"]).toContain(preset.layout.photo.shape);
   });
 
   it("sets a long headline in a style that carries it, and never sets words on the left flush right", () => {
@@ -371,8 +387,9 @@ describe("the design a model answers is made safe", () => {
     const choice = sanitizeDesign(answer({}, { motif: { kind: "dots", place: "edges", intensity: 0.5 } }), brief());
     expect(choice.art.mirror).toBe(false);
     expect(choice.art.extras).toEqual([]);
-    // An ad layout carries no motif, so nothing decorates it.
-    expect(choice.layout.motif.kind).toBe("none");
+    // A free composition keeps its motif; an ad layout carries none.
+    expect(choice.layout.motif.kind).toBe("dots");
+    expect(sanitizeDesign(answer({}, { motif: { kind: "dots", place: "edges", intensity: 0.5 }, preset: "split" }), brief()).layout.motif.kind).toBe("none");
   });
 
   it("cuts a long idea or illustration rather than refusing the design", () => {

@@ -138,10 +138,37 @@ describe("ad layouts (presets)", () => {
     expect(plain).toEqual([]);
   });
 
-  it("names the preset in the layout's keys, so presets count as different looks", () => {
+  it("keys a layout by the arrangement drawn, never by the preset's name", () => {
     const keys = PRESETS.map((preset) => presetComposition(preset));
-    expect(new Set(keys.map(lookKey)).size).toBe(PRESETS.length);
-    for (const layout of keys) expect(lookOfKey(compositionKey(layout))).toBe(lookKey(layout));
+    // Look-alikes share a look (the poster's strip and the caption's both read as a photo band), so they count as one.
+    expect(new Set(keys.map(lookKey)).size).toBeGreaterThanOrEqual(PRESETS.length - 1);
+    for (const layout of keys) {
+      expect(lookOfKey(compositionKey(layout))).toBe(lookKey(layout));
+      // Nine parts, the cta last (a key once ended with the preset's name).
+      expect(compositionKey(layout).split("/")).toHaveLength(layout.photo.fit ? 10 : 9);
+    }
+    // Keys stored with a preset's name still read as their arrangement.
+    const split = presetComposition("split");
+    expect(lookOfKey(`${compositionKey(split)}/split`)).toBe(lookKey(split));
+  });
+
+  it("gives split, caption, luxe and cutout arrangements of their own at every size", () => {
+    const drawn = (preset: "split" | "caption" | "luxe" | "cutout", ratio: (typeof RATIO_KEYS)[number], badge: string | null) => {
+      const layout = drawableLayout(presetComposition(preset), ratio, { photo: PHOTO, photoCutout: true, badge });
+      return [layout.photo.placement, layout.photo.shape, layout.photo.scale, layout.text.anchor, layout.text.align, layout.text.headline].join("/");
+    };
+    for (const ratio of RATIO_KEYS) {
+      for (const badge of [null, "30% off"]) {
+        const arrangements = (["split", "caption", "luxe", "cutout"] as const).map((preset) => drawn(preset, ratio, badge));
+        expect(new Set(arrangements).size, `${ratio} ${badge}`).toBe(4);
+      }
+    }
+  });
+
+  it("shows a product photo whole in split, luxe and the poster's strip", () => {
+    for (const preset of ["split", "luxe", "poster"] as const) expect(presetComposition(preset, { product: true }).photo.fit).toBe("contain");
+    expect(presetComposition("split").photo.fit).toBeUndefined();
+    expect(presetFits("caption", { picture: true, cutout: false, offer: false, product: true })).toBe(false);
   });
 
   it("only offers a preset the post can carry", () => {
@@ -150,7 +177,8 @@ describe("ad layouts (presets)", () => {
     expect(presetFits("statement", { picture: false, cutout: false, offer: false })).toBe(true);
     // Words over a full-bleed product shot would cover the product: a product photo goes to another layout.
     expect(presetFits("hero", { picture: true, cutout: false, offer: false, product: true })).toBe(false);
-    expect(nearestPreset(presetComposition("hero"), { picture: true, cutout: false, offer: false, product: true })).toBe("caption");
+    // Nor a caption, whose wide crop would cut it: it is shown whole beside the words.
+    expect(nearestPreset(presetComposition("hero"), { picture: true, cutout: false, offer: false, product: true })).toBe("split");
     expect(nearestPreset(presetComposition("hero"), { picture: false, cutout: false, offer: false })).toBe("statement");
     expect(nearestPreset({ photo: { placement: "inset", shape: "rounded", scale: 0.7, tilt: 0 }, badge: "burst" }, { picture: true, cutout: false, offer: true })).toBe("split");
   });

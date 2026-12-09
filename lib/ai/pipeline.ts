@@ -204,7 +204,7 @@ export const ART_DIRECTOR_INSTRUCTIONS = [
   "You are a senior graphic designer and art director. For one social media post you compose an original layout from the building blocks below, for THIS post's creative idea (its concept: angle, hook and visual), its brand and its campaign. You do not fill in a template. The app builds your layout at every size and keeps every word whole and readable, the logo clear and prices exact, so make bold, confident choices.",
   "Design as a professional would: one clear focal point; a strong hierarchy (headline, then the supporting line, then the button); generous, consistent margins; everything on a grid; a limited palette used with intent; real contrast; deliberate empty space. Every choice serves the idea. rationale (write it first): one or two sentences on the idea of the layout and why it suits this post.",
   "Make it unmistakably different from the designs listed to differ from: change the big things (where the photo sits and its shape, where the words sit, the headline style, the page), not only colours. A layout that looks like a stock template, such as a photo in a rounded box beside a block of centred words on a plain page, is a failure.",
-  `layout.preset, the ad layout (it decides where everything goes; the building blocks below only describe it): ${notes(PRESET_NOTES)}. Choose the one that gives this post one strong hero and nothing covering the product: a product photo with a cutout (marked "cutout" in the photos list) suits cutout; a studio shot on a plain background without one suits split or caption, never a small boxed photo; a lifestyle or scene photo suits hero or caption; a sale suits poster; words alone suit statement. The offer is always set in the words (a label above the headline, or poster's huge number), never stuck on the photo.`,
+  `layout.preset: either an ad layout, which decides where everything goes (${notes(PRESET_NOTES)}), or null to compose freely from the building blocks below. Presets suit product, sale and studio posts: a product photo with a cutout (marked "cutout" in the photos list) suits cutout; a product or studio shot without one suits split or luxe (it is shown whole, never cropped; never caption or hero, whose crops and words would cut or cover it); a sale suits poster; words alone suit statement. Free compositions (null) suit playful, illustrated and lifestyle posts: an arch, a circle, a polaroid, a slant, a full photo under a glass panel, motifs. Either way, one strong hero. Never a small photo in a rounded card floating on a plain page. The offer goes in the words (a label above the headline, or the poster's huge number) or in a badge set in free space: a badge never overlaps the photo's subject, the headline, the logo or the button.`,
   "layout, the building blocks:",
   `- photo.placement: ${notes(PLACEMENT_NOTES)}.`,
   `- photo.shape: ${notes(SHAPE_NOTES)}. rect and slant run to the canvas's edges where the placement allows; the other frames sit inside the margins, so with a full placement they make one large framed photo. photo.scale: how much of its area the photo takes, 0.3 to 1. photo.tilt: degrees from -10 to 10 for a playful tilt of a framed photo that floats (not a rect or slant at an edge), else 0.`,
@@ -451,17 +451,33 @@ export function sanitizeLayout(
 }
 
 /**
- * The ad layout a sanitised composition is drawn as: the preset the art
- * director named when the post can carry it, else the one nearest its
- * arrangement. Free compositions are no longer drawn for new designs (their
- * photo in a rounded card on a plain page and badges stuck on photos read as
- * templates); the composition's side and seed carry over for variety.
+ * The one free arrangement that is retired: a small photo in a rounded card
+ * (or a corner or inset frame) floating on a plain page, which read as a
+ * stock template.
+ */
+export function retiredComposition(free: Composition): boolean {
+  if (free.photo.placement === "none" || free.photo.placement === "full") return false;
+  const plain = free.background === "solid" || free.background === "frame";
+  const card = free.photo.shape === "rounded" || free.photo.shape === "rect" || free.photo.shape === "pill";
+  const floating = free.photo.placement === "inset" || free.photo.placement === "corner" || free.photo.scale < 0.5;
+  return plain && card && floating;
+}
+
+/**
+ * The layout a sanitised composition is drawn as. When the art director
+ * names an ad layout the post can carry, that preset (its side and seed
+ * carried over); when it composes freely, its own composition, kept as
+ * composed (arches, circles, polaroids, slants, a full photo under a glass
+ * panel, motifs), but for the one retired arrangement, which goes to the
+ * nearest preset. A named preset the post cannot carry (a cutout without
+ * one) also goes to the nearest that fits.
  */
 export function asPreset(free: Composition, named: Preset | null, needs: { picture: boolean; cutout: boolean; offer: boolean; product?: boolean }, length: number): Composition {
+  if (named === null && !retiredComposition(free)) return free;
   const preset = named && presetFits(named, needs) ? named : nearestPreset(free, needs);
   // Read back as presetComposition writes it: the photo on the right, or (with the photo across the page or none) the words centred.
   const mirror = free.photo.placement === "right" || (free.photo.placement !== "left" && free.text.align === "center");
-  return presetComposition(preset, { mirror, seed: free.seed, offer: needs.offer, picture: needs.picture, headlineLength: length });
+  return presetComposition(preset, { mirror, seed: free.seed, offer: needs.offer, picture: needs.picture, headlineLength: length, product: needs.product === true });
 }
 
 /**
@@ -499,7 +515,9 @@ export function sanitizeDesign(answer: ArtAnswer, brief: DesignBrief): DesignCho
   if (PHOTO_TEMPLATES.has(template) && !photo) template = brief.hasOffer ? "offer-poster" : "announcement";
   // A colour mode whose page would hide the logo is not chosen: the drawing would fall back
   // to another, and the stored mode (and fingerprint) would not be the one drawn.
-  const look = { colors: brief.look.colors, fonts: brief.look.fonts, hasLogo: brief.hasLogo, logoTone: brief.look.logoTone };
+  // Every new design is a composed layout, which sets the logo on a chip where the page would hide it (art.ts logoChip),
+  // so the brand's own colour and a dark page are open to any logo.
+  const look = { colors: brief.look.colors, fonts: brief.look.fonts, hasLogo: brief.hasLogo, logoTone: brief.look.logoTone, logoChip: true };
   // An ad layout is drawn in the modes that make it look as meant (the words' field in the brand's colour, luxe's pale page).
   const suited = layout.preset ? PRESET_MODES[layout.preset] : COLOR_MODES;
   const wanted = suited.includes(answer.mode) ? answer.mode : suited[0]!;
@@ -674,6 +692,12 @@ const RECIPE_PRESET: Record<string, Preset> = {
   "two tone": "statement",
 };
 
+/** Playful recipes that stay free compositions (arch, polaroid, slant, motifs) unless the post is a sale or its photo a product. */
+const FREE_RECIPES = new Set(["gallery arch", "snapshot", "poster band", "portrait seal", "organic", "capsule", "pass", "window", "gallery card", "sticker", "two tone"]);
+
+/** The photo the offline art director picks for this post is a product shot. */
+const productPhoto = (brief: DesignBrief) => brief.context.assets.length > 0 && pick(brief.context.assets, brief.index).role === "product";
+
 /** The recipe as a layout for this post: mirrored or not, a little resized, by the seed. */
 function fromRecipe(item: Recipe, n: number, brief: DesignBrief): LayoutAnswer {
   const bits = scramble(n);
@@ -695,7 +719,7 @@ function fromRecipe(item: Recipe, n: number, brief: DesignBrief): LayoutAnswer {
     badge: brief.hasOffer ? item.badge : NO_BADGE,
     cta: item.cta,
     seed: n % 10_000,
-    preset: RECIPE_PRESET[item.name] ?? null,
+    preset: FREE_RECIPES.has(item.name) && !brief.hasOffer && !productPhoto(brief) ? null : (RECIPE_PRESET[item.name] ?? null),
   };
 }
 
