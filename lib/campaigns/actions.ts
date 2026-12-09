@@ -343,6 +343,61 @@ export async function resolveFlag(_previous: PostActionState, formData: FormData
   return { ok: true };
 }
 
+/**
+ * Takes out a sentence the facts do not back. One in the caption is cut as it
+ * is; one anywhere else (the headline, a slide) is rewritten away by the AI.
+ */
+export async function removeStatement(_previous: PostActionState, formData: FormData): Promise<PostActionState> {
+  const parsed = flagForm.safeParse({ workspace: formData.get("workspace"), campaign: formData.get("campaign"), flag: formData.get("flag") });
+  if (!parsed.success) return { error: "invalid" };
+  await requireUser(`/${parsed.data.workspace}/campaigns/${parsed.data.campaign}`);
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("remove_statement", { flag: parsed.data.flag });
+  if (error?.message === "cannot_remove") {
+    const flag = await supabase.from("flags").select("field, post_variant_id").eq("id", parsed.data.flag).maybeSingle();
+    if (!flag.data?.post_variant_id) return { error: "unexpected" };
+    const instruction = `Remove this sentence and keep the rest as it is: "${flag.data.field}"`.slice(0, 300);
+    const rewrite = await supabase.rpc("rewrite_post", { post: flag.data.post_variant_id, instruction });
+    if (rewrite.error) return postFailure(rewrite.error);
+    const closed = await supabase.rpc("resolve_flag", { flag: parsed.data.flag });
+    if (closed.error) return postFailure(closed.error);
+    kickJobRunner();
+  } else if (error) {
+    return postFailure(error);
+  } else {
+    kickJobRunner();
+  }
+  revalidatePath(`/${parsed.data.workspace}/campaigns/${parsed.data.campaign}`, "layout");
+  return { ok: true };
+}
+
+const designForm = z.object({ workspace: workspaceIdSchema, campaign: z.uuid(), skip: z.boolean() });
+
+export interface DesignWrittenState {
+  ok?: boolean;
+  error?: "invalid" | "notAllowed" | "busy" | "unexpected";
+}
+
+/** Has the campaign's written posts designed, and with `skip`, skips this step for the workspace's later campaigns. */
+export async function designWrittenPosts(_previous: DesignWrittenState, formData: FormData): Promise<DesignWrittenState> {
+  const parsed = designForm.safeParse({
+    workspace: formData.get("workspace"),
+    campaign: formData.get("campaign"),
+    skip: formData.get("skip") === "on",
+  });
+  if (!parsed.success) return { error: "invalid" };
+  await requireUser(`/${parsed.data.workspace}/campaigns/${parsed.data.campaign}`);
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("design_written_posts", { campaign: parsed.data.campaign, skip_next_time: parsed.data.skip });
+  if (error) {
+    if (error.message === "campaign_busy") return { error: "busy" };
+    return { error: databaseFailure(error) === "notAllowed" ? "notAllowed" : "unexpected" };
+  }
+  kickJobRunner();
+  revalidatePath(`/${parsed.data.workspace}`, "layout");
+  return { ok: true };
+}
+
 const factForm = z.object({ workspace: workspaceIdSchema, campaign: z.uuid(), fact: z.uuid() });
 
 /** Stops using a detail someone confirmed for this campaign. */

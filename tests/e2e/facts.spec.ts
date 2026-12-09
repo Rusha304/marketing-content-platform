@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { ready, serviceClient, signUp, uniqueEmail, workspaceId } from "./helpers";
+import { postsWritten, ready, serviceClient, signUp, uniqueEmail, workspaceId } from "./helpers";
 import { TEST_PAGE_PORT } from "./page-server";
 
 // Reading a source, confirming its facts and writing a campaign take longer than the default 30 seconds on a busy machine.
@@ -82,7 +82,7 @@ test("a disagreement between sources is settled, the posts are written again and
   await page.getByLabel("Link (optional)").fill("https://studio.example.test/spring");
   await page.getByRole("button", { name: "Write the posts" }).click();
   await expect(page).toHaveURL(/\/campaigns\/[0-9a-f-]{36}$/);
-  await expect(page.getByText("Posts written", { exact: true })).toBeVisible({ timeout: 90_000 });
+  await postsWritten(page, 90_000);
   const campaignUrl = page.url();
   const price = page.locator('[data-testid="flag"][data-field="price"]').first();
   await expect(price.getByTestId("flag-awaiting")).toBeVisible();
@@ -120,7 +120,7 @@ test("a disagreement between sources is settled, the posts are written again and
   await again.getByRole("button", { name: "Write the posts again" }).click();
   await expect(again.getByRole("alert")).toContainText("Write every post again");
   await again.getByRole("button", { name: "Write the posts again" }).click();
-  await expect(page.getByText("Posts written", { exact: true })).toBeVisible({ timeout: 90_000 });
+  await postsWritten(page, 90_000);
   await ready(page);
   await expect(page.locator('[data-testid="flag"][data-field="price"]')).toHaveCount(0);
   await expect(page.getByTestId("post-card").first()).toContainText("20%");

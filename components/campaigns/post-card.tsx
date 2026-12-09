@@ -1,18 +1,19 @@
 "use client";
 
-import { BadgeCheckIcon, HourglassIcon, Loader2Icon, ScanEyeIcon } from "lucide-react";
+import { BadgeCheckIcon, HourglassIcon, Loader2Icon, PencilIcon, ScanEyeIcon } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
-import { startTransition, useActionState, useId, useRef } from "react";
+import { startTransition, useActionState, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { CopyText } from "@/components/campaigns/copy-text";
+import { CopyEditor } from "@/components/review/copy-editor";
 import { ContentTypeBadge } from "@/components/insights/content-type-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
-import { resolveFlag, resolveMissingFact, rewritePost, type PostActionState } from "@/lib/campaigns/actions";
+import { removeStatement, resolveFlag, resolveMissingFact, rewritePost, type PostActionState } from "@/lib/campaigns/actions";
 import type { FlagRow, PostRow } from "@/lib/campaigns/queries";
 import { composeText, measure } from "@/lib/channels/limits";
 import { CHANNEL_IMAGES, CHANNEL_LIMITS } from "@/lib/channels/specs";
@@ -73,6 +74,8 @@ export function PostCard({
   defaultCurrency,
   graphic,
   canWriteAgain = false,
+  written = false,
+  bare = false,
 }: {
   workspace: string;
   campaign: string;
@@ -85,6 +88,15 @@ export function PostCard({
   canWriteAgain?: boolean;
   /** The post's graphic, drawn by the design module. */
   graphic?: React.ReactNode;
+  /**
+   * Written and waiting to be designed (the "Posts written by AI" step): its
+   * words with a way to edit them or ask for a change, and no graphic, review
+   * or link to the post page yet. Until its checks are done it shows as being
+   * checked.
+   */
+  written?: boolean;
+  /** Without its own border, inside a surface that already frames it (the written posts' dialog). */
+  bare?: boolean;
 }) {
   const t = useTranslations("campaigns");
   const statuses = useTranslations("review.status");
@@ -98,8 +110,16 @@ export function PostCard({
   const bytes = limits.maxBytes !== null ? new TextEncoder().encode(text).length : 0;
   const overBytes = limits.maxBytes !== null && length <= limits.maxLength && bytes > limits.maxBytes;
   const slides = (Array.isArray(post.slides) ? post.slides : []) as { headline?: string; body?: string }[];
-  const open = flags.filter((flag) => flag.status === "open");
+  // A missing detail is asked for once for the campaign (MissingDetails); the copy shows where it goes.
+  const open = flags.filter((flag) => flag.status === "open" && flag.kind !== "missing_fact");
   const closed = flags.filter((flag) => flag.status === "resolved");
+  // Sentences the facts do not back, underlined where they are in the copy.
+  const unsure = open
+    .filter((flag) => flag.kind === "unverified_claim" && (flag.detail as { kind?: string } | null)?.kind === "statement")
+    .map((flag) => flag.field);
+  const [editing, setEditing] = useState(false);
+  // A written post is shown once its words and sentences are checked and nothing is rewriting it.
+  const checking = written && (!post.checked_at || !post.statements_checked_at || post.busy);
   const focusCard = () => requestAnimationFrame(() => card.current?.focus());
   const [, rewrite, rewriting] = usePostAction(rewritePost, () => t("post.rewriteQueued"), t("post.errors.invalid"));
   // Approved and someone here can publish: the next step is publishing, straight to that part of the page.
@@ -110,7 +130,7 @@ export function PostCard({
     <article
       ref={card}
       tabIndex={-1}
-      className="flex min-w-0 flex-col gap-3 rounded-lg border p-4 outline-none focus-visible:ring-3 focus-visible:ring-ring"
+      className={`flex min-w-0 flex-col gap-3 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring ${bare ? "" : "border p-4"}`}
       aria-labelledby={`${id}-title`}
       data-testid="post-card"
       data-channel={post.channel}
@@ -125,7 +145,7 @@ export function PostCard({
           {statuses(post.status)}
         </Badge>
         {post.content_type && <ContentTypeBadge type={post.content_type} label={types(`types.${post.content_type}`)} className="text-xs text-muted-foreground" />}
-        {publishable ? (
+        {written ? null : publishable ? (
           <Link href={`${page}#publishing`} className={buttonVariants({ size: "xs" })} data-testid="post-action">
             {t("post.actions.publish")}
           </Link>
@@ -139,7 +159,12 @@ export function PostCard({
             {t(`post.actions.${ACTION[post.status]}`)}
           </Link>
         )}
-        {post.busy ? (
+        {written && checking ? (
+          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" role="status">
+            <Loader2Icon aria-hidden className="size-3.5 motion-safe:animate-spin" />
+            {post.busy ? t("post.rewriting") : t("written.checking")}
+          </span>
+        ) : post.busy ? (
           <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" role="status">
             {post.waiting_for_model ? (
               <HourglassIcon aria-hidden className="size-3.5" />
@@ -166,9 +191,29 @@ export function PostCard({
         </p>
       )}
 
+      {checking ? (
+        <div className="flex flex-col gap-2" data-testid="post-checking" aria-hidden>
+          <div className="aurelle-shimmer h-4 w-2/3 rounded bg-muted motion-reduce:[animation:none]" />
+          <div className="aurelle-shimmer h-3 w-full rounded bg-muted motion-reduce:[animation:none]" />
+          <div className="aurelle-shimmer h-3 w-5/6 rounded bg-muted motion-reduce:[animation:none]" />
+          <div className="aurelle-shimmer h-3 w-1/2 rounded bg-muted motion-reduce:[animation:none]" />
+        </div>
+      ) : editing ? (
+        <CopyEditor
+          workspace={workspace}
+          campaign={campaign}
+          post={post.id}
+          language={post.language}
+          copy={{ headline: post.headline, caption: post.caption, cta: post.cta, link: post.link, hashtags: post.hashtags, slides }}
+          onClose={() => {
+            setEditing(false);
+            focusCard();
+          }}
+        />
+      ) : (
       <div className="flex flex-col gap-2" lang={post.language}>
-        <CopyText text={post.headline} className="text-base font-medium" testId="post-headline" />
-        <CopyText text={post.caption} className="text-sm" testId="post-caption" />
+        <CopyText text={post.headline} className="text-base font-medium" testId="post-headline" unsure={unsure} />
+        <CopyText text={post.caption} className="text-sm" testId="post-caption" unsure={unsure} />
         {post.cta && (
           <div className="flex flex-wrap gap-1 text-sm">
             <span className="text-muted-foreground" lang="">
@@ -198,19 +243,20 @@ export function PostCard({
             {slides.map((slide, i) => (
               <li key={i}>
                 <span className="text-xs text-muted-foreground">{t("post.slide", { number: i + 1 })}</span>
-                {slide.headline && <CopyText text={slide.headline} className="font-medium" />}
-                {slide.body && <CopyText text={slide.body} />}
+                {slide.headline && <CopyText text={slide.headline} className="font-medium" unsure={unsure} />}
+                {slide.body && <CopyText text={slide.body} unsure={unsure} />}
               </li>
             ))}
           </ol>
         )}
       </div>
+      )}
 
-      {graphic}
+      {!written && graphic}
 
-      <ReviewNote review={post.review} state={post.review_state} altText={post.alt_text} language={post.language} />
+      {!written && <ReviewNote review={post.review} state={post.review_state} altText={post.alt_text} language={post.language} />}
 
-      {(open.length > 0 || closed.length > 0) && (
+      {!checking && (open.length > 0 || closed.length > 0) && (
         <section aria-label={t("flags.title")} className="flex flex-col gap-2 border-t pt-3">
           <h4 className="text-xs font-medium text-muted-foreground">{t("flags.title")}</h4>
           <ul className="flex flex-col gap-2">
@@ -240,7 +286,14 @@ export function PostCard({
         </section>
       )}
 
-      {canEdit && ["draft", "changes_requested"].includes(post.status) && (
+      {written && canEdit && !checking && !editing && (
+        <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => setEditing(true)} data-testid="edit-written">
+          <PencilIcon aria-hidden />
+          {t("written.edit")}
+        </Button>
+      )}
+
+      {canEdit && ["draft", "changes_requested"].includes(post.status) && !checking && !editing && (
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -289,13 +342,18 @@ export function ResolvedFlag({ flag }: { flag: FlagRow }) {
     return <>{`${name} · ${flag.resolution_value ? t("resolved", { value: flag.resolution_value }) : t("goneFromPost")}`}</>;
   }
   if (flag.kind === "over_limit") return <>{t("fitsNow")}</>;
+  if (flag.kind === "unverified_claim" && flag.resolution_value === "removed") return <>{`“${flag.field}” · ${t("removedNote")}`}</>;
   return <>{`“${flag.field}” · ${t("checked")}`}</>;
 }
 
-/** What the AI review made of the post: its score, a note for the person, and the alt text it wrote. */
+/**
+ * What the AI review made of the post, without its score: that it was checked,
+ * one short note when something is worth a look, and the alt text it wrote.
+ */
 export function ReviewNote({ review, state, altText, language }: { review: unknown; state: string; altText: string | null; language: string }) {
   const t = useTranslations("campaigns.post.review");
   const data = (review ?? {}) as { score?: unknown; summary?: unknown; round?: unknown; by?: unknown; images?: unknown };
+  // A review that was never saved (a post from before the pipeline) shows nothing.
   if (typeof data.score !== "number") return null;
   const attention = state === "attention";
   // Said as it happened: a model with the graphic, a model from the words alone, or the offline check.
@@ -308,9 +366,10 @@ export function ReviewNote({ review, state, altText, language }: { review: unkno
     >
       <p className="flex items-center gap-1.5 font-medium">
         {attention ? <ScanEyeIcon aria-hidden className="size-4" /> : <BadgeCheckIcon aria-hidden className="size-4 text-primary" />}
-        {attention ? t(`attention.${how}`, { score: data.score }) : t(`passed.${how}`, { score: data.score })}
+        {attention ? t(`attention.${how}`) : t(`passed.${how}`)}
       </p>
-      {typeof data.summary === "string" && data.summary && <p className="text-xs text-muted-foreground">{data.summary}</p>}
+      {/* One plain note, and only when something is worth a look: a post that passed needs none. */}
+      {attention && typeof data.summary === "string" && data.summary && <p className="text-xs text-muted-foreground">{data.summary}</p>}
       {altText && (
         <details className="text-xs">
           <summary className="cursor-pointer text-muted-foreground">{t("altText")}</summary>
@@ -331,6 +390,7 @@ export function FlagItem({
   canWriteAgain = false,
   defaultCurrency,
   onDone,
+  compact = false,
 }: {
   workspace: string;
   campaign: string;
@@ -341,6 +401,8 @@ export function FlagItem({
   defaultCurrency: string;
   /** After a flag is dealt with: where focus should go. */
   onDone?: () => void;
+  /** A missing detail as one quiet row (its name, its value, Add), for a list of them. */
+  compact?: boolean;
 }) {
   const t = useTranslations("campaigns.flags");
   const id = useId();
@@ -360,6 +422,7 @@ export function FlagItem({
     onDone,
   );
   const [, check, checking] = usePostAction(resolveFlag, () => t("checked"), t("errors.invalid"), onDone);
+  const [, remove, removing] = usePostAction(removeStatement, () => t("removed"), t("errors.invalid"), onDone);
 
   const hidden = (
     <>
@@ -372,7 +435,60 @@ export function FlagItem({
 
   if (flag.kind === "missing_fact" && isField(flag.field)) {
     const kind = valueKind(flag.field);
+    const name = t(`fields.${flag.field}`);
+    if (compact) {
+      // A label on its own line starts with a capital ("End date"); the field names are written for mid-sentence use.
+      const label = name.charAt(0).toLocaleUpperCase() + name.slice(1);
+      return (
+        <li className="flex flex-col gap-1 py-2.5" data-testid="flag" data-kind={flag.kind} data-field={flag.field}>
+          {canEdit ? (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                const data = new FormData(event.currentTarget);
+                startTransition(() => supply(data));
+              }}
+              className="flex flex-wrap items-end gap-2"
+            >
+              {hidden}
+              <input type="hidden" name="field" value={flag.field} />
+              {/* Saved as a confirmed fact for this campaign too, as the full form does by default. */}
+              {flag.field !== "link" && <input type="hidden" name="save" value="on" />}
+              {kind === "amount" ? (
+                <>
+                  <ValueInput id={`${id}-amount`} label={label} name="amount" type="number" step="any" min="0" />
+                  <NativeSelect aria-label={t("values.currency")} name="currency" className="w-24">
+                    {currencies.map((currency) => (
+                      <option key={currency}>{currency}</option>
+                    ))}
+                  </NativeSelect>
+                </>
+              ) : kind === "date" ? (
+                <ValueInput id={`${id}-date`} label={label} name="date" type="date" />
+              ) : kind === "percent" ? (
+                <ValueInput id={`${id}-percent`} label={label} name="percent" type="number" step="any" min="0" max="100" />
+              ) : kind === "link" ? (
+                <ValueInput id={`${id}-url`} label={label} name="url" type="url" />
+              ) : (
+                <ValueInput id={`${id}-text`} label={label} name="text" maxLength={300} />
+              )}
+              <Button type="submit" size="sm" variant="outline" disabled={supplying}>
+                {t("add")}
+              </Button>
+            </form>
+          ) : (
+            <p className="text-sm">{t("missing", { field: name })}</p>
+          )}
+          {detail.reason === "awaiting_confirmation" && (
+            <p className="text-xs text-muted-foreground" data-testid="flag-awaiting">
+              {t("awaiting", { count: detail.facts?.length ?? 1 })}
+            </p>
+          )}
+        </li>
+      );
+    }
     return (
+
       <li
         className="flex flex-col gap-2 rounded-md border border-amber-200 bg-amber-50/60 p-3 text-sm dark:border-amber-900 dark:bg-amber-950/40"
         data-testid="flag"
@@ -508,15 +624,53 @@ export function FlagItem({
     );
   }
 
+  // A sentence nothing in the files says: kept as it is, or taken out.
+  if (detail.kind === "statement") {
+    return (
+      <li className="flex flex-col gap-2 rounded-md border bg-muted/40 p-3 text-sm" data-testid="flag" data-kind={flag.kind} data-detail="statement">
+        <p className="[overflow-wrap:anywhere]">
+          <span className="font-medium">{t("statement")}</span> “{flag.field}”
+        </p>
+        <p className="text-xs text-muted-foreground">{canEdit ? t("statementHelp") : t("askEditorCheck")}</p>
+        {canEdit && (
+          <div className="flex flex-wrap gap-2">
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                const data = new FormData(event.currentTarget);
+                startTransition(() => check(data));
+              }}
+            >
+              {hidden}
+              <Button type="submit" variant="outline" size="xs" disabled={checking || removing} data-testid="keep-sentence">
+                {t("keep")}
+              </Button>
+            </form>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                const data = new FormData(event.currentTarget);
+                startTransition(() => remove(data));
+              }}
+            >
+              {hidden}
+              <Button type="submit" variant="outline" size="xs" disabled={checking || removing} data-testid="remove-sentence">
+                {t("remove")}
+              </Button>
+            </form>
+          </div>
+        )}
+      </li>
+    );
+  }
+
   return (
     <li
       className="flex flex-col gap-2 rounded-md border border-amber-200 bg-amber-50/60 p-3 text-sm dark:border-amber-900 dark:bg-amber-950/40"
       data-testid="flag"
       data-kind={flag.kind}
     >
-      <p className="font-medium [overflow-wrap:anywhere]">
-        {detail.kind === "statement" ? t("statement", { claim: flag.field }) : t("unverified", { claim: flag.field })}
-      </p>
+      <p className="font-medium [overflow-wrap:anywhere]">{t("unverified", { claim: flag.field })}</p>
       <p className="text-xs text-muted-foreground">{canEdit ? t("unverifiedHelp") : t("askEditorCheck")}</p>
       {canEdit && (
         <form

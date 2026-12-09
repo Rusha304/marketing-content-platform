@@ -48,7 +48,7 @@ import type { JobContext } from "@/lib/jobs/runner";
  */
 
 type PostRow = Database["public"]["Tables"]["post_variants"]["Row"];
-export type ReviewState = "designing" | "awaiting_preview" | "reviewing" | "fixing" | "passed" | "attention";
+export type ReviewState = "written" | "designing" | "awaiting_preview" | "reviewing" | "fixing" | "passed" | "attention";
 
 const PostPayload = z.object({ post_id: z.uuid(), campaign_id: z.uuid() });
 const ReviewPayload = PostPayload.extend({
@@ -168,7 +168,9 @@ export async function resume(db: ServiceClient, campaign: CampaignRow, row: Post
 
 /**
  * The campaign's stage, from its posts: writing until every language has its
- * posts, then the earliest stage any post is in, then ready.
+ * posts; written while they wait for a person to read them; then the earliest
+ * stage any post is in; then ready. Posts whose words are still being checked
+ * before design count as writing.
  */
 export async function refreshStage(db: ServiceClient, campaign: CampaignRow) {
   const { data: posts, error } = await db.from("post_variants").select("language, review_state").eq("campaign_id", campaign.id);
@@ -177,19 +179,82 @@ export async function refreshStage(db: ServiceClient, campaign: CampaignRow) {
     (language) => posts.filter((post) => post.language === language).length === campaign.channels.length,
   );
   const has = (state: ReviewState) => posts.some((post) => post.review_state === state);
+  const waiting = campaign.pause_after_writing && !campaign.written_released_at;
   const stage = !written
     ? "writing"
-    : has("designing")
-      ? "designing"
-      : has("awaiting_preview") || has("reviewing")
-        ? "reviewing"
-        : has("fixing")
-          ? "polishing"
-          : "ready";
+    : waiting && has("written")
+      ? "written"
+      : has("designing")
+        ? "designing"
+        : has("awaiting_preview") || has("reviewing")
+          ? "reviewing"
+          : has("fixing")
+            ? "polishing"
+            : has("written")
+              ? "writing"
+              : "ready";
   if (stage !== campaign.stage) {
     await db.from("campaigns").update({ stage }).eq("id", campaign.id);
     campaign.stage = stage;
   }
+}
+
+/**
+ * A written post whose words and sentences are checked goes on to the
+ * designer, once a person asked for the campaign's posts to be designed or
+ * straight away where the workspace skips that step. Read afresh, so a
+ * release made while the checks ran is seen.
+ */
+export async function afterWriting(db: ServiceClient, campaignId: string, postId: string) {
+  const campaign = await db.from("campaigns").select("*").eq("id", campaignId).maybeSingle();
+  if (campaign.error) throw new Error(`Could not load the campaign: ${campaign.error.message}`);
+  if (!campaign.data) return;
+  const post = await db.from("post_variants").select("*").eq("id", postId).maybeSingle();
+  if (post.error) throw new Error(`Could not load the post: ${post.error.message}`);
+  const row = post.data;
+  const c = campaign.data;
+  const going = c.status === "generating" || c.status === "needs_model";
+  if (row && going && row.review_state === "written" && row.checked_at && row.statements_checked_at && !row.busy && (!c.pause_after_writing || c.written_released_at)) {
+    if (await transition(db, row, "written", { review_state: "designing" })) {
+      await enqueue(db, row.workspace_id, "design_post", { post_id: row.id, campaign_id: row.campaign_id }, `design_post:${row.id}`);
+    }
+  }
+  await refreshStage(db, c);
+}
+
+/** How long a post may wait for its sentence check before it goes on without it. */
+const CHECK_STALLED_AFTER_MS = 10 * 60 * 1000;
+
+/**
+ * Housekeeping for written posts. A sentence check that never finished (its
+ * job died) is given up, so the post is not stuck; and a checked post whose
+ * campaign was released (or skips the pause) is handed on, in case the
+ * release and the check crossed.
+ */
+export async function settleWrittenPosts(db: ServiceClient, stalledAfterMs = CHECK_STALLED_AFTER_MS): Promise<number> {
+  const before = new Date(Date.now() - stalledAfterMs).toISOString();
+  const stalled = await db
+    .from("post_variants")
+    .update({ statements_checked_at: new Date().toISOString() })
+    .eq("review_state", "written")
+    .eq("busy", false)
+    .is("statements_checked_at", null)
+    .lt("checked_at", before)
+    .select("id, campaign_id");
+  if (stalled.error) throw new Error(`Could not settle stalled sentence checks: ${stalled.error.message}`);
+  const waiting = await db
+    .from("post_variants")
+    .select("id, campaign_id")
+    .eq("review_state", "written")
+    .eq("busy", false)
+    .not("checked_at", "is", null)
+    .not("statements_checked_at", "is", null)
+    .lt("statements_checked_at", before)
+    .limit(50);
+  if (waiting.error) throw new Error(`Could not read written posts: ${waiting.error.message}`);
+  const posts = [...stalled.data, ...waiting.data];
+  for (const post of posts) await afterWriting(db, post.campaign_id, post.id);
+  return posts.length;
 }
 
 /**
@@ -813,6 +878,9 @@ async function checkFindings(db: ServiceClient, row: PostRow): Promise<ReviewInp
   return data.flatMap((flag): ReviewInput["found"] => {
     switch (flag.kind) {
       case "unverified_claim":
+        // A sentence the check before design left for a person (or a person
+        // kept) is theirs to decide: rewriting it again here would only loop.
+        if ((flag.detail as { kind?: unknown } | null)?.kind === "statement") return [];
         return [{ area: "facts", problem: `It states "${quoted(flag.field)}", which no fact backs. Remove it or use a confirmed value.`, fix: "rewrite_copy" }];
       case "excluded_detail":
         return [{ area: "excluded", problem: `It mentions "${quoted(flag.field)}", which the owner chose to leave out. Remove it.`, fix: "rewrite_copy" }];
@@ -878,21 +946,14 @@ async function otherPosts(db: ServiceClient, row: PostRow): Promise<string[]> {
   });
 }
 
-/** Problems a person has to look at, as flags that hold approval back until resolved. */
-async function flagLeftovers(db: ServiceClient, row: PostRow, issues: ReviewIssue[]) {
-  await db.from("flags").delete().eq("post_variant_id", row.id).eq("kind", "review_issue").eq("status", "open");
-  const major = issues.filter((issue) => issue.severity === "major" && !["facts", "excluded"].includes(issue.area));
-  for (const issue of major.slice(0, 6)) {
-    const { error } = await db.from("flags").insert({
-      workspace_id: row.workspace_id,
-      campaign_id: row.campaign_id,
-      post_variant_id: row.id,
-      kind: "review_issue",
-      field: issue.problem.slice(0, 500),
-      detail: { area: issue.area, fix: issue.fix, instruction: issue.instruction.slice(0, 400) },
-    });
-    if (error) throw new Error(`Could not save a review flag: ${error.message}`);
-  }
+/**
+ * What the review could not fix is said once, in the review's own short note
+ * on the post (its summary), not as a list of flags that hold approval back.
+ * Flags an earlier version of the pipeline opened are closed.
+ */
+async function clearReviewFlags(db: ServiceClient, row: PostRow) {
+  const { error } = await db.from("flags").delete().eq("post_variant_id", row.id).eq("kind", "review_issue").eq("status", "open");
+  if (error) throw new Error(`Could not clear review flags: ${error.message}`);
 }
 
 /** post_variants.review holds at most 32000 bytes; the record is kept well inside it. */
@@ -1036,12 +1097,12 @@ export async function reviewPostJob({ db, job, deadline }: JobContext) {
     if (await transition(db, row, "reviewing", { review_state: "passed", review: record, alt_text: altText, revealed_at: now })) {
       await db.from("flags").delete().eq("post_variant_id", row.id).eq("kind", "review_issue").eq("status", "open");
     }
-  } else if (round < limits.review.maxRounds && fixable.length > 0) {
+  } else if (round < (fixable.length > 0 && fixable.every((issue) => DESIGN_FIXES.has(issue.fix)) ? limits.review.designRounds : limits.review.maxRounds) && fixable.length > 0) {
     if (await transition(db, row, "reviewing", { review_state: "fixing", review_round: round + 1, review: record, alt_text: altText })) {
       await queuePolish(db, row);
     }
   } else if (await transition(db, row, "reviewing", { review_state: "attention", review: record, alt_text: altText, revealed_at: now })) {
-    await flagLeftovers(db, row, issues);
+    await clearReviewFlags(db, row);
   }
   // Only once the verdict is saved: a review run again still has its images.
   if (paths.length) await db.storage.from("previews").remove(paths);
@@ -1129,6 +1190,20 @@ export async function polishPostJob({ db, job, deadline }: JobContext) {
     if (design.error) throw new Error(`Could not read the design: ${design.error.message}`);
     const doc = readDesign(design.data?.scene, (design.data?.template_key ?? "announcement") as TemplateKey);
     const brief = await designBrief(db, campaign, current);
+    // Each round tries something else: first the same photo laid out anew;
+    // from the second round (or when the reviewer asked for another photo),
+    // a photo not tried yet, or an illustration when none is left; from the
+    // third, a clearly different arrangement too.
+    const stored = ((current.review as Record<string, Json> | null) ?? {}) as { tried?: { photos?: string[] } };
+    const tried = [...new Set([...(stored.tried?.photos ?? []), ...(current.asset_id ? [current.asset_id] : [])])];
+    const newPhoto = current.review_round >= 2 || issues.some((issue) => issue.fix === "swap_photo");
+    const photos = newPhoto ? context.assets.filter((asset) => !tried.includes(asset.id)) : context.assets;
+    const notes = [
+      ...designProblems,
+      ...(newPhoto && current.asset_id ? ["Use another photo than the current one (or none, and an illustration in its place)."] : []),
+      ...(current.review_round >= 3 ? ["Use a clearly different arrangement from the current design: put the photo somewhere else or in another frame, and move the words."] : []),
+    ];
+    current = { ...current, review: { ...stored, tried: { photos: tried } } as NonNullable<Json> };
     // The layout it is replacing goes with it, so the art director can change what the reviewer named and keep the rest.
     const previous = {
       template: (TEMPLATE_KEYS as readonly string[]).includes(doc.template) ? doc.template : "announcement",
@@ -1138,14 +1213,15 @@ export async function polishPostJob({ db, job, deadline }: JobContext) {
     } satisfies NonNullable<DesignBrief["redesign"]>["previous"];
     const choice = await directDesign(db, {
       post: brief.post,
-      index: brief.index,
-      context,
+      // Another round, another starting point for the offline art director too.
+      index: brief.index + current.review_round,
+      context: { ...context, assets: photos },
       look: brief.look,
       hasLogo: brief.hasLogo,
       hasOffer: brief.offer,
       avoid: brief.avoid,
-      avoidKeys: brief.avoidKeys,
-      redesign: { notes: designProblems, previous },
+      avoidKeys: [...(brief.avoidKeys ?? []), ...(current.review_round >= 3 && doc.layout ? [compositionKey(doc.layout)] : [])],
+      redesign: { notes, previous },
     }, deadline);
     await resume(db, campaign, current);
     const photo = await pictureFor(db, current, choice, brief.look, deadline);
@@ -1179,10 +1255,7 @@ export async function finishCampaign(db: ServiceClient, campaign: CampaignRow) {
     .in("status", ["generating", "needs_model"])
     .select("id");
   if (updated.error) throw new Error(`Could not finish the campaign: ${updated.error.message}`);
-  if (updated.data.length) {
-    campaign.status = "ready";
-    for (const language of campaign.languages) {
-      await enqueue(db, campaign.workspace_id, "verify_claims", { campaign_id: campaign.id, language }, `verify_claims:${campaign.id}:${language}`);
-    }
-  }
+  // Every sentence was checked before the posts were designed (check_copy); a
+  // person's later changes are checked again by verify_claims.
+  if (updated.data.length) campaign.status = "ready";
 }

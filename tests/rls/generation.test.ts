@@ -109,7 +109,7 @@ async function drain(ws: string, only?: string[]) {
 }
 
 /** Writing and the rule checks only: what the checks found, before the AI review fixes it. */
-const WRITE_AND_CHECK = ["generate_campaign", "transcreate_campaign", "check_post", "rewrite_post"];
+const WRITE_AND_CHECK = ["generate_campaign", "transcreate_campaign", "check_post", "check_copy", "rewrite_post"];
 
 async function campaign(ws: string, sources: string[], extra: Record<string, unknown> = {}) {
   const { data, error } = await owner.client.rpc("create_campaign", {

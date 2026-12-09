@@ -5,7 +5,7 @@ import type { Database } from "@/lib/db/types";
 import { PermanentJobError, RetryLaterError, WaitForModelError } from "@/lib/jobs/errors";
 import { handlers } from "@/lib/jobs/handlers";
 import { processMetaRevocations } from "@/lib/jobs/meta";
-import { reviewUndrawnPosts } from "@/lib/jobs/handlers/pipeline";
+import { afterWriting, reviewUndrawnPosts, settleWrittenPosts } from "@/lib/jobs/handlers/pipeline";
 import { sweepAbandonedUploads, sweepOrphanedFiles, sweepStalePreviews, sweepUnusedBackgrounds } from "@/lib/jobs/sweep";
 
 export type Job = Database["public"]["Tables"]["jobs"]["Row"];
@@ -184,6 +184,19 @@ async function markSubject(
       });
       return;
     }
+    // The sentence check only advises: one that gave up lets its post go on,
+    // to the designer or to wait for a person, without it.
+    if (job.type === "check_copy" && campaign) {
+      await db
+        .from("post_variants")
+        .update({ statements_checked_at: new Date().toISOString() })
+        .eq("id", post)
+        .eq("workspace_id", job.workspace_id)
+        .eq("review_state", "written")
+        .is("statements_checked_at", null);
+      await afterWriting(db, campaign, post);
+      return;
+    }
     if (job.type === "rewrite_post" && campaign) {
       await db.rpc("enqueue_job", {
         ws: job.workspace_id,
@@ -292,6 +305,7 @@ async function housekeeping(db: ServiceClient) {
     ["orphaned files", () => sweepOrphanedFiles(db)],
     ["old previews", () => sweepStalePreviews(db)],
     ["undrawn posts", () => reviewUndrawnPosts(db)],
+    ["written posts", () => settleWrittenPosts(db)],
     ["unused backgrounds", () => sweepUnusedBackgrounds(db)],
     ["Meta requests", () => processMetaRevocations(db)],
   ];

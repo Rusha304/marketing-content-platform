@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { unzipSync } from "fflate";
 import { IMAGE_SIZES, type ImageRatio } from "@/lib/channels/specs";
-import { addMember, confirmAgreedFacts, ready, signUp, uniqueEmail, workspaceId } from "./helpers";
+import { addMember, confirmAgreedFacts, postsWritten, ready, signUp, uniqueEmail, workspaceId } from "./helpers";
 
 /** Signs up, adds notes.docx as a fact source and writes a campaign in mock mode. */
 async function campaign(page: Page, languages: ("English" | "Korean")[] = ["English"]) {
@@ -23,7 +23,7 @@ async function campaign(page: Page, languages: ("English" | "Korean")[] = ["Engl
   if (languages.includes("Korean")) await page.getByRole("checkbox", { name: "Korean" }).check();
   await page.getByRole("button", { name: "Write the posts" }).click();
   await expect(page).toHaveURL(/\/campaigns\/[0-9a-f-]{36}$/);
-  await expect(page.getByText("Posts written", { exact: true })).toBeVisible({ timeout: 60_000 });
+  await postsWritten(page, 60_000);
   await ready(page);
   return ws;
 }

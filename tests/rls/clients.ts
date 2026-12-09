@@ -84,11 +84,17 @@ export async function deleteCreatedUsers() {
   for (const id of users) await service.auth.admin.deleteUser(id);
 }
 
-export async function createWorkspace(owner: TestUser, name = "Workspace") {
+export async function createWorkspace(owner: TestUser, name = "Workspace", { pauseAfterWriting = false } = {}) {
   const { data, error } = await owner.client.rpc("create_workspace", {
     workspace_name: name,
   });
   if (error) throw error;
+  // Tests run the pipeline straight through; the pause after writing (on for
+  // real workspaces) has its own tests, which ask for it.
+  if (!pauseAfterWriting) {
+    const off = await serviceClient().from("workspaces").update({ review_written_posts: false }).eq("id", data);
+    if (off.error) throw off.error;
+  }
   return data;
 }
 

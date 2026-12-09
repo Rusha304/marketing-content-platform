@@ -37,8 +37,12 @@ export const limits = {
      * model). Shown as "generations left today"; providers enforce the real limit.
      */
     dailyGenerations: 20,
-    /** Model checks of claims per day; skipped beyond this. */
-    dailyClaimChecks: 100,
+    /**
+     * Model checks of what posts' sentences state, per day; skipped beyond
+     * this. One per post before it is shown, again after each rewrite, and per
+     * language after a person's edit: a campaign of eight posts uses 8 to 24.
+     */
+    dailyClaimChecks: 400,
     /** Second readings of fact sources per day; the rule-based pass stands in beyond this. */
     dailyFactCrosschecks: 200,
     /** The most a workspace's paid (OpenRouter) calls may cost a day, in US dollars, unless AI_DAILY_BUDGET_USD says otherwise. */
@@ -47,6 +51,12 @@ export const limits = {
   review: {
     /** Rounds of AI fixes a post gets before a person is asked to look. */
     maxRounds: 2,
+    /**
+     * Rounds when all that is left is the design: each tries something else
+     * (the same photo laid out anew, then another photo, then another
+     * arrangement), so a person sees only finished posts.
+     */
+    designRounds: 4,
     /** The reviewer's 1–10 score a post needs to pass. */
     passScore: 7,
     /** Background images made per campaign, when an image model is set up. */

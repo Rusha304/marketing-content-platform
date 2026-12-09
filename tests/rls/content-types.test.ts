@@ -1,6 +1,6 @@
 import { MockLanguageModelV4 } from "ai/test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { contentTypeHook } from "@/lib/ai/content-types";
+import { contentTypeHooks } from "@/lib/ai/content-types";
 import type { ChainLink } from "@/lib/ai/models";
 import { classifyBatch, CLASSIFY_INSTRUCTIONS, classifyPrompt } from "@/lib/analytics/classify-ai";
 import { addMember, createUser, createWorkspace, deleteCreatedUsers, serviceClient, type TestUser } from "./clients";
@@ -32,7 +32,7 @@ afterAll(deleteCreatedUsers);
 async function posts(campaign: string) {
   const { data, error } = await db
     .from("post_variants")
-    .select("id, language, caption, content_type, content_type_source, content_type_confidence")
+    .select("id, language, channel, caption, content_type, content_type_source, content_type_confidence")
     .eq("campaign_id", campaign)
     .order("language");
   if (error) throw error;
@@ -50,8 +50,13 @@ describe("a campaign that asks for a content type", () => {
     for (const post of written) {
       expect(post).toMatchObject({ content_type: "entertaining", content_type_source: "campaign", content_type_confidence: null });
     }
-    const english = written.find((post) => post.language === "en")!;
-    expect(english.caption).toContain(contentTypeHook("entertaining", "en", "Spring launch", false)!);
+    // Each English post opens in its own shape of the type: the campaign's first channel (Bluesky) the
+    // first, its second (Instagram) the second. Bluesky's tight limit may drop the opening; Instagram's never does.
+    const openings = contentTypeHooks("entertaining", "en", "Spring launch", false);
+    const english = written.filter((post) => post.language === "en");
+    expect(english.find((post) => post.channel === "instagram")?.caption).toContain(openings[1]);
+    const bluesky = english.find((post) => post.channel === "bluesky")!.caption;
+    expect(bluesky).not.toContain(openings[1]);
   });
 
   it("refuses a type that does not exist", async () => {

@@ -212,7 +212,7 @@ describe("a campaign started from a recommendation", () => {
     const type = (rec.value as Record<string, string>).content_type;
     const source = await factSource(ws);
     const campaign = await createCampaign(owner, ws, [source], { campaign_content_type: type, recommendation: rec.id });
-    await drain(ws, ["generate_campaign", "transcreate_campaign", "check_post"]);
+    await drain(ws, ["generate_campaign", "transcreate_campaign", "check_post", "check_copy"]);
     expect((await db.from("campaigns").select("recommendation_id, content_type").eq("id", campaign).single()).data).toEqual({ recommendation_id: rec.id, content_type: type });
     const posts = await db.from("post_variants").select("content_type, content_type_source").eq("campaign_id", campaign);
     expect(posts.data!.length).toBeGreaterThan(0);

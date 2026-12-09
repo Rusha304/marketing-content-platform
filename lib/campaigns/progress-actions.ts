@@ -19,7 +19,11 @@ export async function campaignPulse(workspace: string, campaign: string): Promis
   const supabase = await createClient();
   const [row, posts] = await Promise.all([
     supabase.from("campaigns").select("status, stage").eq("workspace_id", workspace).eq("id", campaign).maybeSingle(),
-    supabase.from("post_variants").select("id, review_state, busy, checked_at, review_round").eq("workspace_id", workspace).eq("campaign_id", campaign),
+    supabase
+      .from("post_variants")
+      .select("id, review_state, busy, checked_at, statements_checked_at, review_round")
+      .eq("workspace_id", workspace)
+      .eq("campaign_id", campaign),
   ]);
   // No answer rather than a partial one: a fingerprint without the posts would look like a change.
   if (!row.data || posts.error) return null;

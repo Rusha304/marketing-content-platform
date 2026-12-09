@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CONTENT_TYPES } from "@/lib/analytics/taxonomy";
 import { CHANNELS, POST_FORMATS, TEMPLATE_KEYS, type Channel } from "@/lib/campaigns/model";
 import { ACCENT_ROLES, COLOR_MODES, FONT_PAIRING_KEYS, LOGO_SPOTS, PHOTO_TREATMENTS } from "@/lib/design/art-schema";
 import {
@@ -129,11 +130,19 @@ export const Slide = z.object({
   body: z.string().trim().max(1000).optional(),
 });
 
-/** The post's creative idea, written before the copy so each post in a campaign takes its own angle. */
+/**
+ * The post's creative idea, written before the copy so each post in a
+ * campaign takes its own angle. Since content-type recipes, also the type the
+ * post follows (the campaign's, or the writer's own pick when the campaign
+ * asked for none) and the shape it takes; each is dropped on its own when it
+ * does not parse, so a bad label never costs the concept.
+ */
 export const Concept = z.object({
   angle: z.string().trim().max(300),
   hook: z.string().trim().max(300),
   visual: z.string().trim().max(400),
+  type: z.enum(CONTENT_TYPES).optional().catch(undefined),
+  shape: z.string().trim().max(300).optional().catch(undefined),
 });
 export type Concept = z.infer<typeof Concept>;
 
@@ -246,11 +255,13 @@ export type Transcreation = z.infer<typeof Transcreation>;
 export const Rewrite = z.object({ post: PostDraft });
 export type Rewrite = z.infer<typeof Rewrite>;
 
-/** Statements in posts that the facts do not support. */
+/**
+ * Sentences in posts that nothing the business gave supports, by the ids the
+ * prompt numbered them with. A long reason is cut by the caller rather than
+ * refused, so one wordy answer never throws the check away.
+ */
 export const ClaimCheck = z.object({
-  results: z
-    .array(z.object({ post: z.number().int().min(0), statement: z.string().trim().min(1).max(500), reason: z.string().max(300) }))
-    .max(100),
+  results: z.array(z.object({ id: z.string().trim().min(1).max(80), reason: z.string() })).max(100),
 });
 export type ClaimCheck = z.infer<typeof ClaimCheck>;
 

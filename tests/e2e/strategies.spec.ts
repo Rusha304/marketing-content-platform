@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { ready } from "./helpers";
+import { postsWritten, ready } from "./helpers";
 import { addFacts, axeBothThemes, connectMock, freshWorkspace, useEnglish, useKorean } from "./insights-helpers";
 
 /** Connects mock Instagram and Facebook accounts, syncs them, and waits for the recommendations the sync computes. */
@@ -53,7 +53,7 @@ test("measured results lead to a recommendation, and the recommendation to a cam
   await page.getByLabel("Audience").fill("Neighbourhood shoppers");
   await page.getByRole("button", { name: "Write the posts" }).click();
   await expect(page).toHaveURL(/\/campaigns\/[0-9a-f-]{36}$/);
-  await expect(page.getByText("Posts written", { exact: true })).toBeVisible({ timeout: 60_000 });
+  await postsWritten(page, 60_000);
   await ready(page);
   await expect(page.getByTestId("campaign-content-type")).toContainText("Entertaining");
   const cards = page.getByTestId("post-card");

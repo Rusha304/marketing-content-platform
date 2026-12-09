@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { confirmAgreedFacts, ready, signUp, uniqueEmail, workspaceId } from "./helpers";
+import { confirmAgreedFacts, postsWritten, ready, signUp, uniqueEmail, workspaceId } from "./helpers";
 
 // Reading a source, confirming its facts and writing a campaign take longer than the default 30 seconds on a busy machine.
 test.describe.configure({ timeout: 120_000 });
@@ -33,7 +33,7 @@ async function createCampaign(page: Page, ws: string) {
   await page.getByRole("checkbox", { name: "Korean" }).check();
   await page.getByRole("button", { name: "Write the posts" }).click();
   await expect(page).toHaveURL(/\/campaigns\/[0-9a-f-]{36}$/);
-  await expect(page.getByText("Posts written", { exact: true })).toBeVisible({ timeout: 60_000 });
+  await postsWritten(page, 60_000);
   await ready(page);
 }
 
@@ -51,7 +51,9 @@ test("a campaign is written in English and Korean, flags the missing end date, a
 
   // The end date is missing from the sources: a placeholder chip and a flag, never a guess.
   await expect(page.locator('[data-testid="placeholder-chip"][data-field="promo_end_date"]').first()).toBeVisible();
-  await expect(page.locator('[data-testid="flag"][data-field="promo_end_date"]')).toHaveCount(8);
+  // Asked for once for the whole campaign, not on each of its eight posts.
+  await expect(page.locator('[data-testid="flag"][data-field="promo_end_date"]')).toHaveCount(1);
+  await expect(page.getByTestId("missing-details")).toBeVisible();
   // Every number in every post comes from a cited fact.
   await expect(page.locator('[data-testid="flag"][data-kind="unverified_claim"]')).toHaveCount(0);
 
@@ -140,10 +142,12 @@ test("the AI fills in the form, and a price switched off never reaches the posts
   await expect(page.getByLabel("Audience")).not.toHaveValue("");
   // The owner leaves every price out.
   await expect(page.getByTestId("key-details")).toBeVisible();
+  // The details are settled in the form itself: nothing sends the person elsewhere.
+  await expect(page.getByTestId("key-details").getByRole("link")).toHaveCount(0);
   await page.getByTestId("mention-price").uncheck();
   await page.getByRole("button", { name: "Write the posts" }).click();
   await expect(page).toHaveURL(/\/campaigns\/[0-9a-f-]{36}$/);
-  await expect(page.getByText("Posts written", { exact: true })).toBeVisible({ timeout: 90_000 });
+  await postsWritten(page, 90_000);
   await ready(page);
   await expect(posts(page).first()).toBeVisible();
   for (const card of await posts(page).all()) await expect(card).not.toContainText("39,000");

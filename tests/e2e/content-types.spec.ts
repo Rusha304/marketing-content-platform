@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ready } from "./helpers";
+import { postsWritten, ready } from "./helpers";
 import { addFacts, axeBothThemes, freshWorkspace, useEnglish, useKorean } from "./insights-helpers";
 
 test("a campaign asks for a content type, its posts carry it, and a person can change one", async ({ page }) => {
@@ -17,7 +17,7 @@ test("a campaign asks for a content type, its posts carry it, and a person can c
   await page.getByLabel("Tone").selectOption("playful");
   await page.getByRole("button", { name: "Write the posts" }).click();
   await expect(page).toHaveURL(/\/campaigns\/[0-9a-f-]{36}$/);
-  await expect(page.getByText("Posts written", { exact: true })).toBeVisible({ timeout: 60_000 });
+  await postsWritten(page, 60_000);
   await ready(page);
 
   // The campaign says what it asked for, and every post carries it.
@@ -64,7 +64,7 @@ test("a campaign with no content type has its posts labelled automatically", asy
   await page.getByLabel("Campaign name").fill("Spring sale");
   await page.getByLabel("Audience").fill("Neighbourhood shoppers");
   await page.getByRole("button", { name: "Write the posts" }).click();
-  await expect(page.getByText("Posts written", { exact: true })).toBeVisible({ timeout: 60_000 });
+  await postsWritten(page, 60_000);
   await ready(page);
   await expect(page.getByTestId("campaign-content-type")).toHaveCount(0);
   await expect(page.getByTestId("post-card").locator("[data-content-type]")).toHaveCount(4);

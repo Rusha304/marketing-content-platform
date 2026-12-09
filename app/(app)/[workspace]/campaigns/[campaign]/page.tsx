@@ -8,6 +8,8 @@ import { PreviewDrafter } from "@/components/campaigns/preview-drafter";
 import { CampaignStatus } from "@/components/campaigns/campaign-status";
 import { CampaignViews } from "@/components/campaigns/campaign-views";
 import { PostCard } from "@/components/campaigns/post-card";
+import { WrittenReview } from "@/components/campaigns/written-review";
+import { MissingDetails } from "@/components/campaigns/missing-details";
 import { PostGraphic } from "@/components/design/post-graphic";
 import { ContentTypeBadge } from "@/components/insights/content-type-badge";
 import { AutoRefresh } from "@/components/library/auto-refresh";
@@ -18,7 +20,7 @@ import { pulseSignature } from "@/lib/campaigns/pulse";
 import { generationQuota, getCampaign } from "@/lib/campaigns/queries";
 import { campaignDesigns } from "@/lib/design/queries";
 import { env } from "@/lib/env";
-import { isStage, type PendingPost, type Stage } from "@/lib/campaigns/stages";
+import { isStage, stepsFor, type PendingPost, type Stage } from "@/lib/campaigns/stages";
 import { getWorkspace } from "@/lib/workspaces/queries";
 
 /** A post is shown once the AI review is through with it, or once it has gone past a draft. */
@@ -57,6 +59,10 @@ export default async function CampaignPage({ params }: PageProps<"/[workspace]/c
   const content = (brief?.content ?? {}) as BriefContent;
   const sourceTitle = new Map(sources.map((source) => [source.id, source.title || source.url || source.id]));
   const shownPosts = posts.filter(visible);
+  const stageNow = isStage(campaign.stage) ? campaign.stage : null;
+  // Written posts waiting for a person to read them before they are designed.
+  const waitingForYou = campaign.status === "generating" && stageNow === "written";
+  const writtenPosts = waitingForYou ? posts.filter((post) => post.review_state === "written") : [];
   const inPipeline = posts.filter((post) => !visible(post));
   const working =
     campaign.status === "generating" ||
@@ -79,6 +85,10 @@ export default async function CampaignPage({ params }: PageProps<"/[workspace]/c
       id: post.id,
       label: `${t(`channels.${post.channel}`)} · ${languageName(post.language)}`,
       state: post.review_state as PendingPost["state"],
+      // A written post that is checked shows its own first words in its place.
+      ...(post.review_state === "written" && post.checked_at && post.statements_checked_at && !post.busy
+        ? { preview: { headline: post.headline, line: post.caption.split("\n").find((line) => line.trim()) ?? "" } }
+        : {}),
     })),
     ...(campaign.status === "generating" ? unwritten : []),
   ];
@@ -96,6 +106,15 @@ export default async function CampaignPage({ params }: PageProps<"/[workspace]/c
   const showNext = campaign.status === "ready" && canEdit && posts.length > 0;
   // Every post is replaced, so writing again is offered only while every post is still a draft.
   const canWriteAgain = showNext && posts.every((post) => !post.busy && post.status === "draft");
+  // A detail the files do not give is asked for once: supplying it fills every post that needs it.
+  const missingDetails = [
+    ...new Map(
+      flags
+        .filter((flag) => flag.status === "open" && flag.kind === "missing_fact" && posts.some((post) => post.id === flag.post_variant_id && (visible(post) || post.review_state === "written")))
+        .map((flag) => [flag.field, flag] as const)
+        .reverse(),
+    ).values(),
+  ].reverse();
   const confirmedSince = flags.some(
     (flag) => flag.status === "open" && (flag.detail as { reason?: string } | null)?.reason === "confirmed_since",
   );
@@ -155,6 +174,39 @@ export default async function CampaignPage({ params }: PageProps<"/[workspace]/c
           shown={shownPosts.length}
           pending={pending}
           needsPage={inPipeline.some((post) => post.review_state === "awaiting_preview")}
+          steps={stepsFor(campaign.pause_after_writing)}
+          action={
+            waitingForYou ? (
+              <WrittenReview
+                workspace={workspace.id}
+                campaign={campaign.id}
+                canEdit={canEdit}
+                stillChecking={writtenPosts.filter((post) => !post.checked_at || !post.statements_checked_at || post.busy).length}
+                details={
+                  missingDetails.length ? (
+                    <MissingDetails workspace={workspace.id} campaign={campaign.id} flags={missingDetails} canEdit={canEdit} defaultCurrency={defaultCurrency} compact />
+                  ) : null
+                }
+                tabs={writtenPosts.map((post) => ({
+                  id: post.id,
+                  label: `${t(`channels.${post.channel}`)} · ${languageName(post.language)}`,
+                  content: (
+                    <PostCard
+                      workspace={workspace.id}
+                      campaign={campaign.id}
+                      post={post}
+                      flags={flags.filter((flag) => flag.post_variant_id === post.id)}
+                      canEdit={canEdit}
+                      timeZone={workspace.timezone}
+                      defaultCurrency={defaultCurrency}
+                      written
+                      bare
+                    />
+                  ),
+                }))}
+              />
+            ) : undefined
+          }
         />
       )}
       {campaign.status === "needs_model" && (
@@ -258,21 +310,26 @@ export default async function CampaignPage({ params }: PageProps<"/[workspace]/c
         </section>
       )}
 
+      {shownPosts.length > 0 && (
+        <MissingDetails
+          workspace={workspace.id}
+          campaign={campaign.id}
+          flags={missingDetails}
+          canEdit={canEdit}
+          canWriteAgain={canWriteAgain}
+          defaultCurrency={defaultCurrency}
+        />
+      )}
+
       {campaign.languages.map((language) => {
         const languagePosts = shownPosts.filter((post) => post.language === language);
         if (languagePosts.length === 0) return null;
-        const open = flags.filter(
-          (flag) => flag.status === "open" && languagePosts.some((post) => post.id === flag.post_variant_id),
-        ).length;
         return (
           <section key={language} aria-labelledby={`posts-${language}`} className="flex flex-col gap-3">
             <div className="flex flex-wrap items-baseline gap-3">
               <h2 id={`posts-${language}`} className="text-lg font-medium">
                 {languageName(language)}
               </h2>
-              <span className="text-sm text-muted-foreground" data-testid={`to-check-${language}`}>
-                {t("page.toCheck", { count: open })}
-              </span>
             </div>
             <div className="grid gap-4 lg:grid-cols-2">
               {languagePosts.map((post) => (

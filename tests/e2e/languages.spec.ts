@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { confirmAgreedFacts, ready, signUp, uniqueEmail, workspaceId } from "./helpers";
+import { confirmAgreedFacts, postsWritten, ready, signUp, uniqueEmail, workspaceId } from "./helpers";
 
 // Content languages: a campaign written in English, Japanese and Hindi, its
 // languages compared side by side, and its graphics drawn with each script's
@@ -25,7 +25,7 @@ async function campaignInThreeLanguages(page: Page) {
   await page.getByRole("checkbox", { name: "Hindi" }).check();
   await page.getByRole("button", { name: "Write the posts" }).click();
   await expect(page).toHaveURL(/\/campaigns\/[0-9a-f-]{36}$/);
-  await expect(page.getByText("Posts written", { exact: true })).toBeVisible({ timeout: 90_000 });
+  await postsWritten(page, 90_000);
   await ready(page);
   return { ws, url: page.url() };
 }

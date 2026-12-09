@@ -26,7 +26,8 @@ import {
   type PostDraft,
 } from "@/lib/ai/schemas";
 import type { GenerationContext } from "@/lib/campaigns/context";
-import { sanitizeBrief, sanitizePost } from "@/lib/campaigns/sanitize";
+import { leftOut, sanitizeBrief, sanitizePost } from "@/lib/campaigns/sanitize";
+import { onlyNames, restsOn, type Sentence } from "@/lib/facts/statements";
 import { extractClaims } from "@/lib/facts/verify";
 
 function mockInput(context: GenerationContext, language: string): DraftInput {
@@ -156,7 +157,7 @@ export async function rewritePost(
     },
     deps,
   );
-  return sanitizePost(result.post, context, post.language);
+  return sanitizePost({ ...result.post, concept: result.post.concept ?? post.concept }, context, post.language);
 }
 
 /** The first two or three words, for a button label the offline polish shortens. */
@@ -214,28 +215,68 @@ export async function polishPost(
   return sanitizePost({ ...result.post, concept: result.post.concept ?? post.concept }, context, post.language);
 }
 
-/** Statements the facts do not support, by post index. Every statement is checked, cited or not. */
+/** Offline, a sentence with one of these words is taken as unsupported, so the rewrite loop can be tested. */
+const MOCK_UNSUPPORTED = /\b(?:guaranteed?|award-winning|world-famous)\b/i;
+
+/**
+ * Sentences that state a detail nothing the business gave supports, per post.
+ * The model reads every sentence against the form, the facts, the excerpts
+ * and what a person supplied; the app then drops what it can see is fine
+ * anyway: a sentence of names alone, or one whose words a fact, excerpt or
+ * the form already says. Unknown ids are ignored.
+ */
 export async function checkStatements(
-  workspaceId: string,
-  posts: { index: number; text: string }[],
-  facts: string[],
+  context: GenerationContext,
+  posts: { index: number; language: string; sentences: Sentence[] }[],
   deps: RouterDeps,
-): Promise<{ post: number; statement: string; reason: string }[]> {
-  if (posts.length === 0) return [];
+): Promise<{ post: number; sentence: Sentence; reason: string }[]> {
+  const asked = posts.filter((post) => post.sentences.length > 0);
+  if (asked.length === 0) return [];
   const result = await runTask(
     {
       task: "verify_claims",
-      workspaceId,
+      workspaceId: context.campaign.workspaceId,
       schema: ClaimCheck,
       instructions: VERIFY_CLAIMS_INSTRUCTIONS,
-      messages: [{ role: "user", content: verifyClaimsPrompt(posts, facts) }],
+      messages: [{ role: "user", content: verifyClaimsPrompt(context, asked) }],
       media: "none",
-      cacheInput: { posts, facts },
-      // Offline, nothing is found unsupported.
-      mock: () => ({ results: [] }),
+      // Everything the verdict rests on, so a verdict from other grounding is never reused.
+      cacheInput: {
+        posts: asked.map((post) => ({ index: post.index, language: post.language, sentences: post.sentences.map(({ id, shown }) => ({ id, shown })) })),
+        facts: context.facts.map((fact) => [fact.id, fact.subject, fact.attribute, fact.valueText]),
+        chunks: context.chunks.map((chunk) => chunk.id),
+        form: [context.campaign.name, context.campaign.keyMessage, context.campaign.objectiveDetails, context.campaign.targetUrl],
+        supplied: context.supplied,
+        excluded: [context.campaign.excludedFactIds, context.campaign.excludedAttributes],
+      },
+      mock: () => ({
+        results: asked.flatMap((post) =>
+          post.sentences.filter((sentence) => MOCK_UNSUPPORTED.test(sentence.shown)).map((sentence) => ({ id: `${post.index}:${sentence.id}`, reason: "No fact says this." })),
+        ),
+      }),
     },
     deps,
   );
-  const indexes = new Set(posts.map((post) => post.index));
-  return result.results.filter((item) => indexes.has(item.post));
+  const left = leftOut(context.excluded, context.campaign.languages);
+  const grounds = [
+    ...context.facts.filter((fact) => !left.states(fact)).map((fact) => `${fact.subject} ${fact.valueText}`),
+    ...context.chunks.map((chunk) => left.hide(chunk.content)),
+    ...[context.campaign.keyMessage, context.campaign.objectiveDetails, context.campaign.name].filter((text): text is string => Boolean(text)).map(left.hide),
+    ...context.supplied.map((value) => value.value),
+  ];
+  const names = [context.campaign.name, ...context.facts.map((fact) => fact.subject)];
+  const byId = new Map<string, { post: number; sentence: Sentence }>(
+    asked.flatMap((post) => post.sentences.map((sentence): [string, { post: number; sentence: Sentence }] => [`${post.index}:${sentence.id}`, { post: post.index, sentence }])),
+  );
+  const found: { post: number; sentence: Sentence; reason: string }[] = [];
+  const seen = new Set<string>();
+  for (const item of result.results) {
+    // The model may answer with the sentence id alone when there is one post.
+    const hit = byId.get(item.id) ?? (asked.length === 1 ? byId.get(`${asked[0]!.index}:${item.id}`) : undefined);
+    if (!hit || seen.has(`${hit.post}:${hit.sentence.id}`)) continue;
+    if (onlyNames(hit.sentence.shown, names) || restsOn(hit.sentence.shown, grounds)) continue;
+    seen.add(`${hit.post}:${hit.sentence.id}`);
+    found.push({ post: hit.post, sentence: hit.sentence, reason: item.reason.trim().slice(0, 300) });
+  }
+  return found;
 }

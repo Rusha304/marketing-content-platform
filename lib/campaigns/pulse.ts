@@ -15,6 +15,8 @@ export interface PulsePost {
   review_state: string;
   busy: boolean;
   checked_at: string | null;
+  /** Whether its sentences were checked: a written post is shown once they are. */
+  statements_checked_at?: string | null;
   /** The review round: a post back from polishing has new words to show. */
   review_round?: number;
 }
@@ -27,7 +29,11 @@ export interface PulsePost {
  */
 export function pulseSignature(campaign: PulseCampaign, posts: readonly PulsePost[]): string {
   const parts = posts
-    .map((post) => `${post.id}:${post.review_state}:${post.busy ? 1 : 0}:${post.checked_at ? 1 : 0}:${post.review_round ?? 0}`)
+    .map(
+      (post) =>
+        `${post.id}:${post.review_state}:${post.busy ? 1 : 0}:${post.checked_at ? 1 : 0}:${post.review_round ?? 0}` +
+        (post.review_state === "written" ? `:${post.statements_checked_at ? 1 : 0}` : ""),
+    )
     .sort();
   return [campaign.status, campaign.stage ?? "", ...parts].join("|");
 }

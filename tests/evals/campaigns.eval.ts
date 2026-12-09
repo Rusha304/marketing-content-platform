@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { documentInput, embedTexts } from "@/lib/ai/embed";
+import { classifyBatch } from "@/lib/analytics/classify-ai";
+import { CONTENT_TYPES, type ContentType } from "@/lib/analytics/taxonomy";
 import { DEFAULT_COLORS, DEFAULT_FONTS } from "@/lib/brand/defaults";
 import { CHANNEL_IMAGES } from "@/lib/channels/specs";
 import { captionLead } from "@/lib/design/compose";
@@ -44,7 +46,7 @@ interface Fixture {
   /** A value the posts must state (the price, kept on purpose). */
   mustState?: string;
   tone?: "playful" | "warm" | "professional" | "bold";
-  contentType?: "promotional" | "announcement" | "informative" | "inspirational";
+  contentType?: ContentType;
 }
 
 const FIXTURES: Fixture[] = [
@@ -255,7 +257,7 @@ beforeAll(async () => {
 });
 afterAll(deleteCreatedUsers);
 
-async function seed(fixture: Fixture) {
+async function seed(fixture: Pick<Fixture, "name" | "facts">) {
   const text = fixture.facts.map((fact) => `${fact.subject}: ${fact.value_text}`).join("\n");
   const source = await db
     .from("sources")
@@ -373,6 +375,15 @@ describe.each(FIXTURES)("$name", (fixture) => {
     };
     expect(unbacked.map(around)).toEqual([]);
 
+    // Sentences the check before design left for a person (after the AI's own rewrites): few, and each
+    // a real addition, not a hashtag or a line from the facts. Logged so a run shows how strict it is.
+    const statements = (flags.data ?? []).filter(
+      (flag) => flag.kind === "unverified_claim" && (flag.detail as { kind?: string }).kind === "statement",
+    );
+    console.log(`[eval] ${fixture.name}: ${statements.length} sentence(s) left to check${statements.length ? `: ${statements.map((flag) => JSON.stringify(flag.field)).join("; ")}` : ""}`);
+    expect(statements.filter((flag) => /^#\S+$/.test((flag.field ?? "").trim())), "no hashtag is flagged").toEqual([]);
+    expect(statements.length, "at most one sentence per post is left to check").toBeLessThanOrEqual(posts.data?.length ?? 0);
+
     // Every detail left out is flagged on every post, with a placeholder
     // there for a person to fill in.
     for (const field of fixture.missing) {
@@ -438,4 +449,100 @@ describe.each(FIXTURES)("$name", (fixture) => {
     console.log(`[eval] ${fixture.name}: review scores ${scores.join(", ")} (average ${average.toFixed(1)}), ${seconds}s to finish`);
     expect(average, "the reviewer would publish these").toBeGreaterThanOrEqual(7);
   }, 600_000);
+});
+
+/** Word trigrams of a text, for telling near-identical copy apart. */
+function shingles(text: string): Set<string> {
+  const words = text.toLowerCase().split(/[^\p{L}\p{N}$%]+/u).filter(Boolean);
+  return new Set(words.slice(0, Math.max(0, words.length - 2)).map((word, i) => `${word} ${words[i + 1]} ${words[i + 2]}`));
+}
+
+function overlap(a: string, b: string): number {
+  const x = shingles(a);
+  const y = shingles(b);
+  const shared = [...x].filter((item) => y.has(item)).length;
+  return shared / Math.max(1, x.size + y.size - shared);
+}
+
+/**
+ * The same material written in each of the eight content types, one campaign
+ * each, then labelled blind by the AI content classifier as the judge: it
+ * must name the type asked for in at least 6 of the 8, and no two types may
+ * come out near-identical. Catches recipes that only change a word or two.
+ */
+describe("content types from the same material", () => {
+  const material: Pick<Fixture, "name" | "facts"> = {
+    name: "Clayworks pottery studio",
+    facts: [
+      { attribute: "feature", subject: "Beginner wheel class", value_text: "Learn to throw a bowl on the wheel, clay and glazing included" },
+      { attribute: "price", subject: "Beginner wheel class", value_text: "$45 per class", value_number: 45, currency: "USD" },
+      { attribute: "promo_start_date", subject: "Spring classes", value_text: "Saturday, April 10, 2027", value_date: "2027-04-10" },
+      { attribute: "location", subject: "Clayworks", value_text: "18 Mill Lane, in the old textile mill" },
+      { attribute: "other", subject: "Student reviews", value_text: "Rated 4.9 out of 5 by 120 students", value_number: 4.9 },
+      { attribute: "other", subject: "Teacher", value_text: "Classes are taught by Mina, a potter for 15 years", value_number: 15 },
+    ],
+  };
+
+  it("writes each type so a judge can tell which it is, and no two alike", async () => {
+    const source = await seed(material);
+    const campaigns = new Map<string, ContentType>();
+    for (const type of CONTENT_TYPES) {
+      const { data: id, error } = await owner.client.rpc("create_campaign", {
+        ws,
+        // The same name for every type: a type's name in the headline would tell the judge.
+        campaign_name: "Spring wheel classes",
+        campaign_audience: "Adults looking for a creative hobby",
+        campaign_objective: "promotion",
+        campaign_objective_details: "",
+        campaign_languages: ["en"],
+        campaign_channels: ["instagram"],
+        campaign_action: "book",
+        campaign_link: "https://example.test/clayworks/book",
+        campaign_message: "Spring wheel classes for beginners",
+        source_ids: [source],
+        campaign_content_type: type,
+        excluded_attrs: [],
+      });
+      if (error) throw error;
+      campaigns.set(id, type);
+    }
+    await park();
+    await drain();
+
+    const { data: posts, error } = await db
+      .from("post_variants")
+      .select("id, campaign_id, headline, caption, image_text")
+      .in("campaign_id", [...campaigns.keys()]);
+    if (error) throw error;
+    expect(posts).toHaveLength(CONTENT_TYPES.length);
+    const written = posts.map((post) => {
+      const image = post.image_text as { headline?: string; subline?: string };
+      return {
+        id: post.id,
+        asked: campaigns.get(post.campaign_id)!,
+        caption: post.caption,
+        text: [post.headline, image.headline, image.subline, post.caption].filter(Boolean).join("\n"),
+      };
+    });
+
+    // The judge sees only the words, never the type asked for.
+    const labels = await classifyBatch(ws, written.map((post) => ({ id: post.id, text: post.text, language: "en" })), { db });
+    const named = written.map((post) => ({ ...post, judged: labels.get(post.id)! }));
+    for (const post of named) {
+      console.log(`[eval] content type ${post.asked}: judged ${post.judged.type} (${post.judged.confidence}, ${post.judged.by}) | ${post.caption.split("\n")[0]}`);
+    }
+    expect(named.filter((post) => post.judged.by !== "model").map((post) => post.asked), "judged by the model, not the rules").toEqual([]);
+    const matched = named.filter((post) => post.judged.type === post.asked).length;
+    expect(matched, `${matched} of ${named.length} posts read as the type asked for`).toBeGreaterThanOrEqual(6);
+
+    // No two types near-identical.
+    const alike: string[] = [];
+    for (let i = 0; i < written.length; i++) {
+      for (let j = i + 1; j < written.length; j++) {
+        const score = overlap(written[i]!.caption, written[j]!.caption);
+        if (score >= 0.5) alike.push(`${written[i]!.asked} and ${written[j]!.asked}: ${score.toFixed(2)}`);
+      }
+    }
+    expect(alike, "types that came out near-identical").toEqual([]);
+  }, 1_800_000);
 });

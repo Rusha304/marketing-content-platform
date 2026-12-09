@@ -68,6 +68,8 @@ describe("form schemas", () => {
     expect(
       workspaceSettingsSchema.safeParse({ ...valid, default_language: "fr" }).success,
     ).toBe(false);
+    expect(workspaceSettingsSchema.parse({ ...valid, review_written_posts: false }).review_written_posts).toBe(false);
+    expect(workspaceSettingsSchema.safeParse({ ...valid, review_written_posts: "yes" }).success).toBe(false);
   });
 });
 

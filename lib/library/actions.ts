@@ -6,6 +6,7 @@ import { requireUser } from "@/lib/auth/session";
 import { multilineText } from "@/lib/brand/schema";
 import { ACCEPTED_TYPES, isAcceptedMime, limits, maxUploadBytes } from "@/lib/config";
 import { databaseFailure } from "@/lib/db/errors";
+import { figuresOf } from "@/lib/facts/figures";
 import { createClient } from "@/lib/db/server";
 import { kickJobRunner } from "@/lib/jobs/kick";
 import { workspaceIdSchema } from "@/lib/validation";
@@ -132,6 +133,7 @@ export async function retrySource(_previous: FormResult, formData: FormData): Pr
   return { ok: true };
 }
 
+
 /** Applies the label the AI suggested: the source is read again under it. */
 export async function relabelSource(_previous: FormResult, formData: FormData): Promise<FormResult> {
   const parsed = sourceForm.extend({ role: roleSchema }).safeParse({
@@ -187,10 +189,16 @@ export async function editFact(_previous: FormResult, formData: FormData): Promi
   if (!parsed.success) return { error: "invalid" };
   await requireUser(`/${parsed.data.workspace}/library`);
   const supabase = await createClient();
-  // Editing a value is also confirming it.
+  // Editing a value is also confirming it. A price, discount or date keeps
+  // its figure in step with the words: "₩35,000" in place of "₩39,000" must
+  // not leave 39000 behind for the writer.
+  const current = await supabase.from("facts").select("attribute, value_text, currency, value_date").eq("id", parsed.data.fact).maybeSingle();
+  if (current.error) return { error: "unexpected" };
+  if (!current.data) return { error: "notAllowed" };
+  const figures = current.data.value_text === parsed.data.value ? {} : figuresOf(current.data.attribute, parsed.data.value, current.data);
   const { data, error } = await supabase
     .from("facts")
-    .update({ subject: parsed.data.subject, value_text: parsed.data.value, status: "confirmed" })
+    .update({ subject: parsed.data.subject, value_text: parsed.data.value, status: "confirmed", ...figures })
     .eq("id", parsed.data.fact)
     .select("id");
   if (error) return { error: "unexpected" };

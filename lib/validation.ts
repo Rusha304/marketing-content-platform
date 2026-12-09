@@ -36,6 +36,8 @@ export const workspaceSettingsSchema = z.object({
   name: workspaceNameSchema,
   timezone: z.string().refine((value) => timeZones.has(value)),
   default_language: z.enum(CONTENT_LANGUAGES),
+  /** Optional: left out, the setting stays as it is. */
+  review_written_posts: z.boolean().optional(),
 });
 
 export const inviteSchema = z.object({

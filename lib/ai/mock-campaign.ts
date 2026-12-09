@@ -1,4 +1,4 @@
-import { contentTypeHook } from "@/lib/ai/content-types";
+import { CONTENT_TYPE_RECIPES, contentTypeOpening } from "@/lib/ai/content-types";
 import { IMAGE_TEXT_LIMITS, type CampaignDraft, type PostDraft, type Rewrite, type Transcreation } from "@/lib/ai/schemas";
 import {
   canonicalLanguage,
@@ -113,6 +113,21 @@ const SLOTS: FactAttributeName[] = [
   "contact",
   "terms",
 ];
+
+/**
+ * The order details are written in for a content type: an announcement puts
+ * its dates first, a post that teaches, inspires or shows the business puts
+ * what the offer is first, and the rest keep the offer first.
+ */
+function slotsFor(type: ContentType | null | undefined): FactAttributeName[] {
+  const first: FactAttributeName[] =
+    type === "announcement"
+      ? ["promo_start_date", "promo_end_date"]
+      : type === "informative" || type === "inspirational" || type === "behind_the_scenes"
+        ? ["feature"]
+        : [];
+  return [...first, ...SLOTS.filter((slot) => !first.includes(slot))];
+}
 
 /** Words too common to make a hashtag or to match an asset by. */
 const STOPWORDS = new Set([
@@ -296,8 +311,20 @@ function writePost(context: Context, plan: Plan): PostDraft {
   const { words, input } = context;
   const limits = input.limits[plan.channel];
   const cta = words.cta(input.campaign.desiredAction, plan.style.formal);
+  // The post's place in the campaign picks its shape, so a rewrite keeps the shape its draft had.
+  const channelIndex = Math.max(0, unique(input.campaign.channels).indexOf(plan.channel));
+  const opening = context.name
+    ? contentTypeOpening(
+        input.campaign.contentType,
+        input.language,
+        context.name,
+        plan.style.formal,
+        channelIndex,
+        plan.facts.some((fact) => fact.attribute === "promo_start_date" || fact.attribute === "promo_end_date"),
+      )
+    : null;
   const facts = factLines(context, plan.facts, plan.style);
-  const lines = buildLines(context, plan.style, facts, plan.missing, cta);
+  const lines = buildLines(context, plan.style, facts, plan.missing, cta, opening?.text ?? null);
   const fitted = fitCaption(lines, plan.hashtags.slice(0, hashtagCap(limits)), plan.link, limits);
 
   const carousel = takesCarousel(limits) && plan.facts.length >= 2;
@@ -305,14 +332,13 @@ function writePost(context: Context, plan: Plan): PostDraft {
   // Slides are not part of the counted length, so they may keep a detail the
   // caption had to drop; the claims below cover both.
   const details = carousel ? detailLines(lines) : [];
-  const slides = carousel ? slidesFor(context, plan.style, details, lines, cta) : undefined;
+  const slides = carousel ? slidesFor(context, plan.style, details, lines, cta, opening?.text ?? null) : undefined;
 
   const claims = new Map<string, string>();
   for (const line of [...fitted.lines, ...details]) {
     if (line.factId && !claims.has(line.factId)) claims.set(line.factId, line.text);
   }
 
-  const channelIndex = Math.max(0, unique(input.campaign.channels).indexOf(plan.channel));
   return {
     channel: plan.channel,
     language: input.language,
@@ -320,7 +346,7 @@ function writePost(context: Context, plan: Plan): PostDraft {
     headline: context.headline,
     caption: fitted.lines.map((line) => line.text).join("\n"),
     cta,
-    concept: conceptFor(channelIndex, context),
+    concept: conceptFor(channelIndex, context, opening?.shape ?? null),
     imageText: imageTextFor(context, fitted.lines, cta),
     link: plan.link,
     hashtags: fitted.hashtags,
@@ -340,7 +366,24 @@ const ANGLES = [
   { angle: "A clear call to act", hook: "One simple next step", visual: "Bold type on the brand colour, button front and centre" },
 ] as const;
 
-function conceptFor(index: number, context: Context): PostDraft["concept"] {
+/**
+ * The post's concept. A campaign with a content type gets that type's angle
+ * in the shape the post opens with, labelled; otherwise one of the angles.
+ */
+function conceptFor(index: number, context: Context, shape: string | null): PostDraft["concept"] {
+  const type = context.input.campaign.contentType;
+  if (type) {
+    const recipe = CONTENT_TYPE_RECIPES[type];
+    const named = (shape ?? recipe.shapes[index % recipe.shapes.length]!).slice(0, 120);
+    return {
+      angle: `${type.replace(/_/g, " ")}, as ${named}`,
+      hook: clip(context.name ? `${recipe.opening}: ${context.name}` : recipe.opening, 300),
+      // A picture idea, which the offline art director may illustrate; the type's layout nudge reaches it separately.
+      visual: ANGLES[index % ANGLES.length]!.visual,
+      type,
+      shape: named,
+    };
+  }
   const base = ANGLES[index % ANGLES.length]!;
   return { ...base, hook: context.name ? `${base.hook}: ${context.name}` : base.hook };
 }
@@ -361,7 +404,11 @@ function fitWords(text: string, max: number): string {
  */
 function imageTextFor(context: Context, lines: Line[], cta: string): NonNullable<PostDraft["imageText"]> {
   const facts = lines.filter((line) => line.kind === "fact");
-  const lead = facts.find((line) => line.slot === "price" || line.slot === "discount") ?? facts[0] ?? lines.find((line) => line.kind === "optional");
+  // An announcement shows its date on the graphic; the others their price or offer.
+  const leads: Line["slot"][] =
+    context.input.campaign.contentType === "announcement" ? ["promo_start_date", "promo_end_date", "price", "discount"] : ["price", "discount"];
+  const lead =
+    leads.map((slot) => facts.find((line) => line.slot === slot)).find(Boolean) ?? facts[0] ?? lines.find((line) => line.kind === "optional");
   const subline = lead && Array.from(lead.text).length <= IMAGE_TEXT_LIMITS.subline ? lead.text : "";
   const discount = facts.find((line) => line.slot === "discount");
   const badge = discount && Array.from(discount.text).length <= IMAGE_TEXT_LIMITS.badge ? discount.text : null;
@@ -441,7 +488,14 @@ function subjectOf(fact: FactValue): string | null {
   return subject && !/\p{N}/u.test(subject) ? subject : null;
 }
 
-function buildLines(context: Context, style: Style, facts: FactLine[], missing: ChecklistField[], cta: string): Line[] {
+function buildLines(
+  context: Context,
+  style: Style,
+  facts: FactLine[],
+  missing: ChecklistField[],
+  cta: string,
+  opening: string | null,
+): Line[] {
   const { words, input } = context;
   const { objective } = input.campaign;
   const lines: Line[] = [];
@@ -449,10 +503,10 @@ function buildLines(context: Context, style: Style, facts: FactLine[], missing: 
     lines.push({ text, kind, slot, rank, factId });
 
   if (!style.short) {
-    if (context.name) add(contentTypeHook(input.campaign.contentType, input.language, context.name, style.formal) ?? words.hook(objective, context.name, style.formal), "optional", "intro", HOOK_RANK);
+    if (context.name) add(opening ?? words.hook(objective, context.name, style.formal), "optional", "intro", HOOK_RANK);
     if (context.keyMessage) add(words.keyMessage(context.keyMessage), "optional", "intro", KEY_MESSAGE_RANK);
   }
-  for (const slot of SLOTS) {
+  for (const slot of slotsFor(input.campaign.contentType)) {
     for (const fact of facts) {
       if (fact.fact.attribute === slot) add(fact.text, "fact", slot, fact.rank, fact.fact.id);
     }
@@ -523,12 +577,19 @@ function detailLines(lines: Line[]): Line[] {
   return details;
 }
 
-function slidesFor(context: Context, style: Style, details: Line[], lines: Line[], cta: string): PostDraft["slides"] {
+function slidesFor(
+  context: Context,
+  style: Style,
+  details: Line[],
+  lines: Line[],
+  cta: string,
+  opening: string | null,
+): PostDraft["slides"] {
   const { words, input } = context;
   const cover = context.keyMessage
     ? words.keyMessage(context.keyMessage)
     : context.name
-      ? words.hook(input.campaign.objective, context.name, style.formal)
+      ? (opening ?? words.hook(input.campaign.objective, context.name, style.formal))
       : null;
   const closing = lines.find((line) => line.slot === "cta" && line.kind === "placeholder");
   return [

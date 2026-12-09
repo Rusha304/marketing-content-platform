@@ -232,6 +232,21 @@ describe("what the art director is told", () => {
     expect(designPrompt(brief({ index: 2 }))).toContain("The posts beside it lean towards");
   });
 
+  it("nudges the layout by the post's content type, outside the data blocks", () => {
+    const outside = (prompt: string) => prompt.replace(/<<<[\s\S]*?>>>/g, "");
+    // The campaign's type, with its offer only when the post has one.
+    expect(outside(designPrompt(brief({ hasOffer: true })))).toMatch(/This is a promotional post.*Give the offer its badge/);
+    expect(outside(designPrompt(brief()))).not.toMatch(/Give the offer its badge/);
+    // With no type asked for, the one the writer chose for the post; a made-up label is ignored.
+    const free = context();
+    free.campaign = { ...free.campaign, contentType: null };
+    const chosen = { ...POST, concept: { angle: "a", hook: "b", visual: "c", type: "interactive" as const, shape: "a this-or-that choice" } };
+    expect(outside(designPrompt(brief({ context: free, post: chosen })))).toMatch(/This is an interactive post[^\n]*words first/);
+    const madeUp = { ...POST, concept: { angle: "a", hook: "b", visual: "c", type: "clickbait" } } as unknown as PostDraft;
+    expect(designPrompt(brief({ context: free, post: madeUp }))).not.toMatch(/This is an? /);
+    expect(ART_DIRECTOR_INSTRUCTIONS).toMatch(/nudges, not rules/);
+  });
+
   it("describes the layout being replaced in a redesign", () => {
     const layout = Composition.parse(LAYOUT);
     const prompt = designPrompt(

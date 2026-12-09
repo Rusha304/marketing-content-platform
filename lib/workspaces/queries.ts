@@ -29,6 +29,8 @@ export interface WorkspaceContext {
   name: string;
   timezone: string;
   defaultLanguage: string;
+  /** Whether new campaigns' posts wait for a person to read them before they are designed. */
+  reviewWrittenPosts: boolean;
   role: Role;
   userId: string;
   userEmail: string;
@@ -43,7 +45,7 @@ export const getWorkspace = cache(async (id: string): Promise<WorkspaceContext> 
   const [workspace, membership] = await Promise.all([
     supabase
       .from("workspaces")
-      .select("id, name, timezone, default_language")
+      .select("id, name, timezone, default_language, review_written_posts")
       .eq("id", id)
       .maybeSingle(),
     supabase
@@ -69,6 +71,7 @@ export const getWorkspace = cache(async (id: string): Promise<WorkspaceContext> 
     name: workspace.data.name,
     timezone: workspace.data.timezone,
     defaultLanguage: workspace.data.default_language,
+    reviewWrittenPosts: workspace.data.review_written_posts,
     role: membership.data.role,
     userId: user.id,
     userEmail: user.email,

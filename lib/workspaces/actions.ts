@@ -75,6 +75,8 @@ export async function updateWorkspace(
       name: formData.get("name"),
       timezone: unlessUnchanged("timezone"),
       default_language: unlessUnchanged("default_language"),
+      // A checkbox: absent from the form when off.
+      review_written_posts: formData.get("review_written_posts") === "on",
     });
   if (!parsed.success) return { error: "invalid" };
 

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { confirmAgreedFacts, ready, signUp, uniqueEmail, workspaceId } from "./helpers";
+import { confirmAgreedFacts, postsWritten, ready, signUp, uniqueEmail, workspaceId } from "./helpers";
 
 /** Signs up and writes an English campaign from notes.docx in mock mode, then returns to its page. */
 async function campaign(page: Page) {
@@ -18,7 +18,7 @@ async function campaign(page: Page) {
   await page.getByLabel("Link (optional)").fill("https://shop.example.test/spring");
   await page.getByRole("button", { name: "Write the posts" }).click();
   await expect(page).toHaveURL(/\/campaigns\/[0-9a-f-]{36}$/);
-  await expect(page.getByText("Posts written", { exact: true })).toBeVisible({ timeout: 60_000 });
+  await postsWritten(page, 60_000);
   return { ws, url: page.url() };
 }
 

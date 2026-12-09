@@ -9,7 +9,7 @@ import { checkIdpSession } from "@/lib/jobs/handlers/idp";
 import { publishPost, refreshToken } from "@/lib/jobs/handlers/publish";
 import { computeRecommendations } from "@/lib/jobs/handlers/recommendations";
 import { ingestStyle } from "@/lib/jobs/handlers/style";
-import { checkPost, generateCampaign, rewritePostJob, transcreateCampaignJob, verifyClaimsJob } from "@/lib/jobs/handlers/campaign";
+import { checkCopyJob, checkPost, generateCampaign, rewritePostJob, transcreateCampaignJob, verifyClaimsJob } from "@/lib/jobs/handlers/campaign";
 import { analyzeBrandJob, generateBackgroundsJob, suggestCampaignJob } from "@/lib/jobs/handlers/brand";
 import { designPostJob, polishPostJob, reviewPostJob } from "@/lib/jobs/handlers/pipeline";
 import type { JobContext } from "@/lib/jobs/runner";
@@ -27,6 +27,7 @@ export const handlers: Record<JobType, JobHandler> = {
   check_post: checkPost,
   rewrite_post: rewritePostJob,
   verify_claims: verifyClaimsJob,
+  check_copy: checkCopyJob,
   publish_post: publishPost,
   refresh_token: refreshToken,
   check_idp_session: checkIdpSession,

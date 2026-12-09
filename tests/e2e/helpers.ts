@@ -21,6 +21,25 @@ export async function ready(page: Page) {
   await page.waitForLoadState("networkidle");
 }
 
+/**
+ * Waits until a campaign's posts are written and designed. New workspaces
+ * show the posts to be read before they are designed ("Posts written by
+ * AI"): that step is passed by pressing "Design these posts" once every post
+ * is checked.
+ */
+export async function postsWritten(page: Page, timeout = 60_000) {
+  const design = page.getByTestId("design-written");
+  const done = page.getByText("Posts written", { exact: true });
+  // Writing and designing are two waits now, each as long as a whole campaign took before, with room for a busy machine.
+  const each = Math.round(timeout * 1.5);
+  await expect(design.or(done).first()).toBeVisible({ timeout: each });
+  if (await design.isVisible()) {
+    await expect(design).toBeEnabled({ timeout: each });
+    await design.click();
+  }
+  await expect(done).toBeVisible({ timeout: each });
+}
+
 /** Messages inside the page, not Next's route announcer. */
 export function alerts(page: Page) {
   return page.getByRole("main").getByRole("alert");

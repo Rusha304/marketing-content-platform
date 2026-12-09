@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { checkStatements, draftCampaign, rewritePost, transcreateCampaign } from "@/lib/ai/campaign";
+import { draftCampaign, polishPost, rewritePost, transcreateCampaign } from "@/lib/ai/campaign";
 import type { RouterDeps } from "@/lib/ai/router";
 import type { Adaptation, PostDraft } from "@/lib/ai/schemas";
 import { generationsToday } from "@/lib/ai/quota";
@@ -14,7 +14,8 @@ import { pickBadge } from "@/lib/design/badge";
 import { placeholdersIn, unknownTokens, withoutPlaceholders, type ChecklistField } from "@/lib/facts/placeholders";
 import { extractClaims, unmatchedClaims } from "@/lib/facts/verify";
 import { copyFields, excludedMentions, typedText, type TypedText } from "@/lib/jobs/handlers/copy";
-import { draftOf, finishCampaign, refreshStage, resume, settled } from "@/lib/jobs/handlers/pipeline";
+import { afterWriting, draftOf, finishCampaign, refreshStage, resume, settled } from "@/lib/jobs/handlers/pipeline";
+import { replaceStatementFlags, rewriteProblems, STATEMENT_ROUNDS, unsupportedIn, type Unsupported } from "@/lib/jobs/handlers/statements";
 import { RetryLaterError } from "@/lib/jobs/errors";
 import type { JobContext } from "@/lib/jobs/runner";
 import { addressToCheck, checkUrl, ownDomainsFrom } from "@/lib/security/url-check";
@@ -74,8 +75,10 @@ function postRow(campaign: CampaignRow, post: PostDraft): PostInsert {
     busy: false,
     concept: (post.concept ?? {}) as NonNullable<Json>,
     image_text: (post.imageText ?? {}) as NonNullable<Json>,
-    // Every new post goes through the AI pipeline before anyone sees it.
-    review_state: "designing",
+    // Every new post is checked (its words, then every sentence against the
+    // facts) and, unless the workspace skips it, waits for a person to read it
+    // before the AI pipeline designs it.
+    review_state: "written",
     review_round: 0,
     review: {},
     alt_text: null,
@@ -86,8 +89,9 @@ function postRow(campaign: CampaignRow, post: PostDraft): PostInsert {
 
 /**
  * The template each post starts on (see chooseTemplate). The model's own pick
- * is not used: the campaign's content type, the post's format and photo, and
- * whether it states an offer decide. An offer counts only when a badge can be
+ * is not used: the content type (the campaign's, else the one the writer chose
+ * for the post), the post's format and photo, and whether it states an offer
+ * decide. An offer counts only when a badge can be
  * drawn for it (the same test the graphic uses), so an offer template always
  * has its offer to show.
  */
@@ -106,7 +110,7 @@ async function startingTemplates(db: ServiceClient, campaign: CampaignRow, posts
     return chooseTemplate({
       format: post.format,
       hasImage: post.assetId !== null,
-      contentType: campaign.content_type,
+      contentType: campaign.content_type ?? post.concept?.type ?? null,
       tone: campaign.tone,
       hasOffer: pickBadge(claims, facts, copy) !== null,
     });
@@ -121,10 +125,11 @@ async function savePosts(db: ServiceClient, campaign: CampaignRow, language: str
   const rows = posts.map((post, index) => ({ ...postRow(campaign, post), template_key: templates[index]! }));
   const inserted = await db.from("post_variants").insert(rows).select("id");
   if (inserted.error) throw new Error(`Could not save posts: ${inserted.error.message}`);
-  // The rule checks and the art director work side by side; the review waits for both.
+  // The words are checked first; check_copy then checks every sentence and
+  // hands the post on to the designer (afterWriting) once a person asked for
+  // it, or straight away where the workspace skips that step.
   for (const post of inserted.data) {
     await enqueue(db, campaign.workspace_id, "check_post", { post_id: post.id, campaign_id: campaign.id }, `check_post:${post.id}`);
-    await enqueue(db, campaign.workspace_id, "design_post", { post_id: post.id, campaign_id: campaign.id }, `design_post:${post.id}`);
   }
   await refreshStage(db, campaign);
 }
@@ -486,6 +491,11 @@ export async function checkPost({ db, job }: JobContext) {
   const again = await db.from("jobs").select("rerun").eq("id", job.id).maybeSingle();
   if (again.data?.rerun) return;
   await db.from("post_variants").update({ checked_at: now(), signals }).eq("id", row.id);
+  // A post not yet designed has its sentences checked next.
+  if (row.review_state === "written") {
+    await enqueue(db, row.workspace_id, "check_copy", { post_id: row.id, campaign_id: row.campaign_id }, `check_copy:${row.id}`);
+    return;
+  }
   await finishCampaign(db, campaign);
 }
 
@@ -540,6 +550,7 @@ export async function rewritePostJob({ db, job, deadline }: JobContext) {
       waiting_for_model: false,
       error_code: null,
       checked_at: null,
+      statements_checked_at: null,
     })
     .eq("id", row.id);
   if (updated.error) throw new Error(`Could not save the rewrite: ${updated.error.message}`);
@@ -555,40 +566,118 @@ export async function rewritePostJob({ db, job, deadline }: JobContext) {
   }
 }
 
+/** Whether the job was queued again while it ran (the post changed): that run decides, not this one. */
+async function queuedAgain(db: ServiceClient, jobId: string): Promise<boolean> {
+  const again = await db.from("jobs").select("rerun").eq("id", jobId).maybeSingle();
+  return Boolean(again.data?.rerun);
+}
+
+/** The model's check of sentences is advice: a missing, over-budget or failing model lets the post go on. */
+async function sentencesToFlag(
+  db: ServiceClient,
+  campaign: CampaignRow,
+  context: GenerationContext,
+  rows: PostRow[],
+  deadline: number | undefined,
+): Promise<Map<string, Unsupported[]>> {
+  if ((await generationsToday(db, campaign.workspace_id, ["verify_claims"])) >= limits.ai.dailyClaimChecks) return new Map();
+  try {
+    return await unsupportedIn(context, rows, { db, deadline, ...testDeps });
+  } catch (error) {
+    console.warn(`Sentence check for campaign ${campaign.id} skipped: ${error instanceof Error ? error.message : String(error)}`);
+    return new Map();
+  }
+}
+
 /**
- * Step 4, per language, when the daily allowance permits: a light model reads
- * each post against the facts and names every statement they do not support,
- * cited or not (guarantees, availability, results...). Numbers, dates and
- * links were checked exactly by checkPost. This step never holds the campaign
- * back.
+ * Before a post is shown: every sentence is checked against what the business
+ * gave. What nothing backs is rewritten by the AI (STATEMENT_ROUNDS times at
+ * most, and never a person's own words); what is left is flagged for a person
+ * to keep or remove. Then the post waits to be designed, or goes on.
+ */
+export async function checkCopyJob({ db, job, deadline }: JobContext) {
+  const { post_id, campaign_id } = PostPayload.parse(job.payload);
+  const campaign = await loadCampaign(db, job.workspace_id, campaign_id);
+  const post = await db.from("post_variants").select("*").eq("id", post_id).eq("workspace_id", job.workspace_id).maybeSingle();
+  if (!campaign || !post.data) return;
+  const row = post.data;
+  if (row.review_state !== "written") return;
+  // Words still being checked or rewritten: that run queues this check again.
+  if (!row.checked_at || row.busy) return;
+
+  // Read for this post, so the supplied details and its own photos count.
+  const context = await savedContext(db, campaign, { post: row.id });
+  const found = (await sentencesToFlag(db, campaign, context, [row], deadline)).get(row.id) ?? [];
+  if (await queuedAgain(db, job.id)) return;
+
+  if (found.length && row.statement_rounds < STATEMENT_ROUNDS && (row.status === "draft" || row.status === "changes_requested")) {
+    let polished: PostDraft | null = null;
+    try {
+      polished = await polishPost(context, draftOf(row), rewriteProblems(found), { db, deadline, ...testDeps });
+    } catch (error) {
+      console.warn(`Rewrite of unsupported sentences in post ${row.id} failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    if (polished) {
+      const updated = await db
+        .from("post_variants")
+        .update({
+          format: polished.format,
+          headline: polished.headline,
+          caption: polished.caption,
+          cta: polished.cta,
+          link: polished.link,
+          hashtags: polished.hashtags,
+          slides: (polished.slides ?? []) as NonNullable<Json>,
+          claims: polished.claims as NonNullable<Json>,
+          concept: (polished.concept ?? row.concept) as NonNullable<Json>,
+          image_text: (polished.imageText ?? row.image_text) as NonNullable<Json>,
+          alt_text: null,
+          checked_at: null,
+          statements_checked_at: null,
+          statement_rounds: row.statement_rounds + 1,
+        })
+        .eq("id", row.id)
+        .eq("review_state", "written")
+        .eq("statement_rounds", row.statement_rounds)
+        .eq("busy", false)
+        .select("id");
+      if (updated.error) throw new Error(`Could not save the rewritten post: ${updated.error.message}`);
+      // Changed meanwhile (a person's edit, a release): that change decides what happens next.
+      if (!updated.data.length) return;
+      // The old copy's flags no longer apply; the checks find what is left in the new.
+      await db.from("flags").delete().eq("post_variant_id", row.id).eq("status", "open").in("kind", ["unverified_claim", "over_limit", "excluded_detail"]);
+      await enqueue(db, row.workspace_id, "check_post", { post_id: row.id, campaign_id: row.campaign_id }, `check_post:${row.id}`);
+      return;
+    }
+  }
+
+  await replaceStatementFlags(db, row, found);
+  const stamped = await db
+    .from("post_variants")
+    .update({ statements_checked_at: new Date().toISOString() })
+    .eq("id", row.id)
+    .eq("review_state", "written")
+    .not("checked_at", "is", null);
+  if (stamped.error) throw new Error(`Could not stamp the sentence check: ${stamped.error.message}`);
+  await afterWriting(db, campaign.id, row.id);
+}
+
+/**
+ * After a person changes a finished post (an edit, a design, a rewrite they
+ * asked for): its language's posts' sentences are checked again, and what no
+ * fact backs is flagged. Their words are never rewritten here.
  */
 export async function verifyClaimsJob({ db, job, deadline }: JobContext) {
   const { campaign_id, language } = LanguagePayload.parse(job.payload);
   const campaign = await loadCampaign(db, job.workspace_id, campaign_id);
   if (!campaign) return;
-  if ((await generationsToday(db, campaign.workspace_id, ["verify_claims"])) >= limits.ai.dailyClaimChecks) return;
-  const context: GenerationContext = await savedContext(db, campaign);
   const posts = await db.from("post_variants").select("*").eq("campaign_id", campaign.id).eq("language", language);
   if (posts.error) throw new Error(`Could not read posts: ${posts.error.message}`);
-  if (posts.data.length === 0) return;
-
-  const facts = [
-    ...context.facts.map((fact) => `${fact.subject}: ${fact.valueText}`),
-    ...context.supplied.filter((value) => value.language === language).map((value) => `${value.field}: ${value.value}`),
-  ];
-  const graphics = await graphicText(db, posts.data.map((post) => post.id));
-  const texts = posts.data.map((post, index) => ({
-    index,
-    text: copyFields(post, graphics.get(post.id))
-      .filter((part) => part.field !== "link")
-      .map((part) => withoutPlaceholders(part.text))
-      .join("\n"),
-  }));
-  const unsupported = await checkStatements(campaign.workspace_id, texts, facts, { db, deadline, ...testDeps });
-  for (const item of unsupported) {
-    const post = posts.data[item.post]!;
-    const field = item.statement.slice(0, 500);
-    const known = await db.from("flags").select("id").eq("post_variant_id", post.id).eq("kind", "unverified_claim").eq("field", field);
-    if (!known.data?.length) await openFlag(db, post, "unverified_claim", field, { kind: "statement", reason: item.reason.slice(0, 300) });
-  }
+  // Posts still in the pipeline are checked there; only shown, open posts here.
+  const rows = posts.data.filter((post) => settled(post.review_state) && (post.status === "draft" || post.status === "changes_requested"));
+  if (rows.length === 0) return;
+  const context: GenerationContext = await savedContext(db, campaign);
+  const found = await sentencesToFlag(db, campaign, context, rows, deadline);
+  if (await queuedAgain(db, job.id)) return;
+  for (const row of rows) await replaceStatementFlags(db, row, found.get(row.id) ?? []);
 }

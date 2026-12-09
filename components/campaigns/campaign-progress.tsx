@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckIcon, PaletteIcon, PenLineIcon, RotateCwIcon, ScanEyeIcon, SparklesIcon, type LucideIcon } from "lucide-react";
+import { BookOpenCheckIcon, CheckIcon, PaletteIcon, PenLineIcon, RotateCwIcon, ScanEyeIcon, SparklesIcon, type LucideIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMemo, useSyncExternalStore } from "react";
 import { drawFailures, noDrawFailures, postOfDrawing, subscribeDrawFailures } from "@/components/campaigns/preview-drawing";
@@ -11,6 +11,7 @@ import { cn } from "cn";
 
 const ICONS: Record<Stage, LucideIcon> = {
   writing: PenLineIcon,
+  written: BookOpenCheckIcon,
   designing: PaletteIcon,
   reviewing: ScanEyeIcon,
   polishing: SparklesIcon,
@@ -29,8 +30,14 @@ export function CampaignProgress({
   shown,
   pending,
   needsPage,
+  steps = STAGES,
+  action,
 }: {
   stage: Stage;
+  /** The steps to show, in order (see stepsFor). */
+  steps?: readonly Stage[];
+  /** What the person can do at this stage (open the written posts), beside the title. */
+  action?: React.ReactNode;
   /** Posts the campaign will have once written. */
   total: number;
   /** Posts already through review. */
@@ -40,13 +47,13 @@ export function CampaignProgress({
   needsPage: boolean;
 }) {
   const t = useTranslations("campaigns.progress");
-  const current = STAGES.indexOf(stage);
+  const current = steps.indexOf(stage);
   const counts = {
     designing: pending.filter((post) => post.state === "designing").length,
     reviewing: pending.filter((post) => post.state === "awaiting_preview" || post.state === "reviewing").length,
     polishing: pending.filter((post) => post.state === "fixing").length,
   };
-  const percent = total > 0 ? Math.round(((shown + (stage === "writing" ? 0 : 0.35 * pending.length)) / total) * 100) : 5;
+  const percent = total > 0 ? Math.round(((shown + (stage === "writing" || stage === "written" ? 0 : 0.35 * pending.length)) / total) * 100) : 5;
   // Posts this page gave up drawing (see PreviewDrafter), each with a way to start again.
   const failures = useSyncExternalStore(subscribeDrawFailures, drawFailures, noDrawFailures);
   const retries = useMemo(() => new Map([...failures].map(([key, retry]) => [postOfDrawing(key), retry])), [failures]);
@@ -55,17 +62,20 @@ export function CampaignProgress({
 
   return (
     <section aria-labelledby="progress-title" className="flex flex-col gap-5 rounded-xl border bg-card p-5" data-testid="campaign-progress" data-stage={stage}>
-      <div className="flex flex-col gap-1">
-        <h2 id="progress-title" className="text-base font-medium">
-          {t("title")}
-        </h2>
-        <p className="text-sm text-muted-foreground" role="status" aria-live="polite">
-          {t(`now.${stage}`, { done: shown, total, designing: counts.designing, reviewing: counts.reviewing, polishing: counts.polishing })}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h2 id="progress-title" className="text-base font-medium">
+            {t("title")}
+          </h2>
+          <p className="text-sm text-muted-foreground" role="status" aria-live="polite">
+            {t(`now.${stage}`, { done: shown, total, designing: counts.designing, reviewing: counts.reviewing, polishing: counts.polishing })}
+          </p>
+        </div>
+        {action && <div className="shrink-0">{action}</div>}
       </div>
 
-      <ol className="grid grid-cols-5 gap-2">
-        {STAGES.map((step, index) => {
+      <ol className="grid gap-2" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
+        {steps.map((step, index) => {
           const Icon = ICONS[step];
           const done = index < current || stage === "ready";
           const active = index === current && stage !== "ready";
@@ -120,14 +130,28 @@ export function CampaignProgress({
               <div className="flex items-center justify-between gap-2 text-sm">
                 <span className="font-medium">{post.label}</span>
                 <span className={cn("text-xs", retries.has(post.id) && post.state === "awaiting_preview" ? "text-destructive" : "text-muted-foreground")}>
-                  {retries.has(post.id) && post.state === "awaiting_preview" ? t("couldNotDraw") : t(`postState.${post.state}`)}
+                  {retries.has(post.id) && post.state === "awaiting_preview"
+                    ? t("couldNotDraw")
+                    : post.state === "written" && !post.preview
+                      ? t("checking")
+                      : t(`postState.${post.state}`)}
                 </span>
               </div>
-              <div className="aurelle-shimmer aspect-square w-full rounded-md bg-muted motion-reduce:[animation:none]" />
-              <div className="flex flex-col gap-2">
-                <div className="aurelle-shimmer h-3 w-3/4 rounded bg-muted motion-reduce:[animation:none]" />
-                <div className="aurelle-shimmer h-3 w-1/2 rounded bg-muted motion-reduce:[animation:none]" />
-              </div>
+              {post.preview ? (
+                // Written: its own words where the graphic will go, waiting to be designed.
+                <div className="flex aspect-square w-full flex-col justify-end gap-2 rounded-md bg-muted/60 p-5 animate-in fade-in-0 duration-300 ease-(--ease-out) motion-reduce:animate-none" data-testid="written-preview">
+                  <p className="line-clamp-4 text-lg font-medium text-balance">{post.preview.headline}</p>
+                  {post.preview.line && <p className="line-clamp-2 text-sm text-muted-foreground">{post.preview.line}</p>}
+                </div>
+              ) : (
+                <>
+                  <div className="aurelle-shimmer aspect-square w-full rounded-md bg-muted motion-reduce:[animation:none]" />
+                  <div className="flex flex-col gap-2">
+                    <div className="aurelle-shimmer h-3 w-3/4 rounded bg-muted motion-reduce:[animation:none]" />
+                    <div className="aurelle-shimmer h-3 w-1/2 rounded bg-muted motion-reduce:[animation:none]" />
+                  </div>
+                </>
+              )}
             </li>
           ))}
         </ul>

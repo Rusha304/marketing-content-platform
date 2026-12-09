@@ -74,7 +74,9 @@ export const CHAIN_VARIABLE: Record<AiTask, ChainVariable> = {
   draft_campaign: "AI_CHAIN_DRAFT",
   transcreate: "AI_CHAIN_DRAFT",
   rewrite_post: "AI_CHAIN_DRAFT",
-  verify_claims: "AI_CHAIN_VERIFY",
+  // Judging what a sentence states against the facts needs a careful reader:
+  // the reviewer, a different family from the writer.
+  verify_claims: "AI_CHAIN_REVIEW",
   // The light chain: short labels and one-line phrasings.
   classify_content: "AI_CHAIN_VERIFY",
   phrase_insights: "AI_CHAIN_VERIFY",

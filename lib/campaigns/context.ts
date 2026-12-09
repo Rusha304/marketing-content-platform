@@ -1,4 +1,5 @@
 import "server-only";
+import { unreadableDetails } from "@/lib/facts/readable";
 import { embedTexts, queryInput } from "@/lib/ai/embed";
 import type { RouterDeps } from "@/lib/ai/router";
 import type { ContentType, Tone } from "@/lib/analytics/taxonomy";
@@ -315,8 +316,17 @@ export async function gatherContext(
   const ordered = [...facts.data].sort(
     (a, b) => (a.distance ?? Number.POSITIVE_INFINITY) - (b.distance ?? Number.POSITIVE_INFINITY),
   );
-  // What the owner left out is never given to the writer.
-  const contextFacts = ordered.map((row) => toFact(row as FactRow)).filter((fact) => !isExcluded(campaign, fact));
+  // What the owner left out is never given to the writer, nor a detail read so
+  // badly from its file that nobody could read it (see lib/facts/readable.ts).
+  const unreadable = unreadableDetails(
+    ordered.map((row) => {
+      const fact = row as FactRow;
+      return { id: fact.id, sourceId: fact.source_id ?? "", subject: fact.subject, value: fact.value_text, attribute: fact.attribute };
+    }),
+  );
+  const contextFacts = ordered
+    .map((row) => toFact(row as FactRow))
+    .filter((fact) => !isExcluded(campaign, fact) && !unreadable.has(fact.id));
   const excluded = await excludedFacts(db, campaign);
   // ...and a detail only a left-out fact would give is not missing either.
   const missing = missingFields(

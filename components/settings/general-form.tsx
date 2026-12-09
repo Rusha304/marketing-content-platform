@@ -15,7 +15,7 @@ export function GeneralForm({
   canEdit,
   timeZones,
 }: {
-  workspace: { id: string; name: string; timezone: string; defaultLanguage: string };
+  workspace: { id: string; name: string; timezone: string; defaultLanguage: string; reviewWrittenPosts: boolean };
   canEdit: boolean;
   timeZones: string[];
 }) {
@@ -80,6 +80,20 @@ export function GeneralForm({
               </option>
             ))}
           </NativeSelect>
+        </div>
+        <div className="flex items-start gap-2">
+          <input
+            key={String(workspace.reviewWrittenPosts)}
+            id={`${id}-written`}
+            type="checkbox"
+            name="review_written_posts"
+            defaultChecked={workspace.reviewWrittenPosts}
+            className="mt-1 size-4 accent-primary"
+          />
+          <div className="flex flex-col gap-0.5">
+            <Label htmlFor={`${id}-written`}>{t("settings.reviewWrittenPosts")}</Label>
+            <p className="text-sm text-muted-foreground">{t("settings.reviewWrittenPostsHelp")}</p>
+          </div>
         </div>
         {canEdit && (
           <Button type="submit" className="self-start">

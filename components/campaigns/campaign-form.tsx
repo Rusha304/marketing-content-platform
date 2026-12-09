@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { startTransition, useActionState, useEffect, useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ContentTypeFields } from "@/components/campaigns/content-type-fields";
-import { blockingCount, KeyDetails } from "@/components/campaigns/key-details";
+import { KeyDetails } from "@/components/campaigns/key-details";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,6 +16,7 @@ import { createCampaign, readCampaignSuggestion, requestCampaignSuggestion, type
 import type { KeyDetail } from "@/lib/campaigns/queries";
 import type { ContentType, Tone } from "@/lib/analytics/taxonomy";
 import { canonicalLanguage, CHANNELS, CONTENT_LANGUAGES, DESIRED_ACTIONS, MAX_LANGUAGES, MAX_SOURCES, OBJECTIVES, type Channel } from "@/lib/campaigns/model";
+import { unreadableDetails } from "@/lib/facts/readable";
 import { reach } from "@/lib/reach";
 import { cn } from "cn";
 
@@ -91,7 +92,14 @@ export function CampaignForm({
 
   // The material comes first: the AI fills in the rest from it.
   const [picked, setPicked] = useState<string[]>(sources.length <= MAX_SOURCES ? sources.map((source) => source.id) : []);
-  const [fields, setFields] = useState({ name: "", audience: "", keyMessage: "", objective: "promotion", desiredAction: "learn_more" });
+  const [fields, setFields] = useState({
+    name: "",
+    audience: "",
+    keyMessage: "",
+    objectiveDetails: "",
+    objective: "promotion",
+    desiredAction: "learn_more",
+  });
   const set = (name: keyof typeof fields) => (event: { target: { value: string } }) =>
     setFields((current) => ({ ...current, [name]: event.target.value }));
   // The choices the person made themselves, which a suggestion never replaces.
@@ -102,6 +110,8 @@ export function CampaignForm({
   const [excludedFacts, setExcludedFacts] = useState<string[]>([]);
   const [excludedAttributes, setExcludedAttributes] = useState<string[]>([]);
   const [confirmed, setConfirmed] = useState<string[]>([]);
+  // Values the person corrected in the key details, already saved.
+  const [edited, setEdited] = useState<Record<string, string>>({});
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -109,10 +119,28 @@ export function CampaignForm({
       alive.current = false;
     };
   }, []);
-  const chosenDetails = details
-    .filter((detail) => picked.includes(detail.sourceId))
-    .map((detail) => (confirmed.includes(detail.id) ? { ...detail, state: "confirmed" as const } : detail));
-  const blocking = blockingCount(chosenDetails, excludedFacts, excludedAttributes);
+  const chosenDetails = useMemo(
+    () =>
+      details
+        .filter((detail) => picked.includes(detail.sourceId))
+        .map((detail) => ({
+          ...detail,
+          value: edited[detail.id] ?? detail.value,
+          state: confirmed.includes(detail.id) ? ("confirmed" as const) : detail.state,
+        })),
+    [details, picked, confirmed, edited],
+  );
+  // Details read badly from a file are neither listed nor used in the posts.
+  const unreadable = useMemo(() => unreadableDetails(chosenDetails), [chosenDetails]);
+  const readable = useMemo(() => chosenDetails.filter((detail) => !unreadable.has(detail.id)), [chosenDetails, unreadable]);
+  const brief = useMemo(
+    () => ({ name: fields.name, keyMessage: fields.keyMessage, objectiveDetails: fields.objectiveDetails, audience: fields.audience }),
+    [fields.name, fields.keyMessage, fields.objectiveDetails, fields.audience],
+  );
+  // Only what the person switched off is left out. Details nobody could read
+  // are not sent as left out: that would hide their values wherever they appear
+  // (a readable file stating the same price, say). The server skips them itself.
+  const leftOut = excludedFacts.filter((fact) => readable.some((detail) => detail.id === fact)).slice(0, 500);
 
   async function suggest() {
     if (picked.length === 0) return;
@@ -131,6 +159,7 @@ export function CampaignForm({
       // Fills only what the person has not written or chosen themselves.
       const mine = chosenByPerson.current;
       setFields((current) => ({
+        ...current,
         name: current.name || result.name || "",
         audience: current.audience || result.audience || "",
         keyMessage: current.keyMessage || result.keyMessage || "",
@@ -291,7 +320,14 @@ export function CampaignForm({
 
       <div className="flex flex-col gap-2">
         <Label htmlFor={`${id}-details`}>{t("form.objectiveDetails")}</Label>
-        <Textarea id={`${id}-details`} name="objectiveDetails" maxLength={500} rows={2} />
+        <Textarea
+          id={`${id}-details`}
+          name="objectiveDetails"
+          maxLength={500}
+          rows={2}
+          value={fields.objectiveDetails}
+          onChange={set("objectiveDetails")}
+        />
       </div>
 
       <div className="flex flex-col gap-2">
@@ -322,19 +358,20 @@ export function CampaignForm({
         </p>
         <KeyDetails
           workspace={workspace}
-          details={chosenDetails}
+          details={readable}
+          brief={brief}
           keyFacts={keyFacts}
           excludedFacts={excludedFacts}
           excludedAttributes={excludedAttributes}
+          unreadable={unreadable.size}
           onExcludedFacts={setExcludedFacts}
           onExcludedAttributes={setExcludedAttributes}
-          onConfirmed={(ids) => setConfirmed((current) => [...new Set([...current, ...ids])])}
+          onConfirmed={(fact) => setConfirmed((current) => (current.includes(fact) ? current : [...current, fact]))}
+          onEdited={(fact, value) => setEdited((current) => ({ ...current, [fact]: value }))}
         />
-        {excludedFacts
-          .filter((fact) => chosenDetails.some((detail) => detail.id === fact))
-          .map((fact) => (
-            <input key={fact} type="hidden" name="excludedFacts" value={fact} />
-          ))}
+        {leftOut.map((fact) => (
+          <input key={fact} type="hidden" name="excludedFacts" value={fact} />
+        ))}
         {excludedAttributes.map((attribute) => (
           <input key={attribute} type="hidden" name="excludedAttributes" value={attribute} />
         ))}
@@ -419,7 +456,7 @@ export function CampaignForm({
         </Alert>
       )}
       {/* Writing is never locked: a kept price or date nobody confirmed shows in the posts as a detail to confirm. */}
-      <Button type="submit" className="self-start" disabled={pending || all.length === 0} data-blocking={blocking || undefined}>
+      <Button type="submit" className="self-start" disabled={pending || all.length === 0}>
         {pending ? common("loading") : t("form.submit")}
       </Button>
     </form>

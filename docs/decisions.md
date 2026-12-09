@@ -2330,3 +2330,68 @@ every step.
   the copy's "one" or "1" of that same unit, which the claim check had
   flagged. Only that unit: a rate ("24 hours a day", "$49 a month") backs
   nothing, and "one week" or "1 free gift" still need their own fact.
+
+## M20. Posts written by AI, read before designing
+
+The first live run (a pasta shop's "Pasta Weekends") showed the review's score
+on every post and a wall of "The cited fact may not support this" boxes: a
+check that ran after the posts were shown, read only the facts, and flagged
+hashtags, the event's name and sentences taken from the fact sheet.
+
+- **No scores on screen.** The review still scores posts to decide pass or
+  fix, but a person sees "Checked by AI", or for a post that needs it, one
+  short note ("Worth a look" and the review's summary). The "N items to
+  check" count is gone, and what the review could not fix is that one note,
+  no longer a list of flags holding approval back.
+- **Every sentence is checked before a post is shown** (check_copy, after
+  the exact checks). The model gets what the writer had: the campaign form
+  (its name labelled as the campaign or event name), the facts, the excerpts
+  and what a person supplied, with placeholders filled or marked, never a
+  gap; it answers with sentence ids. Hashtags, the link and the button label
+  are not sent. The app then drops what it can see is fine: a sentence of
+  names alone, or one whose words a fact, excerpt or the form already says.
+  It runs on the reviewer's chain, precision first ("when in doubt, it is
+  supported").
+- **The AI rewrites what nothing backs**, twice at most, before anyone sees
+  the post. What is left is underlined in the post with "Keep" or "Remove":
+  a caption sentence is cut as it is (remove_statement), one elsewhere is
+  rewritten away. A person's own words are never rewritten, only flagged; a
+  sentence they kept is not flagged again. A check that fails, has no model
+  or is over budget lets the post go on: it only advises.
+- **Posts wait after writing** (review_state 'written', stage 'written')
+  until a person presses "Design these posts" (design_written_posts). They
+  can edit a post or ask the AI for a change meanwhile; submitting and
+  designing wait. "Skip this step next time" turns the pause off for the
+  workspace (workspaces.review_written_posts, also in Settings); a campaign
+  takes the setting when it starts writing (campaigns.pause_after_writing),
+  so changing it mid-run strands nothing. Housekeeping gives up a sentence
+  check stuck for 10 minutes and hands on a checked post whose release and
+  check crossed.
+- **Design problems get more tries**: when all that is left is the design, a
+  post gets 4 rounds, each trying something else: the same photo laid out
+  anew, then a photo not tried yet (or an illustration), then a clearly
+  different arrangement.
+- **Key details shows what fits the campaign.** The form ranks the files'
+  details against the campaign's name, main message, objective and audience
+  and shows the few that match (prices, discounts and dates of a matching
+  subject always), with the rest under "Show all details". Rows read plainly
+  ("Pasta Weekends start · December 7, 2026"), a switched-on price or date
+  waiting for a person asks "Is this right?" right there (Yes, Change, Leave
+  out), and nothing links away from the form. Saving a changed price or date
+  also updates its figure (lib/facts/figures.ts), so the old number is never
+  left under new words.
+- **Unreadable details are not used.** Text read badly from a file (loose
+  Korean jamo, replacement characters; lib/facts/readable.ts) is neither
+  listed nor given to the writer, and from such a file its other Korean
+  words too, except prices, discounts, dates and anything a person
+  confirmed. They are skipped, not "left out by the owner": that would hide
+  their values wherever else they appear.
+- **Content types are recipes, varied per post.** Each type has a purpose,
+  several shapes, an opening, tone, call to action and words for the graphic;
+  the writer gives each post its own shape, fits it to the channel and may
+  blend a second type in. With no type asked for, it picks per post, with the
+  objective guiding the mix. The type nudges the art director (a question or
+  quote words-first, an announcement's date large), never a rule.
+- **The post classifier judges what a post leads with.** A price or a button
+  along the way no longer makes a post "promotional"; it was labelling eight
+  different types all promotional.

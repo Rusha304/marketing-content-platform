@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { confirmAgreedFacts, ready, signUp, uniqueEmail, workspaceId } from "./helpers";
+import { confirmAgreedFacts, postsWritten, ready, signUp, uniqueEmail, workspaceId } from "./helpers";
 
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
 const BLOCKING = new Set(["serious", "critical"]);
@@ -128,7 +128,7 @@ test("every main page has no serious or critical accessibility violations, in En
   await page.getByLabel("Link (optional)").fill("https://shop.example.test/spring");
   await page.getByRole("button", { name: "Write the posts" }).click();
   await expect(page).toHaveURL(/\/campaigns\/[0-9a-f-]{36}$/);
-  await expect(page.getByText("Posts written", { exact: true })).toBeVisible({ timeout: 60_000 });
+  await postsWritten(page, 60_000);
   await ready(page);
   const campaignUrl = page.url();
   findings.push(...(await scan(page, "campaign")));
