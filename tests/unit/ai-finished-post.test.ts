@@ -26,8 +26,20 @@ const spy = vi.hoisted(() => ({
   judged: [] as Uint8Array[][],
   judge: null as null | ((count: number) => JudgeAnswer),
   fewer: false,
-  blend: "same" as "same" | "wrong-shape" | "changed" | "fail",
+  blend: "same" as "same" | "wrong-shape" | "changed" | "fail" | "larger",
 }));
+const renders = vi.hoisted(() => ({ jpeg: [] as Scene[] }));
+vi.mock("@/lib/design/server/render", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/lib/design/server/render")>();
+  return {
+    ...original,
+    renderOnServer: async (...args: Parameters<typeof original.renderOnServer>) => {
+      // The options are drawn for judging as JPEG; the plates for the blend as PNG.
+      if (args[2]?.type === "jpeg") renders.jpeg.push(args[0]);
+      return original.renderOnServer(...args);
+    },
+  };
+});
 vi.mock("@/lib/ai/post-image", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/ai/post-image")>();
   const { encodePng } = await import("@/lib/ai/brand");
@@ -50,6 +62,12 @@ vi.mock("@/lib/ai/post-image", async (importOriginal) => {
       spy.blends.push({ ratio: request.ratio, image: request.image });
       const made = await original.blendProduct(...args);
       if (spy.blend === "fail") return { images: [], mediaType: "image/png" };
+      if (spy.blend === "larger") {
+        // The same picture at the model's own size: one and a half times the composite's pixels.
+        const sharp = (await import("sharp")).default;
+        const size = imageDimensions(request.image)!;
+        return { images: [new Uint8Array(await sharp(request.image).resize(Math.round(size.width * 1.5), Math.round(size.height * 1.5)).png().toBuffer())], mediaType: "image/png" };
+      }
       if (spy.blend === "wrong-shape") return { images: [encodePng(160, 90, () => [90, 90, 90])], mediaType: "image/png" };
       if (spy.blend === "changed") {
         const size = imageDimensions(request.image)!;
@@ -64,8 +82,10 @@ vi.mock("@/lib/ai/post-image", async (importOriginal) => {
   };
 });
 
-const { aiPostEnabled, makeAiPost, setAiPostForTests, FIRST_OPTIONS, inkFor, cropKeeps, CROP_KEEPS } = await import("@/lib/jobs/handlers/ai-post");
-const { mockJudgement, pickBest, scenePrompt, describeArea, mockPostBrief, BRIEF_INSTRUCTIONS, BLEND_PROMPT } = await import("@/lib/ai/post-image");
+const { aiPostEnabled, makeAiPost, setAiPostForTests, FIRST_OPTIONS, inkFor, cropKeeps, cropSuits, CROP_KEEPS, regionUnder, BUSY_STDEV, firstDesignWaits, AI_POST_MIN_MS, ART_DIRECTOR_MS } = await import(
+  "@/lib/jobs/handlers/ai-post"
+);
+const { mockJudgement, pickBest, scenePrompt, recomposePrompt, describeArea, mockPostBrief, BRIEF_INSTRUCTIONS, BLEND_PROMPT, JUDGE_INSTRUCTIONS } = await import("@/lib/ai/post-image");
 const { encodePng } = await import("@/lib/ai/brand");
 const { overlapShare } = await import("@/lib/design/ai-post");
 
@@ -82,7 +102,7 @@ const CUTOUT = encodePng(60, 120, (x, y) => (x > 15 && x < 45 && y > 10 ? [40, 9
  * references (read with .in("source_id", ...)), and with `product` a library
  * photo with a cutout.
  */
-function fakeDb(styles = 0, product = false) {
+function fakeDb(styles = 0, product: boolean | "photo-only" = false) {
   const calls: string[] = [];
   const stored: Uint8Array[] = [];
   const chain = (table: string, listed = false): unknown =>
@@ -94,7 +114,7 @@ function fakeDb(styles = 0, product = false) {
               ? listed
                 ? Array.from({ length: styles }, (_, i) => ({ bucket: "sources", storage_path: `style-${i}.png`, mime: "image/png" }))
                 : product
-                  ? { id: PLATE, kind: "image", mime: "image/png", bucket: "assets", storage_path: "photo.png", cutout_path: "cutout.png", description: "a green bottle", tags: {} }
+                  ? { id: PLATE, kind: "image", mime: "image/png", bucket: "assets", storage_path: "photo.png", cutout_path: product === "photo-only" ? null : "cutout.png", description: "a green bottle", tags: {} }
                   : { id: PLATE }
               : table === "sources"
                 ? Array.from({ length: styles ? 1 : 0 }, () => ({ id: "55555555-5555-4555-8555-555555555555" }))
@@ -119,7 +139,7 @@ function fakeDb(styles = 0, product = false) {
         download: async (path: string) =>
           path.startsWith("style-")
             ? { data: new Blob([new Uint8Array([1, 2, 3])]), error: null }
-            : path === "cutout.png"
+            : path === "cutout.png" || (path === "photo.png" && product === "photo-only")
               ? { data: new Blob([new Uint8Array(CUTOUT)]), error: null }
               : { data: null, error: { message: "not here" } },
       }),
@@ -183,6 +203,7 @@ beforeEach(() => {
   spy.judge = null;
   spy.fewer = false;
   spy.blend = "same";
+  renders.jpeg = [];
   setAiPostForTests(null);
 });
 afterEach(() => setAiPostForTests(null));
@@ -237,15 +258,16 @@ describe("the finished post", () => {
       expect(frame.product).toMatchObject({ x: expect.closeTo(at("photo").x, 3), y: expect.closeTo(at("photo").y, 3), width: expect.closeTo(at("photo").width, 3) });
       expect(frame.plate).toBe(PLATE);
     }
-    // One brief; one request for the three scenes; one judging; one scene made again (1.91:1); a blend per size.
+    // One brief; one request for the three scenes; one judging; two scenes made again (4:5, where the product's
+    // place moved off the winner's, and 1.91:1); a blend per size.
     expect(calls[0]).toBe("post_brief");
-    expect({ brief: count(calls, "post_brief"), images: count(calls, "generate_post"), judge: count(calls, "judge_post") }).toEqual({ brief: 1, images: 1 + 1 + 3, judge: 1 });
+    expect({ brief: count(calls, "post_brief"), images: count(calls, "generate_post"), judge: count(calls, "judge_post") }).toEqual({ brief: 1, images: 1 + 2 + 3, judge: 1 });
     expect(spy.scenes[0]).toMatchObject({ count: FIRST_OPTIONS });
     // The scene is asked for without any words or product, for the layout's places.
     const prompt = spy.scenes[0]!.prompt;
     expect(prompt).toContain("no words, letters, numbers, logos");
     expect(prompt).toContain("Show no product");
-    expect(prompt).toMatch(/leave a natural, empty surface/);
+    expect(prompt).toMatch(/is EMPTY space reserved for the product/);
     expect(prompt).not.toContain(content.headline);
   });
 
@@ -261,6 +283,53 @@ describe("the finished post", () => {
       expect(imageDimensions(image)).toEqual({ width: 1080, height: 1080 });
       expect(image).not.toEqual(spy.scenes[0]!.images[index]);
     }
+  });
+
+  it("judges each option as it would ship: its words inked from that option, and the product's contact shadow", async () => {
+    const { db } = fakeDb(0, true);
+    spy.blend = "fail";
+    const made = await makeAiPost(db, input(1, { photo: PHOTO }), { mockMode: true }, undefined);
+    if (!("aiPost" in made)) throw new Error(made.reason);
+    expect(renders.jpeg).toHaveLength(3);
+    for (const scene of renders.jpeg) expect(scene.layers.map((item) => item.id)).toContain("photo-shadow");
+    // The winner (the offline judge's second) was judged with the very ink and shadow the post ships with.
+    const final = made.aiPost.frames["1:1"]!;
+    const judged = renders.jpeg[1]!;
+    const headline = judged.layers.find((item) => item.id === "headline");
+    expect(headline?.type === "text" && headline.style.color).toBe(final.headline.color);
+    const shadow = judged.layers.find((item) => item.id === "photo-shadow")!;
+    expect({ x: shadow.x, y: shadow.y, width: shadow.width }).toEqual({ x: final.shadow!.x, y: final.shadow!.y, width: final.shadow!.width });
+    expect(JUDGE_INSTRUCTIONS).toContain("the brand's real product photo, placed by the app on a generated set");
+  });
+
+  it("crops the winner only where the size's product place lies over the winner's, else makes it again", async () => {
+    const square = { width: 1024, height: 1024 };
+    const frameAt = (preset: Preset, ratio: Ratio) => {
+      const scene = layoutOf(preset, PHOTO)(ratio, true)!;
+      const product = scene.layers.find((item) => item.id === "photo")!;
+      const headline = scene.layers.find((item) => item.id === "headline")!;
+      return { plate: PLATE, headline: { box: { x: headline.x, y: headline.y, width: headline.width, height: headline.height }, color: "#141414", align: "left" as const, bold: true, uppercase: false, lines: 1 }, product: { x: product.x, y: product.y, width: product.width, height: product.height } };
+    };
+    // The cutout layout moves the product between square and portrait: made again. The split layout keeps it: cropped.
+    expect(cropSuits(square, { ratio: "1:1", frame: frameAt("cutout", "1:1") }, { ratio: "4:5", frame: frameAt("cutout", "4:5") })).toBe(false);
+    expect(cropSuits(square, { ratio: "1:1", frame: frameAt("split", "1:1") }, { ratio: "4:5", frame: frameAt("split", "4:5") })).toBe(true);
+    // One with a product and one without never agree; neither, and only how much shows counts.
+    const bare = (ratio: Ratio) => {
+      const frame = frameAt("split", ratio);
+      return { plate: frame.plate, headline: frame.headline };
+    };
+    expect(cropSuits(square, { ratio: "1:1", frame: frameAt("split", "1:1") }, { ratio: "4:5", frame: bare("4:5") })).toBe(false);
+    expect(cropSuits(square, { ratio: "1:1", frame: bare("1:1") }, { ratio: "4:5", frame: bare("4:5") })).toBe(true);
+    expect(cropSuits(square, { ratio: "1:1", frame: bare("1:1") }, { ratio: "1.91:1", frame: bare("1.91:1") })).toBe(false);
+
+    const run = async (preset: Preset) => {
+      spy.recomposed = [];
+      const made = await makeAiPost(fakeDb(0, true).db, input(1, { photo: PHOTO, preset }), { mockMode: true }, undefined);
+      if (!("aiPost" in made)) throw new Error(made.reason);
+      return spy.recomposed.map((item) => item.ratio).sort();
+    };
+    expect(await run("cutout")).toEqual(["1.91:1", "4:5"]);
+    expect(await run("split")).toEqual(["1.91:1"]);
   });
 
   it("crops the winner for a size that keeps most of it and makes it again, from itself, only for one that would not", async () => {
@@ -281,6 +350,24 @@ describe("the finished post", () => {
     // The offline blend changes nothing: what was stored is the scene with the product placed on it.
     for (const blend of spy.blends) expect(stored).toContainEqual(blend.image);
     for (const frame of Object.values(made.aiPost.frames)) expect(frame!.shadow).toBeUndefined();
+  });
+
+  it("brings a blend made at the model's own size to the composite's exact pixels, so the product drawn on top lines up", async () => {
+    spy.blend = "larger";
+    const { db, stored } = fakeDb(0, true);
+    const made = await makeAiPost(db, input(1, { photo: PHOTO }), { mockMode: true }, undefined);
+    if (!("aiPost" in made)) throw new Error(made.reason);
+    for (const frame of Object.values(made.aiPost.frames)) expect(frame!.shadow).toBeUndefined();
+    const sizes = stored.map((bytes) => imageDimensions(bytes));
+    for (const blend of spy.blends) expect(sizes).toContainEqual(imageDimensions(blend.image));
+  });
+
+  it("is not made for a product photo without a cutout: the art director's design shows it", async () => {
+    const { db, calls } = fakeDb(0, "photo-only");
+    const made = await makeAiPost(db, input(1, { photo: PHOTO }), { mockMode: true }, undefined);
+    expect(made).toEqual({ reason: "the product photo has no cutout" });
+    expect(calls).toEqual([]);
+    expect(spy.scenes).toEqual([]);
   });
 
   it.each(["wrong-shape", "changed", "fail"] as const)("draws a soft shadow in code when the blend comes back %s, and keeps the post", async (outcome) => {
@@ -354,6 +441,16 @@ describe("the finished post", () => {
     expect(calls).toEqual([]);
   });
 
+  it("has a lead's first design wait for a run with the time for the art director and the AI post", () => {
+    const now = Date.now();
+    expect(firstDesignWaits(now + AI_POST_MIN_MS + ART_DIRECTOR_MS - 1000, now)).toBe(true);
+    expect(firstDesignWaits(now + AI_POST_MIN_MS + ART_DIRECTOR_MS + 1000, now)).toBe(false);
+    expect(firstDesignWaits(undefined, now)).toBe(false);
+    // Switched off, nothing waits.
+    settings.env = { AI_MOCK: true, AI_FINISHED_POSTS: false };
+    expect(firstDesignWaits(now + 1000, now)).toBe(false);
+  });
+
   it("never throws: a failing judge is a reason", async () => {
     spy.judge = () => {
       throw new Error("the reviewer is down");
@@ -368,6 +465,18 @@ describe("the words' ink", () => {
     expect(inkFor(plain("#f4f1ea"), "#1f2a44", "#ffffff")).toEqual({ color: "#1f2a44" });
     expect(inkFor(plain("#1c1c1c"), "#1f2a44", "#ffffff")).toEqual({ color: "#ffffff" });
     expect(inkFor(plain("#c8c8c8"), "#8a8a8a", "#ffffff")).toEqual({ color: "#141414" });
+  });
+
+  it("puts a panel behind words over a busy texture even where the ink alone would pass", async () => {
+    expect(inkFor(plain("#f4f1ea"), "#1f2a44", "#fbf7f0", BUSY_STDEV + 10)).toEqual({ color: expect.any(String), scrim: { fill: "#fbf7f0", opacity: 0.82 } });
+    expect(inkFor(plain("#f4f1ea"), "#1f2a44", "#fbf7f0", BUSY_STDEV - 10)).toEqual({ color: "#1f2a44" });
+    // Fine stripes average to one calm colour per cell, but their texture shows how busy they are.
+    const stripes = encodePng(200, 200, (x) => (Math.floor(x / 3) % 2 ? [40, 40, 40] : [230, 230, 230]));
+    const busy = await regionUnder(stripes, { x: 0.1, y: 0.1, width: 0.5, height: 0.3 });
+    expect(busy.texture).toBeGreaterThan(BUSY_STDEV);
+    const calm = await regionUnder(encodePng(200, 200, () => [236, 232, 224]), { x: 0.1, y: 0.1, width: 0.5, height: 0.3 });
+    expect(calm.texture).toBeLessThan(2);
+    expect(calm.cells).toHaveLength(36);
   });
 
   it("puts a soft panel in the page colour behind words over a busy picture", () => {
@@ -430,9 +539,22 @@ describe("the prompts", () => {
       notes: ["warmer light"],
     });
     expect(prompt).toContain(`- Concept: ${brief.concept}`);
-    expect(prompt).toContain(`Keep ${describeArea({ x: 0.06, y: 0.06, width: 0.5, height: 0.2 })} calm, uncluttered and evenly lit`);
+    expect(prompt).toContain(`Keep ${describeArea({ x: 0.06, y: 0.06, width: 0.5, height: 0.2 })} calm, plain and low in detail`);
     expect(describeArea({ x: 0.06, y: 0.06, width: 0.5, height: 0.2 })).toBe("the upper left of the frame (from 6% to 56% across, 6% to 26% down)");
-    expect(prompt).toContain("leave a natural, empty surface or space where an object of about that size can stand");
+    expect(prompt).toContain("The lower right of the frame (from 55% to 95% across, 50% to 90% down) is EMPTY space reserved for the product");
+    expect(prompt).toContain("no objects, props, furniture or clutter inside it or directly behind it");
+    // A studio set for the product, never a lived-in room; the hard rules before anything else.
+    expect(prompt).toContain("styled product set");
+    expect(prompt).toContain("seamless backdrop or softly lit wall");
+    expect(prompt).toContain("themed props from the idea only at the frame's edges and in the background");
+    expect(prompt.startsWith("Hard rules:")).toBe(true);
+    const order = ["EMPTY space reserved", "calm, plain and low in detail", "Show no product", "Absolutely no words", "styled product set", "- Concept:"].map((text) => prompt.indexOf(text));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(order.every((at) => at >= 0)).toBe(true);
+    const recompose = recomposePrompt({ workspaceId: WS, ratio: "4:5", colors: DEFAULT_COLORS, mood: [], imagery: "", idea: "", creative: null, map: { words: [], product: { x: 0.55, y: 0.5, width: 0.4, height: 0.4 }, logo: null }, styles: 0, notes: [] });
+    expect(recompose).toContain("is EMPTY space reserved for the product");
+    expect(recompose).toContain("styled product set");
+    expect(BRIEF_INSTRUCTIONS).toContain("Never a lived-in room");
     expect(prompt).toContain("The attached images are the brand's own past work");
     expect(prompt).toContain("Change from the last version: warmer light");
     expect(prompt).not.toContain("unused when there is a brief");
@@ -446,7 +568,8 @@ describe("the prompts", () => {
     const map = { words: [{ x: 0.06, y: 0.06, width: 0.5, height: 0.2 }, { x: 0.06, y: 0.8, width: 0.3, height: 0.08 }], product: { x: 0.55, y: 0.5, width: 0.4, height: 0.4 }, logo: { x: 0.8, y: 0.9, width: 0.15, height: 0.06 } };
     const prompt = scenePrompt({ workspaceId: WS, ratio: "1:1", colors: DEFAULT_COLORS, mood: [], imagery: "", idea: "", creative: huge, map, styles: 3, notes: [long(300)] });
     const kept = prompt.slice(0, 5000);
-    expect(kept).toContain("leave a natural, empty surface");
+    expect(kept).toContain("is EMPTY space reserved for the product");
+    expect(kept).toContain("styled product set");
     expect(kept).toContain("Show no product");
     expect(kept).toContain("Absolutely no words, letters, numbers");
     expect(kept).toContain(`Keep ${describeArea(map.words[1]!)} calm`);

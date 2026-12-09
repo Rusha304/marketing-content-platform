@@ -502,6 +502,14 @@ export interface ImageDeps {
  * the time runs out: generated images are decoration, never something a post
  * waits for.
  */
+/** Whether a link's model is given the images a request attaches: Cloudflare, Azure's gpt-image deployments and Recraft take none. */
+export function seesImages(link: ChainLink): boolean {
+  if (link.provider === "cloudflare") return false;
+  if (link.provider === "azure") return isFlux(link.model);
+  if (link.provider === "openrouter" && /^recraft\//i.test(link.model)) return false;
+  return true;
+}
+
 export async function runImageTask(request: ImageRequest, deps: ImageDeps): Promise<{ images: Uint8Array[]; mediaType: string }> {
   const { db } = deps;
   const log = async (link: ChainLink, status: Outcome, extra: { latencyMs?: number; error?: string; costUsd?: number | null } = {}) => {
@@ -521,7 +529,10 @@ export async function runImageTask(request: ImageRequest, deps: ImageDeps): Prom
     await log({ provider: "google", model: "mock" }, "ok", { latencyMs: 0 });
     return { images, mediaType: "image/png" };
   }
-  const chain = deps.chain ?? (await affordable(db, request.workspaceId, configuredChain(request.task, "none")));
+  const configured = deps.chain ?? (await affordable(db, request.workspaceId, configuredChain(request.task, "none")));
+  // A request that attaches images (a scene to recompose, a product to blend, style references) is never sent to a
+  // model that cannot see them: it would make an unrelated picture. With none left, nothing is made.
+  const chain = request.images?.length ? configured.filter(seesImages) : configured;
   const deadline = deadlineFor(TASK_BUDGET_MS, deps.deadline);
   for (const link of chain) {
     const left = deadline - Date.now();

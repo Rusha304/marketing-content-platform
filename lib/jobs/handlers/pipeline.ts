@@ -30,7 +30,7 @@ import { env } from "@/lib/env";
 import { imageDimensions } from "@/lib/ingest/image";
 import { RetryLaterError } from "@/lib/jobs/errors";
 import { checkedAltText, copyFields, typedText } from "@/lib/jobs/handlers/copy";
-import { AI_POST_MIN_MS, aiPostEnabled, makeAiPost } from "@/lib/jobs/handlers/ai-post";
+import { AI_POST_MIN_MS, aiPostEnabled, firstDesignWaits, makeAiPost } from "@/lib/jobs/handlers/ai-post";
 import { ensureCutout } from "@/lib/jobs/handlers/cutout";
 import { fitLayout, layoutKey, makeLayoutUnique, type LayoutMaterial } from "@/lib/jobs/handlers/layouts";
 import type { JobContext } from "@/lib/jobs/runner";
@@ -1100,6 +1100,9 @@ export async function designPostJob({ db, job, deadline }: JobContext) {
     await refreshStage(db, campaign);
     return;
   }
+  // The lead made whole by the image model needs the art director's design and its own time after it: with less
+  // left in this run, it waits for the start of the next, rather than falling back for time.
+  if (firstDesignWaits(deadline)) throw new RetryLaterError("The lead is designed in a run with the time for its AI-made post", 5);
   // Read for this post, so a run again can keep the illustration it made.
   const context = await savedContext(db, campaign, { post: row.id });
   const brief = await designBrief(db, campaign, row);

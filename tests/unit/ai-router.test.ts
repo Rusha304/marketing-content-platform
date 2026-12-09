@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import type { ChainLink } from "@/lib/ai/models";
 import { azureImageCost } from "@/lib/ai/azure";
-import { configuredChain, imageCostEstimate, runImageTask, runTask, spentTodayUsd, type ImageRequest, type TaskRequest } from "@/lib/ai/router";
+import { configuredChain, imageCostEstimate, runImageTask, runTask, seesImages, spentTodayUsd, type ImageRequest, type TaskRequest } from "@/lib/ai/router";
 import type { ServiceClient } from "@/lib/db/service";
 import { RetryLaterError } from "@/lib/jobs/errors";
 
@@ -293,6 +293,35 @@ describe("runImageTask", () => {
     expect(seen.prompt).toBe("A finished ad");
     expect(seen.files).toHaveLength(2);
     expect(rows[0]).toMatchObject({ task: "generate_post", status: "ok" });
+  });
+
+  it("never sends attached images to a model that cannot see them: with none left, nothing is made", async () => {
+    expect(seesImages({ provider: "cloudflare", model: "@cf/black-forest-labs/flux-1-schnell" })).toBe(false);
+    expect(seesImages({ provider: "azure", model: "gpt-image-1" })).toBe(false);
+    expect(seesImages({ provider: "azure", model: "FLUX.2-pro" })).toBe(true);
+    expect(seesImages({ provider: "openrouter", model: "recraft/recraft-v3" })).toBe(false);
+    expect(seesImages({ provider: "openrouter", model: "google/gemini-3-pro-image" })).toBe(true);
+    const asked: string[] = [];
+    const { db, rows } = fakeDb();
+    const blind: ChainLink[] = [
+      { provider: "cloudflare", model: "@cf/black-forest-labs/flux-1-schnell" },
+      { provider: "azure", model: "gpt-image-1" },
+      { provider: "openrouter", model: "recraft/recraft-v3" },
+    ];
+    const request: ImageRequest = { task: "generate_post", workspaceId: WS, prompt: "Recompose this scene", images: [new Uint8Array([0x89, 0x50, 0x4e, 0x47])], count: 1, aspectRatio: "4:5", mock: () => [] };
+    const model = (link: ChainLink) => {
+      asked.push(link.model);
+      return images();
+    };
+    expect(await runImageTask(request, { db, mockMode: false, chain: blind, model })).toEqual({ images: [], mediaType: "image/png" });
+    expect(asked).toEqual([]);
+    expect(rows).toEqual([]);
+    // A model that sees them is still asked; without attached images every link is.
+    const seeing = await runImageTask(request, { db, mockMode: false, chain: [...blind, { provider: "openrouter", model: "vendor/image" }], model });
+    expect(seeing.images).toHaveLength(1);
+    expect(asked).toEqual(["vendor/image"]);
+    await runImageTask({ ...request, images: [] }, { db, mockMode: false, chain: [{ provider: "openrouter", model: "recraft/recraft-v3" }], model });
+    expect(asked).toEqual(["vendor/image", "recraft/recraft-v3"]);
   });
 });
 

@@ -386,14 +386,30 @@ describe("the places, from the art director's layout", () => {
         expect(read.frame.headline.box.y + read.frame.headline.box.height).toBeLessThanOrEqual(at("headline").y + at("headline").height + 1e-3);
         if (read.frame.button) expect(read.frame.button.box).toEqual({ x: expect.closeTo(at("cta-button").x, 3), y: expect.closeTo(at("cta-button").y, 3), width: expect.closeTo(at("cta-button").width, 3), height: expect.closeTo(at("cta-button").height, 3) });
         if (read.frame.logo) expect(read.frame.logo.x).toBeCloseTo(at("logo").x, 3);
-        // The product where the layout put it; a full-bleed photo (a background) leaves it in a free place clear of the words.
-        if (read.frame.product && at("photo").width * at("photo").height < 0.7) expect(read.frame.product.x).toBeCloseTo(at("photo").x, 3);
-        else if (read.frame.product) for (const box of [read.frame.headline.box, read.frame.button?.box]) if (box) expect(overlapShare(box, read.frame.product)).toBe(0);
+        // The product where the layout put it; a full-bleed photo (a background), or none at this size (a poster),
+        // leaves it in a free place clear of the words and the logo.
+        expect(read.frame.product, `${preset} ${ratio}`).toBeDefined();
+        const photo = layer(scene, "photo");
+        const words = [read.frame.headline.box, read.frame.subline?.box, read.frame.button?.box, read.frame.badge?.box, read.frame.logo];
+        const free = !photo || photo.width * photo.height > 0.7 || words.some((box) => box && overlapShare(box, { x: photo.x, y: photo.y, width: photo.width, height: photo.height }) > 0.2);
+        if (!free) expect(read.frame.product!.x, `${preset} ${ratio}`).toBeCloseTo(photo.x, 3);
+        else for (const box of words) if (box) expect(overlapShare(box, read.frame.product!), `${preset} ${ratio}`).toBe(0);
         expect(fitProblem(read.frame, ratio, content, true), `${preset} ${ratio}`).toBeNull();
       }
     }
     // A full-bleed photo is a background: the product then stands in the largest free place instead, so none is refused.
     expect(refused).toEqual([]);
+  });
+
+  it("stands the product in a free place when the layout shows no photo at a size (a poster of words)", () => {
+    const doc = DesignDoc.parse({ ...defaultDesign("announcement"), layout: presetComposition("statement", { offer: true }) });
+    const scene = composeScene(doc, inputs({ assetId: null }), 0, "4:5");
+    expect(scene.layers.some((item) => item.type === "image" && item.slot === "photo")).toBe(false);
+    const read = frameFromScene(scene, PLATE, DEFAULT_COLORS.accent, true);
+    if (!("frame" in read)) throw new Error(read.reason);
+    const { product, headline, subline, button, badge, logo } = read.frame;
+    expect(product).toBeDefined();
+    for (const box of [headline.box, subline?.box, button?.box, badge?.box, logo]) if (box) expect(overlapShare(box, product!)).toBe(0);
   });
 
   it("leaves the product out when the post has none, and still works", () => {

@@ -16,7 +16,7 @@ import type { CampaignRow } from "@/lib/campaigns/context";
 import { CHANNEL_IMAGES } from "@/lib/channels/specs";
 import type { ServiceClient } from "@/lib/db/service";
 import type { Database } from "@/lib/db/types";
-import { buildAiPost, contactShadow, coverCrop, fitProblem, frameFromScene } from "@/lib/design/ai-post";
+import { buildAiPost, contactShadow, coverCrop, fitProblem, frameFromScene, overlapShare } from "@/lib/design/ai-post";
 import { AiPost, type AiBox, type AiFrame, type AiText } from "@/lib/design/ai-post-schema";
 import { contrastRatio, mix } from "@/lib/design/color";
 import { cutoutKey } from "@/lib/design/cutout-key";
@@ -78,6 +78,10 @@ export function aiPostEnabled(): boolean {
  * checks again, so nothing is paid for that could not be finished.
  */
 export const AI_POST_MIN_MS = 160_000;
+/** What the art director's own design takes before the AI post starts: a first design needs this and AI_POST_MIN_MS left. */
+export const ART_DIRECTOR_MS = 45_000;
+/** The brief's own cap, so a slow answer cannot eat the options' time. */
+const BRIEF_MS = 25_000;
 const OPTIONS_MIN_MS = 140_000;
 const JUDGE_MIN_MS = 100_000;
 const SIZES_MIN_MS = 65_000;
@@ -89,6 +93,8 @@ const RETRY_MIN_MS = 45_000;
 const SAVE_MS = 10_000;
 /** A size keeps the winning scene cropped when at least this share of it shows; else the scene is made again for it. */
 export const CROP_KEEPS = 0.75;
+/** A size keeps the winner cropped only when its product box lies over the winner's by at least this share. */
+export const CROP_PRODUCT_AGREES = 0.6;
 /** Options made for a first design; a redesign from a reviewer's notes makes one, judged the same way. */
 export const FIRST_OPTIONS = 3;
 const MAX_STYLE_REFERENCES = 3;
@@ -133,6 +139,15 @@ export interface AiPostInput {
 }
 
 export type AiPostResult = { aiPost: AiPost } | { reason: string };
+
+/**
+ * Whether a lead's first design should wait for a run with the time for the
+ * art director's design and the AI post after it, rather than fall back for
+ * time: only when the AI post is made and this run cannot fit both.
+ */
+export function firstDesignWaits(deadline: number | undefined, now = Date.now()): boolean {
+  return aiPostEnabled() && deadline !== undefined && deadline - now < AI_POST_MIN_MS + ART_DIRECTOR_MS;
+}
 
 /** The sizes the campaign's channels publish, the lead channel's first. */
 export function sizesFor(channels: readonly string[], leadChannel: string): Ratio[] {
@@ -271,7 +286,9 @@ const DRAW_SCALE = 2;
 const NEAR_BLACK = "#141414";
 const WHITE = "#ffffff";
 const READABLE = 4.5;
-const SCRIM_OPACITY = 0.78;
+const SCRIM_OPACITY = 0.82;
+/** Above this greyscale spread (0–255) under the words, the picture is too busy for bare words whatever their ink. */
+export const BUSY_STDEV = 38;
 
 async function sharpOf() {
   return (await import("sharp")).default;
@@ -296,6 +313,29 @@ export function cropKeeps(size: { width: number; height: number }, ratio: Ratio)
   return crop.width * crop.height;
 }
 
+type Box = { x: number; y: number; width: number; height: number };
+
+/** A box on a canvas of `ratio`, in fractions of the winner image (of `size`) that covers it. */
+function onWinner(box: Box, size: { width: number; height: number }, ratio: Ratio): Box {
+  const crop = coverCrop(size, ratio);
+  return { x: crop.x + box.x * crop.width, y: crop.y + box.y * crop.height, width: box.width * crop.width, height: box.height * crop.height };
+}
+
+/**
+ * Whether the winner, cropped for `ratio`, still suits that size's layout:
+ * little of it is lost, the size's product box lies over the winner's empty
+ * product place (or neither has a product), and none of the size's words
+ * fall on that place. Else the scene is made again for the size.
+ */
+export function cropSuits(size: { width: number; height: number }, master: { ratio: Ratio; frame: AiFrame }, target: { ratio: Ratio; frame: AiFrame }): boolean {
+  if (cropKeeps(size, target.ratio) < CROP_KEEPS) return false;
+  const made = master.frame.product ? onWinner(master.frame.product, size, master.ratio) : null;
+  const wanted = target.frame.product ? onWinner(target.frame.product, size, target.ratio) : null;
+  if (!made || !wanted) return !made && !wanted;
+  if (overlapShare(made, wanted) < CROP_PRODUCT_AGREES) return false;
+  return mapOf(target.frame).words.every((box) => overlapShare(onWinner(box, size, target.ratio), made) === 0);
+}
+
 /** The layout map the scene is made for, from one size's frame. */
 function mapOf(frame: AiFrame): SceneMap {
   return {
@@ -305,8 +345,11 @@ function mapOf(frame: AiFrame): SceneMap {
   };
 }
 
-/** Mean colour of each cell of a grid over `box` of the (exact-shape) plate. */
-async function cellsUnder(plate: Uint8Array, box: AiBox): Promise<string[]> {
+/**
+ * What lies under `box` of the (exact-shape) plate: the mean colour of each
+ * cell of a grid over it, and its texture (the spread of its greys, 0–255).
+ */
+export async function regionUnder(plate: Uint8Array, box: AiBox): Promise<{ cells: string[]; texture: number }> {
   const sharp = await sharpOf();
   const meta = await sharp(plate).metadata();
   const width = meta.width ?? 0;
@@ -318,7 +361,12 @@ async function cellsUnder(plate: Uint8Array, box: AiBox): Promise<string[]> {
   const { data } = await sharp(plate).extract(area).removeAlpha().resize(GRID, GRID, { fit: "fill" }).raw().toBuffer({ resolveWithObject: true });
   const cells: string[] = [];
   for (let i = 0; i + 2 < data.length; i += 3) cells.push(`#${[data[i]!, data[i + 1]!, data[i + 2]!].map((v) => v.toString(16).padStart(2, "0")).join("")}`);
-  return cells;
+  // The greys drawn small (stats() would read the whole plate, not this part of it).
+  const grey = await sharp(plate).extract(area).removeAlpha().greyscale().resize(64, 64, { fit: "fill" }).raw().toBuffer();
+  const pixels = grey.length;
+  const mean = grey.reduce((sum, value) => sum + value, 0) / Math.max(1, pixels);
+  const texture = Math.sqrt(grey.reduce((sum, value) => sum + (value - mean) ** 2, 0) / Math.max(1, pixels));
+  return { cells, texture };
 }
 
 /** How well `ink` reads over the cells: the contrast it keeps over all but the worst tenth of them. */
@@ -330,16 +378,18 @@ function readsOver(ink: string, cells: string[]): number {
 /**
  * The ink for words over this part of the picture: the brand's text colour
  * when it reads well, else near-black or white, whichever reads best; where
- * none reaches 4.5:1 (a busy part), a soft panel in the page colour goes
- * behind the words and the ink is chosen against it.
+ * none reaches 4.5:1, or the part is busy (`texture`, its greys' spread, above
+ * BUSY_STDEV), a soft panel in the page colour goes behind the words and the
+ * ink is chosen against it.
  */
-export function inkFor(cells: string[], brandText: string, page: string): { color: string; scrim?: { fill: string; opacity: number } } {
+export function inkFor(cells: string[], brandText: string, page: string, texture = 0): { color: string; scrim?: { fill: string; opacity: number } } {
   const inks = [brandText, NEAR_BLACK, WHITE];
+  const busy = texture > BUSY_STDEV;
   const scored = inks.map((ink) => ({ ink, score: readsOver(ink, cells) }));
   const brand = scored[0]!;
-  if (brand.score >= READABLE * 1.2) return { color: brandText };
+  if (!busy && brand.score >= READABLE * 1.2) return { color: brandText };
   const best = [...scored].sort((a, b) => b.score - a.score)[0]!;
-  if (best.score >= READABLE) return { color: best.ink };
+  if (!busy && best.score >= READABLE) return { color: best.ink };
   const panelled = cells.map((cell) => mix(cell, page, SCRIM_OPACITY));
   const onPanel = inks.map((ink) => ({ ink, score: readsOver(ink, panelled) })).sort((a, b) => b.score - a.score)[0]!;
   return { color: onPanel.ink, scrim: { fill: page, opacity: SCRIM_OPACITY } };
@@ -369,11 +419,21 @@ async function changedOutside(a: Uint8Array, b: Uint8Array, keep: AiBox | undefi
 /** More than this mean change outside the product is a different picture, not a blend. */
 const MAX_BLEND_CHANGE = 28;
 
+/** For a real run on a developer's machine only (AI_POST_DEBUG_DIR): the scenes and finished options as files. */
+async function debugSave(name: string, images: Uint8Array[]) {
+  const dir = process.env.AI_POST_DEBUG_DIR;
+  if (!dir || process.env.VERCEL) return;
+  const { mkdirSync, writeFileSync } = await import("node:fs");
+  mkdirSync(dir, { recursive: true });
+  images.forEach((bytes, index) => writeFileSync(`${dir}/${name}-${index + 1}.${bytes[0] === 0xff ? "jpg" : "png"}`, bytes));
+}
+
 /**
  * Makes the lead post as a finished design at every size its campaign needs
  * and returns it rebuilt (DesignDoc.aiPost), or why not. Never throws: a
  * failure is a reason, and the art director's design stays.
  */
+
 export async function makeAiPost(db: ServiceClient, input: AiPostInput, deps: Omit<RouterDeps, "db">, deadline: number | undefined): Promise<AiPostResult> {
   if (!aiPostEnabled()) return { reason: "not switched on or not set up" };
   if (left(deadline) < AI_POST_MIN_MS) return { reason: "too little time left in this run" };
@@ -397,6 +457,8 @@ export async function makeAiPost(db: ServiceClient, input: AiPostInput, deps: Om
       input.tries === 1 ? styleReferences(db, workspaceId) : [],
     ]);
     if (product === "unusable") return { reason: "the product photo cannot be drawn" };
+    // A product photo without a cutout cannot stand on a set: the art director's design shows the photo best.
+    if (product && product.kind !== "cutout") return { reason: "the product photo has no cutout" };
     const cutout = product?.kind === "cutout";
     const drawnContent: TemplateContent = { ...content, photo: product ? input.photo : null, ...(cutout ? { photoCutout: true } : {}) };
 
@@ -434,7 +496,7 @@ export async function makeAiPost(db: ServiceClient, input: AiPostInput, deps: Om
         product: product ? (product.description ?? "the business's product") : null,
         notes: input.notes,
       },
-      textDeps,
+      { ...textDeps, deadline: Math.min(deadline ?? Number.POSITIVE_INFINITY, Date.now() + BRIEF_MS) },
     ).catch(() => null);
     const briefAt = (ratio: Ratio, styleCount: number): SceneBrief => ({
       workspaceId,
@@ -478,10 +540,36 @@ export async function makeAiPost(db: ServiceClient, input: AiPostInput, deps: Om
       return new Uint8Array(await renderOnServer(scene, { photos, logo: logoDrawn }, onlyPlate ? { type: "png", pixelRatio: DRAW_SCALE } : { type: "jpeg", quality: 0.88, pixelRatio: DRAW_SCALE }));
     };
 
-    // 4. Each option drawn as the finished post, and those judged side by side; the best is kept if it is good enough.
+    // Each text's ink from the picture under it, a panel behind it where none reads or the picture is busy.
+    const inked = async (plate: Made, text: AiText): Promise<AiText> => {
+      try {
+        const under = await regionUnder(plate.bytes, text.box);
+        const ink = inkFor(under.cells, input.drawn.colors.text, input.drawn.colors.background, under.texture);
+        return { ...text, color: ink.color, ...(ink.scrim ? { scrim: ink.scrim } : {}) };
+      } catch {
+        return text;
+      }
+    };
+    const shadowFor = (ratio: Ratio, frame: AiFrame): AiBox | undefined => {
+      if (!product || !frame.product || !cutout) return undefined;
+      const size = imageDimensions(product.bytes);
+      return contactShadow(frame.product, ratio, size ? size.width / size.height : 1);
+    };
+    /** The frame as the finished post draws it on this plate: its words inked from the plate, and the product's shadow when one may be drawn. */
+    const finishedOn = async (ratio: Ratio, plate: Made, frame: AiFrame, shadow: AiBox | undefined): Promise<AiFrame> => {
+      const headline = await inked(plate, frame.headline);
+      const subline = frame.subline ? await inked(plate, frame.subline) : undefined;
+      return { ...frame, headline, ...(subline ? { subline } : {}), ...(shadow ? { shadow } : {}) };
+    };
+
+    // 4. Each option drawn as the finished post (inked and shadowed as it would ship), and those judged side by side;
+    // the best is kept if it is good enough.
     if (left(deadline) < JUDGE_MIN_MS) return { reason: "too little time left to judge the options" };
     const shaped = await Promise.all(options.map((option) => cropTo(option.bytes, master)));
-    const composites = await Promise.all(shaped.map(async (plate) => ({ bytes: await drawPost(master, plate.bytes, frames.get(master)!), mediaType: "image/jpeg" })));
+    const composites = await Promise.all(
+      shaped.map(async (plate) => ({ bytes: await drawPost(master, plate.bytes, await finishedOn(master, plate, frames.get(master)!, shadowFor(master, frames.get(master)!))), mediaType: "image/jpeg" })),
+    );
+    await debugSave("option", [...shaped.map((plate) => plate.bytes), ...composites.map((made) => made.bytes)]);
     const judged = await judgePostImages({ workspaceId, words, colors: input.drawn.colors, images: composites }, textDeps);
     const best = pickBest(judged, composites.length);
     if (best === null) return { reason: "no option was good enough" };
@@ -491,7 +579,7 @@ export async function makeAiPost(db: ServiceClient, input: AiPostInput, deps: Om
 
     // 5. Each size's scene: the winner cropped when little is lost, else made again for that size from itself.
     const sceneAt = async (ratio: Ratio): Promise<Made> => {
-      if (ratio === master || cropKeeps(winnerSize, ratio) >= CROP_KEEPS) return cropTo(winner.bytes, ratio);
+      if (ratio === master || cropSuits(winnerSize, { ratio: master, frame: frames.get(master)! }, { ratio, frame: frames.get(ratio)! })) return cropTo(winner.bytes, ratio);
       for (let attempt = 0; attempt < 2; attempt++) {
         if (attempt > 0 && left(deadline) < RETRY_MIN_MS) break;
         const made = await recomposeScene(briefAt(ratio, 0), winner.bytes, imageDeps).catch(() => ({ images: [] as Uint8Array[], mediaType: "image/png" }));
@@ -504,42 +592,36 @@ export async function makeAiPost(db: ServiceClient, input: AiPostInput, deps: Om
 
     // 6. The product made to sit in each scene; a code-drawn shadow when the model cannot, or there is no time.
     const blended = async (ratio: Ratio, plate: Made, frame: AiFrame): Promise<{ plate: Made; shadow?: AiBox }> => {
-      if (!product || !frame.product || !cutout) return { plate };
-      const size = imageDimensions(product.bytes);
-      const shadow = contactShadow(frame.product, ratio, size ? size.width / size.height : 1);
+      const shadow = shadowFor(ratio, frame);
+      if (!shadow || !frame.product) return { plate };
       if (left(deadline) < BLEND_MIN_MS) return { plate, shadow };
       try {
         const composite = await drawPost(ratio, plate.bytes, frame, true);
         const made = await blendProduct({ workspaceId, ratio, image: composite }, imageDeps);
-        const bytes = made.images[0];
+        const answer = made.images[0];
         const before = imageDimensions(composite);
-        const after = bytes ? imageDimensions(bytes) : null;
-        if (!bytes || !before || !after || bytes.byteLength > MAX_PLATE_BYTES || !sameShape(before, after)) return { plate, shadow };
+        const after = answer ? imageDimensions(answer) : null;
+        if (!answer || !before || !after || answer.byteLength > MAX_PLATE_BYTES || !sameShape(before, after)) return { plate, shadow };
+        // Made at the model's own size: brought to the composite's exact pixels, so the product drawn on top again lines up.
+        const exact = after.width === before.width && after.height === before.height;
+        const sharp = exact ? null : await sharpOf();
+        const bytes = sharp ? new Uint8Array(await sharp(answer).resize(before.width, before.height, { fit: "fill" }).png().toBuffer()) : answer;
+        const mediaType = sharp ? "image/png" : made.mediaType;
         if ((await changedOutside(composite, bytes, frame.product)) > MAX_BLEND_CHANGE) return { plate, shadow };
-        return { plate: { bytes, mediaType: made.mediaType } };
+        return { plate: { bytes, mediaType } };
       } catch {
         return { plate, shadow };
       }
     };
 
-    // 7. Each text's ink from the picture under it, a panel behind it where none reads.
-    const inked = async (plate: Made, text: AiText): Promise<AiText> => {
-      try {
-        const ink = inkFor(await cellsUnder(plate.bytes, text.box), input.drawn.colors.text, input.drawn.colors.background);
-        return { ...text, color: ink.color, ...(ink.scrim ? { scrim: ink.scrim } : {}) };
-      } catch {
-        return text;
-      }
-    };
-
+    // 7. Each text inked from the finished plate, as the options were judged.
     const finish = async (ratio: Ratio): Promise<AiFrame> => {
       const frame = frames.get(ratio)!;
       const scene = await sceneAt(ratio);
       const { plate, shadow } = await blended(ratio, scene, frame);
-      const headline = await inked(plate, frame.headline);
-      const subline = frame.subline ? await inked(plate, frame.subline) : undefined;
+      const done = await finishedOn(ratio, plate, frame, shadow);
       const id = await storePlate(db, input.lead, ratio, input.tries, plate.bytes, plate.mediaType);
-      return { ...frame, plate: id, headline, ...(subline ? { subline } : {}), ...(shadow ? { shadow } : {}) };
+      return { ...done, plate: id };
     };
     const attempt = (ratio: Ratio): Promise<AiFrame | string> => finish(ratio).catch((error: unknown) => `${describe(error)} at ${ratio}`);
     const results = await Promise.all(sizes.map(attempt));

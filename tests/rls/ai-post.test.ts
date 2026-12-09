@@ -8,6 +8,7 @@ import { cutoutPng } from "@/lib/ingest/cutout";
 import { readDesign, type DesignDoc } from "@/lib/design/document";
 import type { DesignInputs } from "@/lib/design/inputs";
 import { handlers } from "@/lib/jobs/handlers";
+import { RetryLaterError } from "@/lib/jobs/errors";
 import { setAiPostForTests } from "@/lib/jobs/handlers/ai-post";
 import { postDrawing } from "@/lib/jobs/handlers/draw";
 import { AI_POST_DESCRIPTION } from "@/lib/jobs/handlers/pipeline";
@@ -213,9 +214,9 @@ describe("a post the image model makes whole", () => {
     const doc = await docOf(lead);
     expect(Object.keys(doc.aiPost?.frames ?? {}).sort()).toEqual(["1.91:1", "1:1", "4:5"]);
     for (const frame of Object.values(doc.aiPost!.frames)) expect(frame!.product).toBeDefined();
-    // Three scenes, one made again for 1.91:1, and a blend per size; judged once.
+    // Three scenes, made again for 4:5 (the product's place moved) and for 1.91:1, and a blend per size; judged once.
     const ok = (task: string) => calls.filter((call) => call.task === task && call.status === "ok").length;
-    expect({ generate: ok("generate_post"), judge: ok("judge_post") }).toEqual({ generate: 5, judge: 1 });
+    expect({ generate: ok("generate_post"), judge: ok("judge_post") }).toEqual({ generate: 6, judge: 1 });
 
     // Drawn on the server as the review draws it: the plate, then the exact cutout on top.
     const full = await db.from("post_variants").select("*").eq("id", lead).single();
@@ -260,16 +261,16 @@ describe("a post the image model makes whole", () => {
     expect(doc.art).toBeDefined();
     expect(doc.aiPost).toBeUndefined();
 
+    // A run without the time for the art director and the AI post after it: the lead waits for the next run's start,
+    // rather than falling back for time.
     const short = await campaignWith();
-    await run("design_post", { post_id: short.lead, campaign_id: short.campaign }, Date.now() + 60_000);
-    const quick = await docOf(short.lead);
-    expect(quick.art).toBeDefined();
-    expect(quick.aiPost).toBeUndefined();
-    // Why each fell back is kept with the AI calls (never shown to people).
+    await expect(run("design_post", { post_id: short.lead, campaign_id: short.campaign }, Date.now() + 60_000)).rejects.toBeInstanceOf(RetryLaterError);
+    const waiting = await db.from("post_variants").select("review_state").eq("id", short.lead).single();
+    expect(waiting.data?.review_state).toBe("designing");
+    // Why it fell back is kept with the AI calls (never shown to people).
     const { data: notes } = await db.from("ai_calls").select("task, model, status, error").eq("workspace_id", ws).eq("task", "ai_post").gte("created_at", since);
-    expect(notes).toHaveLength(2);
+    expect(notes).toHaveLength(1);
     for (const note of notes!) expect(note).toMatchObject({ model: "fallback", status: "error", error: expect.any(String) });
-    expect(notes!.map((note) => note.error)).toContain("too little time left in this run");
   });
 
   it("is made once more for a review's redesign, then kept (never swapped for the art director's layout); a text fix keeps the plates", async () => {

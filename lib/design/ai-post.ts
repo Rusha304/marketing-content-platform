@@ -382,16 +382,22 @@ export function frameFromScene(scene: Scene, plate: string, accent: string, with
   const logoLayer = scene.layers.find((layer) => layer.type === "logo");
   const logo = logoLayer ? boxOf(logoLayer) : undefined;
   const photo = withProduct ? scene.layers.find((layer): layer is ImageLayer => layer.type === "image" && layer.slot === "photo" && layer.assetId !== null) : undefined;
+  const words = [headline.box, subline?.box, button?.box, badge?.box].filter((box): box is AiBox => box !== undefined);
+  const taken = [...words, ...(logo ? [logo] : [])];
   let product: AiBox | undefined;
   if (photo) {
     product = boxOf(photo);
-    const words = [headline.box, subline?.box, button?.box, badge?.box].filter((box): box is AiBox => box !== undefined);
     if (areaOf(product) > 0.7 || words.some((box) => overlapShare(box, product!) > 0.2)) {
       // A full-bleed photo is the layout's background: in a scene the product stands in the largest place the words leave free.
-      const free = freeProductBox(ratio, [...words, ...(logo ? [logo] : [])]);
+      const free = freeProductBox(ratio, taken);
       if (!free) return { reason: `the layout's photo lies under its words at ${ratio}` };
       product = free;
     }
+  } else if (withProduct) {
+    // A layout with no photo at this size (a poster of words): the product still stands in the largest place they leave free.
+    const free = freeProductBox(ratio, taken);
+    if (!free) return { reason: `the layout leaves no place for the product at ${ratio}` };
+    product = free;
   }
   return {
     frame: {
@@ -728,8 +734,8 @@ function textLayer(id: "headline" | "subhead" | "cta" | "badge", placed: PlacedT
 
 /** A soft rounded panel just past a text's box, where the picture under the words is too busy (never marked a scrim: the renderer's own scrims are added on top only if still needed). */
 function scrimLayer(id: "headline" | "subhead", box: Rect, scrim: { fill: string; opacity: number }, ratio: Ratio): ShapeLayer {
-  const padX = 0.025;
-  const padY = padX / tall(ratio);
+  const padX = 0.035;
+  const padY = (padX * 0.8) / tall(ratio);
   const x = Math.max(0, box.x - padX);
   const y = Math.max(0, box.y - padY);
   return {
@@ -739,7 +745,7 @@ function scrimLayer(id: "headline" | "subhead", box: Rect, scrim: { fill: string
     y: round(y),
     width: round(Math.min(1, box.x + box.width + padX) - x),
     height: round(Math.min(1, box.y + box.height + padY) - y),
-    style: { fill: scrim.fill, radius: 0.12, opacity: scrim.opacity },
+    style: { fill: scrim.fill, radius: 0.18, opacity: scrim.opacity },
   };
 }
 
