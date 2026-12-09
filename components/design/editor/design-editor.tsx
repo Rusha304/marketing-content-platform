@@ -22,7 +22,8 @@ import { TEMPLATE_KEYS, type TemplateKey } from "@/lib/campaigns/model";
 import { CHANNEL_IMAGES } from "@/lib/channels/specs";
 import { photoLinks, saveDesign, type PhotoChoice } from "@/lib/design/actions";
 import { download, prepareInBrowser, renderBlob, zipFiles } from "@/lib/design/browser/export";
-import { composeScene, frameContent, frameKinds, frameText } from "@/lib/design/compose";
+import type { AiPost } from "@/lib/design/ai-post-schema";
+import { composeScene, drawnImages, frameContent, frameKinds, frameText } from "@/lib/design/compose";
 import { COLOR_REFS, frameKey, textKey, TEXT_SLOTS, type ColorRef, type DesignDoc, type TextSlot } from "@/lib/design/document";
 import {
   moveLayer,
@@ -30,6 +31,7 @@ import {
   resetFrame,
   setLayerColor,
   setLayerHidden,
+  setAiPost,
   setLayout,
   setPhoto,
   setTemplate,
@@ -58,6 +60,8 @@ const RATIO_NAMES: Record<Ratio, "square" | "portrait" | "landscape" | "story"> 
 const NUDGE = 0.005;
 /** The template picker's value for the layout the AI composed; no template key looks like it. */
 const AI_LAYOUT = "ai-layout";
+/** Its value for the finished post the image model made (DesignDoc.aiPost). */
+const AI_POST = "ai-post";
 
 /** The brand colour a palette entry stands for. */
 function paletteHex(ref: ColorRef, colors: DesignLook["colors"]): string {
@@ -123,6 +127,8 @@ export function DesignEditor({
   // template can come back to it. Taken once, when the editor opens: once a
   // template choice is saved the page's data no longer has it.
   const [composed] = useState<Composition | null>(design.doc.layout ?? null);
+  // Likewise the finished post the image model made, so a person can come back to it.
+  const [madeByAi] = useState<AiPost | null>(design.doc.aiPost ?? null);
   // Read when a save starts, so a save asked for from a stale render still sends the latest revision.
   const revisionRef = useRef(design.revision);
   const savingRef = useRef(false);
@@ -255,18 +261,17 @@ export function DesignEditor({
   }, [dirty, t]);
 
   // A photo the graphic shows but has no link for yet (the post's own, after
-  // "Use the post's photo", or the art direction's generated background): fetch one.
+  // "Use the post's photo", the art direction's generated background, or an AI-made post's plates): fetch one.
   const asked = useRef(new Set<string>());
-  const shownPhoto = content.photo;
-  const background = doc.art?.background ?? null;
+  const shown = drawnImages(doc, post.copy.assetId).join(" ");
   useEffect(() => {
-    const missing = [shownPhoto, background].filter((id): id is string => !!id && !(id in photoUrls) && !asked.current.has(id));
+    const missing = shown.split(" ").filter((id) => !!id && !(id in photoUrls) && !asked.current.has(id));
     if (missing.length === 0) return;
     for (const id of missing) asked.current.add(id);
     reach(() => photoLinks({ workspace, ids: missing })).then((links) => {
       if (links && Object.keys(links).length > 0) setPhotoUrls((urls) => ({ ...urls, ...links }));
     });
-  }, [shownPhoto, background, photoUrls, workspace]);
+  }, [shown, photoUrls, workspace]);
 
   const selectedLayer = allLayers.find((layer) => layer.id === selected) ?? null;
   const labels = useMemo(
@@ -277,9 +282,11 @@ export function DesignEditor({
 
   // A carousel's slides all use the carousel set, so its only other choice is the AI layout.
   const carousel = post.copy.format === "carousel" && kinds.length > 1;
-  const designChoice = doc.layout ? AI_LAYOUT : carousel ? "carousel" : doc.template;
+  const designChoice = doc.aiPost && !carousel ? AI_POST : doc.layout ? AI_LAYOUT : carousel ? "carousel" : doc.template;
   const chooseDesign = (choice: string) => {
-    if (choice === AI_LAYOUT) {
+    if (choice === AI_POST) {
+      if (madeByAi) commit((value) => setAiPost(value, madeByAi));
+    } else if (choice === AI_LAYOUT) {
       if (composed) commit((value) => setLayout(value, composed));
     } else {
       // On a carousel this keeps the stored template and only drops the layout.
@@ -547,6 +554,7 @@ export function DesignEditor({
                   data-testid="design-choice"
                   onChange={(event) => chooseDesign(event.target.value)}
                 >
+                  {madeByAi && !carousel && <option value={AI_POST}>{t("aiPost")}</option>}
                   <option value={AI_LAYOUT} disabled={!composed && !doc.layout}>
                     {t("aiLayout")}
                   </option>
@@ -557,7 +565,7 @@ export function DesignEditor({
                   ))}
                 </NativeSelect>
                 <p id={`${id}-template-help`} className="text-xs text-muted-foreground">
-                  {doc.layout ? t("aiLayoutHelp") : composed ? t("aiLayoutBack") : t("aiLayoutNone")}
+                  {designChoice === AI_POST ? t("aiPostHelp") : doc.layout ? t("aiLayoutHelp") : composed ? t("aiLayoutBack") : t("aiLayoutNone")}
                 </p>
               </>
             )}

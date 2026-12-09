@@ -11,7 +11,7 @@ import { useDesignInputs } from "@/components/design/use-design-inputs";
 import { useSceneImages } from "@/components/design/use-scene-images";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { CHANNEL_IMAGES } from "@/lib/channels/specs";
-import { composeScene, frameKinds } from "@/lib/design/compose";
+import { composeScene, drawnImages, frameKinds } from "@/lib/design/compose";
 import { drawnImageUrls } from "@/lib/design/cutout-key";
 import type { DesignLook, DesignPost, PostDesign } from "@/lib/design/queries";
 
@@ -51,11 +51,10 @@ export function PostPreview({
   const current = Math.min(slide, slides - 1);
   const ratio = CHANNEL_IMAGES[post.channel].ratios[0] ?? "1:1";
   const scene = useMemo(() => composeScene(design.doc, inputs, current, ratio), [design.doc, inputs, current, ratio]);
-  // Every image the graphic draws: its photo and any generated background, as
+  // Every image the graphic draws: its photo, any generated background and an AI-made post's plates, as
   // on the campaign page and in the export, so the reviewer approves what goes out.
-  const photo = design.doc.photo === undefined ? post.copy.assetId : design.doc.photo;
-  const background = design.doc.art?.background ?? null;
-  const urls = useMemo(() => drawnImageUrls(photoUrls, [photo, background], scene), [photo, background, photoUrls, scene]);
+  const shown = drawnImages(design.doc, post.copy.assetId).join(" ");
+  const urls = useMemo(() => drawnImageUrls(photoUrls, shown.split(" "), scene), [shown, photoUrls, scene]);
   const { images, loading } = useSceneImages(urls, look.logoUrl);
 
   return (

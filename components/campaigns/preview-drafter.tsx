@@ -7,7 +7,7 @@ import { useDesignInputs } from "@/components/design/use-design-inputs";
 import { claimPreview, submitPreviews } from "@/lib/campaigns/preview-actions";
 import { CHANNEL_IMAGES } from "@/lib/channels/specs";
 import { loadImage, prepareInBrowser, renderBlob } from "@/lib/design/browser/export";
-import { composeScene, frameKinds } from "@/lib/design/compose";
+import { composeScene, drawnImages, frameKinds } from "@/lib/design/compose";
 import { cutoutKey } from "@/lib/design/cutout-key";
 import type { DesignLook, DesignPost, PostDesign } from "@/lib/design/queries";
 import type { SceneImages } from "@/lib/design/render";
@@ -144,11 +144,11 @@ function Drafter({
         if (!("token" in claim)) return "failed";
         claimed = true;
 
-        const photo = doc.photo === undefined ? entry.post.copy.assetId : doc.photo;
-        const background = doc.art?.background ?? null;
         const images: SceneImages = { photos: {}, logo: look.logoUrl ? await loadImage(look.logoUrl).catch(() => null) : null };
-        // The photo's cutout too, when it has one, for a layout that stands the product on its own colours.
-        for (const asset of [photo, background, photo ? cutoutKey(photo) : null]) {
+        // Its photo, any generated background and an AI-made post's plates, and the photo's cutout
+        // when it has one, for a layout that stands the product on its own colours.
+        const photo = doc.photo === undefined ? entry.post.copy.assetId : doc.photo;
+        for (const asset of [...drawnImages(doc, entry.post.copy.assetId), photo ? cutoutKey(photo) : null]) {
           if (asset && photoUrls[asset]) {
             const image = await loadImage(photoUrls[asset]).catch(() => null);
             if (image) images.photos[asset] = image;

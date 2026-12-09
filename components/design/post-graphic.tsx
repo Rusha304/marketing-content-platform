@@ -9,7 +9,7 @@ import { useDesignInputs } from "@/components/design/use-design-inputs";
 import { useSceneImages } from "@/components/design/use-scene-images";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { CHANNEL_IMAGES } from "@/lib/channels/specs";
-import { composeScene, frameKinds } from "@/lib/design/compose";
+import { composeScene, drawnImages, frameKinds } from "@/lib/design/compose";
 import { drawnImageUrls } from "@/lib/design/cutout-key";
 import type { DesignLook, DesignPost, PostDesign } from "@/lib/design/queries";
 import { clampSlide, slideForKey, stepSlide } from "@/lib/design/slide-step";
@@ -62,14 +62,15 @@ export function PostGraphic({
     go(next);
   };
   // Says what drew the graphic: a layout composed for this post, or one of the templates.
-  const drawnWith = design.doc.layout
+  const drawnWith = design.doc.aiPost && slides === 1
+    ? t("aiPostShort")
+    : design.doc.layout
     ? t("aiLayoutShort")
     : t(`templates.${slides > 1 ? "carousel" : design.doc.template === "carousel" ? "announcement" : design.doc.template}`);
-  // Only the images this graphic shows are needed here: its photo and any generated background.
-  const photo = design.doc.photo === undefined ? post.copy.assetId : design.doc.photo;
-  const background = design.doc.art?.background ?? null;
+  // Only the images this graphic shows are needed here: its photo, any generated background and an AI-made post's plates.
+  const shown = drawnImages(design.doc, post.copy.assetId).join(" ");
   // A cutout of the photo only when the scene draws one.
-  const urls = useMemo(() => drawnImageUrls(photoUrls, [photo, background], scene), [photo, background, photoUrls, scene]);
+  const urls = useMemo(() => drawnImageUrls(photoUrls, shown.split(" "), scene), [shown, photoUrls, scene]);
   const { images, loading } = useSceneImages(urls, look.logoUrl);
 
   return (

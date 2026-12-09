@@ -20,6 +20,8 @@ import { CHANNEL_IMAGES } from "@/lib/channels/specs";
 import { ACCENT_ROLES, COLOR_MODES, DECOR_STYLES, FONT_PAIRING_KEYS, type ArtDirection } from "@/lib/design/art-schema";
 import { pickBadge } from "@/lib/design/badge";
 import { biggerLogo } from "@/lib/design/layout/rules";
+import { AI_POST_TRIES } from "@/lib/design/ai-post-schema";
+import { placeParts } from "@/lib/design/ai-post";
 import { defaultDesign, readDesign, type DesignDoc } from "@/lib/design/document";
 import type { DesignInputs } from "@/lib/design/inputs";
 import { compositionKey, describeComposition, lookKey, lookOfKey, type Composition } from "@/lib/design/layout/schema";
@@ -27,6 +29,7 @@ import { env } from "@/lib/env";
 import { imageDimensions } from "@/lib/ingest/image";
 import { RetryLaterError } from "@/lib/jobs/errors";
 import { checkedAltText, copyFields, typedText } from "@/lib/jobs/handlers/copy";
+import { aiPostEnabled, makeAiPost } from "@/lib/jobs/handlers/ai-post";
 import { ensureCutout } from "@/lib/jobs/handlers/cutout";
 import { fitLayout, layoutKey, makeLayoutUnique, type LayoutMaterial } from "@/lib/jobs/handlers/layouts";
 import type { JobContext } from "@/lib/jobs/runner";
@@ -587,6 +590,40 @@ export function fitFinding(row: PostRow, assetId: string | null, badge: string |
 }
 
 /**
+ * Words too long for the places of a post the image model made (a rewrite,
+ * or a confirmed detail, made them longer), as a problem the writer fixes by
+ * writing shorter ones. Only words that would not fit count: the places are
+ * the picture's, and the layers are drawn wherever they are.
+ */
+export function aiPostFitFinding(row: PostRow, assetId: string | null, badge: string | null, look: TemplateLook, doc: DesignDoc): ReviewInput["found"][number] | null {
+  if (!doc.aiPost) return null;
+  const { content, kind, ratios } = graphicWords(row, assetId, badge, look, doc);
+  if (kind !== "single") return null;
+  const problems = ratios.flatMap((ratio) => {
+    const frame = doc.aiPost?.frames[ratio];
+    return frame ? placeParts(frame, ratio, content, look.hasLogo).problems : [];
+  });
+  const gave = (what: string) => problems.some((problem) => problem.includes(what));
+  const part = gave("subline too long")
+    ? { name: "subline", text: content.subhead, least: 12 }
+    : gave("headline too long")
+      ? { name: "headline", text: content.headline, least: 8 }
+      : gave("button label too wide")
+        ? { name: "button label", text: content.cta, least: 8 }
+        : gave("badge too long") && content.badge
+          ? { name: "badge", text: content.badge, least: 6 }
+          : null;
+  if (!part) return null;
+  const length = Array.from(part.text).length;
+  const target = Math.max(1, Math.min(length - 1, Math.max(part.least, Math.floor(length * 0.6))));
+  return {
+    area: "text_fit",
+    problem: `The ${part.name} on the graphic is too long for its place: it would be drawn at the smallest size or cut short. Rewrite it in at most ${target} characters, keeping its meaning.`,
+    fix: "rewrite_image_text",
+  };
+}
+
+/**
  * Takes a layout no other post of the campaign has: the first free variant
  * (layouts.ts), held in post_variants.layout_key. Siblings are designed side
  * by side, so two can find the same free variant at once: the database's
@@ -754,6 +791,8 @@ async function saveDesign(
     const doc: DesignDoc = { ...previous, template: choice.template, art, ...(layout ? { layout } : {}) };
     delete doc.photo;
     if (!layout) delete doc.layout;
+    // The art director's design is drawn from here on; a post made whole by the image model is added after, if it is.
+    delete doc.aiPost;
     revision += 1;
     const saved = exists
       ? await db
@@ -905,6 +944,77 @@ async function directDesign(db: ServiceClient, brief: DesignBrief, deadline?: nu
   return directArt(brief, { db, deadline, ...testDeps });
 }
 
+/** How the reviewer is told about a post the image model made whole. */
+export const AI_POST_DESCRIPTION =
+  "A finished post made by the image model: its picture holds the product, the brand's colours and the idea; the app draws the post's own words, the logo, the button and the badge on it where the image model placed them.";
+
+/**
+ * The lead made whole by the image model and rebuilt as editable layers
+ * (lib/jobs/handlers/ai-post.ts), on top of the art director's design just
+ * saved: on success the design draws the AI-made post (DesignDoc.aiPost),
+ * otherwise it stays the art director's. Every language's words are checked
+ * against the places the image model chose, so the post looks the same on
+ * every channel and in every language. Only a single image is made this way.
+ */
+async function designAsPost(
+  db: ServiceClient,
+  campaign: CampaignRow,
+  row: PostRow,
+  options: { photo: string | null; look: EffectiveLook; hasLogo: boolean; tries: number; notes: string[] },
+  deadline: number | undefined,
+) {
+  if (!aiPostEnabled()) return;
+  const stored = await db.from("designs").select("scene, template_key, revision").eq("post_variant_id", row.id).maybeSingle();
+  if (stored.error) throw new Error(`Could not read the design: ${stored.error.message}`);
+  if (!stored.data) return;
+  const doc = readDesign(stored.data.scene, stored.data.template_key as TemplateKey);
+  if (!doc.art) return;
+  const drawn = lookAsDrawn(options.look, options.hasLogo, doc.art, doc.logoScale);
+  const lead = { ...row, asset_id: options.photo };
+  const words = graphicWords(lead, options.photo, await offerBadge(db, draftOf(lead)), drawn, doc);
+  if (words.kind !== "single") return;
+  // The other posts show the same places with their own words (each language's), so theirs must fit too.
+  const { data: posts, error } = await db.from("post_variants").select("*").eq("campaign_id", campaign.id).neq("id", row.id);
+  if (error) throw new Error(`Could not read the campaign's posts: ${error.message}`);
+  const contents = [words.content];
+  for (const post of posts.filter(editable)) {
+    const theirs = graphicWords(post, options.photo, await offerBadge(db, draftOf(post)), drawn);
+    if (theirs.kind === "single") contents.push(theirs.content);
+  }
+  const concept = draftOf(row).concept;
+  const made = await makeAiPost(
+    db,
+    {
+      campaign,
+      lead,
+      drawn,
+      look: options.look,
+      photo: options.photo,
+      contents,
+      idea: concept?.visual || concept?.angle || words.content.headline,
+      tries: options.tries,
+      notes: options.notes,
+    },
+    testDeps,
+    deadline,
+  );
+  if ("reason" in made) {
+    console.warn(`Post ${row.id} keeps the art director's design: ${made.reason}`);
+    return;
+  }
+  const saved = await db
+    .from("designs")
+    .update({ scene: { ...doc, aiPost: made.aiPost } as unknown as NonNullable<Json>, revision: stored.data.revision + 1, updated_at: new Date().toISOString() })
+    .eq("post_variant_id", row.id)
+    .eq("revision", stored.data.revision);
+  if (saved.error) throw new Error(`Could not save the AI-made post: ${saved.error.message}`);
+  const current = await db.from("post_variants").select("review").eq("id", row.id).single();
+  if (current.error) throw new Error(`Could not read the post: ${current.error.message}`);
+  const review = { ...((current.data.review as Record<string, Json>) ?? {}), design: AI_POST_DESCRIPTION };
+  const post = await db.from("post_variants").update({ review: review as NonNullable<Json> }).eq("id", row.id);
+  if (post.error) throw new Error(`Could not save the post's design: ${post.error.message}`);
+}
+
 /**
  * The art director designs one post: template, colours, fonts, decoration,
  * photo and logo place, different from the brand's other designs.
@@ -958,6 +1068,8 @@ export async function designPostJob({ db, job, deadline }: JobContext) {
   await resume(db, campaign, row);
   const photo = await pictureFor(db, row, choice, brief.look, deadline);
   await saveDesign(db, row, { ...choice, photo }, choice.rationale, brief.hasLogo, brief.look);
+  // The art director's design is saved: the image model may now make the post whole, or leave it as it is.
+  await designAsPost(db, campaign, row, { photo, look: brief.look, hasLogo: brief.hasLogo, tries: 1, notes: [] }, deadline);
   await toReview(db, row, "designing");
   await shareWithFollowers(db, campaign, row);
   await refreshStage(db, campaign);
@@ -1072,10 +1184,13 @@ async function shareDesign(db: ServiceClient, row: PostRow, lead: PostRow, leadD
     ...(leadDoc.art ? { art: leadDoc.art } : {}),
     ...(leadDoc.layout ? { layout: leadDoc.layout } : {}),
     ...(leadDoc.logoScale ? { logoScale: leadDoc.logoScale } : {}),
+    // The same plates and places: each post draws its own words on them.
+    ...(leadDoc.aiPost ? { aiPost: leadDoc.aiPost } : {}),
   };
   delete doc.photo;
   if (!leadDoc.layout) delete doc.layout;
   if (!leadDoc.logoScale) delete doc.logoScale;
+  if (!leadDoc.aiPost) delete doc.aiPost;
   const lookup = await db.from("designs").select("fingerprint").eq("post_variant_id", lead.id).maybeSingle();
   const fingerprint = lookup.data?.fingerprint ?? null;
   const saved = stored.data
@@ -1271,9 +1386,12 @@ export async function reviewPostJob({ db, job, deadline }: JobContext) {
   if (design.error) throw new Error(`Could not read the design: ${design.error.message}`);
   const doc = readDesign(design.data?.scene, (design.data?.template_key ?? "announcement") as TemplateKey);
   const { images, paths } = await previewImages(db, row, payload.preview);
-  const fit = doc.layout
-    ? fitFinding(row, row.asset_id, await offerBadge(db, draftOf(row)), lookAsDrawn(look, hasLogo, doc.art, doc.logoScale), doc.layout, doc)
-    : null;
+  const drawnLook = lookAsDrawn(look, hasLogo, doc.art, doc.logoScale);
+  const fit = doc.aiPost
+    ? aiPostFitFinding(row, row.asset_id, await offerBadge(db, draftOf(row)), drawnLook, doc)
+    : doc.layout
+      ? fitFinding(row, row.asset_id, await offerBadge(db, draftOf(row)), drawnLook, doc.layout, doc)
+      : null;
   const found = [...(await checkFindings(db, row)), ...(fit ? [fit] : [])];
   // Built apart from the call, so the logo flag reaches the reviewer however ReviewInput is typed.
   const input = {
@@ -1281,8 +1399,9 @@ export async function reviewPostJob({ db, job, deadline }: JobContext) {
     context,
     look,
     hasLogo,
-    design: describeDesign(doc.template, doc.art, doc.layout),
-    layout: doc.layout ?? null,
+    // A post the image model made is judged as drawn: its layout is the picture's, not a composition.
+    design: doc.aiPost ? AI_POST_DESCRIPTION : describeDesign(doc.template, doc.art, doc.layout),
+    layout: doc.aiPost ? null : (doc.layout ?? null),
     // A campaign's posts share one look on purpose; variety is between campaigns.
     otherLayouts: [],
     found,
@@ -1457,6 +1576,11 @@ async function redesign(
   await resume(db, campaign, current);
   const photo = await pictureFor(db, current, choice, brief.look, deadline);
   await saveDesign(db, current, { ...choice, photo }, choice.rationale, brief.hasLogo, brief.look, arrangement && doc.layout ? [lookKey(doc.layout)] : []);
+  // A post the image model made is made once more, with what was asked; after that (or if it fails) the art
+  // director's new design is drawn. Each try is one of the post's design rounds, so the review's cap holds.
+  if (doc.aiPost && doc.aiPost.tries < AI_POST_TRIES) {
+    await designAsPost(db, campaign, current, { photo, look: brief.look, hasLogo: brief.hasLogo, tries: doc.aiPost.tries + 1, notes: all }, deadline);
+  }
 }
 
 /**

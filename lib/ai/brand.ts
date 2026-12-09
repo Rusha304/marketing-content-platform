@@ -139,7 +139,7 @@ export function backgroundPrompt(colors: BrandColors, mood: string[], imagery: s
 }
 
 /** PNG bytes from RGB rows, with zlib from Node: enough for the offline stand-in's gradients. */
-function encodePng(width: number, height: number, pixel: (x: number, y: number) => [number, number, number]): Uint8Array {
+export function encodePng(width: number, height: number, pixel: (x: number, y: number) => [number, number, number]): Uint8Array {
   const raw = Buffer.alloc((width * 3 + 1) * height);
   for (let y = 0; y < height; y++) {
     const row = y * (width * 3 + 1);

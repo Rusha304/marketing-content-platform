@@ -1319,6 +1319,9 @@
     "aiLayoutHelp": "Composed for this post by the AI art director. Pick a template to use that instead.",
     "aiLayoutBack": "You can go back to the AI layout until you leave this page.",
     "aiLayoutNone": "There is no AI layout kept for this graphic, so it uses a template.",
+    "aiPost": "Finished post, made by AI",
+    "aiPostShort": "Made by AI",
+    "aiPostHelp": "Made whole by AI. Every word, the logo, the button and the badge can still be moved, recoloured and retyped. Pick a layout or template to use that instead.",
     "layers": "Layers",
     "layerNames": {
       "headline": "Headline",

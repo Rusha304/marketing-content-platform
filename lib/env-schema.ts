@@ -74,6 +74,10 @@ export const envSchema = z.object({
   // "browser": only the open campaign page draws them.
   // "skip": the review reads the layout without images (tests, seeds).
   REVIEW_PREVIEWS: z.preprocess(blankToUndefined, z.enum(["server", "browser", "skip"]).default("server")),
+  // The campaign's lead post made whole by the image model, then rebuilt as editable layers
+  // (lib/jobs/handlers/ai-post.ts). "auto": whenever an image model and a vision model are set up
+  // (never with AI_MOCK); "on": with AI_MOCK too; "off": the art director's layouts only.
+  AI_POST_DESIGN: z.preprocess(blankToUndefined, z.enum(["auto", "on", "off"]).default("auto")),
   EMBEDDING_MODEL: optionalString,
   EMBEDDING_DIM: z.preprocess(
     blankToUndefined,

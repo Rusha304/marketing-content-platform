@@ -6,6 +6,7 @@ import type { Channel } from "@/lib/campaigns/model";
 import { createClient } from "@/lib/db/server";
 import type { Json } from "@/lib/db/types";
 import { pickBadge } from "@/lib/design/badge";
+import { drawnImages } from "@/lib/design/compose";
 import { cutoutsIn } from "@/lib/design/cutout-key";
 import { readDesign, type DesignDoc } from "@/lib/design/document";
 import { asSlides, fallbackTemplate, imageTextOf } from "@/lib/design/post-copy";
@@ -188,11 +189,8 @@ export async function campaignDesigns(workspace: string, campaign: string) {
     const design: PostDesign = { doc: withoutDeletedPhoto(docs[index]!, existing), revision: stored.get(post.id)?.revision ?? 0 };
     return { post: toDesignPost(post, badge.get(post.id) ?? null), design };
   });
-  const photos = entries.flatMap(({ post, design }) => [
-    design.doc.photo === undefined ? post.copy.assetId : design.doc.photo,
-    // A generated background is drawn like a photo.
-    design.doc.art?.background ?? null,
-  ]);
+  // Its photo, a generated background and the plates of a post the image model made are all drawn like photos.
+  const photos = entries.flatMap(({ post, design }) => drawnImages(design.doc, post.copy.assetId));
   const [images, look, { focus, backdrops }] = await Promise.all([imageLinks(workspace, photos), designLook(workspace), focalPoints(workspace, photos)]);
   return { entries, images, look: { ...look, focus, backdrops, cutouts: cutoutsIn(images) } };
 }
@@ -219,7 +217,7 @@ export async function postDesign(workspace: string, campaign: string, postId: st
   const existing = await existingAssets(workspace, typeof doc.photo === "string" ? [doc.photo] : []);
   const stored: PostDesign = { doc: withoutDeletedPhoto(doc, existing), revision: design.data?.revision ?? 0 };
   // The post's own photo too, so "Use the post's photo" draws at once.
-  const shown = [stored.doc.photo, row.asset_id, stored.doc.art?.background ?? null];
+  const shown = [...drawnImages(stored.doc, row.asset_id), row.asset_id];
   const [images, look, { focus, backdrops }] = await Promise.all([imageLinks(workspace, shown), designLook(workspace), focalPoints(workspace, shown)]);
   return { post: toDesignPost(row, badge.get(row.id) ?? null), design: stored, images, look: { ...look, focus, backdrops, cutouts: cutoutsIn(images) } };
 }

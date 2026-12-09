@@ -55,7 +55,11 @@ export type AiTask =
   | "label_source"
   | "check_injection"
   | "generate_background"
-  | "generate_illustration";
+  | "generate_illustration"
+  // A finished post made by the image model, read and cleaned for editable layers (lib/ai/post-image.ts).
+  | "generate_post"
+  | "read_post_layout"
+  | "clean_post";
 
 export type ChainVariable =
   | "AI_CHAIN_EXTRACT"
@@ -95,6 +99,11 @@ export const CHAIN_VARIABLE: Record<AiTask, ChainVariable> = {
   generate_background: "AI_CHAIN_IMAGE",
   // An illustration in the photo's place, for a post no uploaded photo fits.
   generate_illustration: "AI_CHAIN_IMAGE",
+  // The whole banner, then a copy of it without words, logo, button or badge.
+  generate_post: "AI_CHAIN_IMAGE",
+  clean_post: "AI_CHAIN_IMAGE",
+  // Where each part of the banner sits: a vision model's reading.
+  read_post_layout: "AI_CHAIN_VISION",
 };
 
 /** Most calls answer in seconds; this leaves a job step room for the rest. */
@@ -127,10 +136,12 @@ const CACHE_DAYS = 30;
  */
 const IMAGE_COST_ESTIMATE_USD = 0.04;
 
+const IMAGE_TASKS: ReadonlySet<AiTask> = new Set(["generate_background", "generate_illustration", "generate_post", "clean_post"]);
+
 function callTimeout(task: AiTask): number {
   if (WRITING_TASKS.has(task)) return WRITING_TIMEOUT_MS;
-  if (task === "review_post" || task === "analyze_brand" || task === "design_post") return REVIEW_TIMEOUT_MS;
-  if (task === "generate_background" || task === "generate_illustration") return IMAGE_TIMEOUT_MS;
+  if (task === "review_post" || task === "analyze_brand" || task === "design_post" || task === "read_post_layout") return REVIEW_TIMEOUT_MS;
+  if (IMAGE_TASKS.has(task)) return IMAGE_TIMEOUT_MS;
   return CALL_TIMEOUT_MS;
 }
 
@@ -443,9 +454,11 @@ export async function runTask<S extends z.ZodType>(request: TaskRequest<S>, deps
 }
 
 export interface ImageRequest {
-  task: "generate_background" | "generate_illustration";
+  task: "generate_background" | "generate_illustration" | "generate_post" | "clean_post";
   workspaceId: string;
   prompt: string;
+  /** Images the model works from (a product photo, a logo, the image to edit), for models that take them. */
+  images?: Uint8Array[];
   /** How many images, 1 to 4. */
   count: number;
   aspectRatio: `${number}:${number}`;
@@ -553,7 +566,7 @@ export async function runImageTask(request: ImageRequest, deps: ImageDeps): Prom
     try {
       const result = await generateImage({
         model,
-        prompt: request.prompt,
+        prompt: request.images?.length ? { text: request.prompt, images: request.images } : request.prompt,
         n: Math.min(Math.max(1, request.count), 4),
         aspectRatio: request.aspectRatio,
         maxRetries: 0,

@@ -17,7 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import type { ContentType } from "@/lib/analytics/taxonomy";
 import { CHANNEL_IMAGES } from "@/lib/channels/specs";
-import { composeScene } from "@/lib/design/compose";
+import { composeScene, drawnImages } from "@/lib/design/compose";
 import { drawnImageUrls } from "@/lib/design/cutout-key";
 import type { DesignLook, DesignPost, PostDesign } from "@/lib/design/queries";
 import { reach } from "@/lib/reach";
@@ -370,10 +370,9 @@ function Thumbnail({ post, design, images, look }: { post: DesignPost; design: P
   const inputs = useDesignInputs(post, look);
   const ratio = CHANNEL_IMAGES[post.channel]?.ratios[0] ?? "1:1";
   const scene = useMemo(() => composeScene(design.doc, inputs, 0, ratio), [design.doc, inputs, ratio]);
-  // Its photo and any generated background, as the post page and the export draw it.
-  const photo = design.doc.photo === undefined ? post.copy.assetId : design.doc.photo;
-  const background = design.doc.art?.background ?? null;
-  const urls = useMemo(() => drawnImageUrls(images, [photo, background], scene), [photo, background, images, scene]);
+  // Its photo, any generated background and an AI-made post's plates, as the post page and the export draw it.
+  const shown = drawnImages(design.doc, post.copy.assetId).join(" ");
+  const urls = useMemo(() => drawnImageUrls(images, shown.split(" "), scene), [shown, images, scene]);
   const { images: loaded, loading } = useSceneImages(urls, look.logoUrl);
   return (
     <div className="overflow-hidden rounded-md border">
