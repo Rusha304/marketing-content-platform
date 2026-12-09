@@ -37,4 +37,6 @@ export interface DesignInputs {
    * draws an image layer whose assetId is cutoutKey(photo) (lib/design/cutout-key.ts).
    */
   photoCutouts?: Record<string, true>;
+  /** The plain backdrop colour each studio shot was taken on (hex, by asset id), read when its cutout was made. */
+  photoBackdrops?: Record<string, string>;
 }

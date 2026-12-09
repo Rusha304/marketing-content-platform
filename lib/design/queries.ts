@@ -40,6 +40,8 @@ export interface DesignLook {
   logoTone?: "dark" | "light" | "colorful" | null;
   /** The photos that have a cutout (drawn from the images under cutoutKey(id)), by asset id. */
   cutouts?: Record<string, true>;
+  /** The plain backdrop each studio shot was taken on, by asset id. */
+  backdrops?: Record<string, string>;
 }
 
 interface PostRowForDesign {
@@ -186,18 +188,24 @@ export async function designLook(workspace: string): Promise<DesignLook> {
   return { colors: look.colors, fonts: look.fonts, logoUrl, logoTone: look.logoTone };
 }
 
-/** Where each image's subject is, as the AI read it, by asset id. */
-async function focalPoints(workspace: string, ids: (string | null | undefined)[]): Promise<Record<string, { x: number; y: number }>> {
+/** Where each image's subject is, as the AI read it, and the plain backdrop a studio shot was taken on, by asset id. */
+async function focalPoints(
+  workspace: string,
+  ids: (string | null | undefined)[],
+): Promise<{ focus: Record<string, { x: number; y: number }>; backdrops: Record<string, string> }> {
   const wanted = [...new Set(ids.filter((id): id is string => typeof id === "string"))];
-  if (wanted.length === 0) return {};
+  if (wanted.length === 0) return { focus: {}, backdrops: {} };
   const supabase = await createClient();
   const { data } = await supabase.from("assets").select("id, tags").eq("workspace_id", workspace).in("id", wanted);
   const found: Record<string, { x: number; y: number }> = {};
+  const backdrops: Record<string, string> = {};
   for (const row of data ?? []) {
-    const focus = (row.tags as { focus?: { x?: unknown; y?: unknown } } | null)?.focus;
+    const tags = row.tags as { focus?: { x?: unknown; y?: unknown }; backdrop?: unknown } | null;
+    const focus = tags?.focus;
     if (focus && typeof focus.x === "number" && typeof focus.y === "number") found[row.id] = { x: focus.x, y: focus.y };
+    if (typeof tags?.backdrop === "string" && /^#[0-9a-f]{6}$/i.test(tags.backdrop)) backdrops[row.id] = tags.backdrop;
   }
-  return found;
+  return { focus: found, backdrops };
 }
 
 const POST_COLUMNS =
@@ -228,8 +236,8 @@ export async function campaignDesigns(workspace: string, campaign: string) {
     // A generated background is drawn like a photo.
     design.doc.art?.background ?? null,
   ]);
-  const [images, look, focus] = await Promise.all([imageLinks(workspace, photos), designLook(workspace), focalPoints(workspace, photos)]);
-  return { entries, images, look: { ...look, focus, cutouts: cutoutsIn(images) } };
+  const [images, look, { focus, backdrops }] = await Promise.all([imageLinks(workspace, photos), designLook(workspace), focalPoints(workspace, photos)]);
+  return { entries, images, look: { ...look, focus, backdrops, cutouts: cutoutsIn(images) } };
 }
 
 /** One post's design for the editor, or null when the post is not in this campaign. */
@@ -255,6 +263,6 @@ export async function postDesign(workspace: string, campaign: string, postId: st
   const stored: PostDesign = { doc: withoutDeletedPhoto(doc, existing), revision: design.data?.revision ?? 0 };
   // The post's own photo too, so "Use the post's photo" draws at once.
   const shown = [stored.doc.photo, row.asset_id, stored.doc.art?.background ?? null];
-  const [images, look, focus] = await Promise.all([imageLinks(workspace, shown), designLook(workspace), focalPoints(workspace, shown)]);
-  return { post: toDesignPost(row, badge.get(row.id) ?? null), design: stored, images, look: { ...look, focus, cutouts: cutoutsIn(images) } };
+  const [images, look, { focus, backdrops }] = await Promise.all([imageLinks(workspace, shown), designLook(workspace), focalPoints(workspace, shown)]);
+  return { post: toDesignPost(row, badge.get(row.id) ?? null), design: stored, images, look: { ...look, focus, backdrops, cutouts: cutoutsIn(images) } };
 }

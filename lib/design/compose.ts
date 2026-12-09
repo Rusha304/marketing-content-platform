@@ -119,7 +119,8 @@ export function frameContent(doc: DesignDoc, inputs: DesignInputs, slide: number
     cta: shown(text.cta) ?? "",
     badge: shown(text.badge),
     photo,
-    ...(photo !== null && (inputs.photoCutouts ?? []).includes(photo) ? { photoCutout: true } : {}),
+    ...(photo !== null && inputs.photoCutouts?.[photo] ? { photoCutout: true } : {}),
+    ...(photo !== null && inputs.photoBackdrops?.[photo] ? { photoBackdrop: inputs.photoBackdrops[photo] } : {}),
   };
 }
 
@@ -208,7 +209,8 @@ export function composeScene(doc: DesignDoc, inputs: DesignInputs, slide: number
   const kinds = frameKinds(doc, inputs);
   const index = frameIndex(kinds, slide);
   const art = layoutArt(doc);
-  const look = { ...artLook(inputs.brand, art), ...(doc.logoScale ? { logoScale: doc.logoScale } : {}) };
+  // A composed layout draws the logo on a chip where its page would hide it, so its colour mode is kept as chosen.
+  const look = { ...artLook({ ...inputs.brand, logoChip: Boolean(doc.layout) }, art), ...(doc.logoScale ? { logoScale: doc.logoScale } : {}) };
   const kind = kinds[index] ?? "single";
   const content = frameContent(doc, inputs, index);
   const built = doc.layout ? builtScene(ratio, buildComposed(doc.layout, kind, ratio, look, content)) : buildScene(doc.template, kind, ratio, look, content);

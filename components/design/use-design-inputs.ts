@@ -27,6 +27,7 @@ export function useDesignInputs(post: DesignPost, look: DesignLook): DesignInput
       placeholder,
       ...(look.focus ? { photoFocus: look.focus } : {}),
       ...(look.cutouts && Object.keys(look.cutouts).length ? { photoCutouts: look.cutouts } : {}),
+      ...(look.backdrops && Object.keys(look.backdrops).length ? { photoBackdrops: look.backdrops } : {}),
     }),
     [post, look, placeholder],
   );

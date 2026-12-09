@@ -77,7 +77,11 @@ async function makeCutout(db: ServiceClient, row: AssetRow, given?: Uint8Array):
   const path = cutoutPathFor(row);
   const uploaded = await db.storage.from("assets").upload(path, cutout.png, { contentType: "image/png", upsert: true });
   if (uploaded.error) throw new Error(uploaded.error.message);
-  const saved = await db.from("assets").update({ cutout_path: path }).eq("id", row.id);
+  // The backdrop's colour too: a layout that shows the whole photo fills its frame with it.
+  const saved = await db
+    .from("assets")
+    .update({ cutout_path: path, tags: { ...tagsOf(row), backdrop: cutout.backdrop } as NonNullable<Json> })
+    .eq("id", row.id);
   if (saved.error) throw new Error(saved.error.message);
   return path;
 }

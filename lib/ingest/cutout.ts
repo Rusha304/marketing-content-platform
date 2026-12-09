@@ -293,6 +293,29 @@ export interface CutoutPng {
   png: Uint8Array;
   width: number;
   height: number;
+  /** The plain backdrop the product was shot on (the outer ring's typical colour), as #rrggbb. */
+  backdrop: string;
+}
+
+/** The typical colour of an image's outer ring (its opaque pixels), as #rrggbb. */
+export function ringColor(image: Rgba): string {
+  const { data, width, height } = image;
+  const ring = Math.max(2, Math.round(Math.min(width, height) * 0.02));
+  const channels: [number[], number[], number[]] = [[], [], []];
+  const step = Math.max(1, Math.floor((2 * (width + height) * ring) / 20_000));
+  for (let y = 0; y < height; y += 1) {
+    const edgeRow = y < ring || y >= height - ring;
+    for (let x = 0; x < width; x += edgeRow ? step : 1) {
+      if (!edgeRow && x >= ring && x < width - ring) x = width - ring;
+      const i = (y * width + x) * 4;
+      if (data[i + 3]! < 24) continue;
+      channels[0].push(data[i]!);
+      channels[1].push(data[i + 1]!);
+      channels[2].push(data[i + 2]!);
+    }
+  }
+  const mid = (values: number[]) => (values.length ? values.sort((a, b) => a - b)[Math.floor(values.length / 2)]! : 255);
+  return `#${channels.map((values) => mid(values).toString(16).padStart(2, "0")).join("")}`;
 }
 
 /**
@@ -311,8 +334,9 @@ export async function cutoutPng(bytes: Uint8Array): Promise<CutoutPng | null> {
     .raw()
     .toBuffer({ resolveWithObject: true });
   if (decoded.info.channels !== 4) return null;
-  const found = findCutout({ data: new Uint8Array(decoded.data.buffer, decoded.data.byteOffset, decoded.data.byteLength), width: decoded.info.width, height: decoded.info.height });
+  const image = { data: new Uint8Array(decoded.data.buffer, decoded.data.byteOffset, decoded.data.byteLength), width: decoded.info.width, height: decoded.info.height };
+  const found = findCutout(image);
   if (typeof found === "string") return null;
   const png = await sharp(found.data, { raw: { width: found.width, height: found.height, channels: 4 } }).png({ compressionLevel: 9 }).toBuffer();
-  return { png: new Uint8Array(png.buffer, png.byteOffset, png.byteLength), width: found.width, height: found.height };
+  return { png: new Uint8Array(png.buffer, png.byteOffset, png.byteLength), width: found.width, height: found.height, backdrop: ringColor(image) };
 }

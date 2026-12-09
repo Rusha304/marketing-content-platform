@@ -23,9 +23,12 @@ export interface TemplateContent {
   photo: string | null;
   /**
    * The photo has a cutout (its plain background removed; assets.cutout_path),
-   * which the image link then points to: only then is it drawn free-standing.
+   * linked under cutoutKey(photo): only then is a cutout layout drawn
+   * free-standing, from that key. Every other layout draws the photo itself.
    */
   photoCutout?: boolean;
+  /** The plain colour the photo was shot on (a studio backdrop), when known: a product shown whole fills its frame with it. */
+  photoBackdrop?: string;
 }
 
 export interface TemplateLook {

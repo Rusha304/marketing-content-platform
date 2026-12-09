@@ -1135,7 +1135,7 @@ isOneToOne: false
                            },
 "campaign_assets":
 { Args: { "campaign": string }; Returns: {
-              "created_at": string,"description": string,"id": string,"kind": Database["public"]['Enums']["asset_kind"],"source_id": string,"tags": Json,"workspace_id": string
+              "created_at": string,"cutout_path": string,"description": string,"id": string,"kind": Database["public"]['Enums']["asset_kind"],"source_id": string,"tags": Json,"workspace_id": string
             }[]
                            },
 "campaign_facts":

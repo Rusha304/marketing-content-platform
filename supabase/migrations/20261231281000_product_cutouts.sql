@@ -93,7 +93,7 @@ as $$
   photos as (
     -- 'cutout': the photo with its plain background removed (assets bucket),
     -- frozen too, so an export draws what the reviewer saw.
-    select coalesce(jsonb_object_agg(a.id::text, jsonb_build_object('bucket', a.bucket, 'path', a.storage_path, 'focus', a.tags -> 'focus', 'cutout', a.cutout_path)), '{}'::jsonb) as value
+    select coalesce(jsonb_object_agg(a.id::text, jsonb_build_object('bucket', a.bucket, 'path', a.storage_path, 'focus', a.tags -> 'focus', 'cutout', a.cutout_path, 'backdrop', a.tags ->> 'backdrop')), '{}'::jsonb) as value
     from public.assets a join photo_ids p on p.id = a.id
     where a.workspace_id = post.workspace_id
   ),
@@ -135,3 +135,31 @@ as $$
     'facts', (select value from facts)
   );
 $$;
+
+-------------------------------------------------------------------------------
+-- Photos a campaign may use, with their cutouts
+-------------------------------------------------------------------------------
+
+-- campaign_assets (20261231250000_campaign_material.sql) as it was, plus
+-- cutout_path, so the art director knows which photos can stand free on the
+-- page. A function's returned columns cannot be changed in place, so it is
+-- dropped and made again; everything else (the filter, stable, the empty
+-- search_path, service_role only) is unchanged.
+drop function if exists public.campaign_assets(uuid);
+create function public.campaign_assets(campaign uuid)
+returns table (
+  id uuid, workspace_id uuid, source_id uuid, kind public.asset_kind, description text, tags jsonb, created_at timestamptz,
+  cutout_path text
+)
+language sql
+stable
+set search_path = ''
+as $$
+  select a.id, a.workspace_id, a.source_id, a.kind, a.description, a.tags, a.created_at, a.cutout_path
+  from public.assets a
+  join public.campaigns c on c.id = campaign and c.workspace_id = a.workspace_id
+  left join public.sources s on s.id = a.source_id
+  where a.source_id is null or s.business or s.campaign_id = campaign;
+$$;
+revoke execute on function public.campaign_assets(uuid) from public, anon, authenticated;
+grant execute on function public.campaign_assets(uuid) to service_role;

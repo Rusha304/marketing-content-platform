@@ -208,9 +208,8 @@ const toFact = (row: FactRow): ContextFact => ({
   page: row.page,
 });
 
-function asAsset(row: { id: string; description: string | null; tags: Json }): ContextAsset {
-  // Read defensively: the column arrives with the cutout migration.
-  const cutout = typeof (row as { cutout_path?: string | null }).cutout_path === "string";
+function asAsset(row: { id: string; description: string | null; tags: Json; cutout_path?: string | null }): ContextAsset {
+  const cutout = typeof row.cutout_path === "string";
   const tags = (row.tags ?? {}) as { role?: unknown; focus?: { x?: unknown; y?: unknown }; colors?: unknown };
   const focus =
     tags.focus && typeof tags.focus.x === "number" && typeof tags.focus.y === "number" ? { x: tags.focus.x, y: tags.focus.y } : null;
@@ -246,8 +245,8 @@ async function surroundings(db: ServiceClient, campaign: CampaignRow, post?: str
     db
       .rpc("campaign_assets", { campaign: campaign.id })
       // created_at is selected because a function's rows can only be ordered by a column they return.
-      // Every column, so a photo's cutout (assets.cutout_path, once it exists) is known without naming it.
-      .select("*")
+      // cutout_path: the photo has a cutout, so the art director may stand the product free on the page.
+      .select("id, description, tags, source_id, created_at, cutout_path")
       .eq("workspace_id", campaign.workspace_id)
       .eq("kind", "image")
       .not("tags", "cs", JSON.stringify({ generated: true }))
