@@ -103,7 +103,7 @@ export const CHAIN_VARIABLE: Record<AiTask, ChainVariable> = {
   generate_illustration: "AI_CHAIN_IMAGE",
   // The art director writes the creative brief the image model works from.
   post_brief: "AI_CHAIN_DESIGN",
-  // The whole banner, then a copy of it without words, logo, button or badge.
+  // The post's scenes, the winner made again for another size, and the product blended in.
   generate_post: "AI_CHAIN_IMAGE",
   // The reviewer scores the options side by side; the best is kept.
   judge_post: "AI_CHAIN_REVIEW",

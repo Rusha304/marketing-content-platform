@@ -296,13 +296,13 @@ describe("runImageTask", () => {
   });
 });
 
-describe("the layout reading's schema", () => {
+describe("the judge's schema", () => {
   it("goes to OpenRouter in strict form", async () => {
     const { forModel } = await import("@/lib/ai/wire");
-    const { PostLayoutAnswer } = await import("@/lib/ai/post-image");
-    const schema = (await forModel(PostLayoutAnswer, { strict: true }).jsonSchema) as JSONSchema7;
-    const element = (schema.properties?.elements as JSONSchema7).items as JSONSchema7;
-    expect(element.required).toEqual(expect.arrayContaining(["role", "box", "lines", "textColor", "fill", "align", "bold", "uppercase", "shape"]));
-    expect(element.additionalProperties).toBe(false);
+    const { JudgeAnswer } = await import("@/lib/ai/post-image");
+    const schema = (await forModel(JudgeAnswer, { strict: true }).jsonSchema) as JSONSchema7;
+    const option = (schema.properties?.options as JSONSchema7).items as JSONSchema7;
+    expect(option.required).toEqual(expect.arrayContaining(["option", "composition", "product", "words", "brand", "polish", "publishable", "overall"]));
+    expect(option.additionalProperties).toBe(false);
   });
 });
