@@ -2482,3 +2482,33 @@ small", "vast empty space") as "Worth a look".
   (a discount or promotion dates among its facts) is not used by new
   campaigns unless someone keeps it as a business file; the form says how
   many were left out. "Move to a campaign" gives it to one campaign.
+
+## Ad layouts instead of free compositions (Dec 9)
+
+A pajama sale came out as a cream page with the studio shot in a white
+rounded card, a pink "30% off" sticker on the product and lots of dead space.
+Free combinations of building blocks made that possible, so new designs now
+use one of seven ad layouts (`lib/design/layout/presets.ts`): hero (a
+full-bleed photo, the words on its scrim), split (the photo edge to edge down
+one side, the words on the brand's colour), poster (the offer itself huge),
+cutout (a product cut out of its background, large and free-standing),
+caption (a photo over a band of words), luxe (pale page, quiet capitals) and
+statement (no photo). The art director names one (`layout.preset`) and
+`sanitizeDesign` expands it; an answer that names none gets the nearest.
+Older stored designs still draw as composed.
+
+- **The offer is set in the words**: a label above the headline, or the
+  poster's huge number (badge "number"). A badge in any layout never sits on
+  a photo's edge any more, and never on the photo at all unless the photo is
+  the whole page.
+- **A cutout only with a cutout**: the cutout layout and shape draw a photo
+  whose `assets.cutout_path` is set, contained and unframed; without one
+  the photo runs edge to edge instead. The column is read defensively
+  (`select("*")`) until its migration lands.
+- **Sizes**: on a story a side photo stacks on top; on a square or banner
+  the poster drops its photo strip and a caption with an offer turns its
+  photo to the side, so the words never collapse to a plain poster.
+- Generated pages are not used by the ad layouts yet (a cutout on an AI
+  scene would need its own asset slot); the page is the brand's colour.
+- `/dev/gallery/pro` draws every layout through `composeScene` with
+  realistic posts in English, Korean and Hindi.

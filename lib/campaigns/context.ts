@@ -82,6 +82,8 @@ export interface ContextAsset {
   role: string | null;
   focus: { x: number; y: number } | null;
   colors: string[];
+  /** A copy with its plain background removed exists (assets.cutout_path), so the product can stand free on the page. */
+  cutout?: boolean;
 }
 
 export interface MissingReason {
@@ -207,6 +209,8 @@ const toFact = (row: FactRow): ContextFact => ({
 });
 
 function asAsset(row: { id: string; description: string | null; tags: Json }): ContextAsset {
+  // Read defensively: the column arrives with the cutout migration.
+  const cutout = typeof (row as { cutout_path?: string | null }).cutout_path === "string";
   const tags = (row.tags ?? {}) as { role?: unknown; focus?: { x?: unknown; y?: unknown }; colors?: unknown };
   const focus =
     tags.focus && typeof tags.focus.x === "number" && typeof tags.focus.y === "number" ? { x: tags.focus.x, y: tags.focus.y } : null;
@@ -216,6 +220,7 @@ function asAsset(row: { id: string; description: string | null; tags: Json }): C
     role: typeof tags.role === "string" ? tags.role : null,
     focus,
     colors: Array.isArray(tags.colors) ? tags.colors.filter((color): color is string => typeof color === "string").slice(0, 5) : [],
+    ...(cutout ? { cutout } : {}),
   };
 }
 
@@ -241,7 +246,8 @@ async function surroundings(db: ServiceClient, campaign: CampaignRow, post?: str
     db
       .rpc("campaign_assets", { campaign: campaign.id })
       // created_at is selected because a function's rows can only be ordered by a column they return.
-      .select("id, description, tags, source_id, created_at")
+      // Every column, so a photo's cutout (assets.cutout_path, once it exists) is known without naming it.
+      .select("*")
       .eq("workspace_id", campaign.workspace_id)
       .eq("kind", "image")
       .not("tags", "cs", JSON.stringify({ generated: true }))
@@ -275,12 +281,13 @@ async function surroundings(db: ServiceClient, campaign: CampaignRow, post?: str
   // an image that is mostly words (a flyer, a text card, a test square) unless the words are this campaign's.
   const words = { name: campaign.name, keyMessage: campaign.key_message };
   const photos = rows.filter((row) => !row.generated && (logoSource === null || row.sourceId !== logoSource) && offeredAsPhoto(row, words));
-  const strip = (row: { id: string; description: string | null; role: string | null; focus: ContextAsset["focus"]; colors: string[] }): ContextAsset => ({
+  const strip = (row: { id: string; description: string | null; role: string | null; focus: ContextAsset["focus"]; colors: string[]; cutout?: boolean }): ContextAsset => ({
     id: row.id,
     description: row.description,
     role: row.role,
     focus: row.focus,
     colors: row.colors,
+    ...(row.cutout ? { cutout: true } : {}),
   });
   // Belt and braces: only this post's own illustration, whatever the query matched.
   const ownIllustration = (own.data ?? [])

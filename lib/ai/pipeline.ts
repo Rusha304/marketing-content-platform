@@ -27,6 +27,7 @@ import {
   type PhotoTreatment,
 } from "@/lib/design/art-schema";
 import { logoShows } from "@/lib/design/art";
+import { nearestPreset, PRESET_MODES, PRESET_TEMPLATE, presetComposition, presetFits } from "@/lib/design/layout/presets";
 import {
   Composition,
   compositionKey,
@@ -34,6 +35,7 @@ import {
   lookOfKey,
   describeComposition,
   TEXT_ANCHORS,
+  type Preset,
   type BackgroundStyle,
   type BadgeStyle,
   type CtaStyle,
@@ -96,6 +98,7 @@ const SHAPE_NOTES: Record<PhotoShape, string> = {
   polaroid: "a printed snapshot in a white frame; casual, nostalgic, behind the scenes; lovely with a small tilt",
   ticket: "a notched ticket; events, passes, offers",
   pill: "a tall capsule; sleek, modern, tech and beauty",
+  cutout: "no frame: a product cut out of its background stands free on the page; only for a photo marked cutout",
 };
 
 const BACKGROUND_NOTES: Record<BackgroundStyle, string> = {
@@ -166,6 +169,7 @@ const BADGE_NOTES: Record<BadgeStyle, string> = {
   ribbon: "a ribbon across a corner",
   tag: "a price tag",
   stamp: "a rubber stamp; authentic, limited",
+  number: "the offer itself set huge above the headline, a sale poster's hero",
 };
 
 const CTA_NOTES: Record<CtaStyle, string> = {
@@ -175,6 +179,16 @@ const CTA_NOTES: Record<CtaStyle, string> = {
   block: "a solid square button; bold",
   arrow: "words with an arrow; modern, minimal",
   tab: "a button tab on an edge",
+};
+
+const PRESET_NOTES: Record<Preset, string> = {
+  hero: "a full-bleed photo with the headline large in its calm, darker part; lifestyle, mood, scenes",
+  split: "the photo edge to edge down one side, the words on a field of the brand's colour; products, studio shots, benefits",
+  poster: "the offer itself (\"30% off\", the price) huge as the hero, the headline under it, any photo a strip below; sales; only with an offer",
+  cutout: "the product cut out of its background, large and free-standing on the brand's colour, the words beside or above; only for a photo marked cutout",
+  caption: "a wide lifestyle photo over the top, the words in a band of the brand's colour below; food, places, people",
+  luxe: "minimal luxury: a framed pale page, the photo down one side, quiet spaced capitals; beauty, fashion, premium",
+  statement: "no photo: a big confident headline on the brand's colour; awareness, news, questions, quotes",
 };
 
 const notes = <K extends string>(record: Record<K, string>) =>
@@ -190,6 +204,7 @@ export const ART_DIRECTOR_INSTRUCTIONS = [
   "You are a senior graphic designer and art director. For one social media post you compose an original layout from the building blocks below, for THIS post's creative idea (its concept: angle, hook and visual), its brand and its campaign. You do not fill in a template. The app builds your layout at every size and keeps every word whole and readable, the logo clear and prices exact, so make bold, confident choices.",
   "Design as a professional would: one clear focal point; a strong hierarchy (headline, then the supporting line, then the button); generous, consistent margins; everything on a grid; a limited palette used with intent; real contrast; deliberate empty space. Every choice serves the idea. rationale (write it first): one or two sentences on the idea of the layout and why it suits this post.",
   "Make it unmistakably different from the designs listed to differ from: change the big things (where the photo sits and its shape, where the words sit, the headline style, the page), not only colours. A layout that looks like a stock template, such as a photo in a rounded box beside a block of centred words on a plain page, is a failure.",
+  `layout.preset, the ad layout (it decides where everything goes; the building blocks below only describe it): ${notes(PRESET_NOTES)}. Choose the one that gives this post one strong hero and nothing covering the product: a product photo with a cutout (marked "cutout" in the photos list) suits cutout; a studio shot on a plain background without one suits split or caption, never a small boxed photo; a lifestyle or scene photo suits hero or caption; a sale suits poster; words alone suit statement. The offer is always set in the words (a label above the headline, or poster's huge number), never stuck on the photo.`,
   "layout, the building blocks:",
   `- photo.placement: ${notes(PLACEMENT_NOTES)}.`,
   `- photo.shape: ${notes(SHAPE_NOTES)}. rect and slant run to the canvas's edges where the placement allows; the other frames sit inside the margins, so with a full placement they make one large framed photo. photo.scale: how much of its area the photo takes, 0.3 to 1. photo.tilt: degrees from -10 to 10 for a playful tilt of a framed photo that floats (not a rect or slant at an edge), else 0.`,
@@ -266,7 +281,7 @@ function lookBlock(look: EffectiveLook, hasLogo: boolean): string {
 
 function assetLines(assets: ContextAsset[]): string {
   return assets.length
-    ? assets.map((asset) => `id=${asset.id} | ${asset.role ?? "image"} | ${asset.description ?? "no description"}`).join("\n")
+    ? assets.map((asset) => `id=${asset.id} | ${asset.role ?? "image"}${asset.cutout ? " | cutout" : ""} | ${asset.description ?? "no description"}`).join("\n")
     : "(none)";
 }
 
@@ -436,6 +451,20 @@ export function sanitizeLayout(
 }
 
 /**
+ * The ad layout a sanitised composition is drawn as: the preset the art
+ * director named when the post can carry it, else the one nearest its
+ * arrangement. Free compositions are no longer drawn for new designs (their
+ * photo in a rounded card on a plain page and badges stuck on photos read as
+ * templates); the composition's side and seed carry over for variety.
+ */
+export function asPreset(free: Composition, named: Preset | null, needs: { picture: boolean; cutout: boolean; offer: boolean }, length: number): Composition {
+  const preset = named && presetFits(named, needs) ? named : nearestPreset(free, needs);
+  // Read back as presetComposition writes it: the photo on the right, or (with the photo across the page or none) the words centred.
+  const mirror = free.photo.placement === "right" || (free.photo.placement !== "left" && free.text.align === "center");
+  return presetComposition(preset, { mirror, seed: free.seed, offer: needs.offer, picture: needs.picture, headlineLength: length });
+}
+
+/**
  * The art director's answer made safe: only offered photos and backgrounds,
  * a layout that can be built and shows something in every place it makes
  * (a photo place with neither photo nor illustration becomes a typographic
@@ -449,28 +478,33 @@ export function sanitizeDesign(answer: ArtAnswer, brief: DesignBrief): DesignCho
   const offered = answer.photo && photoIds.has(answer.photo) ? answer.photo : null;
   const background = answer.background && backgroundIds.has(answer.background) ? answer.background : null;
   const asked = answer.illustration?.replace(/\s+/g, " ").trim().slice(0, ILLUSTRATION_MAX) || null;
-  const layout = sanitizeLayout(answer.layout, {
+  const free = sanitizeLayout(answer.layout, {
     photo: offered !== null,
     illustration: asked !== null,
     background: background !== null,
     hasOffer: brief.hasOffer,
     headlineLength: headlineLength(brief.post),
   });
+  const cutout = offered !== null && brief.context.assets.some((asset) => asset.id === offered && asset.cutout === true);
+  const layout = asPreset(free, answer.layout.preset ?? null, { picture: free.photo.placement !== "none", cutout, offer: brief.hasOffer }, headlineLength(brief.post));
   const shown = layout.photo.placement !== "none";
   // A photo the layout has no place for is not kept: the post would carry a picture it does not show.
   const photo = shown ? offered : null;
   // An illustration costs an image: asked for only when the layout shows a picture and no offered photo fills it.
   const illustration = shown && photo === null ? asked : null;
 
-  let template: TemplateKey = brief.post.format === "carousel" ? "carousel" : answer.template === "carousel" ? "announcement" : answer.template;
+  let template: TemplateKey = brief.post.format === "carousel" ? "carousel" : layout.preset ? PRESET_TEMPLATE[layout.preset] : answer.template === "carousel" ? "announcement" : answer.template;
   if (OFFER_TEMPLATES.has(template) && !brief.hasOffer) template = photo ? "split" : "spotlight";
   if (PHOTO_TEMPLATES.has(template) && !photo) template = brief.hasOffer ? "offer-poster" : "announcement";
   // A colour mode whose page would hide the logo is not chosen: the drawing would fall back
   // to another, and the stored mode (and fingerprint) would not be the one drawn.
   const look = { colors: brief.look.colors, fonts: brief.look.fonts, hasLogo: brief.hasLogo, logoTone: brief.look.logoTone };
-  const mode = logoShows(look, answer.mode, answer.accent)
-    ? answer.mode
-    : (COLOR_MODES.find((candidate) => logoShows(look, candidate, answer.accent)) ?? answer.mode);
+  // An ad layout is drawn in the modes that make it look as meant (the words' field in the brand's colour, luxe's pale page).
+  const suited = layout.preset ? PRESET_MODES[layout.preset] : COLOR_MODES;
+  const wanted = suited.includes(answer.mode) ? answer.mode : suited[0]!;
+  const mode = logoShows(look, wanted, answer.accent)
+    ? wanted
+    : ([...suited, ...COLOR_MODES].find((candidate) => logoShows(look, candidate, answer.accent)) ?? wanted);
   const art = ArtDirection.parse({
     mode,
     accent: answer.accent,
@@ -613,6 +647,32 @@ const scramble = (n: number) => {
   return (Math.imul(x ^ (x >>> 16), 0x45d9f3b) >>> 0) ^ (x >>> 16);
 };
 
+/** The ad layout each offline recipe leans to; sanitizeDesign moves to the nearest one the post can carry. */
+const RECIPE_PRESET: Record<string, Preset> = {
+  cinematic: "hero",
+  "gallery arch": "luxe",
+  "split editorial": "split",
+  snapshot: "caption",
+  magazine: "caption",
+  "poster band": "hero",
+  "portrait seal": "cutout",
+  organic: "split",
+  momentum: "poster",
+  capsule: "luxe",
+  pass: "poster",
+  "feature corner": "cutout",
+  widescreen: "caption",
+  window: "luxe",
+  "gallery card": "hero",
+  "framed split": "split",
+  manifesto: "statement",
+  label: "poster",
+  statement: "statement",
+  hush: "statement",
+  sticker: "poster",
+  "two tone": "statement",
+};
+
 /** The recipe as a layout for this post: mirrored or not, a little resized, by the seed. */
 function fromRecipe(item: Recipe, n: number, brief: DesignBrief): LayoutAnswer {
   const bits = scramble(n);
@@ -634,6 +694,7 @@ function fromRecipe(item: Recipe, n: number, brief: DesignBrief): LayoutAnswer {
     badge: brief.hasOffer ? item.badge : NO_BADGE,
     cta: item.cta,
     seed: n % 10_000,
+    preset: RECIPE_PRESET[item.name] ?? null,
   };
 }
 
@@ -646,8 +707,12 @@ function mockNumber(brief: DesignBrief): number {
 }
 
 /** An offline layout as it is stored once its photo place is filled. */
-const asDrawn = (layout: LayoutAnswer, brief: DesignBrief): Composition =>
-  sanitizeLayout(layout, { photo: true, illustration: true, background: true, hasOffer: brief.hasOffer, headlineLength: headlineLength(brief.post) });
+const asDrawn = (layout: LayoutAnswer, brief: DesignBrief): Composition => {
+  const free = sanitizeLayout(layout, { photo: true, illustration: true, background: true, hasOffer: brief.hasOffer, headlineLength: headlineLength(brief.post) });
+  const pictured = free.photo.placement !== "none";
+  const photo = pictured && brief.context.assets.length ? pick(brief.context.assets, brief.index) : null;
+  return asPreset(free, layout.preset ?? null, { picture: pictured, cutout: photo?.cutout === true, offer: brief.hasOffer }, headlineLength(brief.post));
+};
 
 /**
  * The layout the offline art director gives a post, `step` places along the
@@ -692,7 +757,10 @@ const TONE_FONTS: Record<string, FontPairing> = { playful: "friendly", warm: "ed
 export function mockDesign(brief: DesignBrief): ArtAnswer {
   const c = brief.context.campaign;
   const n = mockNumber(brief);
-  const { item, layout } = mockPlan(brief, 0);
+  const { item, layout: planned } = mockPlan(brief, 0);
+  // The answer names its ad layout and gives it whole, as a model is asked to.
+  const drawn = asDrawn(planned, brief);
+  const layout: LayoutAnswer = { ...drawn, preset: drawn.preset ?? null };
   const pictured = layout.photo.placement !== "none";
   const photo = pictured && brief.context.assets.length ? pick(brief.context.assets, brief.index).id : null;
   const idea = brief.post.concept?.visual || `${brief.post.imageText?.headline || brief.post.headline}`;

@@ -35,6 +35,8 @@ export interface DesignLook {
   logoUrl: string | null;
   /** Where each photo's subject is, by asset id, as the AI read it. */
   focus?: Record<string, { x: number; y: number }>;
+  /** Photos (asset ids) with a cutout: their image link shows the product without its plain background. */
+  cutouts?: string[];
   /** How the logo is drawn, as the AI read it: a page that would hide it is not used. */
   logoTone?: "dark" | "light" | "colorful" | null;
 }
@@ -195,18 +197,21 @@ export async function designLook(workspace: string): Promise<DesignLook> {
   return { colors: look.colors, fonts: look.fonts, logoUrl, logoTone: look.logoTone };
 }
 
-/** Where each image's subject is, as the AI read it, by asset id. */
-async function focalPoints(workspace: string, ids: (string | null | undefined)[]): Promise<Record<string, { x: number; y: number }>> {
+/** Where each image's subject is, as the AI read it, by asset id, and which images have a cutout. */
+async function focalPoints(workspace: string, ids: (string | null | undefined)[]): Promise<{ focus: Record<string, { x: number; y: number }>; cutouts: string[] }> {
   const wanted = [...new Set(ids.filter((id): id is string => typeof id === "string"))];
-  if (wanted.length === 0) return {};
+  if (wanted.length === 0) return { focus: {}, cutouts: [] };
   const supabase = await createClient();
-  const { data } = await supabase.from("assets").select("id, tags").eq("workspace_id", workspace).in("id", wanted);
+  // Every column, so the cutout (assets.cutout_path, added with the cutout migration) is read without naming it.
+  const { data } = await supabase.from("assets").select("*").eq("workspace_id", workspace).in("id", wanted);
   const found: Record<string, { x: number; y: number }> = {};
+  const cutouts: string[] = [];
   for (const row of data ?? []) {
     const focus = (row.tags as { focus?: { x?: unknown; y?: unknown } } | null)?.focus;
     if (focus && typeof focus.x === "number" && typeof focus.y === "number") found[row.id] = { x: focus.x, y: focus.y };
+    if (typeof (row as { cutout_path?: string | null }).cutout_path === "string") cutouts.push(row.id);
   }
-  return found;
+  return { focus: found, cutouts };
 }
 
 const POST_COLUMNS =
@@ -237,8 +242,8 @@ export async function campaignDesigns(workspace: string, campaign: string) {
     // A generated background is drawn like a photo.
     design.doc.art?.background ?? null,
   ]);
-  const [images, look, focus] = await Promise.all([imageLinks(workspace, photos), designLook(workspace), focalPoints(workspace, photos)]);
-  return { entries, images, look: { ...look, focus } };
+  const [images, look, { focus, cutouts }] = await Promise.all([imageLinks(workspace, photos), designLook(workspace), focalPoints(workspace, photos)]);
+  return { entries, images, look: { ...look, focus, cutouts } };
 }
 
 /** One post's design for the editor, or null when the post is not in this campaign. */
@@ -264,6 +269,6 @@ export async function postDesign(workspace: string, campaign: string, postId: st
   const stored: PostDesign = { doc: withoutDeletedPhoto(doc, existing), revision: design.data?.revision ?? 0 };
   // The post's own photo too, so "Use the post's photo" draws at once.
   const shown = [stored.doc.photo, row.asset_id, stored.doc.art?.background ?? null];
-  const [images, look, focus] = await Promise.all([imageLinks(workspace, shown), designLook(workspace), focalPoints(workspace, shown)]);
-  return { post: toDesignPost(row, badge.get(row.id) ?? null), design: stored, images, look: { ...look, focus } };
+  const [images, look, { focus, cutouts }] = await Promise.all([imageLinks(workspace, shown), designLook(workspace), focalPoints(workspace, shown)]);
+  return { post: toDesignPost(row, badge.get(row.id) ?? null), design: stored, images, look: { ...look, focus, cutouts } };
 }

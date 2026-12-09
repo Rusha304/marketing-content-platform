@@ -17,8 +17,12 @@ import { z } from "zod";
 export const PHOTO_PLACEMENTS = ["full", "left", "right", "top", "bottom", "inset", "corner", "band", "none"] as const;
 export type PhotoPlacement = (typeof PHOTO_PLACEMENTS)[number];
 
-/** The photo's frame. */
-export const PHOTO_SHAPES = ["rect", "rounded", "circle", "arch", "blob", "slant", "polaroid", "ticket", "pill"] as const;
+/**
+ * The photo's frame. "cutout" draws a product photo whose plain background was
+ * removed, whole and free-standing on the page (no frame, no box); a photo
+ * without a cutout is drawn edge to edge instead (lib/design/layout/engine.ts).
+ */
+export const PHOTO_SHAPES = ["rect", "rounded", "circle", "arch", "blob", "slant", "polaroid", "ticket", "pill", "cutout"] as const;
 export type PhotoShape = (typeof PHOTO_SHAPES)[number];
 
 /** How the page behind everything is painted. */
@@ -59,13 +63,22 @@ export type Motif = (typeof MOTIFS)[number];
 export const MOTIF_PLACES = ["top-left", "top-right", "bottom-left", "bottom-right", "edges", "behind"] as const;
 export type MotifPlace = (typeof MOTIF_PLACES)[number];
 
-/** The offer badge, when the post has one. */
-export const BADGE_STYLES = ["burst", "circle", "pill", "ribbon", "tag", "stamp"] as const;
+/** The offer badge, when the post has one. "number" sets the offer itself as the poster's huge type, above the headline. */
+export const BADGE_STYLES = ["burst", "circle", "pill", "ribbon", "tag", "stamp", "number"] as const;
 export type BadgeStyle = (typeof BADGE_STYLES)[number];
 
 /** The call-to-action button. */
 export const CTA_STYLES = ["pill", "outline", "underline", "block", "arrow", "tab"] as const;
 export type CtaStyle = (typeof CTA_STYLES)[number];
+
+/**
+ * The designer-grade ad layouts the art director chooses from (see
+ * lib/design/layout/presets.ts): each is a composition tuned like a real
+ * brand ad, with one strong hero, a confident headline and the offer set in
+ * the words, never stuck on the product.
+ */
+export const PRESETS = ["hero", "split", "poster", "cutout", "caption", "luxe", "statement"] as const;
+export type Preset = (typeof PRESETS)[number];
 
 const between = (min: number, max: number) => z.number().finite().min(min).max(max);
 
@@ -96,6 +109,8 @@ export const Composition = z.object({
   cta: z.enum(CTA_STYLES),
   /** Varies the small things (where a blob bends, how confetti falls) without changing the layout. */
   seed: z.number().int().min(0).max(9999).default(0),
+  /** The ad layout this composition was made from; absent on layouts composed from free building blocks (older designs). */
+  preset: z.enum(PRESETS).optional(),
 });
 export type Composition = z.infer<typeof Composition>;
 
@@ -116,6 +131,8 @@ export function compositionKey(layout: Composition): string {
     layout.motif.kind,
     layout.badge,
     layout.cta,
+    // Last, so keys stored before presets read the same.
+    ...(layout.preset ? [layout.preset] : []),
   ].join("/");
 }
 
@@ -126,6 +143,7 @@ export function describeComposition(layout: Composition): string {
       ? "no photo (typographic)"
       : `photo ${layout.photo.placement} in a ${layout.photo.shape} frame${layout.photo.tilt ? `, tilted ${Math.round(layout.photo.tilt)}°` : ""}`;
   return [
+    ...(layout.preset ? [`${layout.preset} ad layout`] : []),
     photo,
     `${layout.background} background`,
     `words ${layout.text.anchor}, ${layout.text.align}-aligned on ${layout.text.panel === "none" ? "no panel" : `a ${layout.text.panel}`}`,
@@ -156,6 +174,7 @@ const SHAPE_LOOK: Record<PhotoShape, string> = {
   circle: "round",
   blob: "round",
   pill: "round",
+  cutout: "cutout",
   arch: "arch",
   slant: "cut",
   ticket: "cut",
@@ -186,10 +205,10 @@ const HEADLINE_LOOK: Record<HeadlineStyle, string> = {
   quiet: "plain",
 };
 
-function look(parts: { placement: PhotoPlacement; shape: PhotoShape; background: BackgroundStyle; panel: TextPanel; headline: HeadlineStyle }): string {
+function look(parts: { placement: PhotoPlacement; shape: PhotoShape; background: BackgroundStyle; panel: TextPanel; headline: HeadlineStyle; preset?: Preset }): string {
   const placement = PLACEMENT_LOOK[parts.placement];
   const shape = parts.placement === "none" || parts.placement === "full" ? "-" : SHAPE_LOOK[parts.shape];
-  return [placement, shape, BACKGROUND_LOOK[parts.background], PANEL_LOOK[parts.panel], HEADLINE_LOOK[parts.headline]].join("/");
+  return [placement, shape, BACKGROUND_LOOK[parts.background], PANEL_LOOK[parts.panel], HEADLINE_LOOK[parts.headline], ...(parts.preset ? [parts.preset] : [])].join("/");
 }
 
 /**
@@ -206,13 +225,14 @@ export function lookKey(layout: Composition): string {
     background: layout.background,
     panel: layout.text.panel,
     headline: layout.text.headline,
+    preset: layout.preset,
   });
 }
 
 /** The look of a composition known only by its key (compositionKey's format), or null for a key it cannot read. */
 export function lookOfKey(key: string): string | null {
-  const [placement, shape, background, , panel, headline] = key.split("/");
+  const [placement, shape, background, , panel, headline, , , , preset] = key.split("/");
   const known = <T extends string>(list: readonly T[], value: string | undefined): value is T => value !== undefined && (list as readonly string[]).includes(value);
   if (!known(PHOTO_PLACEMENTS, placement) || !known(BACKGROUND_STYLES, background) || !known(TEXT_PANELS, panel) || !known(HEADLINE_STYLES, headline)) return null;
-  return look({ placement, shape: known(PHOTO_SHAPES, shape) ? shape : "rect", background, panel, headline });
+  return look({ placement, shape: known(PHOTO_SHAPES, shape) ? shape : "rect", background, panel, headline, ...(known(PRESETS, preset) ? { preset } : {}) });
 }

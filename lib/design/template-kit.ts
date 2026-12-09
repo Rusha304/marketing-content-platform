@@ -21,6 +21,11 @@ export interface TemplateContent {
   badge: string | null;
   /** Asset id, or null for no photo. */
   photo: string | null;
+  /**
+   * The photo has a cutout (its plain background removed; assets.cutout_path),
+   * which the image link then points to: only then is it drawn free-standing.
+   */
+  photoCutout?: boolean;
 }
 
 export interface TemplateLook {

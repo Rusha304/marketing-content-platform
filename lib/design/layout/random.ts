@@ -44,7 +44,8 @@ export function randomComposition(seed: number, options: { photo?: boolean } = {
   return {
     photo: {
       placement: pick(random, placements),
-      shape: pick(random, PHOTO_SHAPES),
+      // Free building blocks only: a cutout needs a photo with its background removed, the huge number is an ad layout's.
+      shape: pick(random, PHOTO_SHAPES.filter((shape) => shape !== "cutout")),
       scale: tenth(0.3 + random() * 0.7),
       // Most posts sit straight; a third get a small tilt.
       tilt: random() < 0.34 ? Math.round((random() * 2 - 1) * 8) : 0,
@@ -58,7 +59,7 @@ export function randomComposition(seed: number, options: { photo?: boolean } = {
       scale: pick(random, TEXT_SCALES),
     },
     motif: { kind: pick(random, MOTIFS), place: pick(random, MOTIF_PLACES), intensity: tenth(0.2 + random() * 0.8) },
-    badge: pick(random, BADGE_STYLES),
+    badge: pick(random, BADGE_STYLES.filter((style) => style !== "number")),
     cta: pick(random, CTA_STYLES),
     seed: Math.floor(random() * 10_000),
   };

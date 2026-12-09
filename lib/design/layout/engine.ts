@@ -791,6 +791,9 @@ function photoParts(ctx: Ctx, region: Regions): PhotoPart | null {
       const clip: Clip = { kind: "ticket", side: r.w >= r.h ? "left" : "top", depth: 0.07 };
       return { layers: [photoLayer(ctx, r, { clip, radius: 0.04, ...(turn ? { rotation: turn } : {}) })], box: r };
     }
+    case "cutout":
+      // A product cut out of its background stands free on the page: whole (contained), never cropped, boxed or framed.
+      return { layers: [photoLayer(ctx, box, { fit: "contain" })], box };
     case "polaroid": {
       // A white card, a soft shadow below it, the photo in its upper part; all turn about the card's centre.
       const angle = turn || 0;
@@ -1020,6 +1023,19 @@ function badgeParts(ctx: Ctx, at: { x: number; y: number }, pal: Palette, scale 
   const value = content.badge;
   const style = ctx.layout.badge;
   const floor = floors(m).text;
+  if (style === "number") {
+    // The offer as the poster's hero: huge figures in the heading font, no shape behind them, as wide as the column allows.
+    const size = Math.max(floors(m).headline, Math.min(m.S * (m.orient === "wide" ? 0.17 : 0.22) * scale, (m.safe.w * 0.94) / Math.max(1, labelEms(value) * 1.04)));
+    const width = Math.min(m.safe.w, labelPx(value, size) * 1.04 + 2);
+    const height = size * 1.08;
+    const box = rect(at.x - width / 2, at.y - height / 2, width, height);
+    return {
+      layers: [
+        textLayer("badge", "badge", box, value, { font: look.fonts.heading, weight: 700, size, minSize: Math.max(floor, size * 0.55), align: "left", verticalAlign: "middle", lineHeight: 1, maxLines: 1 }),
+      ],
+      box,
+    };
+  }
   const round = style === "burst" || style === "circle" || style === "stamp";
   const caps = style === "ribbon" || style === "stamp" || style === "burst";
   const drawn = caps ? value.toUpperCase() : value;
@@ -1084,46 +1100,6 @@ function badgeParts(ctx: Ctx, at: { x: number; y: number }, pal: Palette, scale 
     }),
   );
   return { layers, box: fitBounds(box, tilt) };
-}
-
-/**
- * Four points on a photo frame's edge for a badge to sit on (top right, top
- * left, bottom right, bottom left): on the curve of a round frame, a little
- * in from the corner of a square one.
- */
-function frameCorners(shape: Composition["photo"]["shape"], p: Rect, inward: number): { x: number; y: number }[] {
-  const boxed = [
-    { x: right(p) - inward, y: p.y + inward },
-    { x: p.x + inward, y: p.y + inward },
-    { x: right(p) - inward, y: bottom(p) - inward },
-    { x: p.x + inward, y: bottom(p) - inward },
-  ];
-  const diagonal = Math.SQRT1_2;
-  if (shape === "circle" || shape === "blob") {
-    const r = Math.min(p.w, p.h) / 2 * (shape === "blob" ? 0.9 : 1);
-    const cx = p.x + p.w / 2;
-    const cy = p.y + p.h / 2;
-    return [
-      { x: cx + r * diagonal, y: cy - r * diagonal },
-      { x: cx - r * diagonal, y: cy - r * diagonal },
-      { x: cx + r * diagonal, y: cy + r * diagonal },
-      { x: cx - r * diagonal, y: cy + r * diagonal },
-    ];
-  }
-  if ((shape === "pill" || shape === "arch") && p.h >= p.w) {
-    const r = p.w / 2;
-    const cx = p.x + r;
-    const top = { y: p.y + r - r * diagonal, dx: r * diagonal };
-    const ends = [
-      { x: cx + top.dx, y: top.y },
-      { x: cx - top.dx, y: top.y },
-    ];
-    // A pill is round at both ends; an arch only at the top.
-    if (shape === "arch") return [...ends, boxed[2]!, boxed[3]!];
-    const low = bottom(p) - r + r * diagonal;
-    return [...ends, { x: cx + top.dx, y: low }, { x: cx - top.dx, y: low }];
-  }
-  return boxed;
 }
 
 /** The upright box a box turned `degrees` about its centre covers. */
@@ -1489,7 +1465,9 @@ function attempt(ctx: Ctx, options: { photoScale: number; level: number; logoRow
   // A round badge leads as a pill: a disc would take a whole row of the column.
   const eyebrowCtx: Ctx | null =
     options.eyebrow && !isEmpty(content.badge) ? { ...sub, layout: { ...sub.layout, badge: ["burst", "circle", "stamp"].includes(sub.layout.badge) ? "pill" : sub.layout.badge } } : null;
-  const eyebrowProbe = eyebrowCtx ? badgeParts(eyebrowCtx, { x: 0, y: 0 }, pal, 0.9) : null;
+  // The poster's number gives way with the words, a step at a time.
+  const eyebrowScale = eyebrowCtx?.layout.badge === "number" ? ([1, 0.78, 0.6][options.level] ?? 0.6) : 0.9;
+  const eyebrowProbe = eyebrowCtx ? badgeParts(eyebrowCtx, { x: 0, y: 0 }, pal, eyebrowScale) : null;
   const eyebrowGap = 0.03 * m.S;
   const laid = layoutWords(sub, room, pal, options.level, eyebrowProbe ? eyebrowProbe.box.h + eyebrowGap : 0, false, region.overPhoto);
   if (typeof laid === "string") return `words do not fit: ${laid}`;
@@ -1558,9 +1536,8 @@ function attempt(ctx: Ctx, options: { photoScale: number; level: number; logoRow
   const keepOffBadge = [...block.boxes, ...(logoZone ? [logoZone] : [])];
   let badge: { layers: Layer[]; box: Rect } | null = null;
   if (!isEmpty(content.badge)) {
+    // Never on the photo's own edge like a sticker: a badge there covered the product (lib/design/layout/rules.ts).
     const spots: { x: number; y: number }[] = [];
-    // On the photo's own edge, like a sticker on it: a round frame's corners are on its curve, not its box.
-    if (photo) spots.push(...frameCorners(layout.photo.shape, photo.box, 0.06 * m.S));
     // On a corner of the panel (or of the words), straddling its edge.
     const card = panel.box ?? block.bounds;
     const lift = 0.03 * m.S;
@@ -1586,7 +1563,8 @@ function attempt(ctx: Ctx, options: { photoScale: number; level: number; logoRow
         const b = candidate.box;
         const inSafe = b.x >= safe.x - 0.5 && b.y >= safe.y - 0.5 && right(b) <= right(safe) + 0.5 && bottom(b) <= bottom(safe) + 0.5;
         const clear = keepOffBadge.every((r) => !intersects(grow(b, 0.012 * m.S), r));
-        const subjectClear = !photo || !intersects(b, subject(photo.box));
+        // Off the photo wholly; on a photo that is the whole page, off its subject.
+        const subjectClear = !photo || !intersects(b, region.overPhoto ? subject(photo.box) : photo.box);
         if (inSafe && clear && subjectClear && !straddles(b, page.fields)) {
           badge = candidate;
           break;
@@ -1598,7 +1576,7 @@ function attempt(ctx: Ctx, options: { photoScale: number; level: number; logoRow
       const words = block.bounds;
       const half = eyebrowProbe.box.w / 2;
       const x = layout.text.align === "right" ? right(words) - half : layout.text.align === "center" ? words.x + words.w / 2 : words.x + half;
-      badge = badgeParts(eyebrowCtx, { x, y: words.y + eyebrowProbe.box.h / 2 }, pal, 0.9);
+      badge = badgeParts(eyebrowCtx, { x, y: words.y + eyebrowProbe.box.h / 2 }, pal, eyebrowScale);
     }
     // Nowhere free: the offer goes above the headline, in the column, rather than over anything.
     if (!badge) {
@@ -1670,8 +1648,38 @@ export function composedFallbacks(layout: Composition, kind: FrameKind, ratio: R
   return compose(layout, kind, ratio, look, content).reasons;
 }
 
+/**
+ * A layout as it can be drawn with this photo at this size. A cutout frame
+ * needs a photo with its background removed: a studio shot without one is
+ * never boxed on a coloured page, it runs edge to edge instead. An ad layout
+ * with the photo down one side stacks it on a story (a side column is a
+ * sliver there), and a cutout stands below its words on an upright canvas.
+ */
+export function drawableLayout(layout: Composition, ratio: Ratio, content: Pick<TemplateContent, "photo" | "photoCutout"> & Partial<Pick<TemplateContent, "badge">>): Composition {
+  let out = layout;
+  if (out.photo.shape === "cutout" && !(content.photoCutout && !isEmpty(content.photo))) {
+    out = { ...out, photo: { ...out.photo, shape: "rect", scale: Math.max(out.photo.scale, 0.5), tilt: 0 }, background: out.background === "generated" ? "solid" : out.background };
+  }
+  if (!out.preset) return out;
+  const m = metrics(ratio);
+  const sideways = out.photo.placement === "left" || out.photo.placement === "right";
+  if (sideways && m.orient === "tall") {
+    out = { ...out, photo: { ...out.photo, placement: "top", scale: out.photo.shape === "cutout" ? 0.9 : 0.78 }, text: { ...out.text, anchor: out.text.align === "center" ? "bottom" : "bottom-left" } };
+  } else if (out.preset === "poster" && (m.orient === "square" || m.orient === "wide")) {
+    // The offer is the poster's hero: on a square or a banner there is no room for a strip of photo under it as well.
+    out = { ...out, photo: { ...out.photo, placement: "none" } };
+  } else if (out.preset === "caption" && (m.orient === "wide" || (m.orient === "square" && !isEmpty(content.badge ?? null)))) {
+    // A banner (or a square with an offer label too) has no height for a photo over a caption: the photo takes the left edge instead.
+    out = { ...out, photo: { ...out.photo, placement: "left", scale: 0.6 }, text: { ...out.text, anchor: "middle-right", align: "left" } };
+  } else if (sideways && m.orient === "portrait" && out.photo.shape === "cutout") {
+    out = { ...out, photo: { ...out.photo, placement: "bottom", scale: 0.86 }, text: { ...out.text, anchor: "top-left" } };
+  }
+  return out;
+}
+
 function compose(layout: Composition, kind: FrameKind, ratio: Ratio, look: TemplateLook, content: TemplateContent): { built: Built; reasons: string[] } {
-  const frameLayout = kind === "content" || kind === "closing" ? calmVariant(layout, kind) : layout;
+  const drawable = drawableLayout(layout, ratio, content);
+  const frameLayout = kind === "content" || kind === "closing" ? calmVariant(drawable, kind) : drawable;
   const colors = kind === "closing" ? brandPage(look.colors) : look.colors;
   const ctx: Ctx = {
     layout: frameLayout,
@@ -1697,9 +1705,15 @@ function compose(layout: Composition, kind: FrameKind, ratio: Ratio, look: Templ
     [1, 2],
     [0.55, 2],
   ];
+  // An ad layout sets the offer in its words (a label above the headline, or the poster's huge number), never on a corner of the page.
+  const offerInWords = Boolean(frameLayout.preset) && !isEmpty(content.badge);
   const variants = [
-    { logoRow: false, eyebrow: false },
-    { logoRow: true, eyebrow: false },
+    ...(offerInWords
+      ? []
+      : [
+          { logoRow: false, eyebrow: false },
+          { logoRow: true, eyebrow: false },
+        ]),
     ...(isEmpty(content.badge)
       ? []
       : [

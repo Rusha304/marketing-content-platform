@@ -10,6 +10,7 @@ import {
   REVIEW_INSTRUCTIONS,
   reviewPrompt,
   sanitizeDesign,
+  sanitizeLayout,
   type DesignBrief,
   type ReviewInput,
 } from "@/lib/ai/pipeline";
@@ -118,6 +119,9 @@ const LAYOUT: LayoutAnswer = {
   seed: 42,
 };
 
+/** What a free composition is sanitised against in the tests: an offered photo, no offer. */
+const GIVEN = { photo: true, illustration: false, background: false, hasOffer: false, headlineLength: 0 };
+
 describe("the offline art director", () => {
   it("answers in the schema with a layout that can be built, for many posts", () => {
     for (const assets of [context().assets, []]) {
@@ -132,17 +136,15 @@ describe("the offline art director", () => {
     }
   });
 
-  it("gives every post of a campaign its own layout, and neighbours a different photo place or headline", () => {
+  it("gives the posts of a campaign varied ad layouts", () => {
     for (let n = 0; n < 50; n++) {
       for (const tone of ["playful", "warm", "professional", "bold", null] as const) {
         for (const assets of [context().assets, []]) {
           const ctx = context({ assets, campaign: { ...context().campaign, id: id(1000 + n), tone } });
           const layouts = Array.from({ length: 12 }, (_, index) => sanitizeDesign(mockDesign(brief({ index, context: ctx })), brief({ index, context: ctx })).layout);
-          expect(new Set(layouts.map(compositionKey)).size).toBe(12);
-          for (let i = 1; i < layouts.length; i++) {
-            const [a, b] = [layouts[i - 1]!, layouts[i]!];
-            expect(a.photo.placement !== b.photo.placement || a.text.headline !== b.text.headline).toBe(true);
-          }
+          // Every design is one of the ad layouts now; a campaign designs one post, so variety is between campaigns.
+          for (const layout of layouts) expect(layout.preset).toBeDefined();
+          expect(new Set(layouts.map(compositionKey)).size).toBeGreaterThanOrEqual(4);
         }
       }
     }
@@ -150,7 +152,10 @@ describe("the offline art director", () => {
 
   it("gives different campaigns different layouts for their first post", () => {
     const first = new Set(
-      Array.from({ length: 8 }, (_, n) => compositionKey(mockDesign(brief({ context: context({ campaign: { ...context().campaign, id: id(100 + n) } }) })).layout)),
+      Array.from({ length: 8 }, (_, n) => {
+        const b = brief({ context: context({ campaign: { ...context().campaign, id: id(100 + n) } }) });
+        return compositionKey(sanitizeDesign(mockDesign(b), b).layout);
+      }),
     );
     expect(first.size).toBeGreaterThan(3);
   });
@@ -284,7 +289,7 @@ describe("the design a model answers is made safe", () => {
     const choice = sanitizeDesign(answer({ photo: id(99), background: id(98) }, { background: "generated" }), brief());
     expect(choice.photo).toBeNull();
     expect(choice.art.background).toBeNull();
-    expect(choice.layout.background).toBe("gradient");
+    expect(choice.layout.background).not.toBe("generated");
   });
 
   it("turns a photo place with nothing to show into a typographic layout", () => {
@@ -303,56 +308,71 @@ describe("the design a model answers is made safe", () => {
     expect(typographic.photo).toBeNull();
   });
 
-  it("uses a generated background only with the generated page", () => {
-    expect(sanitizeDesign(answer({ background: id(11) }, { background: "generated" }), brief()).art.background).toBe(id(11));
+  it("keeps generated backgrounds off the ad layouts, whose pages are the brand's colour", () => {
+    expect(sanitizeDesign(answer({ background: id(11) }, { background: "generated" }), brief()).art.background).toBeNull();
     expect(sanitizeDesign(answer({ background: id(11) }, { background: "duo" }), brief()).art.background).toBeNull();
   });
 
   it("gives an offer template only to a post with an offer, and a photo template only with a photo", () => {
     expect(sanitizeDesign(answer({ template: "offer-badge" }), brief()).template).not.toMatch(/^offer-/);
     expect(sanitizeDesign(answer({ template: "photo-overlay", photo: null }), brief()).template).not.toBe("photo-overlay");
-    expect(sanitizeDesign(answer({ template: "offer-badge" }), brief({ hasOffer: true })).template).toBe("offer-badge");
+    // With an ad layout the fallback template is the layout's closest; a poster's is the offer poster.
+    expect(sanitizeDesign(answer({ template: "offer-badge" }, { preset: "poster" }), brief({ hasOffer: true })).template).toBe("offer-poster");
+    expect(sanitizeDesign(answer({ template: "offer-badge" }, { preset: "poster" }), brief()).template).not.toMatch(/^offer-/);
   });
 
   it("keeps a badge style only for a post with an offer", () => {
-    expect(sanitizeDesign(answer(), brief({ hasOffer: true })).layout.badge).toBe("stamp");
-    expect(sanitizeDesign(answer(), brief()).layout.badge).toBe(NO_BADGE);
+    expect(sanitizeLayout(LAYOUT, { ...GIVEN, hasOffer: true }).badge).toBe("stamp");
+    expect(sanitizeLayout(LAYOUT, GIVEN).badge).toBe(NO_BADGE);
+    // An ad layout sets the offer in its words: the poster's huge number only when there is one.
+    expect(sanitizeDesign(answer({}, { preset: "poster" }), brief({ hasOffer: true })).layout.badge).toBe("number");
+    expect(sanitizeDesign(answer({}, { preset: "split" }), brief()).layout.badge).toBe(NO_BADGE);
   });
 
   it("clamps the layout's numbers and tilts only a photo that floats", () => {
     const wild = { photo: { placement: "inset" as const, shape: "polaroid" as const, scale: 5, tilt: 99 }, motif: { ...LAYOUT.motif, intensity: -3 }, seed: 123456 };
+    const free = (layout: Partial<LayoutAnswer>) => sanitizeLayout({ ...LAYOUT, ...layout }, GIVEN);
+    expect(free(wild).photo).toMatchObject({ scale: 1, tilt: 10 });
+    expect(free(wild).motif.intensity).toBe(0.1);
+    expect(free(wild).seed).toBe(9999);
     const choice = sanitizeDesign(answer({}, wild), brief());
-    expect(choice.layout.photo).toMatchObject({ scale: 1, tilt: 10 });
-    expect(choice.layout.motif.intensity).toBe(0.1);
     expect(choice.layout.seed).toBe(9999);
     expect(choice.art.seed).toBe(9999);
     // A rect or slant runs to the edge beside the words, so it is never tilted; an arch there floats inside the margins.
-    expect(sanitizeDesign(answer({}, { photo: { ...LAYOUT.photo, shape: "rect", tilt: 8, scale: 0 } }), brief()).layout.photo).toMatchObject({ tilt: 0, scale: 0.3 });
-    expect(sanitizeDesign(answer({}, { photo: { ...LAYOUT.photo, tilt: 8 } }), brief()).layout.photo.tilt).toBe(8);
-    expect(sanitizeDesign(answer({}, { photo: { placement: "inset", shape: "rect", scale: 0.6, tilt: -4 } }), brief()).layout.photo.tilt).toBe(-4);
+    expect(free({ photo: { ...LAYOUT.photo, shape: "rect", tilt: 8, scale: 0 } }).photo).toMatchObject({ tilt: 0, scale: 0.3 });
+    expect(free({ photo: { ...LAYOUT.photo, tilt: 8 } }).photo.tilt).toBe(8);
+    expect(free({ photo: { placement: "inset", shape: "rect", scale: 0.6, tilt: -4 } }).photo.tilt).toBe(-4);
     // A full placement keeps its frame: a circle makes one large framed photo.
-    expect(sanitizeDesign(answer({}, { photo: { placement: "full", shape: "circle", scale: 0.8, tilt: 0 } }), brief()).layout.photo.shape).toBe("circle");
+    expect(free({ photo: { placement: "full", shape: "circle", scale: 0.8, tilt: 0 } }).photo.shape).toBe("circle");
+    // The design drawn is an ad layout: never tilted, never a floating frame.
+    expect(choice.layout.photo.tilt).toBe(0);
+    expect(["rect", "cutout"]).toContain(choice.layout.photo.shape);
   });
 
   it("sets a long headline in a style that carries it, and never sets words on the left flush right", () => {
+    const length = (post: PostDraft) => Array.from(post.imageText?.headline || post.headline).length;
+    const free = (layout: Partial<LayoutAnswer>, post: PostDraft = POST) => sanitizeLayout({ ...LAYOUT, ...layout }, { ...GIVEN, headlineLength: length(post) });
     const long = { ...POST, imageText: { ...POST.imageText!, headline: "Brighter, smoother skin in only four weeks" } };
     const huge = { text: { ...LAYOUT.text, headline: "huge" as const } };
-    expect(sanitizeDesign(answer({}, huge), brief({ post: long })).layout.text.headline).toBe("bold");
-    expect(sanitizeDesign(answer({}, huge), brief()).layout.text.headline).toBe("huge");
-    expect(sanitizeDesign(answer({}, { text: { ...LAYOUT.text, headline: "outlined" } }), brief({ post: long })).layout.text.headline).toBe("caps");
+    expect(free(huge, long).text.headline).toBe("bold");
+    expect(free(huge).text.headline).toBe("huge");
+    expect(free({ text: { ...LAYOUT.text, headline: "outlined" } }, long).text.headline).toBe("caps");
     // Outlined letters only for a word or two: "Brighter skin" (13 characters) keeps them, a 17-character headline does not.
     const outlined = { text: { ...LAYOUT.text, headline: "outlined" as const } };
-    expect(sanitizeDesign(answer({}, outlined), brief()).layout.text.headline).toBe("outlined");
+    expect(free(outlined).text.headline).toBe("outlined");
     const medium = { ...POST, imageText: { ...POST.imageText!, headline: "Brighter skin now" } };
-    expect(sanitizeDesign(answer({}, outlined), brief({ post: medium })).layout.text.headline).toBe("caps");
-    expect(sanitizeDesign(answer({}, { text: { ...LAYOUT.text, anchor: "bottom-left", align: "right" } }), brief()).layout.text.align).toBe("left");
+    expect(free(outlined, medium).text.headline).toBe("caps");
+    expect(free({ text: { ...LAYOUT.text, anchor: "bottom-left", align: "right" } }).text.align).toBe("left");
+    // The statement layout keeps huge type to a short headline too.
+    expect(sanitizeDesign(answer({ photo: null }, { preset: "statement" }), brief({ post: long })).layout.text.headline).toBe("bold");
   });
 
   it("never mirrors the built layout, and keeps its motif when the art is applied", () => {
     const choice = sanitizeDesign(answer({}, { motif: { kind: "dots", place: "edges", intensity: 0.5 } }), brief());
     expect(choice.art.mirror).toBe(false);
     expect(choice.art.extras).toEqual([]);
-    expect(["none", "minimal"]).not.toContain(choice.art.decor);
+    // An ad layout carries no motif, so nothing decorates it.
+    expect(choice.layout.motif.kind).toBe("none");
   });
 
   it("cuts a long idea or illustration rather than refusing the design", () => {

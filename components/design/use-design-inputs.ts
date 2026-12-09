@@ -26,6 +26,7 @@ export function useDesignInputs(post: DesignPost, look: DesignLook): DesignInput
       brand: { colors: look.colors, fonts: look.fonts, hasLogo: Boolean(look.logoUrl), logoTone: look.logoTone ?? null },
       placeholder,
       ...(look.focus ? { photoFocus: look.focus } : {}),
+      ...(look.cutouts?.length ? { photoCutouts: look.cutouts } : {}),
     }),
     [post, look, placeholder],
   );

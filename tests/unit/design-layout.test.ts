@@ -550,7 +550,8 @@ describe("each choice shows", () => {
   const KNOWN: Record<string, Set<string>> = {
     background: new Set(["duo", "diagonal", "band", "generated"]),
     motif: new Set(MOTIFS),
-    shape: new Set(),
+    // A cutout frame needs a photo with its background removed; this content has none, so it is drawn edge to edge like rect.
+    shape: new Set(["cutout"]),
     // A round badge that has to lead the words is drawn as a pill.
     badge: new Set(["circle", "stamp", "pill"]),
     // Outlined letters only for a short, large headline: this copy's is long, so it is set solid and bold.

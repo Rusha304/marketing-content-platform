@@ -5,6 +5,7 @@ import { ACCENT_ROLES, COLOR_MODES, FONT_PAIRING_KEYS, LOGO_SPOTS, PHOTO_TREATME
 import {
   BACKGROUND_STYLES,
   BADGE_STYLES,
+  PRESETS,
   CTA_STYLES,
   HEADLINE_STYLES,
   MOTIF_PLACES,
@@ -335,6 +336,8 @@ export const LayoutAnswer = z.object({
   badge: z.enum(BADGE_STYLES),
   cta: z.enum(CTA_STYLES),
   seed: z.number(),
+  /** The ad layout chosen (lib/design/layout/presets.ts); it decides the rest of the layout. Null: the nearest to the parts is used. */
+  preset: z.enum(PRESETS).nullish(),
 });
 export type LayoutAnswer = z.infer<typeof LayoutAnswer>;
 

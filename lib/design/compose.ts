@@ -111,13 +111,15 @@ export function frameText(doc: DesignDoc, inputs: DesignInputs, slide: number): 
 export function frameContent(doc: DesignDoc, inputs: DesignInputs, slide: number): TemplateContent {
   const text = frameText(doc, inputs, slide);
   const shown = (value: string | null) => (value === null ? null : fillPlaceholders(value, inputs.placeholder));
+  const photo = doc.photo === undefined ? inputs.post.assetId : doc.photo;
   return {
     headline: shown(text.headline) ?? "",
     subhead: shown(text.subhead) ?? "",
     body: shown(text.body) ?? "",
     cta: shown(text.cta) ?? "",
     badge: shown(text.badge),
-    photo: doc.photo === undefined ? inputs.post.assetId : doc.photo,
+    photo,
+    ...(photo !== null && (inputs.photoCutouts ?? []).includes(photo) ? { photoCutout: true } : {}),
   };
 }
 

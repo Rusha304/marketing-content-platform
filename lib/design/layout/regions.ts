@@ -97,6 +97,7 @@ const NATURAL: Record<PhotoShape, number> = {
   polaroid: 0.84,
   ticket: 1.35,
   pill: 0.62,
+  cutout: 1,
 };
 
 /**
