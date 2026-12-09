@@ -63,6 +63,8 @@ export const envSchema = z.object({
   // The art director, the reviewer and the image model of the AI pipeline.
   AI_CHAIN_DESIGN: optionalString,
   AI_CHAIN_REVIEW: optionalString,
+  /** The judge of the AI-made post's options (a strong vision model); the review chain when unset. */
+  AI_CHAIN_JUDGE: optionalString,
   AI_CHAIN_IMAGE: optionalString,
   // Reasoning effort sent to OpenRouter models; empty sends none (the model's default).
   OPENROUTER_REASONING: z.preprocess(blankToUndefined, z.enum(["none", "minimal", "low", "medium", "high"]).optional()),

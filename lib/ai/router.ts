@@ -192,8 +192,14 @@ async function affordable(db: ServiceClient, workspaceId: string, chain: ChainLi
 }
 
 /** The links configured for a task that can take its input. */
+/** The variable a task's chain is read from: the judge has its own (a stronger model) when it is set, else the review chain. */
+export function chainVariableFor(task: AiTask): ChainVariable | "AI_CHAIN_JUDGE" {
+  if (task === "judge_post" && env().AI_CHAIN_JUDGE?.trim()) return "AI_CHAIN_JUDGE";
+  return CHAIN_VARIABLE[task];
+}
+
 export function configuredChain(task: AiTask, media: Media): ChainLink[] {
-  const links = usableLinks(parseChain(env()[CHAIN_VARIABLE[task]]), media);
+  const links = usableLinks(parseChain(env()[chainVariableFor(task)]), media);
   // Cloudflare and Azure make images only: a text task never tries them.
   const images = task === "generate_background" || task === "generate_illustration";
   if (images) return links;
