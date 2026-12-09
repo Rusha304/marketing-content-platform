@@ -200,6 +200,24 @@ describe("the badge", () => {
     }
   });
 
+  it("keeps a long offer whole on the canvas", () => {
+    const long = { ...CONTENT, badge: "Dec 1 – Dec 25, 2026" };
+    let checked = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      for (const ratio of RATIO_KEYS) {
+        const layers = scene(randomComposition(seed), ratio, LOOK, long).layers;
+        for (const id of ["badge-shape", "badge"]) {
+          const part = layers.find((layer) => layer.id === id);
+          if (!part) continue;
+          checked++;
+          expect(part.x, `${seed} ${ratio} ${id}`).toBeGreaterThanOrEqual(-1e-6);
+          expect(part.x + part.width, `${seed} ${ratio} ${id}`).toBeLessThanOrEqual(1 + 1e-6);
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(40);
+  });
+
   it("has no dot drawn inside it", () => {
     for (let seed = 1; seed <= 24; seed++) {
       for (const ratio of RATIO_KEYS) {

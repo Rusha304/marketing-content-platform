@@ -16,6 +16,7 @@ const spy = vi.hoisted(() => ({
   judge: null as null | ((count: number) => JudgeAnswer),
   fewer: false,
   dirtyPlate: false,
+  dirtyOnce: 0,
 }));
 vi.mock("@/lib/ai/post-image", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/ai/post-image")>();
@@ -32,7 +33,9 @@ vi.mock("@/lib/ai/post-image", async (importOriginal) => {
     },
     readPlate: async (...args: Parameters<typeof original.readPlate>) => {
       const reading = await original.readPlate(...args);
-      return spy.dirtyPlate ? { elements: [...original.mockPostReading("1:1", { subline: false, button: false, badge: false, logo: false }).elements] } : reading;
+      const dirty = spy.dirtyPlate || spy.dirtyOnce > 0;
+      if (spy.dirtyOnce > 0) spy.dirtyOnce -= 1;
+      return dirty ? { elements: [...original.mockPostReading("1:1", { subline: false, button: false, badge: false, logo: false }).elements] } : reading;
     },
     judgePostImages: async (...args: Parameters<typeof original.judgePostImages>) => {
       spy.judged.push(args[0].images.length);
@@ -114,6 +117,7 @@ beforeEach(() => {
   spy.judge = null;
   spy.fewer = false;
   spy.dirtyPlate = false;
+  spy.dirtyOnce = 0;
   setAiPostForTests(null);
 });
 afterEach(() => setAiPostForTests(null));
@@ -191,6 +195,15 @@ describe("the finished post", () => {
     const { db } = fakeDb();
     const made = await makeAiPost(db, input(), { mockMode: true }, undefined);
     expect(made).toEqual({ reason: expect.stringContaining("the clean copy still shows headline") });
+  });
+
+  it("tries a size once more when its first clean copy is not clean, and keeps the post", async () => {
+    spy.dirtyOnce = 1;
+    const { db, calls } = fakeDb();
+    const made = await makeAiPost(db, input(), { mockMode: true }, undefined);
+    if (!("aiPost" in made)) throw new Error(made.reason);
+    expect(Object.keys(made.aiPost.frames).sort()).toEqual(["1.91:1", "1:1", "4:5"]);
+    expect(calls.filter((call) => call === "clean_post")).toHaveLength(4);
   });
 
   it("falls back to today's design when no option is good enough, and makes nothing more", async () => {

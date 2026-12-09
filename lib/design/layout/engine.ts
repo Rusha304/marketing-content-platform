@@ -1602,9 +1602,14 @@ function attempt(ctx: Ctx, options: { photoScale: number; level: number; logoRow
     }
     if (eyebrowCtx && eyebrowProbe) {
       const words = block.bounds;
-      const half = eyebrowProbe.box.w / 2;
-      const x = layout.text.align === "right" ? right(words) - half : layout.text.align === "center" ? words.x + words.w / 2 : words.x + half;
-      badge = badgeParts(eyebrowCtx, { x, y: words.y + eyebrowProbe.box.h / 2 }, pal, eyebrowScale);
+      // A long offer ("Dec 1 – Dec 25, 2026") is set smaller to fit its column, and never runs past the safe margins.
+      const fit = Math.min(1, Math.min(room.w, m.safe.w) / eyebrowProbe.box.w);
+      const scale = eyebrowScale * fit;
+      const probe = fit < 1 ? (badgeParts(eyebrowCtx, { x: 0, y: 0 }, pal, scale) ?? eyebrowProbe) : eyebrowProbe;
+      const half = probe.box.w / 2;
+      const wanted = layout.text.align === "right" ? right(words) - half : layout.text.align === "center" ? words.x + words.w / 2 : words.x + half;
+      const x = half * 2 >= m.safe.w ? m.safe.x + m.safe.w / 2 : Math.min(Math.max(wanted, m.safe.x + half), m.safe.x + m.safe.w - half);
+      badge = badgeParts(eyebrowCtx, { x, y: words.y + probe.box.h / 2 }, pal, scale);
     }
     // Nowhere free: the offer goes above the headline, in the column, rather than over anything.
     if (!badge) {

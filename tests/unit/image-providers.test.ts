@@ -136,3 +136,29 @@ describe("Azure FLUX deployments", () => {
     expect(fluxUrl("https://res.openai.azure.com/openai/v1", "FLUX.2-pro")).toBe("https://res.services.ai.azure.com/providers/blackforestlabs/v1/flux-2-pro?api-version=preview");
   });
 });
+
+describe("azure FLUX retries", () => {
+  it("asks once more when a request fails with a server error", async () => {
+    const { azureImages } = await import("@/lib/ai/azure");
+    let calls = 0;
+    const fetch = (async () => {
+      calls += 1;
+      if (calls === 1) return new Response("{}", { status: 500 });
+      return new Response(JSON.stringify({ data: [{ b64_json: Buffer.from("png").toString("base64") }] }), { status: 200 });
+    }) as unknown as typeof globalThis.fetch;
+    const images = await azureImages({ endpoint: "https://r.openai.azure.com", apiKey: "k", deployment: "FLUX.2-pro", prompt: "p", count: 1, fetch });
+    expect(images).toHaveLength(1);
+    expect(calls).toBe(2);
+  });
+
+  it("does not ask again when the request itself is refused", async () => {
+    const { azureImages } = await import("@/lib/ai/azure");
+    let calls = 0;
+    const fetch = (async () => {
+      calls += 1;
+      return new Response("{}", { status: 400 });
+    }) as unknown as typeof globalThis.fetch;
+    await expect(azureImages({ endpoint: "https://r.openai.azure.com", apiKey: "k", deployment: "FLUX.2-pro", prompt: "p", count: 1, fetch })).rejects.toThrow();
+    expect(calls).toBe(1);
+  });
+});

@@ -40,15 +40,17 @@ const line = (max: number) => z.string().trim().min(1).max(max);
 
 /** What the art director writes before any image is made. */
 export const CreativeBrief = z.object({
-  concept: line(400),
-  mood: line(300),
-  composition: line(500),
-  product: line(400),
-  words: line(400),
-  lighting: line(300),
-  colour: line(300),
-  typography: line(300),
-  avoid: z.array(line(200)).max(8),
+  // Generous limits: a thorough art director writes long lines, and a brief refused for length wasted a whole try.
+  // The image prompt built from it is cut to the model's limit anyway.
+  concept: line(1200),
+  mood: line(900),
+  composition: line(1500),
+  product: line(1200),
+  words: line(1200),
+  lighting: line(900),
+  colour: line(900),
+  typography: line(900),
+  avoid: z.array(line(400)).max(16),
 });
 export type CreativeBrief = z.infer<typeof CreativeBrief>;
 

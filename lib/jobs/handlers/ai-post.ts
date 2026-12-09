@@ -85,6 +85,8 @@ export const AI_POST_MIN_MS = 160_000;
 const OPTIONS_MIN_MS = 140_000;
 const JUDGE_MIN_MS = 100_000;
 const SIZES_MIN_MS = 65_000;
+/** Enough for one more try at a size: a new image (or a clean copy), its reading and its check. */
+const RETRY_MIN_MS = 50_000;
 /** Kept back from the run's deadline for storing the plates and saving the design. */
 const SAVE_MS = 10_000;
 /** Options made for a first design; a redesign from a reviewer's notes makes one, judged the same way. */
@@ -399,7 +401,16 @@ export async function makeAiPost(db: ServiceClient, input: AiPostInput, deps: Om
     };
 
     // 4 and 5. The winner's own size is finished while its other sizes are made from it.
-    const results = await Promise.all([finish(master, winner), ...rest.map(async (ratio) => finish(ratio, await adapt(ratio)))]);
+    const order = [master, ...rest];
+    const attempt = (ratio: Ratio, index: number): Promise<AiFrame | string> =>
+      (index === 0 ? finish(master, winner) : adapt(ratio).then((made) => finish(ratio, made))).catch((error: unknown) => `${describe(error)} at ${ratio}`);
+    const results = await Promise.all(order.map(attempt));
+    // A size that failed (a stuck request, a copy that was not clean) gets one more try, so one bad answer
+    // does not cost the whole post; the sizes already finished are kept.
+    if (results.some((result) => typeof result === "string") && left(deadline) >= RETRY_MIN_MS) {
+      const again = await Promise.all(order.map((ratio, index) => (typeof results[index] === "string" ? attempt(ratio, index) : Promise.resolve(results[index]!))));
+      results.splice(0, results.length, ...again);
+    }
     const failed = results.filter((result): result is string => typeof result === "string");
     if (failed.length) return { reason: failed.join("; ") };
     const frames = Object.fromEntries(sizes.map((ratio, index) => [ratio, results[index] as AiFrame]));

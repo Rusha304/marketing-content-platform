@@ -39,6 +39,9 @@ export function azureSize(aspectRatio: string | undefined): "1024x1024" | "1024x
 const base = (endpoint: string) => endpoint.replace(/\/+$/, "").replace(/\/openai.*$/, "");
 
 /** FLUX deployments (Black Forest Labs, sold by Azure) have their own endpoint and make one image per request. */
+/** How long one FLUX request may take before it is asked again. */
+export const FLUX_TRY_MS = 40_000;
+
 export const isFlux = (deployment: string) => /flux/i.test(deployment);
 
 /** FLUX takes pixel sizes (multiples of 16, about a megapixel): the one closest to the wanted shape. */
@@ -116,13 +119,13 @@ export async function azureImages(input: {
   const count = Math.min(Math.max(1, input.count), 4);
   const flux = isFlux(input.deployment);
   const references = flux && input.images?.length ? await fluxReferences(input.images) : {};
-  const ask = async (n: number) => {
+  const ask = async (n: number, signal: AbortSignal | undefined = input.signal) => {
     const response = flux
       ? await run(fluxUrl(input.endpoint, input.deployment, input.fluxEndpoint), {
           method: "POST",
           headers: { authorization: `Bearer ${input.apiKey}`, "content-type": "application/json" },
           body: JSON.stringify({ prompt: input.prompt.slice(0, 5000), model: input.deployment, ...fluxSize(input.aspectRatio), n: 1, ...references }),
-          signal: input.signal,
+          signal,
         })
       : await run(url, {
           method: "POST",
@@ -140,7 +143,19 @@ export async function azureImages(input: {
   if (flux) {
     // One image a request, side by side (one at a time, three took about as long as the whole time limit);
     // the images that came back are kept when another request fails.
-    const settled = await Promise.allSettled(Array.from({ length: count }, () => ask(1)));
+    // A FLUX image takes 10–20 seconds, but now and then a request never answers: each gets FLUX_TRY_MS,
+    // then one more try, so a single stuck request does not use up the whole time limit.
+    const once = () => ask(1, input.signal ? AbortSignal.any([input.signal, AbortSignal.timeout(FLUX_TRY_MS)]) : AbortSignal.timeout(FLUX_TRY_MS));
+    const tried = async () => {
+      try {
+        return await once();
+      } catch (error) {
+        const retry = !input.signal?.aborted && !(error instanceof AzureImageError && error.status >= 400 && error.status < 500);
+        if (!retry) throw error;
+        return once();
+      }
+    };
+    const settled = await Promise.allSettled(Array.from({ length: count }, tried));
     for (const result of settled) if (result.status === "fulfilled") images.push(...result.value);
     const failed = settled.find((result): result is PromiseRejectedResult => result.status === "rejected");
     if (images.length === 0 && failed) throw failed.reason;
