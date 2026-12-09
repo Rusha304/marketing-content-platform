@@ -50,13 +50,13 @@ export const limits = {
   },
   review: {
     /** Rounds of AI fixes a post gets before a person is asked to look. */
-    maxRounds: 2,
+    maxRounds: 1,
     /**
      * Rounds when all that is left is the design: each tries something else
      * (the same photo laid out anew, then another photo, then another
      * arrangement), so a person sees only finished posts.
      */
-    designRounds: 2,
+    designRounds: 1,
     /** The reviewer's 1–10 score a post needs to pass. */
     passScore: 7,
     /** Background images made per campaign, when an image model is set up. */
