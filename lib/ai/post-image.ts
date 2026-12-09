@@ -144,20 +144,6 @@ const SHAPE_WORDS: Record<Ratio, string> = {
   "9:16": "tall 9:16 story",
 };
 
-function briefLines(creative: CreativeBrief): string[] {
-  return [
-    "The art director's brief:",
-    `- Concept: ${creative.concept}`,
-    `- Mood: ${creative.mood}`,
-    `- Composition: ${creative.composition}`,
-    `- Product: ${creative.product}`,
-    `- Words: ${creative.words}`,
-    `- Lighting: ${creative.lighting}`,
-    `- Colour: ${creative.colour}`,
-    `- Typography: ${creative.typography}`,
-    creative.avoid.length ? `- Avoid: ${creative.avoid.join("; ")}` : "",
-  ].filter(Boolean);
-}
 
 // ---------------------------------------------------------------- the scene
 
@@ -211,21 +197,45 @@ export function mapLines(map: SceneMap): string[] {
 
 const NO_TEXT = "Absolutely no words, letters, numbers, logos, labels, signs, buttons, badges, stickers, watermarks or frames anywhere in the image.";
 
+/** A brief line cut to a length the image model keeps (FLUX reads at most 5000 characters of the prompt). */
+const capped = (value: string, max = 320) => {
+  const flat = value.replace(/\s+/g, " ").trim();
+  return flat.length > max ? `${flat.slice(0, max - 1).replace(/\s+\S*$/, "")}…` : flat;
+};
+
+/** The art director's brief as scene lines, each kept short; the product line is the empty spot it stands on. */
+function sceneBriefLines(creative: CreativeBrief): string[] {
+  return [
+    "The art director's brief:",
+    `- Concept: ${capped(creative.concept)}`,
+    `- Mood: ${capped(creative.mood, 160)}`,
+    `- Setting and composition: ${capped(creative.composition)}`,
+    `- The empty spot where the product will be placed later: ${capped(creative.product, 240)}`,
+    `- Lighting: ${capped(creative.lighting, 240)}`,
+    `- Colour: ${capped(creative.colour, 240)}`,
+    creative.avoid.length ? `- Avoid: ${capped(creative.avoid.join("; "), 300)}` : "",
+  ].filter(Boolean);
+}
+
+/**
+ * The scene's prompt: what it is, the layout map and the hard rules first
+ * (the model keeps the start of a long prompt), then the art director's brief.
+ */
 export function scenePrompt(brief: SceneBrief): string {
   const lines = [
     `A premium, photographic ${SHAPE_WORDS[brief.ratio]} scene for a social media ad, as a top agency's photographer would shoot it: one clear idea, real light, rich detail, shallow depth where the words go.`,
-    ...(brief.creative ? briefLines(brief.creative).filter((line) => !line.startsWith("- Typography") && !line.startsWith("- Words")) : []),
-    !brief.creative && brief.mood.length ? `Mood: ${brief.mood.slice(0, 6).join(", ")}.` : null,
-    !brief.creative && brief.imagery ? `Image style: ${brief.imagery.slice(0, 200)}.` : null,
-    !brief.creative ? `The idea: ${brief.idea.replace(/\s+/g, " ").trim().slice(0, 300)}.` : null,
-    `Colour palette guided by the brand's colours: ${brief.colors.primary}, ${brief.colors.secondary}, ${brief.colors.accent}, ${brief.colors.background}.`,
     "The layout of the frame:",
     ...mapLines(brief.map),
     "Show no product, bottle, package or branded item: the business's real product is placed in the scene afterwards.",
     NO_TEXT,
-    brief.styles > 0 ? `The attached image${brief.styles > 1 ? "s are" : " is"} the brand's own past work: match their style, finish and quality only. Never copy their words, logos, people or products.` : null,
     brief.ratio === "1.91:1" ? "Keep everything important away from the top and bottom tenth of the image: it is trimmed there." : null,
-    ...brief.notes.slice(0, 6).map((note) => `Change from the last version: ${note.replace(/\s+/g, " ").slice(0, 300)}`),
+    ...brief.notes.slice(0, 4).map((note) => `Change from the last version: ${capped(note, 200)}`),
+    ...(brief.creative ? sceneBriefLines(brief.creative) : []),
+    !brief.creative && brief.mood.length ? `Mood: ${brief.mood.slice(0, 6).join(", ")}.` : null,
+    !brief.creative && brief.imagery ? `Image style: ${brief.imagery.slice(0, 200)}.` : null,
+    !brief.creative ? `The idea: ${capped(brief.idea, 300)}.` : null,
+    `Colour palette guided by the brand's colours: ${brief.colors.primary}, ${brief.colors.secondary}, ${brief.colors.accent}, ${brief.colors.background}.`,
+    brief.styles > 0 ? `The attached image${brief.styles > 1 ? "s are" : " is"} the brand's own past work: match their style, finish and quality only. Never copy their words, logos, people or products.` : null,
   ];
   return lines.filter(Boolean).join("\n");
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mockPostReading } from "@/lib/ai/post-image";
 import { DEFAULT_COLORS, DEFAULT_FONTS } from "@/lib/brand/defaults";
-import { buildAiPost, contactShadow, coverCrop, fitProblem, frameFromReading, frameFromScene, placeParts, type LayoutReading, type ReadElement } from "@/lib/design/ai-post";
+import { buildAiPost, contactShadow, coverCrop, fitProblem, frameFromReading, frameFromScene, overlapShare, placeParts, type LayoutReading, type ReadElement } from "@/lib/design/ai-post";
 import type { AiFrame } from "@/lib/design/ai-post-schema";
 import { composeScene, drawnImages } from "@/lib/design/compose";
 import { drawnImageUrls } from "@/lib/design/cutout-key";
@@ -368,6 +368,7 @@ describe("the places, from the art director's layout", () => {
   const content = { headline: "Fresh pasta every weekend", subhead: "Handmade, Saturday and Sunday", body: "", cta: "Book a table", badge: "$12", photo: PHOTO };
 
   it("takes each part's box from the engine at every size, and the words fit them as the engine set them", () => {
+    const refused: string[] = [];
     for (const preset of PRESETS) {
       const doc = DesignDoc.parse({ ...defaultDesign("announcement"), layout: presetComposition(preset, { product: true, offer: true }) });
       for (const ratio of Object.keys(RATIOS) as (keyof typeof RATIOS)[]) {
@@ -376,6 +377,7 @@ describe("the places, from the art director's layout", () => {
         if (!("frame" in read)) {
           // Only a photo that fills the canvas under the words is refused: it is a background, not a product.
           expect(read.reason, `${preset} ${ratio}`).toContain("photo lies under its words");
+          refused.push(`${preset} ${ratio}`);
           continue;
         }
         const at = (id: string) => layer(scene, id)!;
@@ -384,10 +386,14 @@ describe("the places, from the art director's layout", () => {
         expect(read.frame.headline.box.y + read.frame.headline.box.height).toBeLessThanOrEqual(at("headline").y + at("headline").height + 1e-3);
         if (read.frame.button) expect(read.frame.button.box).toEqual({ x: expect.closeTo(at("cta-button").x, 3), y: expect.closeTo(at("cta-button").y, 3), width: expect.closeTo(at("cta-button").width, 3), height: expect.closeTo(at("cta-button").height, 3) });
         if (read.frame.logo) expect(read.frame.logo.x).toBeCloseTo(at("logo").x, 3);
-        if (read.frame.product) expect(read.frame.product.x).toBeCloseTo(at("photo").x, 3);
+        // The product where the layout put it; a full-bleed photo (a background) leaves it in a free place clear of the words.
+        if (read.frame.product && at("photo").width * at("photo").height < 0.7) expect(read.frame.product.x).toBeCloseTo(at("photo").x, 3);
+        else if (read.frame.product) for (const box of [read.frame.headline.box, read.frame.button?.box]) if (box) expect(overlapShare(box, read.frame.product)).toBe(0);
         expect(fitProblem(read.frame, ratio, content, true), `${preset} ${ratio}`).toBeNull();
       }
     }
+    // A full-bleed photo is a background: the product then stands in the largest free place instead, so none is refused.
+    expect(refused).toEqual([]);
   });
 
   it("leaves the product out when the post has none, and still works", () => {

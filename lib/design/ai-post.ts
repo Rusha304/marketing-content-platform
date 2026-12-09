@@ -386,7 +386,12 @@ export function frameFromScene(scene: Scene, plate: string, accent: string, with
   if (photo) {
     product = boxOf(photo);
     const words = [headline.box, subline?.box, button?.box, badge?.box].filter((box): box is AiBox => box !== undefined);
-    if (areaOf(product) > 0.7 || words.some((box) => overlapShare(box, product!) > 0.2)) return { reason: `the layout's photo lies under its words at ${ratio}` };
+    if (areaOf(product) > 0.7 || words.some((box) => overlapShare(box, product!) > 0.2)) {
+      // A full-bleed photo is the layout's background: in a scene the product stands in the largest place the words leave free.
+      const free = freeProductBox(ratio, [...words, ...(logo ? [logo] : [])]);
+      if (!free) return { reason: `the layout's photo lies under its words at ${ratio}` };
+      product = free;
+    }
   }
   return {
     frame: {
@@ -399,6 +404,38 @@ export function frameFromScene(scene: Scene, plate: string, accent: string, with
       ...(product ? { product } : {}),
     },
   };
+}
+
+/**
+ * The largest box (square in pixels, from half the canvas's short side down
+ * to a fifth) inside the margins that touches none of `taken` with a little
+ * air, the lowest of those (a product stands on something); null when none.
+ */
+export function freeProductBox(ratio: Ratio, taken: Rect[]): AiBox | null {
+  const t = tall(ratio);
+  const short = Math.min(1, t);
+  const AIR = 0.02;
+  for (let side = 0.5 * short; side >= 0.2 * short - 1e-9; side -= 0.05 * short) {
+    const width = side;
+    const height = side / t;
+    const spots: Rect[] = [];
+    for (let i = 0; i <= 16; i++) {
+      for (let j = 0; j <= 16; j++) {
+        const x = MARGIN + ((1 - 2 * MARGIN - width) * i) / 16;
+        const y = MARGIN + ((1 - 2 * MARGIN - height) * j) / 16;
+        if (x < 0 || y < 0) continue;
+        const spot = { x, y, width, height };
+        const grown = { x: x - AIR, y: y - AIR / t, width: width + 2 * AIR, height: height + (2 * AIR) / t };
+        if (taken.every((box) => overlapArea(grown, box) === 0)) spots.push(spot);
+      }
+    }
+    if (spots.length) {
+      // The lowest, then the one nearest the middle across.
+      const best = spots.sort((a, b) => b.y - a.y || Math.abs(a.x + a.width / 2 - 0.5) - Math.abs(b.x + b.width / 2 - 0.5))[0]!;
+      return clampBox(best);
+    }
+  }
+  return null;
 }
 
 /**

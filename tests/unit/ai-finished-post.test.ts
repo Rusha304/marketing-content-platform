@@ -67,6 +67,7 @@ vi.mock("@/lib/ai/post-image", async (importOriginal) => {
 const { aiPostEnabled, makeAiPost, setAiPostForTests, FIRST_OPTIONS, inkFor, cropKeeps, CROP_KEEPS } = await import("@/lib/jobs/handlers/ai-post");
 const { mockJudgement, pickBest, scenePrompt, describeArea, mockPostBrief, BRIEF_INSTRUCTIONS, BLEND_PROMPT } = await import("@/lib/ai/post-image");
 const { encodePng } = await import("@/lib/ai/brand");
+const { overlapShare } = await import("@/lib/design/ai-post");
 
 const WS = "11111111-1111-4111-8111-111111111111";
 const PLATE = "22222222-2222-4222-8222-222222222222";
@@ -295,11 +296,15 @@ describe("the finished post", () => {
     for (const blend of spy.blends) expect(stored).not.toContainEqual(blend.image);
   });
 
-  it("keeps the art director's design when the layout's photo fills the canvas under the words", async () => {
+  it("stands the product in the largest place the words leave free when the layout's photo fills the canvas", async () => {
     const { db } = fakeDb(0, true);
     const made = await makeAiPost(db, input(1, { photo: PHOTO, preset: "hero" }), { mockMode: true }, undefined);
-    expect(made).toEqual({ reason: expect.stringContaining("photo lies under its words") });
-    expect(spy.scenes).toEqual([]);
+    if (!("aiPost" in made)) throw new Error(made.reason);
+    for (const [ratio, frame] of Object.entries(made.aiPost.frames)) {
+      const words = [frame!.headline.box, frame!.subline?.box, frame!.button?.box, frame!.badge?.box].filter((box) => box !== undefined);
+      for (const box of words) expect(overlapShare(box, frame!.product!), ratio).toBe(0);
+      expect(frame!.product!.width * frame!.product!.height, ratio).toBeLessThan(0.5);
+    }
   });
 
   it("falls back to today's design when no option is good enough, and makes nothing more", async () => {
@@ -433,5 +438,18 @@ describe("the prompts", () => {
     expect(prompt).not.toContain("unused when there is a brief");
     expect(prompt).not.toContain("- Words:");
     expect(BLEND_PROMPT).toContain("Do not redraw or alter the product");
+  });
+
+  it("keeps the layout map and the rules within the 5000 characters the image model reads, however long the brief", () => {
+    const long = (n: number) => "a thorough art director writes long lines ".repeat(60).slice(0, n);
+    const huge = { concept: long(1200), mood: long(900), composition: long(1500), product: long(1200), words: long(1200), lighting: long(900), colour: long(900), typography: long(900), avoid: Array.from({ length: 16 }, () => long(400)) };
+    const map = { words: [{ x: 0.06, y: 0.06, width: 0.5, height: 0.2 }, { x: 0.06, y: 0.8, width: 0.3, height: 0.08 }], product: { x: 0.55, y: 0.5, width: 0.4, height: 0.4 }, logo: { x: 0.8, y: 0.9, width: 0.15, height: 0.06 } };
+    const prompt = scenePrompt({ workspaceId: WS, ratio: "1:1", colors: DEFAULT_COLORS, mood: [], imagery: "", idea: "", creative: huge, map, styles: 3, notes: [long(300)] });
+    const kept = prompt.slice(0, 5000);
+    expect(kept).toContain("leave a natural, empty surface");
+    expect(kept).toContain("Show no product");
+    expect(kept).toContain("Absolutely no words, letters, numbers");
+    expect(kept).toContain(`Keep ${describeArea(map.words[1]!)} calm`);
+    expect(prompt.length).toBeLessThan(5000);
   });
 });

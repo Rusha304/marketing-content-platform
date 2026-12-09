@@ -205,13 +205,13 @@ async function styleReferences(db: ServiceClient, workspaceId: string): Promise<
   return pictures;
 }
 
-/** The brand's logo file, when it is a picture an image model can take (not an SVG). */
+/** The brand's logo file (a picture or an SVG), drawn on the options the reviewer judges. */
 async function logoImage(db: ServiceClient, workspaceId: string): Promise<Uint8Array | null> {
   const kit = await db.from("brand_kits").select("logo_source_id").eq("workspace_id", workspaceId).maybeSingle();
   const source = kit.data?.logo_source_id;
   if (!source) return null;
   const { data } = await db.from("assets").select("bucket, storage_path, mime").eq("source_id", source).eq("kind", "image").limit(1).maybeSingle();
-  if (!data || !RASTER.has(data.mime ?? "")) return null;
+  if (!data || !(RASTER.has(data.mime ?? "") || data.mime === "image/svg+xml")) return null;
   return download(db, data.bucket, data.storage_path);
 }
 
@@ -468,19 +468,20 @@ export async function makeAiPost(db: ServiceClient, input: AiPostInput, deps: Om
     const productKey = product && input.photo ? (cutout ? cutoutKey(input.photo) : input.photo) : null;
     const productDrawn = product ? await decodeImage(product.bytes) : null;
     const logoDrawn = logo ? await decodeImage(logo).catch(() => null) : null;
+    // The options are judged as JPEG (several photographic PNGs could sink the reviewer's request); the blend works from a PNG.
     const drawPost = async (ratio: Ratio, plate: Uint8Array, frame: AiFrame, onlyPlate = false): Promise<Uint8Array> => {
       const built = buildAiPost({ ...frame, plate: DRAFT_PLATE }, ratio, input.drawn, drawnContent);
       const layers = built.layers.filter((layer): layer is Layer => layer !== null);
       const scene: Scene = keepDesignRules({ ratio, background: built.background, layers: onlyPlate ? layers.filter((layer) => layer.id === "background" || layer.id === "photo") : layers });
       const photos: Record<string, Awaited<ReturnType<typeof decodeImage>>> = { [DRAFT_PLATE]: await decodeImage(plate) };
       if (productKey && productDrawn) photos[productKey] = productDrawn;
-      return new Uint8Array(await renderOnServer(scene, { photos, logo: logoDrawn }, { type: "png", pixelRatio: DRAW_SCALE }));
+      return new Uint8Array(await renderOnServer(scene, { photos, logo: logoDrawn }, onlyPlate ? { type: "png", pixelRatio: DRAW_SCALE } : { type: "jpeg", quality: 0.88, pixelRatio: DRAW_SCALE }));
     };
 
     // 4. Each option drawn as the finished post, and those judged side by side; the best is kept if it is good enough.
     if (left(deadline) < JUDGE_MIN_MS) return { reason: "too little time left to judge the options" };
     const shaped = await Promise.all(options.map((option) => cropTo(option.bytes, master)));
-    const composites = await Promise.all(shaped.map(async (plate) => ({ bytes: await drawPost(master, plate.bytes, frames.get(master)!), mediaType: "image/png" })));
+    const composites = await Promise.all(shaped.map(async (plate) => ({ bytes: await drawPost(master, plate.bytes, frames.get(master)!), mediaType: "image/jpeg" })));
     const judged = await judgePostImages({ workspaceId, words, colors: input.drawn.colors, images: composites }, textDeps);
     const best = pickBest(judged, composites.length);
     if (best === null) return { reason: "no option was good enough" };
