@@ -166,6 +166,27 @@ async function shares(jpeg: Buffer): Promise<{ red: number; green: number }> {
   return { red: red / total, green: green / total };
 }
 
+/** A post with this product photo, designed in an ad layout for a product, waiting to be drawn. */
+async function productPost(asset: string, preset: "cutout" | "split") {
+  const { campaign, post } = await designingPost();
+  await db.from("post_variants").update({ asset_id: asset, review_state: "awaiting_preview" }).eq("id", post);
+  const art: ArtDirection = { mode: "brand", accent: "accent", fonts: "brand", decor: "minimal", seed: 3, mirror: false, photo: "natural", logo: "auto", background: null, extras: [] };
+  const doc: DesignDoc = {
+    version: DESIGN_VERSION,
+    template: PRESET_TEMPLATE[preset],
+    text: {},
+    frames: {},
+    art,
+    layout: presetComposition(preset, { picture: true, product: true, headlineLength: 21 }),
+  };
+  const saved = await db
+    .from("designs")
+    .upsert({ workspace_id: ws, post_variant_id: post, scene: doc as never, template_key: PRESET_TEMPLATE[preset] }, { onConflict: "post_variant_id" });
+  expect(saved.error).toBeNull();
+  const row = (await db.from("post_variants").select("*").eq("id", post).single()).data!;
+  return { campaign, post, row };
+}
+
 describe("a design with a product cutout", () => {
   it("is drawn on the server from the cutout, as the page draws it", async () => {
     const { photo, cutout } = await productShot();
@@ -179,22 +200,7 @@ describe("a design with a product cutout", () => {
     const added = await db.from("assets").insert({ id: asset, workspace_id: ws, bucket: "assets", storage_path: photoPath, kind: "image", cutout_path: cutoutPath, tags: {} });
     expect(added.error).toBeNull();
 
-    const { campaign, post } = await designingPost();
-    await db.from("post_variants").update({ asset_id: asset, review_state: "awaiting_preview" }).eq("id", post);
-    const art: ArtDirection = { mode: "brand", accent: "accent", fonts: "brand", decor: "minimal", seed: 3, mirror: false, photo: "natural", logo: "auto", background: null, extras: [] };
-    const doc: DesignDoc = {
-      version: DESIGN_VERSION,
-      template: PRESET_TEMPLATE.cutout,
-      text: {},
-      frames: {},
-      art,
-      layout: presetComposition("cutout", { picture: true, product: true, headlineLength: 21 }),
-    };
-    const saved = await db
-      .from("designs")
-      .upsert({ workspace_id: ws, post_variant_id: post, scene: doc as never, template_key: PRESET_TEMPLATE.cutout }, { onConflict: "post_variant_id" });
-    expect(saved.error).toBeNull();
-    const row = (await db.from("post_variants").select("*").eq("id", post).single()).data!;
+    const { campaign, post, row } = await productPost(asset, "cutout");
 
     // The page's inputs: the photo has a cutout, so the layout draws it under cutoutKey(photo), and that image is loaded.
     const drawing = await postDrawing(db, row);
@@ -225,5 +231,23 @@ describe("a design with a product cutout", () => {
     await run("draw_post", { post_id: post, campaign_id: campaign });
     expect((await postRow(post)).data?.review_state).toBe("reviewing");
     await db.storage.from("assets").remove([photoPath, cutoutPath]);
+  });
+
+  it("shows a whole product on its own backdrop colour, as the page does", async () => {
+    const { photo } = await productShot();
+    const asset = crypto.randomUUID();
+    const photoPath = `${ws}/server-previews/${asset}.png`;
+    expect((await db.storage.from("assets").upload(photoPath, photo, { contentType: "image/png", upsert: true })).error).toBeNull();
+    const backdrop = "#1040e0";
+    const added = await db.from("assets").insert({ id: asset, workspace_id: ws, bucket: "assets", storage_path: photoPath, kind: "image", tags: { backdrop } });
+    expect(added.error).toBeNull();
+    const { row } = await productPost(asset, "split");
+
+    // The split layout's photo column is filled with the backdrop the shot was taken on (photoBackdrops), not a brand tint.
+    const drawing = await postDrawing(db, row);
+    const square = drawing.frames.find((frame) => frame.ratio === "1:1")!;
+    const field = square.scene.layers.find((layer) => layer.id === "photo-backdrop");
+    expect(field?.type === "shape" ? field.style.fill : null).toBe(backdrop);
+    await db.storage.from("assets").remove([photoPath]);
   });
 });

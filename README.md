@@ -355,9 +355,10 @@ page shows them as they happen:
    blocks (photo frame and place, page, words, headline style, motif, badge,
    button), adds an illustration when there is no photo, and picks colours and
    fonts; no two posts in a campaign share a layout.
-3. **Reviewing.** The open campaign page draws each post at review size
-   (`REVIEW_PREVIEWS=browser`); the reviewer reads the copy and the images
-   together. Closing the page pauses this step until it is opened again.
+3. **Reviewing.** The job runner draws each post at review size
+   (`REVIEW_PREVIEWS=server`, the default), with no page open; an open
+   campaign page draws a post the server could not (`browser` leaves it all
+   to the page). The reviewer reads the copy and the images together.
 4. **Polishing.** What the review found is fixed (words by the writer, design
    by the art director) and reviewed again, at most twice. A post that still
    fails is shown with the problems flagged for a person.
