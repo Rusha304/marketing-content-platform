@@ -4,10 +4,10 @@ import { RATIO_KEYS } from "@/lib/design/scene";
 /**
  * A finished post an image model made, kept editable (DesignDoc.aiPost).
  *
- * The image model makes the whole banner; a vision model reads where it put
- * each part; the image model then makes a clean copy without the words, the
- * logo, the button and the badge (the plate). What is stored is only that
- * plate and the geometry and colours of each part, per size. Never the
+ * The art director's layout decides where each part goes; the image model
+ * makes a scene without any words, logo or product for it (the plate), the
+ * real product blended into it. What is stored is only that plate and the
+ * geometry and colours of each part, per size. Never the
  * words: the scene draws the post's own words in those places when it is
  * built (lib/design/ai-post.ts), so another language, a rewrite or a
  * confirmed price reaches the graphic as it does with any other design.
@@ -38,6 +38,8 @@ export const AiText = z
     uppercase: z.boolean(),
     /** How many lines the image model set it on: the starting size follows from it. */
     lines: z.number().int().min(1).max(6),
+    /** A soft panel behind the words, where the picture under them is too busy for any ink to read. */
+    scrim: z.object({ fill: HEX, opacity: z.number().finite().min(0).max(1) }).strict().optional(),
   })
   .strict();
 export type AiText = z.infer<typeof AiText>;
@@ -72,6 +74,8 @@ export const AiFrame = z
      * product is exactly the business's own.
      */
     product: AiBox.optional(),
+    /** A soft contact shadow drawn under the product, when the picture could not be made to hold it naturally. */
+    shadow: AiBox.optional(),
   })
   .strict();
 export type AiFrame = z.infer<typeof AiFrame>;

@@ -1,14 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { mockPostReading } from "@/lib/ai/post-image";
 import { DEFAULT_COLORS, DEFAULT_FONTS } from "@/lib/brand/defaults";
-import { buildAiPost, coverCrop, fitProblem, frameFromReading, placeParts, plateProblem, type LayoutReading, type ReadElement } from "@/lib/design/ai-post";
+import { buildAiPost, contactShadow, coverCrop, fitProblem, frameFromReading, frameFromScene, placeParts, type LayoutReading, type ReadElement } from "@/lib/design/ai-post";
 import type { AiFrame } from "@/lib/design/ai-post-schema";
 import { composeScene, drawnImages } from "@/lib/design/compose";
 import { drawnImageUrls } from "@/lib/design/cutout-key";
 import { DesignDoc, defaultDesign } from "@/lib/design/document";
 import { setAiPost, setLayout, setTemplate } from "@/lib/design/edits";
 import type { DesignInputs, PostCopy } from "@/lib/design/inputs";
+import { presetComposition } from "@/lib/design/layout/presets";
 import { LOGO_MIN } from "@/lib/design/layout/rules";
+import { PRESETS } from "@/lib/design/layout/schema";
 import { RATIOS, type Scene } from "@/lib/design/scene";
 
 const PLATE = "5d2e8f41-3a7b-4c9d-8e1f-6b0a2c4d7e93";
@@ -362,18 +364,57 @@ describe("the real product", () => {
   });
 });
 
-describe("the clean plate's check", () => {
-  const seen = (...roles: ReadElement["role"][]): LayoutReading => ({
-    elements: roles.map((role) => ({ role, box: { x: 0.1, y: 0.1, width: 0.2, height: 0.1 }, lines: 1, textColor: null, fill: null, align: "left", bold: false, uppercase: false, shape: null })),
+describe("the places, from the art director's layout", () => {
+  const content = { headline: "Fresh pasta every weekend", subhead: "Handmade, Saturday and Sunday", body: "", cta: "Book a table", badge: "$12", photo: PHOTO };
+  const look = { colors: DEFAULT_COLORS, fonts: DEFAULT_FONTS, hasLogo: true };
+
+  it("takes each part's box from the engine at every size, and the words fit them as the engine set them", () => {
+    for (const preset of PRESETS) {
+      const doc = DesignDoc.parse({ ...defaultDesign("announcement"), layout: presetComposition(preset, { product: true, offer: true }) });
+      for (const ratio of Object.keys(RATIOS) as (keyof typeof RATIOS)[]) {
+        const scene = composeScene(doc, inputs({}, { photoCutouts: { [PHOTO]: true } }), 0, ratio);
+        const read = frameFromScene(scene, PLATE, DEFAULT_COLORS.accent);
+        if (!("frame" in read)) {
+          // Only a photo that fills the canvas under the words is refused: it is a background, not a product.
+          expect(read.reason, `${preset} ${ratio}`).toContain("photo lies under its words");
+          continue;
+        }
+        const at = (id: string) => layer(scene, id)!;
+        expect(read.frame.headline.box.x, `${preset} ${ratio}`).toBeCloseTo(at("headline").x, 3);
+        expect(read.frame.headline.box.y, `${preset} ${ratio}`).toBeGreaterThanOrEqual(at("headline").y - 1e-3);
+        expect(read.frame.headline.box.y + read.frame.headline.box.height).toBeLessThanOrEqual(at("headline").y + at("headline").height + 1e-3);
+        if (read.frame.button) expect(read.frame.button.box).toEqual({ x: expect.closeTo(at("cta-button").x, 3), y: expect.closeTo(at("cta-button").y, 3), width: expect.closeTo(at("cta-button").width, 3), height: expect.closeTo(at("cta-button").height, 3) });
+        if (read.frame.logo) expect(read.frame.logo.x).toBeCloseTo(at("logo").x, 3);
+        if (read.frame.product) expect(read.frame.product.x).toBeCloseTo(at("photo").x, 3);
+        expect(fitProblem(read.frame, ratio, content, true), `${preset} ${ratio}`).toBeNull();
+      }
+    }
   });
 
-  it("passes a plate with nothing left on it, and one that keeps the product when it was meant to", () => {
-    expect(plateProblem(seen(), true)).toBeNull();
-    expect(plateProblem(seen("product"), false)).toBeNull();
+  it("leaves the product out when the post has none, and still works", () => {
+    const doc = DesignDoc.parse({ ...defaultDesign("announcement"), layout: presetComposition("statement", { offer: true }) });
+    const read = frameFromScene(composeScene(doc, inputs({ assetId: null }), 0, "4:5"), PLATE, DEFAULT_COLORS.accent, false);
+    if (!("frame" in read)) throw new Error(read.reason);
+    expect(read.frame.product).toBeUndefined();
   });
 
-  it("rejects any word, logo, button or badge left behind, and the product when the real one is drawn over it", () => {
-    for (const role of ["headline", "subline", "other_text", "logo", "button", "badge"] as const) expect(plateProblem(seen(role), false)).toContain(role.replace("_", " "));
-    expect(plateProblem(seen("product"), true)).toContain("product");
+  it("draws a panel behind words on a busy picture and a soft shadow under the product, and both survive the design rules", () => {
+    const product = { x: 0.5, y: 0.5, width: 0.4, height: 0.4 };
+    const shadow = contactShadow(product, "1:1", 0.5);
+    // A tall product drawn "contain" is as tall as its box: the shadow sits at its foot, narrower than the box.
+    expect(shadow.y + shadow.height / 2).toBeCloseTo(0.9, 1);
+    expect(shadow.width).toBeLessThan(product.width);
+    const frame = { ...squareFrame(), headline: { ...squareFrame().headline, scrim: { fill: "#fbf7f0", opacity: 0.78 } }, product, shadow };
+    const doc = DesignDoc.parse({ ...defaultDesign("announcement"), aiPost: { tries: 1, frames: { "1:1": frame } } });
+    const scene = composeScene(doc, inputs({}, { photoCutouts: { [PHOTO]: true } }), 0, "1:1");
+    const ids = scene.layers.map((item) => item.id);
+    expect(ids.indexOf("photo-shadow")).toBeGreaterThan(ids.indexOf("background"));
+    expect(ids.indexOf("photo-shadow")).toBeLessThan(ids.indexOf("photo"));
+    expect(ids.indexOf("headline-panel")).toBe(ids.indexOf("headline") - 1);
+    expect(layer(scene, "headline-panel")).toMatchObject({ type: "shape", style: { fill: "#fbf7f0", opacity: 0.78 } });
+    // Stored designs without them stay valid and draw neither.
+    const plain = composeScene(aiDoc(), inputs(), 0, "1:1").layers.map((item) => item.id);
+    expect(plain).not.toContain("photo-shadow");
+    expect(plain).not.toContain("headline-panel");
   });
 });

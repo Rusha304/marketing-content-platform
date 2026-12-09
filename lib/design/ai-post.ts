@@ -4,7 +4,7 @@ import type { DesignDoc } from "@/lib/design/document";
 import { labelEms } from "@/lib/design/designs/label-width";
 import { estimateLines } from "@/lib/design/layout/engine";
 import { LOGO_MIN } from "@/lib/design/layout/rules";
-import { RATIOS, type ImageLayer, type Layer, type LogoLayer, type Ratio, type ShapeLayer, type TextLayer } from "@/lib/design/scene";
+import { RATIOS, type ImageLayer, type Layer, type LogoLayer, type Ratio, type Scene, type ShapeLayer, type TextLayer } from "@/lib/design/scene";
 import type { Built, FrameKind, TemplateContent, TemplateLook } from "@/lib/design/template-kit";
 import { AI_SHAPES, type AiBox, type AiFrame, type AiShape, type AiShapeKind, type AiText } from "@/lib/design/ai-post-schema";
 
@@ -135,23 +135,6 @@ export interface PostNeeds {
   logo: boolean;
   /** The real product is drawn back on the plate: the image must show where it stands. */
   product?: boolean;
-}
-
-/**
- * What is still on a clean plate that should not be, as read by the vision
- * model: any words, logo, button or badge, and the product when the real one
- * is drawn back over it (two products would show). Null when it is clean.
- */
-export function plateProblem(reading: LayoutReading, productRemoved: boolean): string | null {
-  const left = plateLeftovers(reading, productRemoved);
-  return left.length ? `the clean copy still shows ${left.join(", ")}` : null;
-}
-
-/** What a clean copy still shows, in words a second clean can be asked to remove. */
-export function plateLeftovers(reading: LayoutReading, productRemoved: boolean): string[] {
-  const names: Record<string, string> = { headline: "the headline", subline: "the subline", badge: "the badge", button: "the button", logo: "the logo", other_text: "other text", product: "the product" };
-  const left = new Set(reading.elements.map((element) => element.role).filter((role) => role !== "product" || productRemoved));
-  return [...left].map((role) => names[role] ?? role.replaceAll("_", " "));
 }
 
 /**
@@ -322,6 +305,117 @@ function freeCorner(ratio: Ratio, taken: (Rect | undefined)[]): AiBox | null {
   const others = taken.filter((box): box is Rect => box !== undefined);
   const free = corners.find((corner) => others.every((box) => overlapArea(corner, box) === 0));
   return free ? clampBox(free) : null;
+}
+
+// ---------------------------------------------------------------- from the art director's layout
+
+const textOf = (scene: Scene, id: string): TextLayer | null => {
+  const found = scene.layers.find((layer) => layer.id === id);
+  return found?.type === "text" && found.text.trim() !== "" ? found : null;
+};
+const shapeOf = (scene: Scene, id: string): ShapeLayer | null => {
+  const found = scene.layers.find((layer) => layer.id === id);
+  return found?.type === "shape" ? found : null;
+};
+
+/**
+ * A text layer's box drawn tight around its lines (as the engine set them),
+ * kept where its alignment holds it, and how many lines that is: what an
+ * AiText needs to set the words at the engine's own size.
+ */
+function tightText(layer: TextLayer, ratio: Ratio): AiText {
+  const t = tall(ratio);
+  const words = cased(layer.text, layer.style.uppercase === true);
+  const lines = Math.min(6, Math.max(1, estimateLines(words, layer.style.size, layer.width * 0.96)));
+  const height = Math.min(layer.height, (lines * layer.style.size * layer.style.lineHeight) / t);
+  const y = layer.style.verticalAlign === "bottom" ? layer.y + layer.height - height : layer.style.verticalAlign === "middle" ? layer.y + (layer.height - height) / 2 : layer.y;
+  return {
+    box: clampBox({ x: layer.x, y, width: layer.width, height }),
+    color: hex(layer.style.color, "#141414"),
+    align: layer.style.align,
+    bold: layer.style.weight === 700,
+    uppercase: layer.style.uppercase === true,
+    lines,
+  };
+}
+
+function shapeKind(style: ShapeLayer["style"]): AiShapeKind {
+  if (style.kind === "ellipse") return "circle";
+  if (style.kind === "burst") return "burst";
+  return style.radius >= 0.45 ? "pill" : style.radius >= 0.15 ? "rounded" : "rect";
+}
+
+const boxOf = (layer: { x: number; y: number; width: number; height: number }): AiBox => clampBox(layer);
+
+/**
+ * One size of the post from the art director's composed layout at that size
+ * (lib/design/compose.ts, with the post's words): the boxes of the headline,
+ * the subline, the button, the badge, the logo and the product as the layout
+ * engine placed them (so every layout rule holds: nothing cut, a readable
+ * logo, the badge off the product), their colours and how they are set. The
+ * picture is made for these places afterwards. Why not, when the layout has
+ * no headline, or its photo lies under the words (a full-bleed photo is a
+ * background, not a product standing in a scene).
+ */
+export function frameFromScene(scene: Scene, plate: string, accent: string, withProduct = true): { frame: AiFrame } | { reason: string } {
+  const ratio = scene.ratio;
+  const headlineLayer = textOf(scene, "headline");
+  if (!headlineLayer) return { reason: `the layout has no headline at ${ratio}` };
+  const headline = tightText(headlineLayer, ratio);
+  const sublineLayer = textOf(scene, "subhead");
+  const subline = sublineLayer ? tightText(sublineLayer, ratio) : undefined;
+  const shape = (shapeId: string, textId: string, role: "button" | "badge"): AiShape | undefined => {
+    const label = textOf(scene, textId);
+    if (!label) return undefined;
+    const body = shapeOf(scene, shapeId);
+    const fill = hex(body?.style.fill ?? null, hex(accent, "#141414"));
+    return {
+      box: boxOf(body ?? label),
+      shape: body ? shapeKind(body.style) : role === "button" ? "pill" : "rounded",
+      fill,
+      color: hex(label.style.color, readableOn(fill)),
+      uppercase: label.style.uppercase === true,
+    };
+  };
+  const button = shape("cta-button", "cta", "button");
+  const badge = shape("badge-shape", "badge", "badge");
+  const logoLayer = scene.layers.find((layer) => layer.type === "logo");
+  const logo = logoLayer ? boxOf(logoLayer) : undefined;
+  const photo = withProduct ? scene.layers.find((layer): layer is ImageLayer => layer.type === "image" && layer.slot === "photo" && layer.assetId !== null) : undefined;
+  let product: AiBox | undefined;
+  if (photo) {
+    product = boxOf(photo);
+    const words = [headline.box, subline?.box, button?.box, badge?.box].filter((box): box is AiBox => box !== undefined);
+    if (areaOf(product) > 0.7 || words.some((box) => overlapShare(box, product!) > 0.2)) return { reason: `the layout's photo lies under its words at ${ratio}` };
+  }
+  return {
+    frame: {
+      plate,
+      headline,
+      ...(subline ? { subline } : {}),
+      ...(button ? { button } : {}),
+      ...(badge ? { badge } : {}),
+      ...(logo ? { logo } : {}),
+      ...(product ? { product } : {}),
+    },
+  };
+}
+
+/**
+ * Where a contact shadow goes under a product drawn "contain" in `box`, for an
+ * image `aspect` (width / height) wide: a flat ellipse at the foot of the
+ * picture as drawn, a little narrower than it.
+ */
+export function contactShadow(box: AiBox, ratio: Ratio, aspect: number): AiBox {
+  const t = tall(ratio);
+  // The product as drawn: the box's width or height, whichever binds, centred.
+  const boxAspect = box.width / (box.height * t);
+  const drawnW = aspect >= boxAspect ? box.width : box.height * t * aspect;
+  const drawnH = aspect >= boxAspect ? box.width / aspect / t : box.height;
+  const foot = box.y + box.height / 2 + drawnH / 2;
+  const width = drawnW * 0.86;
+  const height = Math.max(0.012, (drawnW * 0.12) / t);
+  return clampBox({ x: box.x + box.width / 2 - width / 2, y: foot - height * 0.55, width, height });
 }
 
 // ---------------------------------------------------------------- placing the parts
@@ -595,6 +689,23 @@ function textLayer(id: "headline" | "subhead" | "cta" | "badge", placed: PlacedT
   };
 }
 
+/** A soft rounded panel just past a text's box, where the picture under the words is too busy (never marked a scrim: the renderer's own scrims are added on top only if still needed). */
+function scrimLayer(id: "headline" | "subhead", box: Rect, scrim: { fill: string; opacity: number }, ratio: Ratio): ShapeLayer {
+  const padX = 0.025;
+  const padY = padX / tall(ratio);
+  const x = Math.max(0, box.x - padX);
+  const y = Math.max(0, box.y - padY);
+  return {
+    id: `${id}-panel`,
+    type: "shape",
+    x: round(x),
+    y: round(y),
+    width: round(Math.min(1, box.x + box.width + padX) - x),
+    height: round(Math.min(1, box.y + box.height + padY) - y),
+    style: { fill: scrim.fill, radius: 0.12, opacity: scrim.opacity },
+  };
+}
+
 const RADIUS: Record<AiShapeKind, number> = { pill: 0.5, rounded: 0.25, rect: 0.06, circle: 0.5, burst: 0 };
 
 function shapeLayer(id: "cta-button" | "badge-shape", box: Rect, spec: AiShape): ShapeLayer {
@@ -622,6 +733,9 @@ export function buildAiPost(frame: AiFrame, ratio: Ratio, look: TemplateLook, co
   const parts = placeParts(frame, ratio, content, look.hasLogo);
   const plate: ImageLayer = { id: "background", type: "image", x: 0, y: 0, width: 1, height: 1, assetId: frame.plate, style: { fit: "cover", focus: { x: 0.5, y: 0.5 } } };
   const layers: (Layer | null)[] = [plate];
+  if (frame.shadow && frame.product && content.photo) {
+    layers.push({ id: "photo-shadow", type: "shape", ...frame.shadow, style: { fill: "#000000", radius: 0.5, opacity: 0.22, kind: "ellipse" } });
+  }
   // The real product where the image model put it, whole: its cutout when it has one, else the photo.
   if (frame.product && content.photo) {
     layers.push({
@@ -633,8 +747,14 @@ export function buildAiPost(frame: AiFrame, ratio: Ratio, look: TemplateLook, co
       style: { fit: "contain", focus: { x: 0.5, y: 0.5 } },
     });
   }
-  if (parts.headline) layers.push(textLayer("headline", parts.headline, frame.headline, look.fonts.heading, false));
-  if (parts.subhead && frame.subline) layers.push(textLayer("subhead", parts.subhead, frame.subline, look.fonts.body, false));
+  if (parts.headline) {
+    if (frame.headline.scrim) layers.push(scrimLayer("headline", parts.headline.box, frame.headline.scrim, ratio));
+    layers.push(textLayer("headline", parts.headline, frame.headline, look.fonts.heading, false));
+  }
+  if (parts.subhead && frame.subline) {
+    if (frame.subline.scrim) layers.push(scrimLayer("subhead", parts.subhead.box, frame.subline.scrim, ratio));
+    layers.push(textLayer("subhead", parts.subhead, frame.subline, look.fonts.body, false));
+  }
   if (parts.badge && frame.badge) {
     layers.push(shapeLayer("badge-shape", parts.badge.shape, frame.badge));
     layers.push(textLayer("badge", parts.badge.label, { color: frame.badge.color, align: "center", bold: true, uppercase: frame.badge.uppercase }, look.fonts.body, true));

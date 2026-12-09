@@ -13,7 +13,7 @@ import { limits } from "@/lib/config";
 import type { ServiceClient } from "@/lib/db/service";
 import type { Database, Json } from "@/lib/db/types";
 import { artLook, designFingerprint, logoShows } from "@/lib/design/art";
-import { frameContent, frameKinds } from "@/lib/design/compose";
+import { composeScene, frameContent, frameKinds } from "@/lib/design/compose";
 import { composedFallbacks } from "@/lib/design/layout/engine";
 import type { TemplateLook } from "@/lib/design/template-kit";
 import { CHANNEL_IMAGES } from "@/lib/channels/specs";
@@ -24,6 +24,7 @@ import { AI_POST_TRIES } from "@/lib/design/ai-post-schema";
 import { placeParts } from "@/lib/design/ai-post";
 import { defaultDesign, readDesign, type DesignDoc } from "@/lib/design/document";
 import type { DesignInputs } from "@/lib/design/inputs";
+import type { Ratio } from "@/lib/design/scene";
 import { compositionKey, describeComposition, lookKey, lookOfKey, type Composition } from "@/lib/design/layout/schema";
 import { env } from "@/lib/env";
 import { imageDimensions } from "@/lib/ingest/image";
@@ -519,7 +520,7 @@ function graphicWords(row: PostRow, assetId: string | null, badge: string | null
     placeholder: (field) => `[${field.replace(/_/g, " ")}]`,
   };
   const document = doc ?? defaultDesign((row.template_key ?? "announcement") as TemplateKey);
-  return { content: frameContent(document, inputs, 0), kind: frameKinds(document, inputs)[0] ?? "single", ratios: CHANNEL_IMAGES[row.channel].ratios };
+  return { content: frameContent(document, inputs, 0), kind: frameKinds(document, inputs)[0] ?? "single", ratios: CHANNEL_IMAGES[row.channel].ratios, inputs };
 }
 
 /**
@@ -998,6 +999,22 @@ async function makeWhole(
   }
   const draft = draftOf(row);
   const concept = draft.concept;
+  // The art director's own design at each size, with the lead's words and the brand as the layout draws it: the
+  // places the scene is made for. A person's edits and an earlier AI-made post are left out.
+  const { aiPost: _earlier, ...base } = doc;
+  const layoutDoc: DesignDoc = { ...base, frames: {} };
+  const layoutInputs = (cutout: boolean): DesignInputs => ({
+    ...words.inputs,
+    brand: { colors: options.look.colors, fonts: options.look.fonts, hasLogo: options.hasLogo, logoTone: options.look.logoTone ?? null },
+    ...(cutout && options.photo ? { photoCutouts: { [options.photo]: true } } : {}),
+  });
+  const layoutAt = (ratio: Ratio, cutout: boolean) => {
+    try {
+      return composeScene(layoutDoc, layoutInputs(cutout), 0, ratio);
+    } catch {
+      return null;
+    }
+  };
   const made = await makeAiPost(
     db,
     {
@@ -1012,6 +1029,7 @@ async function makeWhole(
       concept: concept ? { angle: concept.angle, hook: concept.hook, visual: concept.visual } : null,
       // What the post states from the business's confirmed facts, for the brief.
       facts: draft.claims.filter((claim) => claim.factId).map((claim) => claim.text),
+      layoutAt,
       tries: options.tries,
       notes: options.notes,
     },

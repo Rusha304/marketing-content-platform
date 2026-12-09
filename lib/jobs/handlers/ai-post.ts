@@ -1,15 +1,14 @@
 import {
-  cleanPostImage,
-  generatePostImage,
+  blendProduct,
+  generateScene,
   judgePostImages,
   pickBest,
-  readPlate,
-  readPostLayout,
+  recomposeScene,
   writePostBrief,
   type CreativeBrief,
-  type PostImageBrief,
   type PostWords,
-  type ReferenceKind,
+  type SceneBrief,
+  type SceneMap,
 } from "@/lib/ai/post-image";
 import { configuredChain, dailyBudgetUsd, spentTodayUsd, type RouterDeps } from "@/lib/ai/router";
 import type { EffectiveLook } from "@/lib/brand/look";
@@ -17,42 +16,41 @@ import type { CampaignRow } from "@/lib/campaigns/context";
 import { CHANNEL_IMAGES } from "@/lib/channels/specs";
 import type { ServiceClient } from "@/lib/db/service";
 import type { Database } from "@/lib/db/types";
-import { coverCrop, fitProblem, frameFromReading, plateLeftovers, plateProblem, type PostNeeds } from "@/lib/design/ai-post";
-import { AiPost, type AiFrame } from "@/lib/design/ai-post-schema";
-import { brandFont } from "@/lib/design/fonts";
-import { RATIO_KEYS, type Ratio } from "@/lib/design/scene";
+import { buildAiPost, contactShadow, coverCrop, fitProblem, frameFromScene } from "@/lib/design/ai-post";
+import { AiPost, type AiBox, type AiFrame, type AiText } from "@/lib/design/ai-post-schema";
+import { contrastRatio, mix } from "@/lib/design/color";
+import { cutoutKey } from "@/lib/design/cutout-key";
+import { keepDesignRules } from "@/lib/design/layout/rules";
+import { RATIO_KEYS, RATIOS, type Layer, type Ratio, type Scene } from "@/lib/design/scene";
 import type { TemplateContent, TemplateLook } from "@/lib/design/template-kit";
+import { brandFont } from "@/lib/design/fonts";
 import { env } from "@/lib/env";
 import { imageDimensions } from "@/lib/ingest/image";
 
 /**
- * The campaign's lead post made as a finished design by the image model, the
- * way a studio makes a banner, and rebuilt as layers a person can edit
- * (DesignDoc.aiPost). Only with AI_FINISHED_POSTS=1:
+ * The campaign's lead post made as a finished, photographic design behind
+ * AI_FINISHED_POSTS=1, kept as layers a person can edit (DesignDoc.aiPost):
  *
- *   1. the art director writes a creative brief (concept, mood, composition,
- *      where the product and the words go, light, colour, type, what to
- *      avoid) from the post, its facts, the brand and the product photo;
- *   2. the image model makes three finished options at the lead's first
- *      size from that brief and the exact words, with the real product
- *      (its cutout when it has one), the logo and up to three of the
- *      brand's style references attached;
- *   3. the reviewer scores the options side by side as a senior designer
- *      would; the best is kept, if it is good enough;
- *   4. the winner is made at the campaign's other sizes, from itself, so
- *      every channel shows the same design;
- *   5. a vision model reads where each part sits, and the image model makes
- *      a clean copy without the words, logo, button, badge and product: the
- *      plate, read again to make sure nothing is left on it, then kept as one
- *      of the post's own assets;
- *   6. lib/design/ai-post.ts draws the real product, the post's own words,
- *      the real logo and the button on the plate, in every language.
+ *   1. layout first: the art director's composed layout, built at every size
+ *      with the post's own words, gives the place of the headline, the
+ *      subline, the button, the badge, the logo and the product (every layout
+ *      rule already holds there);
+ *   2. the image model makes three photographic scenes for that layout from
+ *      the art director's brief: no words, logos or product in them, calm
+ *      where the words go, a natural surface where the product will stand;
+ *   3. each scene is drawn as the whole post on the server (the real product,
+ *      the words, the logo and the button on it) and the reviewer scores those
+ *      finished posts side by side; the best is kept if it is good enough;
+ *   4. the winner is cropped to each other size when little would be lost,
+ *      else made again for that size from itself;
+ *   5. the real product is placed on each size's scene and the image model
+ *      gives it a contact shadow and the scene's light (a code-drawn shadow
+ *      when that fails); the exact product is drawn on top again;
+ *   6. each text's ink is chosen from the picture under it, with a soft panel
+ *      behind it where no ink would read.
  *
- * Any step that fails, runs out of time or budget, or gives an image the app
- * cannot rebuild (no option good enough; a part missing, off the canvas or
- * overlapping another; words that would not fit in some language) gives up
- * quietly: the art director's design, saved before this starts, stays. A
- * post never waits for this, and nobody sees the scores.
+ * Any step that fails, runs out of time or budget gives up quietly: the art
+ * director's design, saved before this starts, stays, and the reason is kept.
  */
 
 type PostRow = Database["public"]["Tables"]["post_variants"]["Row"];
@@ -69,28 +67,28 @@ export function aiPostEnabled(): boolean {
   if (env().AI_MOCK) return true;
   return (
     configuredChain("generate_post", "none").length > 0 &&
-    configuredChain("clean_post", "none").length > 0 &&
-    configuredChain("read_post_layout", "image").length > 0 &&
     configuredChain("judge_post", "image").length > 0 &&
     configuredChain("post_brief", "none").length > 0
   );
 }
 
 /**
- * The least of the run left to start: a brief, the options, their judging,
- * the other sizes, then a reading and a clean copy side by side. Each later
- * stage checks again, so nothing is paid for that could not be finished.
+ * The least of the run left to start: a brief, the options, drawing and
+ * judging them, the other sizes and the blends side by side. Each later stage
+ * checks again, so nothing is paid for that could not be finished.
  */
 export const AI_POST_MIN_MS = 160_000;
 const OPTIONS_MIN_MS = 140_000;
 const JUDGE_MIN_MS = 100_000;
 const SIZES_MIN_MS = 65_000;
-/** Enough for one more try at a size: a new image (or a clean copy), its reading and its check. */
-const RETRY_MIN_MS = 50_000;
-/** Enough for a second clean of one copy and its check. */
-const RECLEAN_MIN_MS = 35_000;
+/** Enough for one blend of the product into its scene; with less, a code-drawn shadow. */
+const BLEND_MIN_MS = 30_000;
+/** Enough for one more try at a size's scene. */
+const RETRY_MIN_MS = 45_000;
 /** Kept back from the run's deadline for storing the plates and saving the design. */
 const SAVE_MS = 10_000;
+/** A size keeps the winning scene cropped when at least this share of it shows; else the scene is made again for it. */
+export const CROP_KEEPS = 0.75;
 /** Options made for a first design; a redesign from a reviewer's notes makes one, judged the same way. */
 export const FIRST_OPTIONS = 3;
 const MAX_STYLE_REFERENCES = 3;
@@ -122,6 +120,12 @@ export interface AiPostInput {
   caption: string;
   concept: { angle?: string; hook?: string; visual?: string } | null;
   facts: string[];
+  /**
+   * The art director's design for the lead at one size, drawn with the lead's
+   * words (and its photo as a cutout when `cutout`), without any AI-made
+   * post: the layout the scene is made for. Null when it cannot be drawn.
+   */
+  layoutAt: (ratio: Ratio, cutout: boolean) => Scene | null;
   /** Which time this is: 1 for the first design, 2 for a redesign. */
   tries: number;
   /** What a reviewer or a person asked to change. */
@@ -248,7 +252,8 @@ async function storePlate(db: ServiceClient, lead: PostRow, ratio: Ratio, tries:
   return saved.data.id;
 }
 
-/** The two shapes agree to within a hair: the clean copy keeps the banner's framing, so the boxes still line up. */
+
+/** The two shapes agree to within a hair: an edit that changed the framing would move every place. */
 function sameShape(a: { width: number; height: number }, b: { width: number; height: number }): boolean {
   return Math.abs(a.width / a.height - b.width / b.height) <= 0.02 * (a.width / a.height);
 }
@@ -258,6 +263,111 @@ const describe = (error: unknown) => (error instanceof Error ? error.message : S
 const left = (deadline: number | undefined) => (deadline === undefined ? Number.POSITIVE_INFINITY : deadline - Date.now());
 
 type Made = { bytes: Uint8Array; mediaType: string };
+
+/** Stands in for a plate's asset id while it is only drawn (never stored). */
+const DRAFT_PLATE = "00000000-0000-4000-8000-000000000000";
+/** Scenes are drawn at the export's size (IMAGE_SIZES). */
+const DRAW_SCALE = 2;
+const NEAR_BLACK = "#141414";
+const WHITE = "#ffffff";
+const READABLE = 4.5;
+const SCRIM_OPACITY = 0.78;
+
+async function sharpOf() {
+  return (await import("sharp")).default;
+}
+
+/** The scene cropped from its centre to the size's exact shape (as it is drawn, covering the canvas), as PNG. */
+async function cropTo(bytes: Uint8Array, ratio: Ratio): Promise<Made> {
+  const sharp = await sharpOf();
+  const meta = await sharp(bytes).metadata();
+  const width = meta.width ?? 0;
+  const height = meta.height ?? 0;
+  if (!(width > 0 && height > 0)) throw new Error(`an unreadable scene at ${ratio}`);
+  const crop = coverCrop({ width, height }, ratio);
+  const area = { left: Math.round(crop.x * width), top: Math.round(crop.y * height), width: Math.max(1, Math.round(crop.width * width)), height: Math.max(1, Math.round(crop.height * height)) };
+  const out = await sharp(bytes).extract(area).png().toBuffer();
+  return { bytes: new Uint8Array(out), mediaType: "image/png" };
+}
+
+/** The share of an image's area that shows when it covers a canvas of `ratio`. */
+export function cropKeeps(size: { width: number; height: number }, ratio: Ratio): number {
+  const crop = coverCrop(size, ratio);
+  return crop.width * crop.height;
+}
+
+/** The layout map the scene is made for, from one size's frame. */
+function mapOf(frame: AiFrame): SceneMap {
+  return {
+    words: [frame.headline.box, frame.subline?.box, frame.button?.box, frame.badge?.box].filter((box): box is AiBox => box !== undefined),
+    product: frame.product ?? null,
+    logo: frame.logo ?? null,
+  };
+}
+
+/** Mean colour of each cell of a grid over `box` of the (exact-shape) plate. */
+async function cellsUnder(plate: Uint8Array, box: AiBox): Promise<string[]> {
+  const sharp = await sharpOf();
+  const meta = await sharp(plate).metadata();
+  const width = meta.width ?? 0;
+  const height = meta.height ?? 0;
+  const left = Math.min(width - 1, Math.max(0, Math.floor(box.x * width)));
+  const top = Math.min(height - 1, Math.max(0, Math.floor(box.y * height)));
+  const area = { left, top, width: Math.max(1, Math.min(width - left, Math.round(box.width * width))), height: Math.max(1, Math.min(height - top, Math.round(box.height * height))) };
+  const GRID = 6;
+  const { data } = await sharp(plate).extract(area).removeAlpha().resize(GRID, GRID, { fit: "fill" }).raw().toBuffer({ resolveWithObject: true });
+  const cells: string[] = [];
+  for (let i = 0; i + 2 < data.length; i += 3) cells.push(`#${[data[i]!, data[i + 1]!, data[i + 2]!].map((v) => v.toString(16).padStart(2, "0")).join("")}`);
+  return cells;
+}
+
+/** How well `ink` reads over the cells: the contrast it keeps over all but the worst tenth of them. */
+function readsOver(ink: string, cells: string[]): number {
+  const ratios = cells.map((cell) => contrastRatio(ink, cell)).sort((a, b) => a - b);
+  return ratios[Math.floor(ratios.length * 0.1)] ?? 0;
+}
+
+/**
+ * The ink for words over this part of the picture: the brand's text colour
+ * when it reads well, else near-black or white, whichever reads best; where
+ * none reaches 4.5:1 (a busy part), a soft panel in the page colour goes
+ * behind the words and the ink is chosen against it.
+ */
+export function inkFor(cells: string[], brandText: string, page: string): { color: string; scrim?: { fill: string; opacity: number } } {
+  const inks = [brandText, NEAR_BLACK, WHITE];
+  const scored = inks.map((ink) => ({ ink, score: readsOver(ink, cells) }));
+  const brand = scored[0]!;
+  if (brand.score >= READABLE * 1.2) return { color: brandText };
+  const best = [...scored].sort((a, b) => b.score - a.score)[0]!;
+  if (best.score >= READABLE) return { color: best.ink };
+  const panelled = cells.map((cell) => mix(cell, page, SCRIM_OPACITY));
+  const onPanel = inks.map((ink) => ({ ink, score: readsOver(ink, panelled) })).sort((a, b) => b.score - a.score)[0]!;
+  return { color: onPanel.ink, scrim: { fill: page, opacity: SCRIM_OPACITY } };
+}
+
+/** Mean absolute difference (0–255) between two pictures outside `keep`, both drawn small: how much an edit changed the scene. */
+async function changedOutside(a: Uint8Array, b: Uint8Array, keep: AiBox | undefined): Promise<number> {
+  const sharp = await sharpOf();
+  const N = 24;
+  const small = async (bytes: Uint8Array) => (await sharp(bytes).removeAlpha().resize(N, N, { fit: "fill" }).raw().toBuffer());
+  const [x, y] = await Promise.all([small(a), small(b)]);
+  let sum = 0;
+  let count = 0;
+  for (let row = 0; row < N; row++) {
+    for (let col = 0; col < N; col++) {
+      const fx = (col + 0.5) / N;
+      const fy = (row + 0.5) / N;
+      // The product and a margin about it (its shadow and light) may change.
+      if (keep && fx > keep.x - 0.05 && fx < keep.x + keep.width + 0.05 && fy > keep.y - 0.05 && fy < keep.y + keep.height + 0.08) continue;
+      const i = (row * N + col) * 3;
+      sum += Math.abs(x[i]! - y[i]!) + Math.abs(x[i + 1]! - y[i + 1]!) + Math.abs(x[i + 2]! - y[i + 2]!);
+      count += 3;
+    }
+  }
+  return count ? sum / count : 0;
+}
+/** More than this mean change outside the product is a different picture, not a blend. */
+const MAX_BLEND_CHANGE = 28;
 
 /**
  * Makes the lead post as a finished design at every size its campaign needs
@@ -272,12 +382,11 @@ export async function makeAiPost(db: ServiceClient, input: AiPostInput, deps: Om
   const all = [content, ...others];
   const words: PostWords = { headline: content.headline, subline: content.subhead, badge: content.badge, button: content.cta };
   const sizes = sizesFor(input.campaign.channels, input.lead.channel);
-  const [master, ...rest] = sizes;
+  const [master] = sizes;
   if (!master) return { reason: "no sizes to make" };
   const workspaceId = input.lead.workspace_id;
   const textDeps = { db, deadline, ...deps };
-  const imageDeps = { db, deadline: deadline === undefined ? undefined : deadline - SAVE_MS };
-  const fonts = { heading: brandFont(input.drawn.fonts.heading).family, body: brandFont(input.drawn.fonts.body).family };
+  const imageDeps = { db, deadline: deadline === undefined ? undefined : deadline - SAVE_MS, ...(deps.mockMode !== undefined ? { mockMode: deps.mockMode } : {}) };
   try {
     if (!(deps.mockMode ?? env().AI_MOCK) && dailyBudgetUsd() - (await spentTodayUsd(db, workspaceId)) < MIN_BUDGET_LEFT_USD) {
       return { reason: "too little of the day's AI budget left" };
@@ -287,17 +396,27 @@ export async function makeAiPost(db: ServiceClient, input: AiPostInput, deps: Om
       input.drawn.hasLogo ? logoImage(db, workspaceId) : null,
       input.tries === 1 ? styleReferences(db, workspaceId) : [],
     ]);
-    if (product === "unusable") return { reason: "the product photo cannot be given to the image model" };
-    const needs: PostNeeds = {
-      subline: all.some((item) => present(item.subhead)),
-      button: all.some((item) => present(item.cta)),
-      badge: all.some((item) => present(item.badge)),
-      logo: input.drawn.hasLogo,
-      // The real product is drawn back where the image put it.
-      product: product !== null,
-    };
+    if (product === "unusable") return { reason: "the product photo cannot be drawn" };
+    const cutout = product?.kind === "cutout";
+    const drawnContent: TemplateContent = { ...content, photo: product ? input.photo : null, ...(cutout ? { photoCutout: true } : {}) };
 
-    // 1. The art director's brief. Without one (no answer in time) the image model works from the idea alone.
+    // 1. Layout first: every size's places from the art director's layout, checked against every language's words.
+    const frames = new Map<Ratio, AiFrame>();
+    for (const ratio of sizes) {
+      const scene = input.layoutAt(ratio, cutout);
+      if (!scene) return { reason: `the layout could not be drawn at ${ratio}` };
+      const read = frameFromScene(scene, DRAFT_PLATE, input.drawn.colors.accent, product !== null);
+      if ("reason" in read) return read;
+      if (product && !read.frame.product) return { reason: `the layout shows no product at ${ratio}` };
+      for (const item of all) {
+        const problem = fitProblem(read.frame, ratio, item, input.drawn.hasLogo);
+        if (problem) return { reason: problem };
+      }
+      frames.set(ratio, read.frame);
+    }
+
+    // 2. The art director's brief for the scene. Without one (no answer in time) the image model works from the idea alone.
+    const fonts = { heading: brandFont(input.drawn.fonts.heading).family, body: brandFont(input.drawn.fonts.body).family };
     const creative: CreativeBrief | null = await writePostBrief(
       {
         workspaceId,
@@ -314,126 +433,121 @@ export async function makeAiPost(db: ServiceClient, input: AiPostInput, deps: Om
       },
       textDeps,
     ).catch(() => null);
-
-    // The images attached, and what the prompt says each is, from one list.
-    const attached = (adapting: Made | null): { kinds: ReferenceKind[]; images: Uint8Array[] } => {
-      const list: [ReferenceKind, Uint8Array][] = [];
-      if (adapting) list.push(["adapting", adapting.bytes]);
-      if (product) list.push([product.kind, product.bytes]);
-      if (logo) list.push(["logo", logo]);
-      if (!adapting) for (const style of styles) list.push(["style", style]);
-      return { kinds: list.map(([kind]) => kind), images: list.map(([, bytes]) => bytes) };
-    };
-    const brief = (ratio: Ratio, references: ReferenceKind[]): PostImageBrief => ({
+    const briefAt = (ratio: Ratio, styleCount: number): SceneBrief => ({
       workspaceId,
       ratio,
-      words,
       colors: input.drawn.colors,
-      fonts,
       mood: input.look.mood,
       imagery: input.look.imagery,
       idea: input.idea,
       creative,
-      references,
-      adapting: references.includes("adapting") ? master : null,
+      map: mapOf(frames.get(ratio)!),
+      styles: styleCount,
       notes: input.notes,
     });
 
-    // 2. The options at the lead's first size: one request for all; a model that gives fewer (many make one image a
-    //    request) is asked for the rest side by side, one each.
+    // 3. The scenes at the lead's first size, side by side.
     if (left(deadline) < OPTIONS_MIN_MS) return { reason: "too little time left for the options" };
     const wanted = input.tries === 1 ? FIRST_OPTIONS : 1;
-    const first = attached(null);
     const options: Made[] = [];
     const take = (made: { images: Uint8Array[]; mediaType: string }) => {
-      for (const bytes of made.images) if (bytes.byteLength > 0 && options.length < wanted) options.push({ bytes, mediaType: made.mediaType });
+      for (const bytes of made.images) if (bytes.byteLength > 0 && bytes.byteLength <= MAX_PLATE_BYTES && options.length < wanted) options.push({ bytes, mediaType: made.mediaType });
     };
-    take(await generatePostImage(brief(master, first.kinds), first.images, imageDeps, wanted));
+    take(await generateScene(briefAt(master, styles.length), styles, imageDeps, wanted));
     if (options.length > 0 && options.length < wanted && left(deadline) >= JUDGE_MIN_MS) {
-      const more = await Promise.all(Array.from({ length: wanted - options.length }, () => generatePostImage(brief(master, first.kinds), first.images, imageDeps, 1)));
+      const more = await Promise.all(Array.from({ length: wanted - options.length }, () => generateScene(briefAt(master, styles.length), styles, imageDeps, 1)));
       for (const made of more) take(made);
     }
-    if (options.length === 0) return { reason: `no image at ${master}` };
+    if (options.length === 0) return { reason: `no scene at ${master}` };
 
-    // 3. The reviewer's scores, side by side; the best is kept if it is good enough.
+    // The images the post draws: the product (its cutout or photo) and the logo, loaded once.
+    const { decodeImage, renderOnServer } = await import("@/lib/design/server/render");
+    const productKey = product && input.photo ? (cutout ? cutoutKey(input.photo) : input.photo) : null;
+    const productDrawn = product ? await decodeImage(product.bytes) : null;
+    const logoDrawn = logo ? await decodeImage(logo).catch(() => null) : null;
+    const drawPost = async (ratio: Ratio, plate: Uint8Array, frame: AiFrame, onlyPlate = false): Promise<Uint8Array> => {
+      const built = buildAiPost({ ...frame, plate: DRAFT_PLATE }, ratio, input.drawn, drawnContent);
+      const layers = built.layers.filter((layer): layer is Layer => layer !== null);
+      const scene: Scene = keepDesignRules({ ratio, background: built.background, layers: onlyPlate ? layers.filter((layer) => layer.id === "background" || layer.id === "photo") : layers });
+      const photos: Record<string, Awaited<ReturnType<typeof decodeImage>>> = { [DRAFT_PLATE]: await decodeImage(plate) };
+      if (productKey && productDrawn) photos[productKey] = productDrawn;
+      return new Uint8Array(await renderOnServer(scene, { photos, logo: logoDrawn }, { type: "png", pixelRatio: DRAW_SCALE }));
+    };
+
+    // 4. Each option drawn as the finished post, and those judged side by side; the best is kept if it is good enough.
     if (left(deadline) < JUDGE_MIN_MS) return { reason: "too little time left to judge the options" };
-    const judged = await judgePostImages({ workspaceId, words, colors: input.drawn.colors, images: options }, textDeps);
-    const best = pickBest(judged, options.length);
+    const shaped = await Promise.all(options.map((option) => cropTo(option.bytes, master)));
+    const composites = await Promise.all(shaped.map(async (plate) => ({ bytes: await drawPost(master, plate.bytes, frames.get(master)!), mediaType: "image/png" })));
+    const judged = await judgePostImages({ workspaceId, words, colors: input.drawn.colors, images: composites }, textDeps);
+    const best = pickBest(judged, composites.length);
     if (best === null) return { reason: "no option was good enough" };
     const winner = options[best]!;
-    if (rest.length > 0 && left(deadline) < SIZES_MIN_MS) return { reason: "too little time left for the other sizes" };
+    const winnerSize = imageDimensions(winner.bytes) ?? { width: RATIOS[master].width, height: RATIOS[master].height };
+    if (sizes.length > 1 && left(deadline) < SIZES_MIN_MS) return { reason: "too little time left for the other sizes" };
 
-    const adapt = async (ratio: Ratio): Promise<Made | string> => {
-      const references = attached(winner);
-      const made = await generatePostImage(brief(ratio, references.kinds), references.images, imageDeps);
-      const bytes = made.images[0];
-      return bytes && bytes.byteLength > 0 ? { bytes, mediaType: made.mediaType } : `no image at ${ratio}`;
-    };
-    // 5. Reads the design and cleans it side by side, checks every language's words against what was read, then keeps the plate.
-    const finish = async (ratio: Ratio, made: Made | string): Promise<AiFrame | string> => {
-      if (typeof made === "string") return made;
-      const size = imageDimensions(made.bytes);
-      if (!size) return `an unreadable image at ${ratio}`;
-      const [reading, cleaned] = await Promise.all([
-        readPostLayout({ workspaceId, ratio, image: made.bytes, mediaType: made.mediaType, words, needs }, textDeps).catch((error: unknown) => describe(error)),
-        cleanPostImage({ workspaceId, ratio, image: made.bytes, colors: input.drawn.colors, product: needs.product }, imageDeps),
-      ]);
-      if (typeof reading === "string") return `no reading at ${ratio}: ${reading}`;
-      const plate = cleaned.images[0];
-      if (!plate || plate.byteLength === 0 || plate.byteLength > MAX_PLATE_BYTES) return `no clean copy at ${ratio}`;
-      const plateSize = imageDimensions(plate);
-      if (!plateSize || !sameShape(plateSize, size)) return `the clean copy changed shape at ${ratio}`;
-      // The plate is drawn covering the canvas from its centre, as the design was read.
-      if (coverCrop(plateSize, ratio).width < 0.75 || coverCrop(plateSize, ratio).height < 0.75) return `the image is the wrong shape for ${ratio}`;
-      const read = frameFromReading(reading, size, ratio, "00000000-0000-4000-8000-000000000000", needs);
-      if ("reason" in read) return read.reason;
-      for (const item of all) {
-        const problem = fitProblem(read.frame, ratio, item, input.drawn.hasLogo);
-        if (problem) return problem;
+    // 5. Each size's scene: the winner cropped when little is lost, else made again for that size from itself.
+    const sceneAt = async (ratio: Ratio): Promise<Made> => {
+      if (ratio === master || cropKeeps(winnerSize, ratio) >= CROP_KEEPS) return cropTo(winner.bytes, ratio);
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (attempt > 0 && left(deadline) < RETRY_MIN_MS) break;
+        const made = await recomposeScene(briefAt(ratio, 0), winner.bytes, imageDeps).catch(() => ({ images: [] as Uint8Array[], mediaType: "image/png" }));
+        const bytes = made.images[0];
+        if (bytes && bytes.byteLength > 0 && bytes.byteLength <= MAX_PLATE_BYTES) return cropTo(bytes, ratio);
       }
-      // Anything the edit left behind (a word, the logo, the old product) would show under the redrawn layers.
-      const leftover = await readPlate({ workspaceId, image: plate, mediaType: cleaned.mediaType, productRemoved: needs.product === true }, { ...textDeps, deadline: imageDeps.deadline }).catch(
-        (error: unknown) => `the clean copy could not be checked at ${ratio}: ${describe(error)}`,
-      );
-      if (typeof leftover === "string") return leftover;
-      let clean = { bytes: plate, mediaType: cleaned.mediaType };
-      const dirty = plateProblem(leftover, needs.product === true);
-      if (dirty) {
-        // A clean that missed something is cleaned once more, told what is left, then checked again.
-        if (left(deadline) < RECLEAN_MIN_MS) return `${dirty} at ${ratio}`;
-        const still = plateLeftovers(leftover, needs.product === true);
-        const again = await cleanPostImage({ workspaceId, ratio, image: plate, colors: input.drawn.colors, product: needs.product, still }, imageDeps);
-        const second = again.images[0];
-        if (!second || second.byteLength === 0 || second.byteLength > MAX_PLATE_BYTES) return `${dirty} at ${ratio}`;
-        const secondSize = imageDimensions(second);
-        if (!secondSize || !sameShape(secondSize, size)) return `${dirty} at ${ratio}`;
-        const recheck = await readPlate({ workspaceId, image: second, mediaType: again.mediaType, productRemoved: needs.product === true }, { ...textDeps, deadline: imageDeps.deadline }).catch(
-          (error: unknown) => `the clean copy could not be checked at ${ratio}: ${describe(error)}`,
-        );
-        if (typeof recheck === "string") return recheck;
-        const still2 = plateProblem(recheck, needs.product === true);
-        if (still2) return `${still2} at ${ratio}`;
-        clean = { bytes: second, mediaType: again.mediaType };
-      }
-      const id = await storePlate(db, input.lead, ratio, input.tries, clean.bytes, clean.mediaType);
-      return { ...read.frame, plate: id };
+      // Never the whole post for one size: the winner cropped, if more is lost than is wanted.
+      return cropTo(winner.bytes, ratio);
     };
 
-    // 4 and 5. The winner's own size is finished while its other sizes are made from it.
-    const order = [master, ...rest];
-    const attempt = (ratio: Ratio, index: number): Promise<AiFrame | string> =>
-      (index === 0 ? finish(master, winner) : adapt(ratio).then((made) => finish(ratio, made))).catch((error: unknown) => `${describe(error)} at ${ratio}`);
-    const results = await Promise.all(order.map(attempt));
-    // A size that failed (a stuck request, a copy that was not clean) gets one more try, so one bad answer
-    // does not cost the whole post; the sizes already finished are kept.
+    // 6. The product made to sit in each scene; a code-drawn shadow when the model cannot, or there is no time.
+    const blended = async (ratio: Ratio, plate: Made, frame: AiFrame): Promise<{ plate: Made; shadow?: AiBox }> => {
+      if (!product || !frame.product || !cutout) return { plate };
+      const size = imageDimensions(product.bytes);
+      const shadow = contactShadow(frame.product, ratio, size ? size.width / size.height : 1);
+      if (left(deadline) < BLEND_MIN_MS) return { plate, shadow };
+      try {
+        const composite = await drawPost(ratio, plate.bytes, frame, true);
+        const made = await blendProduct({ workspaceId, ratio, image: composite }, imageDeps);
+        const bytes = made.images[0];
+        const before = imageDimensions(composite);
+        const after = bytes ? imageDimensions(bytes) : null;
+        if (!bytes || !before || !after || bytes.byteLength > MAX_PLATE_BYTES || !sameShape(before, after)) return { plate, shadow };
+        if ((await changedOutside(composite, bytes, frame.product)) > MAX_BLEND_CHANGE) return { plate, shadow };
+        return { plate: { bytes, mediaType: made.mediaType } };
+      } catch {
+        return { plate, shadow };
+      }
+    };
+
+    // 7. Each text's ink from the picture under it, a panel behind it where none reads.
+    const inked = async (plate: Made, text: AiText): Promise<AiText> => {
+      try {
+        const ink = inkFor(await cellsUnder(plate.bytes, text.box), input.drawn.colors.text, input.drawn.colors.background);
+        return { ...text, color: ink.color, ...(ink.scrim ? { scrim: ink.scrim } : {}) };
+      } catch {
+        return text;
+      }
+    };
+
+    const finish = async (ratio: Ratio): Promise<AiFrame> => {
+      const frame = frames.get(ratio)!;
+      const scene = await sceneAt(ratio);
+      const { plate, shadow } = await blended(ratio, scene, frame);
+      const headline = await inked(plate, frame.headline);
+      const subline = frame.subline ? await inked(plate, frame.subline) : undefined;
+      const id = await storePlate(db, input.lead, ratio, input.tries, plate.bytes, plate.mediaType);
+      return { ...frame, plate: id, headline, ...(subline ? { subline } : {}), ...(shadow ? { shadow } : {}) };
+    };
+    const attempt = (ratio: Ratio): Promise<AiFrame | string> => finish(ratio).catch((error: unknown) => `${describe(error)} at ${ratio}`);
+    const results = await Promise.all(sizes.map(attempt));
+    // A size that failed gets one more try, so one bad answer does not cost the whole post.
     if (results.some((result) => typeof result === "string") && left(deadline) >= RETRY_MIN_MS) {
-      const again = await Promise.all(order.map((ratio, index) => (typeof results[index] === "string" ? attempt(ratio, index) : Promise.resolve(results[index]!))));
+      const again = await Promise.all(sizes.map((ratio, index) => (typeof results[index] === "string" ? attempt(ratio) : Promise.resolve(results[index]!))));
       results.splice(0, results.length, ...again);
     }
     const failed = results.filter((result): result is string => typeof result === "string");
     if (failed.length) return { reason: failed.join("; ") };
-    const frames = Object.fromEntries(sizes.map((ratio, index) => [ratio, results[index] as AiFrame]));
-    const parsed = AiPost.safeParse({ tries: input.tries, frames });
+    const stored = Object.fromEntries(sizes.map((ratio, index) => [ratio, results[index] as AiFrame]));
+    const parsed = AiPost.safeParse({ tries: input.tries, frames: stored });
     return parsed.success ? { aiPost: parsed.data } : { reason: `the rebuilt post could not be stored: ${parsed.error.message.slice(0, 200)}` };
   } catch (error) {
     return { reason: describe(error) };
