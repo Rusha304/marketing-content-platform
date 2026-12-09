@@ -964,6 +964,21 @@ async function designAsPost(
   deadline: number | undefined,
 ) {
   if (!aiPostEnabled()) return;
+  // Never what holds a campaign up: whatever goes wrong, the art director's design stays and the post goes on.
+  try {
+    await makeWhole(db, campaign, row, options, deadline);
+  } catch (error) {
+    console.warn(`Post ${row.id} keeps the art director's design: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+async function makeWhole(
+  db: ServiceClient,
+  campaign: CampaignRow,
+  row: PostRow,
+  options: { photo: string | null; look: EffectiveLook; hasLogo: boolean; tries: number; notes: string[] },
+  deadline: number | undefined,
+) {
   const stored = await db.from("designs").select("scene, template_key, revision").eq("post_variant_id", row.id).maybeSingle();
   if (stored.error) throw new Error(`Could not read the design: ${stored.error.message}`);
   if (!stored.data) return;
@@ -1006,8 +1021,11 @@ async function designAsPost(
     .from("designs")
     .update({ scene: { ...doc, aiPost: made.aiPost } as unknown as NonNullable<Json>, revision: stored.data.revision + 1, updated_at: new Date().toISOString() })
     .eq("post_variant_id", row.id)
-    .eq("revision", stored.data.revision);
+    .eq("revision", stored.data.revision)
+    .select("post_variant_id");
   if (saved.error) throw new Error(`Could not save the AI-made post: ${saved.error.message}`);
+  // The design changed meanwhile (a run again saved its own): that one stands.
+  if (saved.data.length === 0) return;
   const current = await db.from("post_variants").select("review").eq("id", row.id).single();
   if (current.error) throw new Error(`Could not read the post: ${current.error.message}`);
   const review = { ...((current.data.review as Record<string, Json>) ?? {}), design: AI_POST_DESCRIPTION };

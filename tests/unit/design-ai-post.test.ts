@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { mockPostReading } from "@/lib/ai/post-image";
 import { DEFAULT_COLORS, DEFAULT_FONTS } from "@/lib/brand/defaults";
 import { buildAiPost, coverCrop, fitProblem, frameFromReading, placeParts, type LayoutReading, type ReadElement } from "@/lib/design/ai-post";
 import type { AiFrame } from "@/lib/design/ai-post-schema";
@@ -90,7 +91,8 @@ describe("reading the finished image", () => {
     expect(frame.subline?.lines).toBe(2);
     expect(frame.button).toMatchObject({ shape: "pill", fill: "#ff5a1f", color: "#ffffff" });
     expect(frame.badge).toMatchObject({ shape: "circle", fill: "#ffd400", color: "#141414" });
-    expect(frame.logo).toEqual({ x: 0.07, y: 0.9, width: 0.18, height: 0.06 });
+    // Read a little small: grown to its readable size, kept to its corner.
+    expect(frame.logo).toEqual({ x: 0.07, y: 0.885, width: 0.2, height: 0.075 });
   });
 
   it("maps boxes through the crop when the image is wider than the canvas", () => {
@@ -240,23 +242,58 @@ describe("the rebuilt post", () => {
     expect(drawnImages({ ...doc, photo: null }, PHOTO)).toEqual([PLATE, PLATE_WIDE]);
   });
 
-  it("builds every part inside the canvas at every size", () => {
+  it("builds every part inside the canvas at every size, from the offline banner's own reading", () => {
+    const content = { headline: "Fresh pasta every weekend", subhead: "Handmade, Saturday and Sunday", body: "", cta: "Book a table", badge: "$12", photo: null };
     for (const ratio of Object.keys(RATIOS) as (keyof typeof RATIOS)[]) {
-      const read = frameFromReading(SQUARE, { width: 1024, height: 1024 }, ratio, PLATE, NEEDS);
-      if (!("frame" in read)) continue;
-      const built = buildAiPost(read.frame, ratio, { colors: DEFAULT_COLORS, fonts: DEFAULT_FONTS, hasLogo: true }, {
-        headline: "Fresh pasta",
-        subhead: "Every weekend",
-        body: "",
-        cta: "Book",
-        badge: "$12",
-        photo: null,
-      });
+      const image = { width: 1000, height: Math.round((1000 * RATIOS[ratio].height) / RATIOS[ratio].width) };
+      const read = frameFromReading(mockPostReading(ratio, NEEDS), image, ratio, PLATE, NEEDS);
+      if (!("frame" in read)) throw new Error(`${ratio}: ${read.reason}`);
+      expect(fitProblem(read.frame, ratio, content, true), ratio).toBeNull();
+      const built = buildAiPost(read.frame, ratio, { colors: DEFAULT_COLORS, fonts: DEFAULT_FONTS, hasLogo: true }, content);
+      expect(built.layers.filter(Boolean)).toHaveLength(8);
       for (const item of built.layers) {
         if (!item) continue;
-        expect(item.x).toBeGreaterThanOrEqual(-1e-6);
-        expect(item.x + item.width).toBeLessThanOrEqual(1 + 1e-6);
+        expect(item.x, `${ratio} ${item.id}`).toBeGreaterThanOrEqual(-1e-6);
+        expect(item.y, `${ratio} ${item.id}`).toBeGreaterThanOrEqual(-1e-6);
+        expect(item.x + item.width, `${ratio} ${item.id}`).toBeLessThanOrEqual(1 + 1e-6);
+        expect(item.y + item.height, `${ratio} ${item.id}`).toBeLessThanOrEqual(1 + 1e-6);
       }
     }
+  });
+});
+
+describe("the quality gate", () => {
+  it("grows a logo read too small to its readable size, and moves one the words crowd to a free corner", () => {
+    const tiny: LayoutReading = { elements: [...SQUARE.elements.filter((item) => item.role !== "logo"), element("logo", { x: 0.07, y: 0.92, width: 0.06, height: 0.03 })] };
+    const grown = frameFromReading(tiny, { width: 1024, height: 1024 }, "1:1", PLATE, NEEDS);
+    if (!("frame" in grown)) throw new Error(grown.reason);
+    expect(grown.frame.logo!.width).toBeGreaterThanOrEqual(LOGO_MIN.w - 1e-6);
+    expect(grown.frame.logo!.height).toBeGreaterThanOrEqual(LOGO_MIN.h - 1e-6);
+    // Kept to its corner: the bottom left.
+    expect(grown.frame.logo!.x).toBeCloseTo(0.07, 4);
+    expect(grown.frame.logo!.y + grown.frame.logo!.height).toBeCloseTo(0.95, 4);
+
+    // Read beside the headline, where the words would cover it: it goes to a corner nothing touches.
+    const crowded: LayoutReading = { elements: [...SQUARE.elements.filter((item) => item.role !== "logo"), element("logo", { x: 0.45, y: 0.15, width: 0.1, height: 0.04 })] };
+    const moved = frameFromReading(crowded, { width: 1024, height: 1024 }, "1:1", PLATE, NEEDS);
+    if (!("frame" in moved)) throw new Error(moved.reason);
+    const logo = moved.frame.logo!;
+    expect(logo.width).toBeGreaterThanOrEqual(LOGO_MIN.w - 1e-6);
+    for (const part of [moved.frame.headline.box, moved.frame.subline!.box, moved.frame.button!.box, moved.frame.badge!.box]) {
+      const apart = logo.x + logo.width <= part.x || part.x + part.width <= logo.x || logo.y + logo.height <= part.y || part.y + part.height <= logo.y;
+      expect(apart).toBe(true);
+    }
+  });
+
+  it("refuses parts that overlap, and anything over the logo", () => {
+    const content = { headline: "Fresh pasta", subhead: "Every weekend", body: "", cta: "Book", badge: "$12", photo: null };
+    const frame = squareFrame();
+    expect(fitProblem(frame, "1:1", content, true)).toBeNull();
+    // The button read on top of the subline.
+    const onSubline = { ...frame, button: { ...frame.button!, box: { ...frame.subline!.box } } };
+    expect(fitProblem(onSubline, "1:1", content, true)).toContain("overlap");
+    // The badge touching the logo even a little.
+    const onLogo = { ...frame, badge: { ...frame.badge!, shape: "pill" as const, box: { x: frame.logo!.x + frame.logo!.width - 0.02, y: frame.logo!.y, width: 0.2, height: 0.05 } } };
+    expect(fitProblem(onLogo, "1:1", content, true)).toContain("logo overlap");
   });
 });

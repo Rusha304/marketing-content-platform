@@ -230,4 +230,38 @@ describe("runImageTask", () => {
     const result = await runImageTask(image, { db: fakeDb().db, mockMode: false, model: () => model, deadline: Date.now() });
     expect(result.images).toEqual([]);
   });
+
+  it("sends the product photo, the logo or the image to edit along with the prompt", async () => {
+    const seen: { prompt?: string; files?: unknown[] } = {};
+    const model = new MockImageModelV4({
+      maxImagesPerCall: 10,
+      doGenerate: async (options) => {
+        seen.prompt = options.prompt;
+        seen.files = options.files;
+        return { images: [PIXEL], warnings: [], response: { timestamp: new Date(), modelId: "vendor/image", headers: undefined } };
+      },
+    });
+    const product = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1]);
+    const logo = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 2]);
+    const { db, rows } = fakeDb();
+    const result = await runImageTask(
+      { task: "generate_post", workspaceId: WS, prompt: "A finished ad", images: [product, logo], count: 1, aspectRatio: "4:5", mock: () => [] },
+      { db, mockMode: false, model: () => model },
+    );
+    expect(result.images).toHaveLength(1);
+    expect(seen.prompt).toBe("A finished ad");
+    expect(seen.files).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ task: "generate_post", status: "ok" });
+  });
+});
+
+describe("the layout reading's schema", () => {
+  it("goes to OpenRouter in strict form", async () => {
+    const { forModel } = await import("@/lib/ai/wire");
+    const { PostLayoutAnswer } = await import("@/lib/ai/post-image");
+    const schema = (await forModel(PostLayoutAnswer, { strict: true }).jsonSchema) as JSONSchema7;
+    const element = (schema.properties?.elements as JSONSchema7).items as JSONSchema7;
+    expect(element.required).toEqual(expect.arrayContaining(["role", "box", "lines", "textColor", "fill", "align", "bold", "uppercase", "shape"]));
+    expect(element.additionalProperties).toBe(false);
+  });
 });

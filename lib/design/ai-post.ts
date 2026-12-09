@@ -165,7 +165,7 @@ export function frameFromReading(
       box: clampBox(union(mapped(found))),
       color: hex(first.textColor, fallback),
       align: first.align,
-      bold: role === "headline" ? first.bold || found.length === 1 : first.bold,
+      bold: first.bold,
       uppercase: first.uppercase,
       lines,
     };
@@ -196,9 +196,12 @@ export function frameFromReading(
 
   let logo: AiBox | undefined;
   if (needs.logo) {
+    // Where the image put it, at least at its readable size and clear of every other part; else a free corner.
+    const others = [headline.box, subline?.box, button?.box, badge?.box, ...mapped(byRole("product"))];
     const read = byRole("logo");
-    logo = read.length ? clampBox(union(mapped(read))) : (freeCorner(ratio, [headline.box, subline?.box, button?.box, badge?.box, ...mapped(byRole("product"))]) ?? undefined);
-    if (!logo) return { reason: `no clear corner for the logo at ${ratio}` };
+    const grown = read.length ? readableLogoBox(union(mapped(read)), ratio) : null;
+    logo = grown && !outside(grown) && clearOf(grown, others) ? clampBox(grown) : (freeCorner(ratio, others) ?? undefined);
+    if (!logo) return { reason: `no clear place for the logo at ${ratio}` };
   }
   return {
     frame: {
@@ -218,12 +221,30 @@ function readableOn(fill: string): string {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 ? "#141414" : "#ffffff";
 }
 
+/** The least box a logo is drawn in, as fractions of this canvas (LOGO_MIN of its short side). */
+function logoMinimum(ratio: Ratio): { w: number; h: number } {
+  const { width: rw, height: rh } = RATIOS[ratio];
+  const short = Math.min(rw, rh);
+  return { w: (LOGO_MIN.w * short) / rw, h: (LOGO_MIN.h * short) / rh };
+}
+
+/** A logo's box grown to its readable size, kept to the corner it is nearest. */
+function readableLogoBox(box: Rect, ratio: Ratio): Rect {
+  const least = logoMinimum(ratio);
+  const width = Math.max(box.width, least.w);
+  const height = Math.max(box.height, least.h);
+  const right = box.x + box.width / 2 > 0.5;
+  const bottom = box.y + box.height / 2 > 0.5;
+  return { x: right ? box.x + box.width - width : box.x, y: bottom ? box.y + box.height - height : box.y, width, height };
+}
+
+const clearOf = (box: Rect, taken: (Rect | undefined)[]) => taken.every((other) => !other || overlapArea(box, other) === 0);
+
 /** A corner where a logo at its readable size touches none of `taken`; null when every corner is taken. */
 function freeCorner(ratio: Ratio, taken: (Rect | undefined)[]): AiBox | null {
   const { width: rw, height: rh } = RATIOS[ratio];
   const short = Math.min(rw, rh);
-  const w = (LOGO_MIN.w * short) / rw;
-  const h = (LOGO_MIN.h * short) / rh;
+  const { w, h } = logoMinimum(ratio);
   const mx = (0.045 * short) / rw;
   const my = (0.045 * short) / rh;
   const corners: Rect[] = [
@@ -395,7 +416,9 @@ export function placeParts(frame: AiFrame, ratio: Ratio, content: TemplateConten
   for (const [name, box] of parts) if (outside(box)) problems.push(`the ${name} lies off the canvas`);
   for (let i = 0; i < parts.length; i++) {
     for (let j = i + 1; j < parts.length; j++) {
-      if (overlapShare(parts[i]![1], parts[j]![1]) > MAX_OVERLAP) problems.push(`the ${parts[i]![0]} and the ${parts[j]![0]} overlap`);
+      // Nothing may cover the logo; the other parts may touch a little.
+      const limit = parts[i]![0] === "logo" || parts[j]![0] === "logo" ? 0 : MAX_OVERLAP;
+      if (overlapShare(parts[i]![1], parts[j]![1]) > limit) problems.push(`the ${parts[i]![0]} and the ${parts[j]![0]} overlap`);
     }
   }
   return { headline, subhead, button, badge, logo, problems };
