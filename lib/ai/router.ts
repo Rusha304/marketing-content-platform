@@ -12,6 +12,7 @@ import {
   type ModelMessage,
 } from "ai";
 import type { z } from "zod";
+import { AzureImageError, azureImageCost, azureImages } from "@/lib/ai/azure";
 import { CLOUDFLARE_IMAGE_COST_USD, CloudflareImageError, cloudflareImages, imageType } from "@/lib/ai/cloudflare";
 import { forModel } from "@/lib/ai/wire";
 import {
@@ -172,7 +173,7 @@ export function configuredChain(task: AiTask, media: Media): ChainLink[] {
   const links = usableLinks(parseChain(env()[CHAIN_VARIABLE[task]]), media);
   // Cloudflare makes images only: a text task never tries it.
   const images = task === "generate_background" || task === "generate_illustration";
-  return images ? links : links.filter((link) => link.provider !== "cloudflare");
+  return images ? links : links.filter((link) => link.provider !== "cloudflare" && link.provider !== "azure");
 }
 
 export interface TaskRequest<S extends z.ZodType> {
@@ -494,6 +495,30 @@ export async function runImageTask(request: ImageRequest, deps: ImageDeps): Prom
   for (const link of chain) {
     const left = deadline - Date.now();
     if (left < MIN_CALL_MS) break;
+    if (link.provider === "azure") {
+      const { AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_API_KEY } = env();
+      if (!AZURE_OPENAI_ENDPOINT || !AZURE_OPENAI_API_KEY) continue;
+      const started = Date.now();
+      try {
+        const images = await azureImages({
+          endpoint: AZURE_OPENAI_ENDPOINT,
+          apiKey: AZURE_OPENAI_API_KEY,
+          deployment: link.model,
+          prompt: request.prompt,
+          count: request.count,
+          aspectRatio: request.aspectRatio,
+          signal: AbortSignal.timeout(Math.min(IMAGE_TIMEOUT_MS, left)),
+          ...(deps.fetch ? { fetch: deps.fetch } : {}),
+        });
+        await log(link, "ok", { latencyMs: Date.now() - started, costUsd: images.length * azureImageCost(link.model) });
+        if (images.length > 0) return { images, mediaType: imageType(images[0]!) };
+      } catch (error) {
+        // No quota, a limit (Azure allows a few images a minute) or an outage: the next model in the chain is tried.
+        const status = error instanceof AzureImageError ? error.status : 0;
+        await log(link, status === 429 ? "rate_limited" : "error", { latencyMs: Date.now() - started, error: error instanceof Error ? error.message : String(error) });
+      }
+      continue;
+    }
     if (link.provider === "cloudflare") {
       const { CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN } = env();
       if (!CLOUDFLARE_ACCOUNT_ID || !CLOUDFLARE_API_TOKEN) continue;

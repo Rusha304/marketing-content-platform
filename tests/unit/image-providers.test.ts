@@ -48,3 +48,27 @@ describe("Cloudflare images", () => {
     ]);
   });
 });
+
+describe("Azure images", () => {
+  it("asks the deployment for images in the closest gpt-image size and reads them back", async () => {
+    const { azureImages, azureSize } = await import("@/lib/ai/azure");
+    const calls: { url: string; body: Record<string, unknown>; key: string | null }[] = [];
+    const run = (async (url: string, init: RequestInit) => {
+      calls.push({ url, body: JSON.parse(String(init.body)), key: new Headers(init.headers).get("api-key") });
+      return new Response(JSON.stringify({ data: [{ b64_json: Buffer.from(PNG).toString("base64") }, { b64_json: Buffer.from(PNG).toString("base64") }] }), { headers: { "content-type": "application/json" } });
+    }) as unknown as typeof fetch;
+    const images = await azureImages({ endpoint: "https://res.openai.azure.com/", apiKey: "k", deployment: "gpt-image-1", prompt: "a cosy bedroom", count: 2, aspectRatio: "4:5", fetch: run });
+    expect(images).toHaveLength(2);
+    expect(calls[0]!.url).toBe("https://res.openai.azure.com/openai/deployments/gpt-image-1/images/generations?api-version=2025-04-01-preview");
+    expect(calls[0]!.key).toBe("k");
+    expect(calls[0]!.body).toMatchObject({ n: 2, size: "1024x1536", quality: "medium" });
+    expect(azureSize("16:9")).toBe("1536x1024");
+    expect(azureSize("1:1")).toBe("1024x1024");
+  });
+
+  it("fails with the status when the deployment has no quota, so the next model is tried", async () => {
+    const { azureImages, AzureImageError } = await import("@/lib/ai/azure");
+    const run = (async () => new Response(JSON.stringify({ error: { message: "Rate limit exceeded" } }), { status: 429 })) as unknown as typeof fetch;
+    await expect(azureImages({ endpoint: "https://r.openai.azure.com", apiKey: "k", deployment: "d", prompt: "p", count: 1, fetch: run })).rejects.toBeInstanceOf(AzureImageError);
+  });
+});

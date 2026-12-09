@@ -49,6 +49,9 @@ export const envSchema = z.object({
   /** Cloudflare Workers AI, for free illustrations and backgrounds ("cloudflare:<model>" in AI_CHAIN_IMAGE). */
   CLOUDFLARE_ACCOUNT_ID: optionalString,
   CLOUDFLARE_API_TOKEN: optionalString,
+  /** Azure OpenAI in Microsoft Foundry, for images ("azure:<deployment>" in AI_CHAIN_IMAGE): the resource's endpoint and key. */
+  AZURE_OPENAI_ENDPOINT: optionalString,
+  AZURE_OPENAI_API_KEY: optionalString,
   AI_CHAIN_DRAFT: optionalString,
   AI_CHAIN_EXTRACT: optionalString,
   AI_CHAIN_CROSSCHECK: optionalString,
