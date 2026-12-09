@@ -1,5 +1,7 @@
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { cutoutKey } from "@/lib/design/cutout-key";
+import { designImageLinks, photoLink } from "@/lib/design/photo-links";
 import { ensureCutout } from "@/lib/jobs/handlers/cutout";
 import { runDueJobs } from "@/lib/jobs/runner";
 import { createUser, createWorkspace, deleteCreatedUsers, serviceClient, type TestUser } from "./clients";
@@ -115,6 +117,18 @@ describe("product cutouts", () => {
     // A path outside the asset's own workspace is refused even for the runner.
     const foreign = await db.from("assets").update({ cutout_path: `${crypto.randomUUID()}/x.png` }).eq("id", product.id);
     expect(foreign.error).not.toBeNull();
+  });
+
+  it("design links carry the photo under its id and its cutout beside it, for members only", async () => {
+    const links = await designImageLinks(owner.client, ws, [product.id]);
+    expect(Object.keys(links).sort()).toEqual([product.id, cutoutKey(product.id)].sort());
+    expect(links[cutoutKey(product.id)]).toContain(encodeURI(`cutout-${product.id}.png`));
+    expect(await designImageLinks(outsider.client, ws, [product.id])).toEqual({});
+    const preferred = await photoLink(owner.client, ws, product.id);
+    expect(preferred?.cutout).toBe(true);
+    expect(preferred?.url).toContain(`cutout-${product.id}.png`);
+    expect((await photoLink(owner.client, ws, product.id, { cutout: false }))?.cutout).toBe(false);
+    expect(await photoLink(outsider.client, ws, product.id)).toBeNull();
   });
 
   it("the orphan sweep keeps a cutout its asset points to", async () => {

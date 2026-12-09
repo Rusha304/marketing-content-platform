@@ -25,7 +25,7 @@ export interface Cutout extends Rgba {
 }
 
 /** Why an image got no cutout, for logs and tests. */
-export type NoCutout = "tooSmall" | "busyBorder" | "touchesBorder" | "noSubject" | "subjectTooLarge" | "scattered";
+export type NoCutout = "tooSmall" | "busyBorder" | "touchesBorder" | "noSubject" | "subjectTooLarge" | "scattered" | "blends";
 
 /** The longest side the cutout is worked out at (and stored at): plenty for a 1080-pixel post. */
 export const CUTOUT_MAX_SIDE = 2048;
@@ -39,12 +39,14 @@ const RING_PLAIN = 0.88;
 /** The most a ring's typical pixel may stray from its colour (ΔE): above it the edge is textured, not plain. */
 const RING_NOISE = 4;
 /** The subject's share of the picture: below it there is nothing to cut out, above it nothing to remove. */
-const MIN_SUBJECT = 0.02;
+const MIN_SUBJECT = 0.05;
 const MAX_SUBJECT = 0.9;
 /** The kept subject's share of everything that is not background: below it the picture is scattered (words, several things). */
 const ONE_SUBJECT = 0.8;
 /** Specks smaller than this share of the picture are dust, not subjects. */
 const SPECK = 0.0005;
+/** The most the fill may take that is not plain backdrop (a shadow, a light product), against the subject kept. */
+const BLENDS = 0.5;
 /** How much darker than the backdrop (times the fill's tolerance) a pixel of its own colour may be and still be its shadow. */
 const SHADOW = 2;
 /** Space left around the trimmed subject, as a share of its longer side. */
@@ -114,6 +116,8 @@ export function findCutout(image: Rgba): Cutout | NoCutout {
   const transparentEdge = opaqueRing.length < ringIndex.length * (1 - RING_PLAIN);
   let bg: [number, number, number] = [100, 0, 0];
   let tolerance = 8;
+  // How far the backdrop's own pixels stray from its colour (ΔE): removed pixels beyond it were something.
+  let grain = Infinity;
   if (!transparentEdge) {
     bg = [
       median(opaqueRing.map((i) => labs[i * 3]!)),
@@ -127,7 +131,9 @@ export function findCutout(image: Rgba): Cutout | NoCutout {
     if (quantile(distances, 0.5) > RING_NOISE) return "busyBorder";
     if (plain < RING_PLAIN) return quantile(distances, 0.75) > RING_CLOSE * 2 ? "busyBorder" : "touchesBorder";
     // The fill reaches as far as the background's own grain, never far into the subject.
-    tolerance = Math.min(16, Math.max(6, quantile(distances.slice(0, Math.ceil(distances.length * plain)), 0.95) * 2 + 4));
+    const plainDistances = distances.slice(0, Math.ceil(distances.length * plain));
+    tolerance = Math.min(16, Math.max(6, quantile(plainDistances, 0.95) * 2 + 4));
+    grain = Math.max(2, quantile(plainDistances, 0.99) + 1);
   }
   const isBackground = (i: number) => {
     if (clear(i)) return true;
@@ -165,6 +171,12 @@ export function findCutout(image: Rgba): Cutout | NoCutout {
     if (x < width - 1) seed(i + 1);
     if (i >= width) seed(i - width);
     if (i < count - width) seed(i + width);
+  }
+
+  // What the fill took that was not plain backdrop: a shadow, or a light product melting into it.
+  let faint = 0;
+  for (let i = 0; i < count; i += 1) {
+    if (background[i] && !clear(i) && Math.hypot(labs[i * 3]! - bg[0], labs[i * 3 + 1]! - bg[1], labs[i * 3 + 2]! - bg[2]) > grain) faint += 1;
   }
 
   // The subject is what is left; only its largest connected piece is kept.
@@ -206,6 +218,9 @@ export function findCutout(image: Rgba): Cutout | NoCutout {
   if (bestSize < count * MIN_SUBJECT) return "noSubject";
   if (bestSize > count * MAX_SUBJECT) return "subjectTooLarge";
   if (bestSize < foreground * ONE_SUBJECT) return "scattered";
+  // Much of the picture went with the backdrop though it was not backdrop: what is left may be only
+  // a part of the product (the dark band of a white tube), so there is no cutout rather than a wrong one.
+  if (faint > bestSize * BLENDS) return "blends";
 
   // Its edge pulled in by a pixel, then softened across about two.
   const solid = new Uint8Array(count);

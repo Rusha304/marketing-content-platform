@@ -128,6 +128,23 @@ describe("findCutout", () => {
     }
   });
 
+  it("never cuts out only the dark part of a light product", () => {
+    // A near-white tube with a coloured band across it: never just the band.
+    const image = picture(300, 300, (x, y) => {
+      if (x > 100 && x < 200 && y > 40 && y < 260) {
+        if (y > 140 && y < 175) return [30, 90, 160];
+        const shade = 247 - Math.round(((x - 100) / 100) * 7);
+        return [shade, shade, shade - 1];
+      }
+      return WHITE;
+    });
+    const found = findCutout(image);
+    if (typeof found !== "string") {
+      expect(found.box.y).toBeLessThanOrEqual(41);
+      expect(found.box.y + found.box.height).toBeGreaterThanOrEqual(259);
+    }
+  });
+
   it("trims an image that is already see-through around its subject", () => {
     const image = picture(200, 200, (x, y) => (inCircle(x, y, 100, 100, 40) ? [...RED, 255] : [0, 0, 0, 0]));
     const found = findCutout(image);
@@ -173,6 +190,21 @@ describe("cutoutPng", () => {
     expect(alphaAt(cut, 0, 0)).toBe(0);
     expect(alphaAt(cut, cut.width - 1, 0)).toBe(0);
     expect(alphaAt(cut, Math.floor(cut.width / 2), Math.floor(cut.height / 2))).toBe(255);
+  });
+
+  it("never returns only the dark part of a light product from a JPEG", async () => {
+    const next = random(13);
+    const image = picture(300, 300, (x, y) => {
+      if (x > 100 && x < 200 && y > 40 && y < 260) {
+        if (y > 140 && y < 175) return [30, 90, 160];
+        const shade = 247 - Math.round(((x - 100) / 100) * 7);
+        return [shade, shade, shade - 1];
+      }
+      const v = 253 + Math.round(next() * 2);
+      return [v, v, v];
+    });
+    const made = await cutoutPng(await jpeg(image));
+    if (made) expect(made.height).toBeGreaterThanOrEqual(218);
   });
 
   it("returns null for a busy photo and for bytes that are not an image", async () => {
