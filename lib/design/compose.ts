@@ -1,5 +1,6 @@
 import type { BrandColors } from "@/lib/brand/defaults";
-import { applyArt, artLook, seatArtLayers, washesFollowPhotos } from "@/lib/design/art";
+import { aiFrameFor, aiPlates, buildAiPost } from "@/lib/design/ai-post";
+import { applyArt, artLook, plateLogo, seatArtLayers, washesFollowPhotos } from "@/lib/design/art";
 import type { ArtDirection } from "@/lib/design/art-schema";
 import { frameKey, textKey, type ColorRef, type DesignDoc, type FrameEdits, type LayerPatch, type TextSlot } from "@/lib/design/document";
 import type { DesignInputs } from "@/lib/design/inputs";
@@ -124,6 +125,16 @@ export function frameContent(doc: DesignDoc, inputs: DesignInputs, slide: number
   };
 }
 
+/**
+ * Every image a design draws, by asset id: its photo (the post's own unless
+ * the design chose another), a generated background, and the plates of a
+ * post an image model made. Pages fetch links for exactly these.
+ */
+export function drawnImages(doc: Pick<DesignDoc, "photo" | "art" | "aiPost">, postAssetId: string | null): string[] {
+  const photo = doc.photo === undefined ? postAssetId : doc.photo;
+  return [...new Set([photo, doc.art?.background ?? null, ...aiPlates(doc)].filter((id): id is string => typeof id === "string" && id !== ""))];
+}
+
 /** A palette colour by role; white and black are always offered. */
 export function resolveColor(ref: ColorRef, colors: BrandColors): string {
   if (ref === "white") return "#ffffff";
@@ -213,6 +224,16 @@ export function composeScene(doc: DesignDoc, inputs: DesignInputs, slide: number
   const look = { ...artLook({ ...inputs.brand, logoChip: Boolean(doc.layout) }, art), ...(doc.logoScale ? { logoScale: doc.logoScale } : {}) };
   const kind = kinds[index] ?? "single";
   const content = frameContent(doc, inputs, index);
+  const aiFrame = aiFrameFor(doc, kind, ratio);
+  if (aiFrame) {
+    // A finished post an image model made: its plate, with the post's own words, the real logo, the button and
+    // the badge drawn on it where the image model put them. The rules every design keeps still apply (a readable
+    // logo with a plate where it would not show, a framed button), then the person's own edits.
+    const rebuilt = keepDesignRules(builtScene(ratio, buildAiPost(aiFrame, ratio, look, content)), doc.logoScale ?? 1);
+    const scene = look.hasLogo ? plateLogo(rebuilt, inputs.brand.logoTone ?? null) : rebuilt;
+    const frame = doc.frames[frameKey(index, ratio)];
+    return { ...applyFrameEdits(scene, frame, inputs.brand.colors), language: inputs.post.language };
+  }
   const built = doc.layout ? builtScene(ratio, buildComposed(doc.layout, kind, ratio, look, content)) : buildScene(doc.template, kind, ratio, look, content);
   // The rules every design keeps (a readable logo, a framed button, no stray dots), whatever was chosen,
   // before the art direction places the logo and plates it; a person's own edits come after.

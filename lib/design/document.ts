@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { COLOR_ROLES } from "@/lib/brand/defaults";
 import { TEMPLATE_KEYS, type TemplateKey } from "@/lib/campaigns/model";
+import { AiPost } from "@/lib/design/ai-post-schema";
 import { ArtDirection } from "@/lib/design/art-schema";
 import { Composition } from "@/lib/design/layout/schema";
 import { RATIO_KEYS, type Ratio } from "@/lib/design/scene";
@@ -92,6 +93,13 @@ export const DesignDoc = z
      * smaller than a readable minimum (lib/design/layout/rules.ts).
      */
     logoScale: z.number().finite().min(1).max(2).optional(),
+    /**
+     * A finished post an image model made (lib/design/ai-post-schema.ts):
+     * per size, its picture without words and where the words, logo, button
+     * and badge go. When set, a single image is drawn from it; the layout and
+     * template stay as the fallback a person can switch to.
+     */
+    aiPost: AiPost.optional(),
   })
   .strict();
 export type DesignDoc = z.infer<typeof DesignDoc>;

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { TemplateKey } from "@/lib/campaigns/model";
 import { frameKey, textKey, type ColorRef, type DesignDoc, type FrameEdits, type LayerPatch, type TextSlot } from "@/lib/design/document";
+import { AiPost } from "@/lib/design/ai-post-schema";
 import { Composition } from "@/lib/design/layout/schema";
 import type { Ratio } from "@/lib/design/scene";
 
@@ -144,15 +145,16 @@ export function setPhoto(doc: DesignDoc, photo: string | null | undefined): Desi
 
 /**
  * Switches to a template, keeping typed text, the photo and the art
- * direction. A layout the AI composed goes, so the template is what is drawn:
+ * direction. A layout the AI composed (or a post it made) goes, so the template is what is drawn:
  * the person's choice wins, even when it is the template the layout was
  * standing in front of. Frame edits go too: the new layers differ, and a
  * layer of the same name sits somewhere else.
  */
 export function setTemplate(doc: DesignDoc, template: TemplateKey): DesignDoc {
-  if (doc.template === template && doc.layout === undefined) return doc;
+  if (doc.template === template && doc.layout === undefined && doc.aiPost === undefined) return doc;
   const next: DesignDoc = { ...doc, template, frames: {} };
   delete next.layout;
+  delete next.aiPost;
   return next;
 }
 
@@ -170,8 +172,22 @@ function sameLayout(a: Composition | undefined, b: Composition): boolean {
 export function setLayout(doc: DesignDoc, layout: Composition): DesignDoc {
   const parsed = Composition.safeParse(layout);
   if (!parsed.success) throw new RangeError("Not a layout that can be drawn");
-  if (sameLayout(doc.layout, parsed.data)) return doc;
-  return { ...doc, layout: parsed.data, frames: {} };
+  if (sameLayout(doc.layout, parsed.data) && doc.aiPost === undefined) return doc;
+  const next: DesignDoc = { ...doc, layout: parsed.data, frames: {} };
+  delete next.aiPost;
+  return next;
+}
+
+/**
+ * Draws the finished post an image model made (DesignDoc.aiPost) again, in
+ * place of the layout or template a person switched to. Frame edits go, as
+ * the parts sit elsewhere. One that could not be stored throws a RangeError.
+ */
+export function setAiPost(doc: DesignDoc, aiPost: AiPost): DesignDoc {
+  const parsed = AiPost.safeParse(aiPost);
+  if (!parsed.success) throw new RangeError("Not an AI-made post that can be drawn");
+  if (doc.aiPost !== undefined && JSON.stringify(doc.aiPost) === JSON.stringify(parsed.data)) return doc;
+  return { ...doc, aiPost: parsed.data, frames: {} };
 }
 
 /** Drops every edit to one frame, back to where the template or composed layout puts each layer. */

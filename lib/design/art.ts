@@ -910,7 +910,7 @@ const PLATE_PAD = 0.2;
  * The logo is never recoloured; the plate is the page's own light or dark,
  * nearly opaque, rounded like the template's buttons.
  */
-function plateLogo(scene: Scene, tone: LogoTone | null | undefined): Scene {
+export function plateLogo(scene: Scene, tone: LogoTone | null | undefined): Scene {
   if (tone !== "dark" && tone !== "light") return scene;
   const index = scene.layers.findIndex((layer) => layer.type === "logo");
   if (index < 0) return scene;

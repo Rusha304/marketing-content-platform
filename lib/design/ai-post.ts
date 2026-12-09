@@ -1,0 +1,476 @@
+import { normalizeHex } from "@/lib/design/color";
+import type { DesignDoc } from "@/lib/design/document";
+import { labelEms } from "@/lib/design/designs/label-width";
+import { estimateLines } from "@/lib/design/layout/engine";
+import { LOGO_MIN } from "@/lib/design/layout/rules";
+import { RATIOS, type ImageLayer, type Layer, type LogoLayer, type Ratio, type ShapeLayer, type TextLayer } from "@/lib/design/scene";
+import type { Built, FrameKind, TemplateContent, TemplateLook } from "@/lib/design/template-kit";
+import { AI_SHAPES, type AiBox, type AiFrame, type AiShape, type AiShapeKind, type AiText } from "@/lib/design/ai-post-schema";
+
+/**
+ * A finished post an image model made, rebuilt as layers a person can edit
+ * (see ai-post-schema.ts for what is stored). The plate fills the canvas;
+ * the post's own words are drawn by code in the boxes the vision model found,
+ * in the brand's fonts and the colours the image model used; the real logo
+ * goes in the logo's box; the button and badge are shapes with the post's
+ * words on them. Every layer keeps the ids and slots the templates use, so
+ * the editor moves, recolours and retypes them, and the rules every design
+ * keeps (a readable logo, a framed button, words never cut) apply as ever.
+ *
+ * Pure, so the server's quality gate and the drawn scene place each part the
+ * same way.
+ */
+
+/** The size of the frame to draw from the post's AI-made design, or null to draw its layout or template. */
+export function aiFrameFor(doc: Pick<DesignDoc, "aiPost">, kind: FrameKind, ratio: Ratio): AiFrame | null {
+  if (kind !== "single" || !doc.aiPost) return null;
+  return doc.aiPost.frames[ratio] ?? null;
+}
+
+/** Every plate a design draws, for the image links the page needs. */
+export function aiPlates(doc: Pick<DesignDoc, "aiPost">): string[] {
+  return Object.values(doc.aiPost?.frames ?? {}).flatMap((frame) => (frame ? [frame.plate] : []));
+}
+
+// ---------------------------------------------------------------- reading the image
+
+/** What the vision model read off the finished image (lib/ai/post-image.ts holds its schema). */
+export const READ_ROLES = ["headline", "subline", "badge", "button", "logo", "product", "other_text"] as const;
+export type ReadRole = (typeof READ_ROLES)[number];
+
+export interface ReadElement {
+  role: ReadRole;
+  /** Fractions of the image, from its top left corner. */
+  box: { x: number; y: number; width: number; height: number };
+  lines: number;
+  textColor: string | null;
+  fill: string | null;
+  align: "left" | "center" | "right";
+  bold: boolean;
+  uppercase: boolean;
+  shape: AiShapeKind | null;
+}
+
+export interface LayoutReading {
+  elements: ReadElement[];
+}
+
+/**
+ * How an image of `image`'s shape lies on a canvas of `ratio` when it covers
+ * it from the centre (as the plate is drawn): the share of the image's width
+ * and height that shows, and where that part starts.
+ */
+export function coverCrop(image: { width: number; height: number }, ratio: Ratio): { x: number; y: number; width: number; height: number } {
+  const imageRatio = image.width / image.height;
+  const canvasRatio = RATIOS[ratio].width / RATIOS[ratio].height;
+  if (!(imageRatio > 0) || !Number.isFinite(imageRatio)) return { x: 0, y: 0, width: 1, height: 1 };
+  if (imageRatio > canvasRatio) {
+    const width = canvasRatio / imageRatio;
+    return { x: (1 - width) / 2, y: 0, width, height: 1 };
+  }
+  const height = imageRatio / canvasRatio;
+  return { x: 0, y: (1 - height) / 2, width: 1, height };
+}
+
+type Rect = { x: number; y: number; width: number; height: number };
+
+/** A box read off the image, in fractions of the canvas it covers. */
+function onCanvas(box: Rect, crop: Rect): Rect {
+  return {
+    x: (box.x - crop.x) / crop.width,
+    y: (box.y - crop.y) / crop.height,
+    width: box.width / crop.width,
+    height: box.height / crop.height,
+  };
+}
+
+const round = (value: number) => Math.round(value * 1e4) / 1e4;
+/** A hair past the edge is the vision model's rounding, not a part off the canvas. */
+const EDGE_SLACK = 0.015;
+const MARGIN = 0.03;
+
+const outside = (box: Rect) => box.x < -EDGE_SLACK || box.y < -EDGE_SLACK || box.x + box.width > 1 + EDGE_SLACK || box.y + box.height > 1 + EDGE_SLACK;
+
+function clampBox(box: Rect): AiBox {
+  const x = Math.min(Math.max(0, box.x), 0.99);
+  const y = Math.min(Math.max(0, box.y), 0.99);
+  return {
+    x: round(x),
+    y: round(y),
+    width: round(Math.max(0.01, Math.min(1 - x, box.width - (x - box.x)))),
+    height: round(Math.max(0.01, Math.min(1 - y, box.height - (y - box.y)))),
+  };
+}
+
+const union = (boxes: Rect[]): Rect => {
+  const x0 = Math.min(...boxes.map((box) => box.x));
+  const y0 = Math.min(...boxes.map((box) => box.y));
+  const x1 = Math.max(...boxes.map((box) => box.x + box.width));
+  const y1 = Math.max(...boxes.map((box) => box.y + box.height));
+  return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+};
+
+const areaOf = (box: Rect) => Math.max(0, box.width) * Math.max(0, box.height);
+
+function overlapArea(a: Rect, b: Rect): number {
+  const w = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+  const h = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+  return w > 0 && h > 0 ? w * h : 0;
+}
+
+/** How much of the smaller of two boxes the other covers. */
+export function overlapShare(a: Rect, b: Rect): number {
+  const smaller = Math.min(areaOf(a), areaOf(b));
+  return smaller > 0 ? overlapArea(a, b) / smaller : 0;
+}
+
+const hex = (value: string | null, fallback: string) => (value ? (normalizeHex(value) ?? fallback) : fallback);
+
+/** What the post needs on its graphic: the gate refuses an image that has no place for one of them. */
+export interface PostNeeds {
+  subline: boolean;
+  button: boolean;
+  badge: boolean;
+  logo: boolean;
+}
+
+/**
+ * The frame for one size from what the vision model read: its boxes mapped
+ * from the image onto the canvas the plate covers, parts read in pieces
+ * (a headline on two lines) joined, and the logo, when the image shows none
+ * but the brand has one, given a free corner. Returns why not instead when
+ * the image cannot be rebuilt: a part the post needs is missing, a part lies
+ * off the canvas, or there is no clear corner for the logo.
+ */
+export function frameFromReading(
+  reading: LayoutReading,
+  image: { width: number; height: number },
+  ratio: Ratio,
+  plate: string,
+  needs: PostNeeds,
+): { frame: AiFrame } | { reason: string } {
+  const crop = coverCrop(image, ratio);
+  const byRole = (role: ReadRole) => reading.elements.filter((element) => element.role === role && element.box.width > 0 && element.box.height > 0);
+  const mapped = (elements: ReadElement[]) => elements.map((element) => onCanvas(element.box, crop));
+  for (const role of ["headline", "subline", "badge", "button", "logo"] as const) {
+    if (mapped(byRole(role)).some(outside)) return { reason: `the ${role} lies off the canvas at ${ratio}` };
+  }
+
+  const text = (role: "headline" | "subline", fallback: string): AiText | null => {
+    const found = byRole(role);
+    if (found.length === 0) return null;
+    const first = found[0]!;
+    const lines = Math.min(6, Math.max(1, found.reduce((sum, element) => sum + Math.max(1, Math.round(element.lines) || 1), 0)));
+    return {
+      box: clampBox(union(mapped(found))),
+      color: hex(first.textColor, fallback),
+      align: first.align,
+      bold: role === "headline" ? first.bold || found.length === 1 : first.bold,
+      uppercase: first.uppercase,
+      lines,
+    };
+  };
+  const shape = (role: "button" | "badge"): AiShape | null => {
+    const found = byRole(role);
+    if (found.length === 0) return null;
+    // The largest, when it was read twice.
+    const element = [...found].sort((a, b) => areaOf(b.box) - areaOf(a.box))[0]!;
+    const fill = hex(element.fill, "#141414");
+    return {
+      box: clampBox(onCanvas(element.box, crop)),
+      shape: element.shape && (AI_SHAPES as readonly string[]).includes(element.shape) ? element.shape : role === "button" ? "pill" : "circle",
+      fill,
+      color: hex(element.textColor, readableOn(fill)),
+      uppercase: element.uppercase,
+    };
+  };
+
+  const headline = text("headline", "#141414");
+  if (!headline) return { reason: `no headline was found at ${ratio}` };
+  const subline = text("subline", headline.color);
+  const button = shape("button");
+  const badge = shape("badge");
+  if (needs.subline && !subline) return { reason: `no subline was found at ${ratio}` };
+  if (needs.button && !button) return { reason: `no button was found at ${ratio}` };
+  if (needs.badge && !badge) return { reason: `no badge was found at ${ratio}` };
+
+  let logo: AiBox | undefined;
+  if (needs.logo) {
+    const read = byRole("logo");
+    logo = read.length ? clampBox(union(mapped(read))) : (freeCorner(ratio, [headline.box, subline?.box, button?.box, badge?.box, ...mapped(byRole("product"))]) ?? undefined);
+    if (!logo) return { reason: `no clear corner for the logo at ${ratio}` };
+  }
+  return {
+    frame: {
+      plate,
+      headline,
+      ...(subline ? { subline } : {}),
+      ...(button ? { button } : {}),
+      ...(badge ? { badge } : {}),
+      ...(logo ? { logo } : {}),
+    },
+  };
+}
+
+/** White or near-black, whichever reads on a fill. */
+function readableOn(fill: string): string {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(fill.slice(i, i + 2), 16) / 255) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 ? "#141414" : "#ffffff";
+}
+
+/** A corner where a logo at its readable size touches none of `taken`; null when every corner is taken. */
+function freeCorner(ratio: Ratio, taken: (Rect | undefined)[]): AiBox | null {
+  const { width: rw, height: rh } = RATIOS[ratio];
+  const short = Math.min(rw, rh);
+  const w = (LOGO_MIN.w * short) / rw;
+  const h = (LOGO_MIN.h * short) / rh;
+  const mx = (0.045 * short) / rw;
+  const my = (0.045 * short) / rh;
+  const corners: Rect[] = [
+    { x: mx, y: my, width: w, height: h },
+    { x: 1 - mx - w, y: my, width: w, height: h },
+    { x: mx, y: 1 - my - h, width: w, height: h },
+    { x: 1 - mx - w, y: 1 - my - h, width: w, height: h },
+  ];
+  const others = taken.filter((box): box is Rect => box !== undefined);
+  const free = corners.find((corner) => others.every((box) => overlapArea(corner, box) === 0));
+  return free ? clampBox(free) : null;
+}
+
+// ---------------------------------------------------------------- placing the parts
+
+/** Canvas height in units of its width. */
+const tall = (ratio: Ratio) => RATIOS[ratio].height / RATIOS[ratio].width;
+
+const HEADLINE_LINE = 1.1;
+const SUBLINE_LINE = 1.25;
+/** The smallest headline and subline, as fractions of the canvas width: smaller would not be read on a phone. */
+const HEADLINE_FLOOR = 0.032;
+const SUBLINE_FLOOR = 0.022;
+const LABEL_FLOOR = 0.02;
+/** A button's or pill badge's label keeps this share of the shape's width off each end (template-kit's button). */
+const BUTTON_INSET = 0.12;
+const PILL_INSET = 0.1;
+/** A round badge's words keep to its middle. */
+const ROUND_INSET = 0.15;
+/** The widest a button or badge may grow to fit its label. */
+const MAX_SHAPE_WIDTH = 1 - 2 * MARGIN;
+/** Parts overlapping by more than this share of the smaller one are not a design. */
+const MAX_OVERLAP = 0.3;
+
+interface PlacedText {
+  box: Rect;
+  text: string;
+  size: number;
+  minSize: number;
+  maxLines: number;
+  lineHeight: number;
+}
+
+interface PlacedShape {
+  shape: Rect;
+  label: PlacedText;
+}
+
+export interface PlacedParts {
+  headline: PlacedText | null;
+  subhead: PlacedText | null;
+  button: PlacedShape | null;
+  badge: PlacedShape | null;
+  logo: Rect | null;
+  /** What keeps the words from fitting or the parts from standing clear, plainly; empty when all is well. */
+  problems: string[];
+}
+
+const cased = (text: string, uppercase: boolean) => (uppercase ? text.toUpperCase() : text);
+
+/**
+ * Whether `text` fits a box `width` × `height` (in canvas widths) at some size
+ * from `size` down to `minSize`, in at most `maxLines` lines. An estimate
+ * from character widths (label-width.ts), leaning wide like the layouts'.
+ */
+export function fitsBox(text: string, width: number, height: number, size: number, minSize: number, maxLines: number, lineHeight: number): boolean {
+  if (text.trim() === "") return true;
+  if (!(size > 0) || !(minSize > 0)) return false;
+  for (let current = size; ; current = Math.max(minSize, current * 0.96)) {
+    const lines = estimateLines(text, current, width * 0.96);
+    if (lines <= maxLines && lines * current * lineHeight <= height * 1.04) return true;
+    if (current <= minSize) return false;
+  }
+}
+
+function placeText(spec: AiText, text: string, ratio: Ratio, kind: "headline" | "subline"): { placed: PlacedText; fits: boolean } {
+  const lineHeight = kind === "headline" ? HEADLINE_LINE : SUBLINE_LINE;
+  const floor = kind === "headline" ? HEADLINE_FLOOR : SUBLINE_FLOOR;
+  const height = spec.box.height * tall(ratio);
+  const size = Math.min(kind === "headline" ? 0.16 : 0.07, height / (spec.lines * lineHeight));
+  const minSize = Math.min(size, Math.max(floor, size * 0.55));
+  const maxLines = Math.min(6, spec.lines + 1);
+  const placed = { box: spec.box, text, size: round(size), minSize: round(minSize), maxLines, lineHeight };
+  return { placed, fits: fitsBox(cased(text, spec.uppercase), spec.box.width, height, size, minSize, maxLines, lineHeight) };
+}
+
+/** A box `width` wide about the same centre, kept inside the margins. */
+function widened(box: Rect, width: number): Rect {
+  const w = Math.min(MAX_SHAPE_WIDTH, Math.max(box.width, width));
+  const centre = box.x + box.width / 2;
+  const x = Math.min(Math.max(MARGIN, centre - w / 2), 1 - MARGIN - w);
+  return { ...box, x: round(Math.max(0, x)), width: round(w) };
+}
+
+const isRound = (kind: AiShapeKind) => kind === "circle" || kind === "burst";
+
+function placeShape(spec: AiShape, text: string, ratio: Ratio, role: "button" | "badge"): { placed: PlacedShape; fits: boolean } {
+  const t = tall(ratio);
+  const label = cased(text, spec.uppercase);
+  if (role === "badge" && isRound(spec.shape)) {
+    // Square in pixels, about the read box's centre, big enough for its words on two lines.
+    const diameter = Math.max(spec.box.width, spec.box.height * t);
+    const inner = diameter * (1 - 2 * ROUND_INSET) * (spec.shape === "burst" ? 0.9 : 1);
+    const size = Math.min(0.08, diameter * 0.24);
+    const minSize = Math.min(size, Math.max(LABEL_FLOOR, size * 0.7));
+    const cx = spec.box.x + spec.box.width / 2;
+    const cy = spec.box.y + spec.box.height / 2;
+    const shape = { x: round(cx - diameter / 2), y: round(cy - diameter / t / 2), width: round(diameter), height: round(diameter / t) };
+    const inset = (diameter - inner) / 2;
+    const box = { x: round(shape.x + inset), y: round(shape.y + inset / t), width: round(inner), height: round(shape.height - (2 * inset) / t) };
+    const fits = fitsBox(label, inner, box.height * t, size, minSize, 2, 1.05);
+    return { placed: { shape, label: { box, text, size: round(size), minSize: round(minSize), maxLines: 2, lineHeight: 1.05 } }, fits };
+  }
+  const height = spec.box.height * t;
+  const size = Math.min(0.06, Math.max(LABEL_FLOOR, height * (role === "button" ? 0.42 : 0.45)));
+  const minSize = Math.min(size, Math.max(LABEL_FLOOR, size * 0.75));
+  const inset = role === "button" ? BUTTON_INSET : PILL_INSET;
+  // Wide enough for the label at its starting size, or failing that at its smallest.
+  const need = (at: number) => (labelEms(label) * at) / (1 - 2 * inset);
+  const shape = widened(spec.box, need(size) <= MAX_SHAPE_WIDTH ? need(size) : need(minSize));
+  const box = { x: round(shape.x + shape.width * inset), y: shape.y, width: round(shape.width * (1 - 2 * inset)), height: shape.height };
+  const fits = need(minSize) <= MAX_SHAPE_WIDTH + 1e-9 && fitsBox(label, box.width, height, size, minSize, 1, 1.1);
+  return { placed: { shape, label: { box, text, size: round(size), minSize: round(minSize), maxLines: 1, lineHeight: 1.1 } }, fits };
+}
+
+const present = (value: string | null | undefined): value is string => typeof value === "string" && value.trim() !== "";
+
+/**
+ * Where each part of one size goes with these words, and what keeps it from
+ * being a design: words that would not fit even at their smallest size, a
+ * part the words need but the image has no place for, or parts that overlap.
+ */
+export function placeParts(frame: AiFrame, ratio: Ratio, content: TemplateContent, hasLogo: boolean): PlacedParts {
+  const problems: string[] = [];
+  const textPart = (spec: AiText | undefined, value: string, kind: "headline" | "subline") => {
+    if (!present(value)) return null;
+    if (!spec) {
+      problems.push(`no place for the ${kind}`);
+      return null;
+    }
+    const { placed, fits } = placeText(spec, value, ratio, kind);
+    if (!fits) problems.push(`${kind} too long for its place`);
+    return placed;
+  };
+  const shapePart = (spec: AiShape | undefined, value: string | null, role: "button" | "badge") => {
+    if (!present(value)) return null;
+    if (!spec) {
+      problems.push(`no place for the ${role}`);
+      return null;
+    }
+    const { placed, fits } = placeShape(spec, value, ratio, role);
+    if (!fits) problems.push(role === "button" ? "button label too wide" : "badge too long for its place");
+    return placed;
+  };
+  const headline = textPart(frame.headline, content.headline, "headline");
+  const subhead = textPart(frame.subline, content.subhead, "subline");
+  const button = shapePart(frame.button, content.cta, "button");
+  const badge = shapePart(frame.badge, content.badge, "badge");
+  const logo = hasLogo ? (frame.logo ?? null) : null;
+  if (hasLogo && !logo) problems.push("no place for the logo");
+
+  const parts: [string, Rect][] = [
+    ...(headline ? [["headline", headline.box] as [string, Rect]] : []),
+    ...(subhead ? [["subline", subhead.box] as [string, Rect]] : []),
+    ...(button ? [["button", button.shape] as [string, Rect]] : []),
+    ...(badge ? [["badge", badge.shape] as [string, Rect]] : []),
+    ...(logo ? [["logo", logo] as [string, Rect]] : []),
+  ];
+  for (const [name, box] of parts) if (outside(box)) problems.push(`the ${name} lies off the canvas`);
+  for (let i = 0; i < parts.length; i++) {
+    for (let j = i + 1; j < parts.length; j++) {
+      if (overlapShare(parts[i]![1], parts[j]![1]) > MAX_OVERLAP) problems.push(`the ${parts[i]![0]} and the ${parts[j]![0]} overlap`);
+    }
+  }
+  return { headline, subhead, button, badge, logo, problems };
+}
+
+/** Why these words cannot be drawn on this size of the AI-made post, or null when they can. */
+export function fitProblem(frame: AiFrame, ratio: Ratio, content: TemplateContent, hasLogo: boolean): string | null {
+  const { problems } = placeParts(frame, ratio, content, hasLogo);
+  return problems.length ? `${problems.join("; ")} (${ratio})` : null;
+}
+
+// ---------------------------------------------------------------- the layers
+
+function textLayer(id: "headline" | "subhead" | "cta" | "badge", placed: PlacedText, spec: { color: string; align: TextLayer["style"]["align"]; bold: boolean; uppercase: boolean }, font: TextLayer["style"]["font"], middle: boolean): TextLayer {
+  return {
+    id,
+    type: "text",
+    slot: id,
+    ...placed.box,
+    text: placed.text,
+    style: {
+      font,
+      weight: spec.bold ? 700 : 400,
+      size: placed.size,
+      minSize: placed.minSize,
+      color: spec.color,
+      align: spec.align,
+      verticalAlign: middle ? "middle" : "top",
+      lineHeight: placed.lineHeight,
+      maxLines: placed.maxLines,
+      ...(spec.uppercase ? { uppercase: true } : {}),
+    },
+  };
+}
+
+const RADIUS: Record<AiShapeKind, number> = { pill: 0.5, rounded: 0.25, rect: 0.06, circle: 0.5, burst: 0 };
+
+function shapeLayer(id: "cta-button" | "badge-shape", box: Rect, spec: AiShape): ShapeLayer {
+  return {
+    id,
+    type: "shape",
+    ...box,
+    style: {
+      fill: spec.fill,
+      radius: RADIUS[spec.shape],
+      opacity: 1,
+      ...(spec.shape === "circle" ? { kind: "ellipse" as const } : spec.shape === "burst" ? { kind: "burst" as const, points: 18, depth: 0.82 } : {}),
+    },
+  };
+}
+
+/**
+ * One size of the AI-made post as layers: the plate over the whole canvas,
+ * then the headline and subline, the badge, the button and the logo, each
+ * where the image model put it, with the post's words. Words the post does
+ * not have leave their part out.
+ */
+export function buildAiPost(frame: AiFrame, ratio: Ratio, look: TemplateLook, content: TemplateContent): Built {
+  const parts = placeParts(frame, ratio, content, look.hasLogo);
+  const plate: ImageLayer = { id: "background", type: "image", x: 0, y: 0, width: 1, height: 1, assetId: frame.plate, style: { fit: "cover", focus: { x: 0.5, y: 0.5 } } };
+  const layers: (Layer | null)[] = [plate];
+  if (parts.headline) layers.push(textLayer("headline", parts.headline, frame.headline, look.fonts.heading, false));
+  if (parts.subhead && frame.subline) layers.push(textLayer("subhead", parts.subhead, frame.subline, look.fonts.body, false));
+  if (parts.badge && frame.badge) {
+    layers.push(shapeLayer("badge-shape", parts.badge.shape, frame.badge));
+    layers.push(textLayer("badge", parts.badge.label, { color: frame.badge.color, align: "center", bold: true, uppercase: frame.badge.uppercase }, look.fonts.body, true));
+  }
+  if (parts.button && frame.button) {
+    layers.push(shapeLayer("cta-button", parts.button.shape, frame.button));
+    layers.push(textLayer("cta", parts.button.label, { color: frame.button.color, align: "center", bold: true, uppercase: frame.button.uppercase }, look.fonts.body, true));
+  }
+  if (parts.logo) {
+    const centre = parts.logo.x + parts.logo.width / 2;
+    const logo: LogoLayer = { id: "logo", type: "logo", slot: "logo", ...parts.logo, style: { fit: "contain", align: centre < 0.4 ? "left" : centre > 0.6 ? "right" : "center" } };
+    layers.push(logo);
+  }
+  return { background: look.colors.background, layers };
+}
