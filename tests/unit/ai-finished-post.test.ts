@@ -42,19 +42,30 @@ const { mockJudgement, pickBest, postImagePrompt, referenceLines, mockPostBrief,
 const WS = "11111111-1111-4111-8111-111111111111";
 const PLATE = "22222222-2222-4222-8222-222222222222";
 
-/** Enough of the service client for the flow: every ai_calls row kept, every plate stored under one id. */
-function fakeDb() {
+/**
+ * Enough of the service client for the flow: every ai_calls row kept, every
+ * plate stored under one id, and `styles` pictures among the brand's style
+ * references (read with .in("source_id", ...)).
+ */
+function fakeDb(styles = 0) {
   const calls: string[] = [];
-  const chain = (table: string): unknown =>
+  const chain = (table: string, listed = false): unknown =>
     new Proxy(() => undefined, {
       get(_target, prop) {
         if (prop === "then") {
-          const data = table === "assets" ? { id: PLATE } : table === "sources" ? [] : null;
+          const data =
+            table === "assets"
+              ? listed
+                ? Array.from({ length: styles }, (_, i) => ({ bucket: "sources", storage_path: `style-${i}.png`, mime: "image/png" }))
+                : { id: PLATE }
+              : table === "sources"
+                ? Array.from({ length: styles ? 1 : 0 }, () => ({ id: "55555555-5555-4555-8555-555555555555" }))
+                : null;
           return (resolve: (value: unknown) => void) => resolve({ data, error: null });
         }
         return (row?: { task?: string }) => {
           if (prop === "insert" && table === "ai_calls" && row?.task) calls.push(row.task);
-          return chain(table);
+          return chain(table, listed || prop === "in");
         };
       },
     });
@@ -64,7 +75,8 @@ function fakeDb() {
     storage: {
       from: () => ({
         upload: async () => ({ error: null }),
-        download: async () => ({ data: null, error: { message: "not here" } }),
+        download: async (path: string) =>
+          path.startsWith("style-") ? { data: new Blob([new Uint8Array([1, 2, 3])]), error: null } : { data: null, error: { message: "not here" } },
       }),
     },
   };
@@ -180,6 +192,22 @@ describe("the finished post", () => {
     expect(spy.generated[0]!.images).toHaveLength(1);
     expect(spy.generated[1]).toMatchObject({ count: 1, images: [] });
     expect(spy.judged).toEqual([1]);
+  });
+
+  it("attaches up to three of the brand's style references to the options, and works without any", async () => {
+    const { db } = fakeDb(5);
+    const made = await makeAiPost(db, input(), { mockMode: true }, undefined);
+    expect("aiPost" in made).toBe(true);
+    const [options, ...sizes] = spy.generated;
+    expect(options!.kinds).toEqual(["style", "style", "style"]);
+    expect(options!.references).toHaveLength(3);
+    // The other sizes match the winner, not the references.
+    for (const size of sizes) expect(size.kinds).toEqual(["adapting"]);
+
+    spy.generated = [];
+    const without = await makeAiPost(fakeDb(0).db, input(), { mockMode: true }, undefined);
+    expect("aiPost" in without).toBe(true);
+    expect(spy.generated[0]!.kinds).toEqual([]);
   });
 
   it("makes one option for a redesign", async () => {
