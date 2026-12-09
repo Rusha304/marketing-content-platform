@@ -73,20 +73,25 @@ export function aiPostEnabled(): boolean {
 }
 
 /**
- * The least of the run left to start: a brief, the options, drawing and
- * judging them, the other sizes and the blends side by side. Each later stage
- * checks again, so nothing is paid for that could not be finished.
+ * The least of the run left to start: a brief, the options, their blends,
+ * drawing and judging them, the other sizes and their blends side by side.
+ * Each later stage checks again, so nothing is paid for that could not be
+ * finished.
  */
-export const AI_POST_MIN_MS = 160_000;
+export const AI_POST_MIN_MS = 180_000;
 /** What the art director's own design takes before the AI post starts: a first design needs this and AI_POST_MIN_MS left. */
 export const ART_DIRECTOR_MS = 45_000;
 /** The brief's own cap, so a slow answer cannot eat the options' time. */
 const BRIEF_MS = 25_000;
-const OPTIONS_MIN_MS = 140_000;
+const OPTIONS_MIN_MS = 160_000;
+/** The options' blends side by side, before they are judged: past this, an option is judged with a code-drawn shadow. */
+const OPTION_BLEND_MS = 20_000;
 const JUDGE_MIN_MS = 100_000;
 const SIZES_MIN_MS = 65_000;
 /** Enough for one blend of the product into its scene; with less, a code-drawn shadow. */
 const BLEND_MIN_MS = 30_000;
+/** Enough left of the options' blending time to start one. */
+const MIN_OPTION_BLEND_MS = 10_000;
 /** Enough for one more try at a size's scene. */
 const RETRY_MIN_MS = 45_000;
 /** Kept back from the run's deadline for storing the plates and saving the design. */
@@ -101,11 +106,11 @@ const MAX_STYLE_REFERENCES = 3;
 /** A style reference larger than this is left out: a few large attachments could sink the request. */
 const MAX_STYLE_BYTES = 3 * 1024 * 1024;
 /**
- * What a whole finished post may cost (about eight images with Nano Banana
- * Pro): with less of the day's budget left, nothing is paid for that could
- * not be finished.
+ * What a whole finished post may cost (about ten images with Nano Banana
+ * Pro: the options, their blends, the other sizes and theirs): with less of
+ * the day's budget left, nothing is paid for that could not be finished.
  */
-const MIN_BUDGET_LEFT_USD = 1.2;
+const MIN_BUDGET_LEFT_USD = 1.5;
 const MAX_REFERENCE_BYTES = 8 * 1024 * 1024;
 const MAX_PLATE_BYTES = 9 * 1024 * 1024;
 const RASTER = new Set(["image/png", "image/jpeg", "image/webp"]);
@@ -286,7 +291,7 @@ const DRAW_SCALE = 2;
 const NEAR_BLACK = "#141414";
 const WHITE = "#ffffff";
 const READABLE = 4.5;
-const SCRIM_OPACITY = 0.82;
+const SCRIM_OPACITY = 0.85;
 /** Above this greyscale spread (0–255) under the words, the picture is too busy for bare words whatever their ink. */
 export const BUSY_STDEV = 38;
 
@@ -519,7 +524,7 @@ export async function makeAiPost(db: ServiceClient, input: AiPostInput, deps: Om
       for (const bytes of made.images) if (bytes.byteLength > 0 && bytes.byteLength <= MAX_PLATE_BYTES && options.length < wanted) options.push({ bytes, mediaType: made.mediaType });
     };
     take(await generateScene(briefAt(master, styles.length), styles, imageDeps, wanted));
-    if (options.length > 0 && options.length < wanted && left(deadline) >= JUDGE_MIN_MS) {
+    if (options.length > 0 && options.length < wanted && left(deadline) >= JUDGE_MIN_MS + OPTION_BLEND_MS) {
       const more = await Promise.all(Array.from({ length: wanted - options.length }, () => generateScene(briefAt(master, styles.length), styles, imageDeps, 1)));
       for (const made of more) take(made);
     }
@@ -562,14 +567,41 @@ export async function makeAiPost(db: ServiceClient, input: AiPostInput, deps: Om
       return { ...frame, headline, ...(subline ? { subline } : {}), ...(shadow ? { shadow } : {}) };
     };
 
-    // 4. Each option drawn as the finished post (inked and shadowed as it would ship), and those judged side by side;
-    // the best is kept if it is good enough.
+    // The product made to sit in a scene; a code-drawn shadow when the model cannot, or there is no time (`by`, when sooner than the run's end).
+    const blended = async (ratio: Ratio, plate: Made, frame: AiFrame, by?: number): Promise<{ plate: Made; shadow?: AiBox }> => {
+      const shadow = shadowFor(ratio, frame);
+      if (!shadow || !frame.product) return { plate };
+      if (by === undefined ? left(deadline) < BLEND_MIN_MS : by - Date.now() < MIN_OPTION_BLEND_MS) return { plate, shadow };
+      try {
+        const composite = await drawPost(ratio, plate.bytes, frame, true);
+        const made = await blendProduct({ workspaceId, ratio, image: composite }, by === undefined ? imageDeps : { ...imageDeps, deadline: Math.min(by, imageDeps.deadline ?? by) });
+        const answer = made.images[0];
+        const before = imageDimensions(composite);
+        const after = answer ? imageDimensions(answer) : null;
+        if (!answer || !before || !after || answer.byteLength > MAX_PLATE_BYTES || !sameShape(before, after)) return { plate, shadow };
+        // Made at the model's own size: brought to the composite's exact pixels, so the product drawn on top again lines up.
+        const exact = after.width === before.width && after.height === before.height;
+        const sharp = exact ? null : await sharpOf();
+        const bytes = sharp ? new Uint8Array(await sharp(answer).resize(before.width, before.height, { fit: "fill" }).png().toBuffer()) : answer;
+        const mediaType = sharp ? "image/png" : made.mediaType;
+        if ((await changedOutside(composite, bytes, frame.product)) > MAX_BLEND_CHANGE) return { plate, shadow };
+        return { plate: { bytes, mediaType } };
+      } catch {
+        return { plate, shadow };
+      }
+    };
+
+    // 4. Each option blended (side by side, in a bounded time) and drawn as the finished post, inked and
+    // shadowed as it would ship; those judged side by side, and the best kept if it is good enough.
     if (left(deadline) < JUDGE_MIN_MS) return { reason: "too little time left to judge the options" };
+    const masterFrame = frames.get(master)!;
     const shaped = await Promise.all(options.map((option) => cropTo(option.bytes, master)));
+    const blendsBy = Math.min(Date.now() + OPTION_BLEND_MS, deadline === undefined ? Number.POSITIVE_INFINITY : deadline - JUDGE_MIN_MS);
+    const finishedOptions = await Promise.all(shaped.map((plate) => blended(master, plate, masterFrame, blendsBy)));
     const composites = await Promise.all(
-      shaped.map(async (plate) => ({ bytes: await drawPost(master, plate.bytes, await finishedOn(master, plate, frames.get(master)!, shadowFor(master, frames.get(master)!))), mediaType: "image/jpeg" })),
+      finishedOptions.map(async ({ plate, shadow }) => ({ bytes: await drawPost(master, plate.bytes, await finishedOn(master, plate, masterFrame, shadow)), mediaType: "image/jpeg" })),
     );
-    await debugSave("option", [...shaped.map((plate) => plate.bytes), ...composites.map((made) => made.bytes)]);
+    await debugSave("option", [...finishedOptions.map(({ plate }) => plate.bytes), ...composites.map((made) => made.bytes)]);
     const judged = await judgePostImages({ workspaceId, words, colors: input.drawn.colors, images: composites }, textDeps);
     const best = pickBest(judged, composites.length);
     if (best === null) return { reason: "no option was good enough" };
@@ -590,35 +622,11 @@ export async function makeAiPost(db: ServiceClient, input: AiPostInput, deps: Om
       return cropTo(winner.bytes, ratio);
     };
 
-    // 6. The product made to sit in each scene; a code-drawn shadow when the model cannot, or there is no time.
-    const blended = async (ratio: Ratio, plate: Made, frame: AiFrame): Promise<{ plate: Made; shadow?: AiBox }> => {
-      const shadow = shadowFor(ratio, frame);
-      if (!shadow || !frame.product) return { plate };
-      if (left(deadline) < BLEND_MIN_MS) return { plate, shadow };
-      try {
-        const composite = await drawPost(ratio, plate.bytes, frame, true);
-        const made = await blendProduct({ workspaceId, ratio, image: composite }, imageDeps);
-        const answer = made.images[0];
-        const before = imageDimensions(composite);
-        const after = answer ? imageDimensions(answer) : null;
-        if (!answer || !before || !after || answer.byteLength > MAX_PLATE_BYTES || !sameShape(before, after)) return { plate, shadow };
-        // Made at the model's own size: brought to the composite's exact pixels, so the product drawn on top again lines up.
-        const exact = after.width === before.width && after.height === before.height;
-        const sharp = exact ? null : await sharpOf();
-        const bytes = sharp ? new Uint8Array(await sharp(answer).resize(before.width, before.height, { fit: "fill" }).png().toBuffer()) : answer;
-        const mediaType = sharp ? "image/png" : made.mediaType;
-        if ((await changedOutside(composite, bytes, frame.product)) > MAX_BLEND_CHANGE) return { plate, shadow };
-        return { plate: { bytes, mediaType } };
-      } catch {
-        return { plate, shadow };
-      }
-    };
-
-    // 7. Each text inked from the finished plate, as the options were judged.
+    // 6. Each text inked from the finished plate, as the options were judged.
+    // The lead's first size keeps the winner as it was judged, blend and all: never blended twice.
     const finish = async (ratio: Ratio): Promise<AiFrame> => {
       const frame = frames.get(ratio)!;
-      const scene = await sceneAt(ratio);
-      const { plate, shadow } = await blended(ratio, scene, frame);
+      const { plate, shadow } = ratio === master ? finishedOptions[best]! : await blended(ratio, await sceneAt(ratio), frame);
       const done = await finishedOn(ratio, plate, frame, shadow);
       const id = await storePlate(db, input.lead, ratio, input.tries, plate.bytes, plate.mediaType);
       return { ...done, plate: id };

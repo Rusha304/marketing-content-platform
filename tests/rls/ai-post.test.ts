@@ -214,9 +214,16 @@ describe("a post the image model makes whole", () => {
     const doc = await docOf(lead);
     expect(Object.keys(doc.aiPost?.frames ?? {}).sort()).toEqual(["1.91:1", "1:1", "4:5"]);
     for (const frame of Object.values(doc.aiPost!.frames)) expect(frame!.product).toBeDefined();
-    // Three scenes, made again for 4:5 (the product's place moved) and for 1.91:1, and a blend per size; judged once.
+    // Three scenes, each blended before they are judged once; then 1.91:1 (and 4:5 where the product's place moved off
+    // the winner's) made again, and a blend for each other size (the lead's size keeps its winner's blend).
     const ok = (task: string) => calls.filter((call) => call.task === task && call.status === "ok").length;
-    expect({ generate: ok("generate_post"), judge: ok("judge_post") }).toEqual({ generate: 6, judge: 1 });
+    expect(ok("judge_post")).toBe(1);
+    const timed = (await db.from("ai_calls").select("task, created_at").eq("workspace_id", ws).eq("status", "ok").gte("created_at", since)).data ?? [];
+    const judgedAt = timed.find((call) => call.task === "judge_post")!.created_at;
+    const images = timed.filter((call) => call.task === "generate_post");
+    expect(images.filter((call) => call.created_at < judgedAt)).toHaveLength(1 + 3);
+    expect(images.filter((call) => call.created_at > judgedAt).length).toBeGreaterThanOrEqual(3);
+    expect(images.filter((call) => call.created_at > judgedAt).length).toBeLessThanOrEqual(4);
 
     // Drawn on the server as the review draws it: the plate, then the exact cutout on top.
     const full = await db.from("post_variants").select("*").eq("id", lead).single();

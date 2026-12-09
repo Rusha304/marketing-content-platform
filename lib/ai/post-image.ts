@@ -189,19 +189,25 @@ export function describeArea(area: Area): string {
 export function mapLines(map: SceneMap): string[] {
   return [
     map.product
-      ? `${capitalised(describeArea(map.product))} is EMPTY space reserved for the product, which is placed there afterwards: no objects, props, furniture or clutter inside it or directly behind it, only plain backdrop. Under it, a clean surface, plinth or floor plane where the product will stand upright, lit like the rest of the set.`
+      ? `${capitalised(describeArea(map.product))} is EMPTY space reserved for the product, which is placed there afterwards: no objects, props, furniture or clutter inside it or directly behind it, only plain backdrop. The product stands ON the set's floor or plinth surface there: that surface runs right under the bottom edge of this area and on past it, upright, lit like the rest of the set.`
       : null,
-    ...map.words.map((area) => `Keep ${describeArea(area)} calm, plain and low in detail (smooth backdrop or soft focus only): words are placed there.`),
+    ...map.words.map((area) => `Keep ${describeArea(area)} calm, plain and low in detail: words are placed there.`),
+    map.words.length ? WORD_AREAS : null,
     map.logo ? `Keep ${describeArea(map.logo)} plain: a logo is placed there.` : null,
-    map.product ? null : "There is no product: the set itself carries the idea with props, light and colour.",
+    map.product ? PROPS_PLACE : "There is no product: the set itself carries the idea with props, light and colour, never in the word areas.",
   ].filter((line): line is string => line !== null);
 }
 
 const capitalised = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
+/** The word areas: a plain backdrop only, so the words need no heavy panel behind them. */
+const WORD_AREAS = "Every word area is a plain, smooth, evenly lit backdrop: NO props, objects, highlights or texture in it.";
+/** Where the props may go: never in front of the product nor in the word areas. */
+const PROPS_PLACE = "Props only behind or beside the product's place, never in front of it and never in the word areas.";
+
 /** What the set is, whatever the business: a studio set for the product, never a lived-in room. */
 const SET_WORDS =
-  "a seamless backdrop or softly lit wall in colours guided by the brand's, a clean surface, plinth or floor plane for the product, generous empty space around the product's place, themed props from the idea only at the frame's edges and in the background, soft directional studio light. Not a lived-in room.";
+  "a seamless backdrop or softly lit wall in colours guided by the brand's, a clean surface, plinth or floor plane for the product, generous empty space around the product's place, themed props from the idea only behind or beside the product, soft directional studio light. Not a lived-in room.";
 
 const NO_TEXT = "Absolutely no words, letters, numbers, logos, labels, signs, buttons, badges, stickers, watermarks or frames anywhere in the image.";
 
@@ -272,7 +278,7 @@ export function recomposePrompt(brief: SceneBrief): string {
     ...mapLines(brief.map),
     "Show no product, bottle, package, garment or branded item.",
     NO_TEXT,
-    "Themed props stay at the frame's edges and in the background.",
+    "Themed props stay behind or beside the product, never in the word areas.",
   ].join("\n");
 }
 

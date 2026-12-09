@@ -24,6 +24,8 @@ const spy = vi.hoisted(() => ({
   recomposed: [] as { ratio: string; winner: Uint8Array }[],
   blends: [] as { ratio: string; image: Uint8Array }[],
   judged: [] as Uint8Array[][],
+  /** How many blends had been asked for when the options were judged. */
+  blendsAtJudge: -1,
   judge: null as null | ((count: number) => JudgeAnswer),
   fewer: false,
   blend: "same" as "same" | "wrong-shape" | "changed" | "fail" | "larger",
@@ -77,6 +79,7 @@ vi.mock("@/lib/ai/post-image", async (importOriginal) => {
     },
     judgePostImages: async (...args: Parameters<typeof original.judgePostImages>) => {
       spy.judged.push(args[0].images.map((image) => image.bytes));
+      spy.blendsAtJudge = spy.blends.length;
       return spy.judge ? spy.judge(args[0].images.length) : original.judgePostImages(...args);
     },
   };
@@ -200,6 +203,7 @@ beforeEach(() => {
   spy.recomposed = [];
   spy.blends = [];
   spy.judged = [];
+  spy.blendsAtJudge = -1;
   spy.judge = null;
   spy.fewer = false;
   spy.blend = "same";
@@ -258,10 +262,10 @@ describe("the finished post", () => {
       expect(frame.product).toMatchObject({ x: expect.closeTo(at("photo").x, 3), y: expect.closeTo(at("photo").y, 3), width: expect.closeTo(at("photo").width, 3) });
       expect(frame.plate).toBe(PLATE);
     }
-    // One brief; one request for the three scenes; one judging; two scenes made again (4:5, where the product's
-    // place moved off the winner's, and 1.91:1); a blend per size.
+    // One brief; one request for the three scenes; a blend for each, before one judging; two scenes made again
+    // (4:5, where the product's place moved off the winner's, and 1.91:1), and a blend for each of those.
     expect(calls[0]).toBe("post_brief");
-    expect({ brief: count(calls, "post_brief"), images: count(calls, "generate_post"), judge: count(calls, "judge_post") }).toEqual({ brief: 1, images: 1 + 2 + 3, judge: 1 });
+    expect({ brief: count(calls, "post_brief"), images: count(calls, "generate_post"), judge: count(calls, "judge_post") }).toEqual({ brief: 1, images: 1 + 3 + 2 + 2, judge: 1 });
     expect(spy.scenes[0]).toMatchObject({ count: FIRST_OPTIONS });
     // The scene is asked for without any words or product, for the layout's places.
     const prompt = spy.scenes[0]!.prompt;
@@ -346,10 +350,25 @@ describe("the finished post", () => {
     const { db, stored } = fakeDb(0, true);
     const made = await makeAiPost(db, input(1, { photo: PHOTO }), { mockMode: true }, undefined);
     if (!("aiPost" in made)) throw new Error(made.reason);
-    expect(spy.blends.map((blend) => blend.ratio).sort()).toEqual(["1.91:1", "1:1", "4:5"]);
+    // Each option blended at the lead's size before judging; the winner's blend kept, never made again.
+    expect(spy.blends.map((blend) => blend.ratio).sort()).toEqual(["1.91:1", "1:1", "1:1", "1:1", "4:5"]);
+    const [losing, winning, other] = spy.blends.filter((blend) => blend.ratio === "1:1");
     // The offline blend changes nothing: what was stored is the scene with the product placed on it.
-    for (const blend of spy.blends) expect(stored).toContainEqual(blend.image);
+    for (const blend of [winning!, ...spy.blends.filter((item) => item.ratio !== "1:1")]) expect(stored).toContainEqual(blend.image);
+    expect(stored).not.toContainEqual(losing!.image);
+    expect(stored).not.toContainEqual(other!.image);
     for (const frame of Object.values(made.aiPost.frames)) expect(frame!.shadow).toBeUndefined();
+  });
+
+  it("judges the options blended, as they ship, with no code-drawn shadow where the blend worked", async () => {
+    const { db } = fakeDb(0, true);
+    const made = await makeAiPost(db, input(1, { photo: PHOTO }), { mockMode: true }, undefined);
+    if (!("aiPost" in made)) throw new Error(made.reason);
+    // Every option's blend was made before the judging, side by side.
+    expect(spy.blendsAtJudge).toBe(FIRST_OPTIONS);
+    expect(renders.jpeg).toHaveLength(FIRST_OPTIONS);
+    for (const scene of renders.jpeg) expect(scene.layers.map((item) => item.id)).not.toContain("photo-shadow");
+    expect(made.aiPost.frames["1:1"]!.shadow).toBeUndefined();
   });
 
   it("brings a blend made at the model's own size to the composite's exact pixels, so the product drawn on top lines up", async () => {
@@ -468,7 +487,7 @@ describe("the words' ink", () => {
   });
 
   it("puts a panel behind words over a busy texture even where the ink alone would pass", async () => {
-    expect(inkFor(plain("#f4f1ea"), "#1f2a44", "#fbf7f0", BUSY_STDEV + 10)).toEqual({ color: expect.any(String), scrim: { fill: "#fbf7f0", opacity: 0.82 } });
+    expect(inkFor(plain("#f4f1ea"), "#1f2a44", "#fbf7f0", BUSY_STDEV + 10)).toEqual({ color: expect.any(String), scrim: { fill: "#fbf7f0", opacity: 0.85 } });
     expect(inkFor(plain("#f4f1ea"), "#1f2a44", "#fbf7f0", BUSY_STDEV - 10)).toEqual({ color: "#1f2a44" });
     // Fine stripes average to one calm colour per cell, but their texture shows how busy they are.
     const stripes = encodePng(200, 200, (x) => (Math.floor(x / 3) % 2 ? [40, 40, 40] : [230, 230, 230]));
@@ -546,7 +565,12 @@ describe("the prompts", () => {
     // A studio set for the product, never a lived-in room; the hard rules before anything else.
     expect(prompt).toContain("styled product set");
     expect(prompt).toContain("seamless backdrop or softly lit wall");
-    expect(prompt).toContain("themed props from the idea only at the frame's edges and in the background");
+    expect(prompt).toContain("themed props from the idea only behind or beside the product");
+    // The word areas a plain backdrop, the props kept out of them and out from before the product, which stands on the set's floor.
+    expect(prompt).toContain("Every word area is a plain, smooth, evenly lit backdrop: NO props, objects, highlights or texture in it.");
+    expect(prompt).toContain("Props only behind or beside the product's place, never in front of it and never in the word areas.");
+    expect(prompt).toContain("The product stands ON the set's floor or plinth surface there: that surface runs right under the bottom edge of this area");
+    expect(prompt).not.toContain("at the frame's edges");
     expect(prompt.startsWith("Hard rules:")).toBe(true);
     const order = ["EMPTY space reserved", "calm, plain and low in detail", "Show no product", "Absolutely no words", "styled product set", "- Concept:"].map((text) => prompt.indexOf(text));
     expect(order).toEqual([...order].sort((a, b) => a - b));
@@ -554,6 +578,10 @@ describe("the prompts", () => {
     const recompose = recomposePrompt({ workspaceId: WS, ratio: "4:5", colors: DEFAULT_COLORS, mood: [], imagery: "", idea: "", creative: null, map: { words: [], product: { x: 0.55, y: 0.5, width: 0.4, height: 0.4 }, logo: null }, styles: 0, notes: [] });
     expect(recompose).toContain("is EMPTY space reserved for the product");
     expect(recompose).toContain("styled product set");
+    expect(recompose).toContain("Props only behind or beside the product's place, never in front of it and never in the word areas.");
+    expect(recompose).toContain("The product stands ON the set's floor or plinth surface");
+    const recomposeWords = recomposePrompt({ workspaceId: WS, ratio: "1:1", colors: DEFAULT_COLORS, mood: [], imagery: "", idea: "", creative: null, map: { words: [{ x: 0.06, y: 0.06, width: 0.5, height: 0.2 }], product: null, logo: null }, styles: 0, notes: [] });
+    expect(recomposeWords).toContain("Every word area is a plain, smooth, evenly lit backdrop: NO props, objects, highlights or texture in it.");
     expect(BRIEF_INSTRUCTIONS).toContain("Never a lived-in room");
     expect(prompt).toContain("The attached images are the brand's own past work");
     expect(prompt).toContain("Change from the last version: warmer light");
@@ -573,6 +601,8 @@ describe("the prompts", () => {
     expect(kept).toContain("Show no product");
     expect(kept).toContain("Absolutely no words, letters, numbers");
     expect(kept).toContain(`Keep ${describeArea(map.words[1]!)} calm`);
+    expect(kept).toContain("Every word area is a plain, smooth, evenly lit backdrop");
+    expect(kept).toContain("never in front of it and never in the word areas");
     expect(prompt.length).toBeLessThan(5000);
   });
 });

@@ -732,20 +732,52 @@ function textLayer(id: "headline" | "subhead" | "cta" | "badge", placed: PlacedT
   };
 }
 
-/** A soft rounded panel just past a text's box, where the picture under the words is too busy (never marked a scrim: the renderer's own scrims are added on top only if still needed). */
-function scrimLayer(id: "headline" | "subhead", box: Rect, scrim: { fill: string; opacity: number }, ratio: Ratio): ShapeLayer {
-  const padX = 0.035;
-  const padY = (padX * 0.8) / tall(ratio);
-  const x = Math.max(0, box.x - padX);
-  const y = Math.max(0, box.y - padY);
+/** The words' panel's even padding on every side, as a share of the canvas's short side. */
+const PANEL_PAD = 0.03;
+/** The words' panel's corner radius, as a share of the canvas's short side. */
+const PANEL_RADIUS = 0.04;
+/** A badge or button this close to the panelled words (a share of the canvas's short side) sits with them, on the panel. */
+const PANEL_JOINS = 0.06;
+
+const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+/**
+ * One soft rounded panel in the page colour behind the words that need it
+ * (the picture under them too busy for any ink): around all of them at once,
+ * padded evenly, with the badge or button when they sit with those words,
+ * never one box per text (never marked a scrim: the renderer's own scrims are
+ * added on top only if still needed). Older frames, with a panel stored on
+ * each text, draw this one panel too.
+ */
+function wordsPanel(texts: Rect[], shapes: Rect[], keepClear: Rect[], scrim: { fill: string; opacity: number }, ratio: Ratio): ShapeLayer {
+  const { width: W, height: H } = RATIOS[ratio];
+  const short = Math.min(W, H);
+  const padX = (PANEL_PAD * short) / W;
+  const padY = (PANEL_PAD * short) / H;
+  const padded = (box: Rect): Rect => ({ x: box.x - padX, y: box.y - padY, width: box.width + 2 * padX, height: box.height + 2 * padY });
+  const reach = (box: Rect): Rect => ({ x: box.x - (PANEL_JOINS * short) / W, y: box.y - (PANEL_JOINS * short) / H, width: box.width + (2 * PANEL_JOINS * short) / W, height: box.height + (2 * PANEL_JOINS * short) / H });
+  let around = union(texts);
+  for (const shape of shapes) {
+    if (!overlaps(reach(around), shape)) continue;
+    const grown = union([around, shape]);
+    // Never over the product or words left bare: the badge or button then stays off the panel.
+    if (keepClear.some((box) => overlaps(padded(grown), box))) continue;
+    around = grown;
+  }
+  const box = padded(around);
+  const x = Math.max(0, box.x);
+  const y = Math.max(0, box.y);
+  const width = Math.min(1, box.x + box.width) - x;
+  const height = Math.min(1, box.y + box.height) - y;
+  const radius = Math.min(0.5, (PANEL_RADIUS * short) / Math.max(1e-3, Math.min(width * W, height * H)));
   return {
-    id: `${id}-panel`,
+    id: "words-panel",
     type: "shape",
     x: round(x),
     y: round(y),
-    width: round(Math.min(1, box.x + box.width + padX) - x),
-    height: round(Math.min(1, box.y + box.height + padY) - y),
-    style: { fill: scrim.fill, radius: 0.18, opacity: scrim.opacity },
+    width: round(width),
+    height: round(height),
+    style: { fill: scrim.fill, radius: round(radius), opacity: scrim.opacity },
   };
 }
 
@@ -790,14 +822,21 @@ export function buildAiPost(frame: AiFrame, ratio: Ratio, look: TemplateLook, co
       style: { fit: "contain", focus: { x: 0.5, y: 0.5 } },
     });
   }
-  if (parts.headline) {
-    if (frame.headline.scrim) layers.push(scrimLayer("headline", parts.headline.box, frame.headline.scrim, ratio));
-    layers.push(textLayer("headline", parts.headline, frame.headline, look.fonts.heading, false));
+  // The words that need a panel share one, drawn under all of them.
+  const words = [
+    parts.headline ? { box: parts.headline.box, scrim: frame.headline.scrim } : null,
+    parts.subhead && frame.subline ? { box: parts.subhead.box, scrim: frame.subline.scrim } : null,
+  ].filter((item): item is { box: Rect; scrim: AiText["scrim"] } => item !== null);
+  const panelled = words.filter((item) => item.scrim);
+  const scrim = panelled[0]?.scrim;
+  if (scrim) {
+    const shapes = [parts.badge && frame.badge ? parts.badge.shape : null, parts.button && frame.button ? parts.button.shape : null].filter((box): box is Rect => box !== null);
+    const bare = words.filter((item) => !item.scrim).map((item) => item.box);
+    const product = frame.product && content.photo ? [frame.product] : [];
+    layers.push(wordsPanel(panelled.map((item) => item.box), shapes, [...bare, ...product], scrim, ratio));
   }
-  if (parts.subhead && frame.subline) {
-    if (frame.subline.scrim) layers.push(scrimLayer("subhead", parts.subhead.box, frame.subline.scrim, ratio));
-    layers.push(textLayer("subhead", parts.subhead, frame.subline, look.fonts.body, false));
-  }
+  if (parts.headline) layers.push(textLayer("headline", parts.headline, frame.headline, look.fonts.heading, false));
+  if (parts.subhead && frame.subline) layers.push(textLayer("subhead", parts.subhead, frame.subline, look.fonts.body, false));
   if (parts.badge && frame.badge) {
     layers.push(shapeLayer("badge-shape", parts.badge.shape, frame.badge));
     layers.push(textLayer("badge", parts.badge.label, { color: frame.badge.color, align: "center", bold: true, uppercase: frame.badge.uppercase }, look.fonts.body, true));

@@ -431,11 +431,37 @@ describe("the places, from the art director's layout", () => {
     const ids = scene.layers.map((item) => item.id);
     expect(ids.indexOf("photo-shadow")).toBeGreaterThan(ids.indexOf("background"));
     expect(ids.indexOf("photo-shadow")).toBeLessThan(ids.indexOf("photo"));
-    expect(ids.indexOf("headline-panel")).toBe(ids.indexOf("headline") - 1);
-    expect(layer(scene, "headline-panel")).toMatchObject({ type: "shape", style: { fill: "#fbf7f0", opacity: 0.78 } });
+    expect(ids.indexOf("words-panel")).toBe(ids.indexOf("headline") - 1);
+    expect(layer(scene, "words-panel")).toMatchObject({ type: "shape", style: { fill: "#fbf7f0", opacity: 0.78 } });
     // Stored designs without them stay valid and draw neither.
     const plain = composeScene(aiDoc(), inputs(), 0, "1:1").layers.map((item) => item.id);
     expect(plain).not.toContain("photo-shadow");
-    expect(plain).not.toContain("headline-panel");
+    expect(plain).not.toContain("words-panel");
+  });
+
+  it("draws one rounded panel around both the headline and the subline when both need one, never a box per text", () => {
+    const base = squareFrame();
+    expect(base.subline).toBeDefined();
+    const scrim = { fill: "#fbf7f0", opacity: 0.85 };
+    const frame = { ...base, headline: { ...base.headline, scrim }, subline: { ...base.subline!, scrim } };
+    const doc = DesignDoc.parse({ ...defaultDesign("announcement"), aiPost: { tries: 1, frames: { "1:1": frame } } });
+    const scene = composeScene(doc, inputs(), 0, "1:1");
+    const shapes = scene.layers.filter((item) => item.type === "shape" && item.id.endsWith("panel"));
+    expect(shapes.map((item) => item.id)).toEqual(["words-panel"]);
+    const panel = layer(scene, "words-panel")!;
+    const ids = scene.layers.map((item) => item.id);
+    expect(ids.indexOf("words-panel")).toBeLessThan(ids.indexOf("headline"));
+    expect(ids.indexOf("words-panel")).toBeLessThan(ids.indexOf("subhead"));
+    for (const id of ["headline", "subhead"]) {
+      const text = layer(scene, id)!;
+      expect(panel.x).toBeLessThanOrEqual(text.x);
+      expect(panel.y).toBeLessThanOrEqual(text.y);
+      expect(panel.x + panel.width).toBeGreaterThanOrEqual(text.x + text.width - 1e-4);
+      expect(panel.y + panel.height).toBeGreaterThanOrEqual(text.y + text.height - 1e-4);
+    }
+    // Padded evenly, rounded about 0.04 of the canvas's short side, in the page colour.
+    expect(panel).toMatchObject({ type: "shape", style: { fill: "#fbf7f0", opacity: 0.85 } });
+    const radius = panel.type === "shape" ? panel.style.radius : 0;
+    expect((radius ?? 0) * Math.min(panel.width, panel.height)).toBeCloseTo(0.04, 2);
   });
 });
