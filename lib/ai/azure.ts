@@ -138,15 +138,12 @@ export async function azureImages(input: {
   };
   const images: Uint8Array[] = [];
   if (flux) {
-    // One at a time; the images already made (and paid for) are kept when a later request fails.
-    for (let i = 0; i < count; i++) {
-      try {
-        images.push(...(await ask(1)));
-      } catch (error) {
-        if (images.length === 0) throw error;
-        break;
-      }
-    }
+    // One image a request, side by side (one at a time, three took about as long as the whole time limit);
+    // the images that came back are kept when another request fails.
+    const settled = await Promise.allSettled(Array.from({ length: count }, () => ask(1)));
+    for (const result of settled) if (result.status === "fulfilled") images.push(...result.value);
+    const failed = settled.find((result): result is PromiseRejectedResult => result.status === "rejected");
+    if (images.length === 0 && failed) throw failed.reason;
   } else images.push(...(await ask(count)));
   if (images.length === 0) throw new AzureImageError("Azure gave no image.", 502);
   return images;
