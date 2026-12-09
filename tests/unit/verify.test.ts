@@ -560,6 +560,22 @@ describe("unmatchedClaims: amounts", () => {
 });
 
 describe("unmatchedClaims: numbers in words", () => {
+  it("lets a unit taken once back the copy's one of it, and nothing else", () => {
+    const sameDay = fact("feature", "Same-day full tune-up");
+    expect(unbacked("Your bike, ready in one day.", { facts: [sameDay] })).toEqual([]);
+    expect(unbacked("A full tune-up in 1 day.", { facts: [sameDay] })).toEqual([]);
+    expect(unbacked("A full tune-up in one day.", { texts: ["Full tune-up in a day"] })).toEqual([]);
+    expect(unbacked("Booked in one hour.", { texts: ["Booked within an hour"] })).toEqual([]);
+    // Another unit, another count, or a "1" that counts nothing is still a claim.
+    expect(unbacked("Your bike, ready in one week.", { facts: [sameDay] })).toEqual(["one"]);
+    expect(unbacked("Get 1 free gift with your tune-up.", { facts: [sameDay] })).toEqual(["1"]);
+    // A rate, "the same days" or a grade says no one of anything.
+    expect(unbacked("Free for one month.", { texts: ["Only $49 a month"] })).toEqual(["one"]);
+    expect(unbacked("Open one day a week.", { texts: ["Open 24 hours a day, 7 days a week"] })).toEqual(["one"]);
+    expect(unbacked("Ready in one day.", { texts: ["Open the same days as the shop"] })).toEqual(["one"]);
+    expect(unbacked("Your bike, ready in one day.", { facts: [fact("feature", "Full tune-up by our mechanics")] })).toEqual(["one"]);
+  });
+
   it("holds a percentage in words to the fact's value", () => {
     const half = fact("discount", "Spring discount", { valueNumber: 50 });
     expect(unbacked("Save fifty percent", { facts: [half] })).toEqual([]);

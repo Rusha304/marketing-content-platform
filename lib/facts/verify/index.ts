@@ -152,6 +152,24 @@ interface Index {
   /** Normalised links, and the hosts a bare domain may match, each with the schemes written (null for none). */
   urls: Map<string, Set<string | null>>;
   hosts: Map<string, Set<string | null>>;
+  /** Units a fact or typed value takes once, in words ("same-day", "in a day", "within an hour"): each backs the copy's "one day" or "1 hour". */
+  once: Set<string>;
+}
+
+/**
+ * A unit taken once, in words: "same-day", "in a day", "within an hour". Only
+ * these, so a rate ("24 hours a day", "$49 a month") or "the same days" backs
+ * nothing.
+ */
+const ONCE_UNIT = /(?<![a-z])(?:(?:in|within|under)\s+(?:just\s+|only\s+)?an?|same)[\s-]+(day|night|week|month|year|hour|minute)(?![a-z])/gi;
+/** The unit right after a "one" or "1" in the copy: "ready in one day", "a 1-hour class". */
+const UNIT_AFTER = /^[\s-]+(day|night|week|month|year|hour|minute)s?(?![a-z])/i;
+
+/** A "one day" whose unit a fact or typed value takes once ("same-day service"), which says the same. */
+function backedOnce(claim: Claim, text: string, index: Index): boolean {
+  if (claim.kind !== "number" || claim.value !== 1 || index.once.size === 0) return false;
+  const unit = UNIT_AFTER.exec(text.slice(claim.end))?.[1];
+  return unit !== undefined && index.once.has(unit.toLowerCase());
 }
 
 function remember(links: Map<string, Set<string | null>>, key: string, scheme: string | null) {
@@ -236,6 +254,7 @@ function addText(index: Index, text: string, claims: Claim[], plain: { currencie
   // Every digit run as a number too, so "02-555-0142" backs a 555 and "Open 10-7" a 10 and a 7.
   for (const [raw] of ascii.matchAll(new RegExp(NUM, "g"))) index.numbers.push(number(raw));
   index.numbers.push(...numberWords(ascii));
+  for (const [, unit] of ascii.matchAll(ONCE_UNIT)) index.once.add(unit!.toLowerCase());
   // Phone numbers in any layout ("02 555 0142" too), compared by their digits.
   for (const [raw] of ascii.matchAll(/\+?\(?\d[\d\s().-]*\d/g)) {
     index.phones.push({ digits: raw.replace(/\D/g, ""), international: raw.startsWith("+") });
@@ -254,6 +273,7 @@ function buildIndex(known: Known): Index {
     phones: [],
     urls: new Map(),
     hosts: new Map(),
+    once: new Set(),
   };
   for (const fact of known.facts) {
     const currency = fact.currency ? [fact.currency.toUpperCase()] : null;
@@ -351,7 +371,9 @@ export function unmatchedClaims(fields: CopyField[], known: Known, options: Read
   const found: FoundClaim[] = [];
   for (const { field, text } of fields) {
     for (const claim of field === "link" ? readLink(text) : read(text, options)) {
-      if (!backed(claim, index)) found.push({ kind: reportedKind(claim), text: claim.text, field, start: claim.start, end: claim.end });
+      if (!backed(claim, index) && !backedOnce(claim, text, index)) {
+        found.push({ kind: reportedKind(claim), text: claim.text, field, start: claim.start, end: claim.end });
+      }
     }
   }
   return found;
