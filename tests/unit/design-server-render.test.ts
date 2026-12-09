@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_COLORS, DEFAULT_FONTS } from "@/lib/brand/defaults";
 import { composeScene } from "@/lib/design/compose";
 import { defaultDesign } from "@/lib/design/document";
-import { fontStack } from "@/lib/design/fonts";
+import { BRAND_FONTS, fontStack } from "@/lib/design/fonts";
 import type { DesignInputs, PostCopy } from "@/lib/design/inputs";
 import { baseSize } from "@/lib/design/render";
 import type { Ratio, Scene } from "@/lib/design/scene";
@@ -113,6 +113,63 @@ describe("drawing a post on the server", () => {
       const drawn = await colours(await renderOnServer(scene, { photos: {}, logo: null }));
       expect(drawn.distinct, post.language).toBeGreaterThan(2);
     }
+  });
+
+  it("draws each character from its own slice, as the browser picks slices by unicode-range", () => {
+    const words = "Hello 안녕 봄맞이 할인";
+    const scene = composeScene(defaultDesign("announcement"), inputs({ language: "ko", headline: words }), 0, "1:1");
+    const fonts = sceneFonts(scene);
+    const text = scene.layers.find((layer) => layer.type === "text" && layer.slot === "headline");
+    if (text?.type !== "text") throw new Error("no headline");
+    const list = fonts(fontStack(text.style.font, text.text, scene.language), text.style.weight);
+    const aliases = [...list.matchAll(/"([^"]+)"/g)].map((match) => match[1]!);
+    // Latin and several Hangul slices.
+    expect(aliases.length).toBeGreaterThan(2);
+    const ctx = createCanvas(1, 1).getContext("2d");
+    const width = (family: string, value: string) => {
+      ctx.font = `${text.style.weight} 40px ${family}`;
+      return ctx.measureText(value).width;
+    };
+    // Each character measured in the one slice that has it, summed, is the whole line's width.
+    let sum = 0;
+    for (const char of words) {
+      if (char === " ") {
+        sum += width(`"${aliases[0]}"`, char);
+        continue;
+      }
+      const own = aliases.map((alias) => ({ alias, w: width(`"${alias}"`, char), fallback: width(`"No Such Font"`, char) }));
+      const hit = own.find((entry) => entry.w > 0 && Math.abs(entry.w - entry.fallback) > 0.01) ?? own[0]!;
+      sum += hit.w;
+    }
+    expect(Math.abs(width(list, words) - sum)).toBeLessThan(1);
+  });
+
+  it("has a font file for every kit font, weight and language's common characters", () => {
+    const common = "₩39,000 $12.50 €9 ₹499 20% — “x” · 'a' (b) & ! ? : ; / - …";
+    const words: Record<string, string> = {
+      en: `Spring sale ${common}`,
+      ko: `봄맞이 할인 ${common}`,
+      ja: `春のセール ${common}`,
+      hi: `वसंत सेल ${common}`,
+    };
+    const missing: string[] = [];
+    for (const font of BRAND_FONTS) {
+      for (const weight of [400, 700] as const) {
+        for (const [language, headline] of Object.entries(words)) {
+          const scene = composeScene(defaultDesign("announcement"), inputs({ language, headline }), 0, "1:1");
+          const styled: Scene = {
+            ...scene,
+            layers: scene.layers.map((layer) => (layer.type === "text" ? { ...layer, style: { ...layer.style, font: font.key, weight } } : layer)),
+          };
+          try {
+            sceneFonts(styled);
+          } catch (error) {
+            missing.push(`${font.key} ${weight} ${language}: ${error instanceof Error ? error.message : String(error)}`);
+          }
+        }
+      }
+    }
+    expect(missing).toEqual([]);
   });
 
   it("refuses words no font file draws, so the page draws them instead", () => {

@@ -113,6 +113,23 @@ function families(stack: string): string[] {
     .filter((family) => family && !["serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui"].includes(family));
 }
 
+/** Faces the server draws a character in when its text's own fonts lack it, as the browser falls back to the system's. */
+const LAST_RESORT = ["Noto Sans KR", "Noto Sans JP", "Noto Sans SC", "Noto Sans Devanagari"];
+
+/**
+ * A family's slices at the weight drawn: as a browser matches font-weight,
+ * the weight itself (or a variable face's range holding it), else the nearest
+ * the family ships (a 400-only face drawn bold, say).
+ */
+function facesAt(all: Face[], family: string, weight: number): Face[] {
+  const own = all.filter((face) => face.family === family);
+  const exact = own.filter((face) => weight >= face.weight[0] && weight <= face.weight[1]);
+  if (exact.length || own.length === 0) return exact;
+  const distance = (face: Face) => Math.min(Math.abs(face.weight[0] - weight), Math.abs(face.weight[1] - weight));
+  const nearest = Math.min(...own.map(distance));
+  return own.filter((face) => distance(face) === nearest);
+}
+
 /** Characters that need no glyph of their own. */
 const blank = (code: number) => code <= 0x20 || (code >= 0x200b && code <= 0x200d) || code === 0xfeff || code === 0x00a0;
 
@@ -146,15 +163,20 @@ export function sceneFonts(scene: Scene): FamilyMap {
     const names = families(stack);
     const used: Face[] = [];
     for (const family of names) {
-      const slices = all.filter((face) => face.family === family && weight >= face.weight[0] && weight <= face.weight[1]);
-      if (slices.length === 0) throw new Error(`No font files for ${family} at weight ${weight}`);
+      const slices = facesAt(all, family, weight);
+      if (slices.length === 0) throw new Error(`No font files for ${family}`);
       for (const face of slices) if ([...codes].some((code) => covers(face, code))) used.push(face);
     }
     // Words of spaces alone still need a face to be measured in.
-    const first = all.find((face) => face.family === names[0] && weight >= face.weight[0] && weight <= face.weight[1]);
-    if (used.length === 0 && first) used.push(first);
+    if (used.length === 0) used.push(...facesAt(all, names[0] ?? "", weight).slice(0, 1));
+    // A character the list does not have (a currency sign, say) is drawn by
+    // the browser in a face of the system's; on the server, in the app's Noto
+    // faces, after the list's own.
     for (const code of codes) {
-      if (!used.some((face) => covers(face, code))) throw new Error(`No font draws U+${code.toString(16).toUpperCase()}`);
+      if (used.some((face) => covers(face, code))) continue;
+      const stand = LAST_RESORT.flatMap((family) => facesAt(all, family, weight)).find((face) => covers(face, code));
+      if (!stand) throw new Error(`No font draws U+${code.toString(16).toUpperCase()}`);
+      used.push(stand);
     }
     for (const face of used) register(face);
     lists.set(key, used.map((face) => `"${face.alias}"`).join(", "));
