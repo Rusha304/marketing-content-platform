@@ -5,7 +5,8 @@ import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import type { ImageModel, JSONValue, LanguageModel } from "ai";
 import { env } from "@/lib/env";
 
-export type ProviderName = "google" | "groq" | "openrouter";
+/** "cloudflare" makes images only (Workers AI: FLUX, Stable Diffusion XL). */
+export type ProviderName = "google" | "groq" | "openrouter" | "cloudflare";
 
 export interface ChainLink {
   provider: ProviderName;
@@ -16,7 +17,7 @@ export interface ChainLink {
 export type Media = "none" | "image" | "document";
 
 const CAPABLE: Record<Media, ReadonlySet<ProviderName>> = {
-  none: new Set(["google", "groq", "openrouter"]),
+  none: new Set(["google", "groq", "openrouter", "cloudflare"]),
   image: new Set(["google", "groq", "openrouter"]),
   document: new Set(["google"]),
 };
@@ -36,18 +37,19 @@ export function parseChain(value: string | undefined): ChainLink[] {
       if (at <= 0) return [];
       const provider = entry.slice(0, at).trim();
       const model = entry.slice(at + 1).trim();
-      if (!model || !["google", "groq", "openrouter"].includes(provider)) return [];
+      if (!model || !["google", "groq", "openrouter", "cloudflare"].includes(provider)) return [];
       return [{ provider: provider as ProviderName, model }];
     });
 }
 
 /** Links whose provider has a key and can take this kind of input. */
 export function usableLinks(chain: ChainLink[], media: Media): ChainLink[] {
-  const { GOOGLE_GENERATIVE_AI_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY } = env();
+  const { GOOGLE_GENERATIVE_AI_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY, CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN } = env();
   const keys: Record<ProviderName, string | undefined> = {
     google: GOOGLE_GENERATIVE_AI_API_KEY,
     groq: GROQ_API_KEY,
     openrouter: OPENROUTER_API_KEY,
+    cloudflare: CLOUDFLARE_ACCOUNT_ID && CLOUDFLARE_API_TOKEN ? CLOUDFLARE_API_TOKEN : undefined,
   };
   return chain.filter((link) => keys[link.provider] && CAPABLE[media].has(link.provider));
 }
@@ -93,6 +95,9 @@ export function languageModel(link: ChainLink): LanguageModel {
         provider: openRouterRouting(link.model),
         usage: { include: true },
       });
+    case "cloudflare":
+      // Never reached: text tasks drop cloudflare links (configuredChain).
+      throw new Error("Cloudflare makes images only; it cannot answer a text task.");
   }
 }
 

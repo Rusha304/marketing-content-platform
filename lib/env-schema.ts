@@ -46,6 +46,9 @@ export const envSchema = z.object({
   GOOGLE_GENERATIVE_AI_API_KEY: optionalString,
   GROQ_API_KEY: optionalString,
   OPENROUTER_API_KEY: optionalString,
+  /** Cloudflare Workers AI, for free illustrations and backgrounds ("cloudflare:<model>" in AI_CHAIN_IMAGE). */
+  CLOUDFLARE_ACCOUNT_ID: optionalString,
+  CLOUDFLARE_API_TOKEN: optionalString,
   AI_CHAIN_DRAFT: optionalString,
   AI_CHAIN_EXTRACT: optionalString,
   AI_CHAIN_CROSSCHECK: optionalString,

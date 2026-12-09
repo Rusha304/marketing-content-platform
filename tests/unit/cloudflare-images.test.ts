@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { cloudflareImages, CloudflareImageError, imageType } from "@/lib/ai/cloudflare";
+import { parseChain } from "@/lib/ai/models";
+
+// Free illustrations and backgrounds from Cloudflare Workers AI.
+
+const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+const JPEG = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 4, 5, 6]);
+
+const fakeFetch = (answer: () => Response) => {
+  const calls: { url: string; body: unknown; auth: string | null }[] = [];
+  const run = (async (url: string, init: RequestInit) => {
+    calls.push({ url, body: JSON.parse(String(init.body)), auth: new Headers(init.headers).get("authorization") });
+    return answer();
+  }) as unknown as typeof fetch;
+  return { run, calls };
+};
+
+describe("Cloudflare images", () => {
+  it("reads FLUX's base64 answer, one request per image, to the account's model", async () => {
+    const { run, calls } = fakeFetch(
+      () => new Response(JSON.stringify({ success: true, result: { image: Buffer.from(JPEG).toString("base64") } }), { headers: { "content-type": "application/json" } }),
+    );
+    const images = await cloudflareImages({ accountId: "acct", token: "tok", model: "@cf/black-forest-labs/flux-1-schnell", prompt: "a cosy bedroom, soft light", count: 2, fetch: run });
+    expect(images).toHaveLength(2);
+    expect(imageType(images[0]!)).toBe("image/jpeg");
+    expect(calls[0]!.url).toBe("https://api.cloudflare.com/client/v4/accounts/acct/ai/run/%40cf/black-forest-labs/flux-1-schnell");
+    expect(calls[0]!.auth).toBe("Bearer tok");
+    expect(calls[0]!.body).toMatchObject({ prompt: "a cosy bedroom, soft light", steps: 4 });
+  });
+
+  it("takes an image answered as bytes (Stable Diffusion XL)", async () => {
+    const { run } = fakeFetch(() => new Response(PNG, { headers: { "content-type": "image/png" } }));
+    const images = await cloudflareImages({ accountId: "a", token: "t", model: "@cf/stabilityai/stable-diffusion-xl-base-1.0", prompt: "p", count: 1, fetch: run });
+    expect(imageType(images[0]!)).toBe("image/png");
+  });
+
+  it("fails with the status when the day's free allowance is used up, so the next model is tried", async () => {
+    const { run } = fakeFetch(() => new Response(JSON.stringify({ success: false, errors: [{ code: 3036, message: "daily free allocation exceeded" }] }), { status: 429, headers: { "content-type": "application/json" } }));
+    await expect(cloudflareImages({ accountId: "a", token: "t", model: "m", prompt: "p", count: 1, fetch: run })).rejects.toMatchObject({ status: 429 });
+    await expect(cloudflareImages({ accountId: "a", token: "t", model: "m", prompt: "p", count: 1, fetch: run })).rejects.toBeInstanceOf(CloudflareImageError);
+  });
+
+  it("reads cloudflare links in a chain, model names with slashes and colons kept", () => {
+    expect(parseChain("cloudflare:@cf/black-forest-labs/flux-1-schnell,openrouter:google/gemini-3.1-flash-lite-image")).toEqual([
+      { provider: "cloudflare", model: "@cf/black-forest-labs/flux-1-schnell" },
+      { provider: "openrouter", model: "google/gemini-3.1-flash-lite-image" },
+    ]);
+  });
+});

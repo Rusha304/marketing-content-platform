@@ -12,6 +12,7 @@ import {
   type ModelMessage,
 } from "ai";
 import type { z } from "zod";
+import { CLOUDFLARE_IMAGE_COST_USD, CloudflareImageError, cloudflareImages, imageType } from "@/lib/ai/cloudflare";
 import { forModel } from "@/lib/ai/wire";
 import {
   imageModel,
@@ -168,7 +169,10 @@ async function affordable(db: ServiceClient, workspaceId: string, chain: ChainLi
 
 /** The links configured for a task that can take its input. */
 export function configuredChain(task: AiTask, media: Media): ChainLink[] {
-  return usableLinks(parseChain(env()[CHAIN_VARIABLE[task]]), media);
+  const links = usableLinks(parseChain(env()[CHAIN_VARIABLE[task]]), media);
+  // Cloudflare makes images only: a text task never tries it.
+  const images = task === "generate_background" || task === "generate_illustration";
+  return images ? links : links.filter((link) => link.provider !== "cloudflare");
 }
 
 export interface TaskRequest<S extends z.ZodType> {
@@ -456,6 +460,8 @@ export interface ImageDeps {
   mockMode?: boolean;
   /** When the caller must be done (ms since the epoch); the task's budget applies within it. */
   deadline?: number;
+  /** Lets tests answer Cloudflare's requests. */
+  fetch?: typeof fetch;
 }
 
 /**
@@ -488,6 +494,29 @@ export async function runImageTask(request: ImageRequest, deps: ImageDeps): Prom
   for (const link of chain) {
     const left = deadline - Date.now();
     if (left < MIN_CALL_MS) break;
+    if (link.provider === "cloudflare") {
+      const { CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN } = env();
+      if (!CLOUDFLARE_ACCOUNT_ID || !CLOUDFLARE_API_TOKEN) continue;
+      const started = Date.now();
+      try {
+        const images = await cloudflareImages({
+          accountId: CLOUDFLARE_ACCOUNT_ID,
+          token: CLOUDFLARE_API_TOKEN,
+          model: link.model,
+          prompt: request.prompt,
+          count: request.count,
+          signal: AbortSignal.timeout(Math.min(IMAGE_TIMEOUT_MS, left)),
+          ...(deps.fetch ? { fetch: deps.fetch } : {}),
+        });
+        await log(link, "ok", { latencyMs: Date.now() - started, costUsd: images.length * CLOUDFLARE_IMAGE_COST_USD });
+        if (images.length > 0) return { images, mediaType: imageType(images[0]!) };
+      } catch (error) {
+        // The day's free allowance used up, a limit or an outage: the next model in the chain is tried.
+        const status = error instanceof CloudflareImageError ? error.status : 0;
+        await log(link, status === 429 ? "rate_limited" : "error", { latencyMs: Date.now() - started, error: error instanceof Error ? error.message : String(error) });
+      }
+      continue;
+    }
     // What OpenRouter reported for this link's answers, read as they arrive.
     const reported: { usd: number | null } = { usd: null };
     const model = (deps.model ?? imageModel)(link, (usd) => {
