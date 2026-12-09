@@ -760,13 +760,11 @@ function cutoutLayer(ctx: Ctx, r: Rect): ImageLayer {
 function productParts(ctx: Ctx, box: Rect): PhotoPart | null {
   const { content, colors } = ctx;
   if (ctx.layout.photo.fit !== "contain" || isEmpty(content.photo)) return null;
+  // A product with a cutout always stands free and large on the page itself: no studio box around it,
+  // so it reads as an ad, and in the editor it moves as the product alone.
+  if (content.photoCutout) return { layers: [cutoutLayer(ctx, inset(box, Math.min(box.w, box.h) * 0.03))], box };
   if (content.photoBackdrop) {
     return { layers: [{ ...shapeLayer("photo-backdrop", box, content.photoBackdrop), slot: "photo" }, photoLayer(ctx, box, { fit: "contain" })], box };
-  }
-  if (content.photoCutout) {
-    const pad = Math.min(box.w, box.h) * 0.08;
-    const field = mix(colors.primary, WHITE, 0.82);
-    return { layers: [{ ...shapeLayer("photo-backdrop", box, field), slot: "photo" }, cutoutLayer(ctx, inset(box, pad))], box };
   }
   // No cutout and no known backdrop: the product is still shown whole, contained on a pale field of the brand's colour.
   return { layers: [{ ...shapeLayer("photo-backdrop", box, mix(colors.primary, WHITE, 0.9)), slot: "photo" }, photoLayer(ctx, box, { fit: "contain" })], box };
