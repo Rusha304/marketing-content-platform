@@ -447,8 +447,13 @@ export const CampaignSuggestionAnswer = z.object({
   keyMessage: z.string().trim().max(300),
   objective: z.enum(["promotion", "launch", "event", "awareness"]),
   desiredAction: z.enum(["buy", "book", "quote", "visit", "contact", "learn_more", "sign_up"]),
-  /** The facts worth mentioning, most important first (ids from the list given). */
-  keyFacts: z.array(z.uuid()).max(20),
+  /**
+   * The facts worth mentioning, most important first: ids from the list given.
+   * Any string is accepted here (models sometimes answer with a fact's words);
+   * suggestCampaign keeps only what maps to a listed fact, so one wrong item
+   * never throws away the name, audience and message.
+   */
+  keyFacts: z.array(z.string().trim().max(400)).max(20),
 });
 export type CampaignSuggestionAnswer = z.infer<typeof CampaignSuggestionAnswer>;
 
