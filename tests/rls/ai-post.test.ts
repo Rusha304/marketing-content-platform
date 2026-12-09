@@ -1,0 +1,231 @@
+import { readFileSync } from "node:fs";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { DEFAULT_COLORS, DEFAULT_FONTS } from "@/lib/brand/defaults";
+import { composeScene } from "@/lib/design/compose";
+import { readDesign, type DesignDoc } from "@/lib/design/document";
+import type { DesignInputs } from "@/lib/design/inputs";
+import { handlers } from "@/lib/jobs/handlers";
+import { setAiPostForTests } from "@/lib/jobs/handlers/ai-post";
+import { AI_POST_DESCRIPTION } from "@/lib/jobs/handlers/pipeline";
+import type { Job } from "@/lib/jobs/runner";
+import { createUser, createWorkspace, deleteCreatedUsers, serviceClient, type TestUser } from "./clients";
+
+// The lead post made whole by the image model (offline here: a picture in
+// the brand's colours with the parts as plain shapes, and the reading that
+// matches it), rebuilt as editable layers on the clean plate, and taken by
+// every other post of the campaign in its own words. When the image cannot be
+// rebuilt, or there is no time, the art director's design stays.
+
+const db = serviceClient();
+let owner: TestUser;
+let ws: string;
+const PNG = readFileSync("tests/fixtures/photo.png");
+
+beforeAll(async () => {
+  setAiPostForTests(true);
+  owner = await createUser("ai-post-owner");
+  ws = await createWorkspace(owner, "AI-made posts");
+  // A logo the image model is given, and the real one drawn on the plate.
+  const path = `${ws}/${crypto.randomUUID()}/logo.png`;
+  const uploaded = await db.storage.from("sources").upload(path, PNG, { contentType: "image/png" });
+  if (uploaded.error) throw uploaded.error;
+  const source = await db
+    .from("sources")
+    .insert({ workspace_id: ws, kind: "file", role: "asset_only", title: "logo.png", mime: "image/png", storage_path: path, status: "ready" })
+    .select("id")
+    .single();
+  if (source.error) throw source.error;
+  const asset = await db.from("assets").insert({ workspace_id: ws, source_id: source.data.id, bucket: "sources", storage_path: path, kind: "image", mime: "image/png" });
+  if (asset.error) throw asset.error;
+  const kit = await db.from("brand_kits").insert({ workspace_id: ws, colors: DEFAULT_COLORS, fonts: DEFAULT_FONTS, logo_source_id: source.data.id });
+  if (kit.error) throw kit.error;
+});
+afterAll(async () => {
+  setAiPostForTests(false);
+  await db.from("jobs").delete().eq("workspace_id", ws);
+  await deleteCreatedUsers();
+});
+
+const CHANNELS = ["instagram", "facebook"] as const;
+const WORDS = {
+  en: { headline: "Two pizzas, one price", subline: "Every Friday in December", cta: "Order now", badge: "2 for $20" },
+  ko: { headline: "피자 두 판, 한 판 가격", subline: "12월 매주 금요일", cta: "주문하기", badge: "2판 2만원" },
+};
+
+async function campaignWith(headline?: string) {
+  const campaign = await db
+    .from("campaigns")
+    .insert({ workspace_id: ws, name: "Pizza Fridays", audience: "Locals", objective: "promotion", languages: ["en", "ko"], channels: [...CHANNELS], desired_action: "buy", status: "generating" })
+    .select("*")
+    .single();
+  if (campaign.error) throw campaign.error;
+  const rows = (["en", "ko"] as const).flatMap((language) =>
+    CHANNELS.map((channel) => ({
+      workspace_id: ws,
+      campaign_id: campaign.data.id,
+      channel,
+      language,
+      headline: WORDS[language].headline,
+      caption: `${WORDS[language].subline}.`,
+      cta: WORDS[language].cta,
+      slides: [],
+      review_state: "designing",
+      checked_at: new Date().toISOString(),
+      statements_checked_at: new Date().toISOString(),
+      image_text: { ...WORDS[language], ...(headline && language === "en" ? { headline } : {}) },
+    })),
+  );
+  const posts = await db.from("post_variants").insert(rows).select("id, channel, language");
+  if (posts.error) throw posts.error;
+  const lead = posts.data.find((post) => post.language === "en" && post.channel === "instagram")!;
+  return { campaign: campaign.data.id, lead: lead.id, posts: posts.data, followers: posts.data.filter((post) => post.id !== lead.id) };
+}
+
+async function run(type: Job["type"], payload: Record<string, unknown>, deadline?: number) {
+  const job = await db
+    .from("jobs")
+    .insert({ workspace_id: ws, type, payload: payload as never, status: "running", locked_at: new Date().toISOString(), attempts: 1 })
+    .select("*")
+    .single();
+  if (job.error) throw job.error;
+  await handlers[type]({ db, job: job.data as Job, ...(deadline ? { deadline } : {}) });
+  await db.from("jobs").update({ status: "done" }).eq("id", job.data.id);
+}
+
+async function docOf(post: string): Promise<DesignDoc> {
+  const { data, error } = await db.from("designs").select("scene, template_key").eq("post_variant_id", post).single();
+  if (error) throw error;
+  return readDesign(data.scene, data.template_key as never);
+}
+
+async function callsSince(since: string) {
+  const { data, error } = await db.from("ai_calls").select("task, status").eq("workspace_id", ws).gte("created_at", since);
+  if (error) throw error;
+  return data;
+}
+
+function inputs(language: "en" | "ko"): DesignInputs {
+  const words = WORDS[language];
+  return {
+    post: { format: "single", language, headline: words.headline, caption: words.subline, cta: words.cta, slides: [], assetId: null, imageText: { ...words } },
+    badge: null,
+    brand: { colors: { primary: "#d6336c", secondary: "#1c7ed6", accent: "#f59f00", background: "#fff9db", text: "#212529" }, fonts: DEFAULT_FONTS, hasLogo: true },
+    placeholder: (field) => `[${field}]`,
+  };
+}
+
+describe("a post the image model makes whole", () => {
+  it("is the lead's design, rebuilt on clean plates, and every other post takes it in its own words", async () => {
+    const since = new Date().toISOString();
+    const { campaign, lead, followers } = await campaignWith();
+    await run("design_post", { post_id: lead, campaign_id: campaign });
+
+    const doc = await docOf(lead);
+    // The art director's design stays underneath, as the fallback a person can switch to.
+    expect(doc.art).toBeDefined();
+    expect(doc.layout).toBeDefined();
+    expect(doc.aiPost?.tries).toBe(1);
+    const frames = doc.aiPost!.frames;
+    expect(Object.keys(frames).sort()).toEqual(["1.91:1", "1:1", "4:5"]);
+
+    // Each plate is the post's own generated asset, never offered as a photo, and stored.
+    const plates = Object.values(frames).map((frame) => frame!.plate);
+    const assets = await db.from("assets").select("id, bucket, storage_path, tags, source_id").in("id", plates);
+    expect(assets.data).toHaveLength(3);
+    for (const asset of assets.data!) {
+      expect(asset).toMatchObject({ bucket: "assets", source_id: null, tags: { role: "plate", generated: true, post: lead, campaign } });
+      const file = await db.storage.from("assets").download(asset.storage_path);
+      expect(file.error).toBeNull();
+    }
+
+    // Made, read and cleaned once per size, each call logged.
+    const calls = await callsSince(since);
+    for (const task of ["generate_post", "read_post_layout", "clean_post"]) {
+      expect(calls.filter((call) => call.task === task && call.status === "ok"), task).toHaveLength(3);
+    }
+
+    const leadRow = await db.from("post_variants").select("review_state, review").eq("id", lead).single();
+    expect(leadRow.data?.review_state).toBe("reviewing");
+    expect((leadRow.data?.review as { design?: string }).design).toBe(AI_POST_DESCRIPTION);
+
+    // Every follower took the same plates and places, and draws its own words on them.
+    for (const follower of followers) {
+      const theirs = await docOf(follower.id);
+      expect(theirs.aiPost, follower.id).toEqual(doc.aiPost);
+    }
+    const korean = followers.find((post) => post.language === "ko")!;
+    const scene = composeScene(await docOf(korean.id), inputs("ko"), 0, "4:5");
+    expect(scene.layers[0]).toMatchObject({ id: "background", type: "image", assetId: frames["4:5"]!.plate });
+    const words = Object.fromEntries(scene.layers.flatMap((layer) => (layer.type === "text" ? [[layer.id, layer.text]] : [])));
+    expect(words).toMatchObject({ headline: WORDS.ko.headline, subhead: WORDS.ko.subline, cta: WORDS.ko.cta, badge: WORDS.ko.badge });
+    expect(scene.layers.find((layer) => layer.type === "logo")).toBeDefined();
+  });
+
+  it("keeps the art director's design when the words would not fit the image's places, or there is no time", async () => {
+    const long = "Two hand-stretched wood-fired pizzas for the price of one every single Friday night all through December";
+    const { campaign, lead } = await campaignWith(long);
+    await run("design_post", { post_id: lead, campaign_id: campaign });
+    const doc = await docOf(lead);
+    expect(doc.art).toBeDefined();
+    expect(doc.aiPost).toBeUndefined();
+
+    const short = await campaignWith();
+    await run("design_post", { post_id: short.lead, campaign_id: short.campaign }, Date.now() + 60_000);
+    const quick = await docOf(short.lead);
+    expect(quick.art).toBeDefined();
+    expect(quick.aiPost).toBeUndefined();
+  });
+
+  it("is made once more for a redesign, then the art director's design is drawn; a text fix keeps the plates", async () => {
+    const { campaign, lead, followers } = await campaignWith();
+    await run("design_post", { post_id: lead, campaign_id: campaign });
+    const first = await docOf(lead);
+    expect(first.aiPost?.tries).toBe(1);
+
+    // The words are fixed: the design is untouched.
+    const textIssue = { area: "copy", severity: "major", problem: "The subline is long.", fix: "rewrite_image_text", instruction: "Shorten it." };
+    await db.from("post_variants").update({ review_state: "fixing", review_round: 1, review: { score: 5, issues: [textIssue] } }).eq("id", lead);
+    await run("polish_post", { post_id: lead, campaign_id: campaign });
+    expect((await docOf(lead)).aiPost).toEqual(first.aiPost);
+
+    const redesign = { area: "layout", severity: "major", problem: "The product is too small.", fix: "redesign", instruction: "Make the product larger." };
+    await db.from("post_variants").update({ review_state: "fixing", review_round: 1, review: { score: 5, issues: [redesign] } }).eq("id", lead);
+    await run("polish_post", { post_id: lead, campaign_id: campaign });
+    const second = await docOf(lead);
+    expect(second.aiPost?.tries).toBe(2);
+    const plates = Object.values(second.aiPost!.frames).map((frame) => frame!.plate);
+    expect(plates.some((plate) => Object.values(first.aiPost!.frames).some((frame) => frame!.plate === plate))).toBe(false);
+    for (const follower of followers) expect((await docOf(follower.id)).aiPost, follower.id).toEqual(second.aiPost);
+
+    await db.from("post_variants").update({ review_state: "fixing", review_round: 2, review: { score: 5, issues: [redesign] } }).eq("id", lead);
+    await run("polish_post", { post_id: lead, campaign_id: campaign });
+    const third = await docOf(lead);
+    expect(third.aiPost).toBeUndefined();
+    expect(third.art).toBeDefined();
+    for (const follower of followers) expect((await docOf(follower.id)).aiPost, follower.id).toBeUndefined();
+
+    // Plates nothing draws any more are swept; none an approved version froze, nor one still drawn.
+    const unused = await db.rpc("unused_backgrounds", { older_than: "-1 hour", max_rows: 500 });
+    expect(unused.error).toBeNull();
+    const swept = new Set((unused.data ?? []).map((row) => row.id));
+    for (const plate of [...Object.values(first.aiPost!.frames), ...Object.values(second.aiPost!.frames)]) expect(swept.has(plate!.plate)).toBe(true);
+  });
+
+  it("lets a person save the design with its own plates, never another workspace's", async () => {
+    const { campaign, lead } = await campaignWith();
+    await run("design_post", { post_id: lead, campaign_id: campaign });
+    await db.from("post_variants").update({ review_state: "passed" }).eq("id", lead);
+    const stored = await db.from("designs").select("scene, revision").eq("post_variant_id", lead).single();
+    const doc = stored.data!.scene as DesignDoc;
+    const kept = await owner.client.rpc("save_design", { post: lead, design: { ...doc, text: { "0:headline": "Pizza night" } } as never, base_revision: stored.data!.revision });
+    expect(kept.error).toBeNull();
+    // Still drawn: the sweep leaves its plates alone.
+    const unused = await db.rpc("unused_backgrounds", { older_than: "-1 hour", max_rows: 500 });
+    const plates = Object.values(doc.aiPost!.frames).map((frame) => frame!.plate);
+    expect((unused.data ?? []).some((row) => plates.includes(row.id))).toBe(false);
+
+    const foreign = { ...doc, aiPost: { ...doc.aiPost!, frames: { ...doc.aiPost!.frames, "1:1": { ...doc.aiPost!.frames["1:1"]!, plate: crypto.randomUUID() } } } };
+    const refused = await owner.client.rpc("save_design", { post: lead, design: foreign as never, base_revision: kept.data! });
+    expect(refused.error?.message).toContain("invalid_design");
+  });
+});
