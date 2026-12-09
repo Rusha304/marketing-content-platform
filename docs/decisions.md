@@ -2594,3 +2594,50 @@ page closed the post waited 20 minutes and was reviewed from its words alone.
 - **Vercel**: @napi-rs/canvas is a server external package, and the tick
   route's bundle includes the fontsource stylesheets and their 400/700 (and
   variable) woff2 files (next.config.ts).
+
+## Posts the AI makes whole, kept editable (Dec 9)
+
+The client wants the AI to make the finished post the way a designer makes a
+banner, with every part of it still editable.
+
+- **The lead is made whole by the image model, on top of the art director's
+  design.** The art director designs the lead as before and that design is
+  saved first. Then (lib/jobs/handlers/ai-post.ts) the image model makes the
+  finished banner from the product photo (its cut-out when there is one) and
+  the logo, with the brand's colours, type and mood, the post's idea and its
+  exact words (generate_post on AI_CHAIN_IMAGE). It is made at the first size
+  of the lead's channel, then at every other size the campaign's channels
+  need, each adapting the first, so every channel shows one design.
+- **Read, cleaned, rebuilt.** A vision model reads where the headline,
+  subline, badge, button, logo and product sit and how they are set
+  (read_post_layout on AI_CHAIN_VISION), and the image model makes a copy
+  without the words, logo, button and badge (clean_post): the plate, stored
+  as the post's own asset (tags role "plate", never offered as a photo).
+  `DesignDoc.aiPost` keeps only the plates and the places and colours, never
+  the words: the scene draws the post's own words in the brand's fonts, the
+  real logo (contained, never cropped, grown to its readable size, on a plate
+  where it would not show), and the button and badge as shapes that widen to
+  their label (lib/design/ai-post.ts). The layers keep the templates' ids and
+  slots, so the editor moves, recolours and retypes each one, and another
+  language draws its words in the same places from the same plates.
+- **It gives up quietly.** No image or vision model, the day's budget spent,
+  under 110 s left in the run, an error, a missing headline, button, subline
+  or badge the post needs, a part off the canvas (after the plate is cropped
+  to the size, a 16:9 image for 1.91:1 included), parts overlapping, no clear
+  corner for the logo, or any language's words not fitting their place: the
+  art director's design stays, and the post goes on to review as before.
+  Every call is logged with its cost in ai_calls.
+- **Redesigns.** A redesign of an AI-made post makes it once more (with the
+  reviewer's notes), within the usual design rounds; after that, or if it
+  fails, the art director's new design is drawn. A text fix changes only the
+  words: the plates stay. A bigger logo applies as with any design. Followers
+  copy the lead's `aiPost` with the rest of its design.
+- **Only single images.** A carousel's slides are drawn from the layout.
+- **A switch.** `AI_POST_DESIGN` is "auto" (on whenever image and vision
+  models are set up), "on" or "off". With AI_MOCK the flow is off unless
+  "on" (or a test turns it on), because the offline stand-in draws plain
+  shapes and the demo seed and browser tests keep the art director's layouts.
+- **The database.** Approved versions freeze the plates with their photos,
+  a person's save may only name plates of the workspace, and the sweep
+  removes a plate once no design or approved version draws it
+  (20261231290000_ai_post_layers.sql).
