@@ -1,4 +1,5 @@
 import { normalizeHex } from "@/lib/design/color";
+import { cutoutKey } from "@/lib/design/cutout-key";
 import type { DesignDoc } from "@/lib/design/document";
 import { labelEms } from "@/lib/design/designs/label-width";
 import { estimateLines } from "@/lib/design/layout/engine";
@@ -132,6 +133,8 @@ export interface PostNeeds {
   button: boolean;
   badge: boolean;
   logo: boolean;
+  /** The real product is drawn back on the plate: the image must show where it stands. */
+  product?: boolean;
 }
 
 /**
@@ -194,6 +197,16 @@ export function frameFromReading(
   if (needs.button && !button) return { reason: `no button was found at ${ratio}` };
   if (needs.badge && !badge) return { reason: `no badge was found at ${ratio}` };
 
+  let product: AiBox | undefined;
+  if (needs.product) {
+    const found = mapped(byRole("product"));
+    if (found.length === 0) return { reason: `no product was found at ${ratio}` };
+    const whole = union(found);
+    // Drawn whole: a product the image cut at the edge would be cut on the post too.
+    if (outside(whole)) return { reason: `the product lies off the canvas at ${ratio}` };
+    product = clampBox(whole);
+  }
+
   let logo: AiBox | undefined;
   if (needs.logo) {
     // Where the image put it, at least at its readable size and clear of every other part; else a free corner.
@@ -211,6 +224,7 @@ export function frameFromReading(
       ...(button ? { button } : {}),
       ...(badge ? { badge } : {}),
       ...(logo ? { logo } : {}),
+      ...(product ? { product } : {}),
     },
   };
 }
@@ -472,7 +486,8 @@ function shapeLayer(id: "cta-button" | "badge-shape", box: Rect, spec: AiShape):
 
 /**
  * One size of the AI-made post as layers: the plate over the whole canvas,
- * then the headline and subline, the badge, the button and the logo, each
+ * the real product where the image showed it (when the plate was cleaned of
+ * it), then the headline and subline, the badge, the button and the logo, each
  * where the image model put it, with the post's words. Words the post does
  * not have leave their part out.
  */
@@ -480,6 +495,17 @@ export function buildAiPost(frame: AiFrame, ratio: Ratio, look: TemplateLook, co
   const parts = placeParts(frame, ratio, content, look.hasLogo);
   const plate: ImageLayer = { id: "background", type: "image", x: 0, y: 0, width: 1, height: 1, assetId: frame.plate, style: { fit: "cover", focus: { x: 0.5, y: 0.5 } } };
   const layers: (Layer | null)[] = [plate];
+  // The real product where the image model put it, whole: its cutout when it has one, else the photo.
+  if (frame.product && content.photo) {
+    layers.push({
+      id: "photo",
+      type: "image",
+      slot: "photo",
+      ...frame.product,
+      assetId: content.photoCutout ? cutoutKey(content.photo) : content.photo,
+      style: { fit: "contain", focus: { x: 0.5, y: 0.5 } },
+    });
+  }
   if (parts.headline) layers.push(textLayer("headline", parts.headline, frame.headline, look.fonts.heading, false));
   if (parts.subhead && frame.subline) layers.push(textLayer("subhead", parts.subhead, frame.subline, look.fonts.body, false));
   if (parts.badge && frame.badge) {

@@ -996,7 +996,8 @@ async function makeWhole(
     const theirs = graphicWords(post, options.photo, await offerBadge(db, draftOf(post)), drawn);
     if (theirs.kind === "single") contents.push(theirs.content);
   }
-  const concept = draftOf(row).concept;
+  const draft = draftOf(row);
+  const concept = draft.concept;
   const made = await makeAiPost(
     db,
     {
@@ -1007,6 +1008,10 @@ async function makeWhole(
       photo: options.photo,
       contents,
       idea: concept?.visual || concept?.angle || words.content.headline,
+      caption: draft.caption,
+      concept: concept ? { angle: concept.angle, hook: concept.hook, visual: concept.visual } : null,
+      // What the post states from the business's confirmed facts, for the brief.
+      facts: draft.claims.filter((claim) => claim.factId).map((claim) => claim.text),
       tries: options.tries,
       notes: options.notes,
     },

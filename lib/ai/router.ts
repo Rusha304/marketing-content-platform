@@ -57,7 +57,9 @@ export type AiTask =
   | "generate_background"
   | "generate_illustration"
   // A finished post made by the image model, read and cleaned for editable layers (lib/ai/post-image.ts).
+  | "post_brief"
   | "generate_post"
+  | "judge_post"
   | "read_post_layout"
   | "clean_post";
 
@@ -99,8 +101,12 @@ export const CHAIN_VARIABLE: Record<AiTask, ChainVariable> = {
   generate_background: "AI_CHAIN_IMAGE",
   // An illustration in the photo's place, for a post no uploaded photo fits.
   generate_illustration: "AI_CHAIN_IMAGE",
+  // The art director writes the creative brief the image model works from.
+  post_brief: "AI_CHAIN_DESIGN",
   // The whole banner, then a copy of it without words, logo, button or badge.
   generate_post: "AI_CHAIN_IMAGE",
+  // The reviewer scores the options side by side; the best is kept.
+  judge_post: "AI_CHAIN_REVIEW",
   clean_post: "AI_CHAIN_IMAGE",
   // Where each part of the banner sits: a vision model's reading.
   read_post_layout: "AI_CHAIN_VISION",
@@ -140,7 +146,7 @@ const IMAGE_TASKS: ReadonlySet<AiTask> = new Set(["generate_background", "genera
 
 function callTimeout(task: AiTask): number {
   if (WRITING_TASKS.has(task)) return WRITING_TIMEOUT_MS;
-  if (task === "review_post" || task === "analyze_brand" || task === "design_post" || task === "read_post_layout") return REVIEW_TIMEOUT_MS;
+  if (task === "review_post" || task === "analyze_brand" || task === "design_post" || task === "read_post_layout" || task === "judge_post") return REVIEW_TIMEOUT_MS;
   if (IMAGE_TASKS.has(task)) return IMAGE_TIMEOUT_MS;
   return CALL_TIMEOUT_MS;
 }

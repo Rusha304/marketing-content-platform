@@ -1,4 +1,15 @@
-import { cleanPostImage, generatePostImage, readPostLayout, type PostImageBrief, type PostWords } from "@/lib/ai/post-image";
+import {
+  cleanPostImage,
+  generatePostImage,
+  judgePostImages,
+  pickBest,
+  readPostLayout,
+  writePostBrief,
+  type CreativeBrief,
+  type PostImageBrief,
+  type PostWords,
+  type ReferenceKind,
+} from "@/lib/ai/post-image";
 import { configuredChain, type RouterDeps } from "@/lib/ai/router";
 import type { EffectiveLook } from "@/lib/brand/look";
 import type { CampaignRow } from "@/lib/campaigns/context";
@@ -14,46 +25,69 @@ import { env } from "@/lib/env";
 import { imageDimensions } from "@/lib/ingest/image";
 
 /**
- * The campaign's lead post made whole by the image model, the way a designer
- * makes a banner, and rebuilt as layers a person can edit (DesignDoc.aiPost):
+ * The campaign's lead post made as a finished design by the image model, the
+ * way a studio makes a banner, and rebuilt as layers a person can edit
+ * (DesignDoc.aiPost). Only with AI_FINISHED_POSTS=1:
  *
- *   1. the finished banner at each size the campaign's channels need: the
- *      first from the product photo and the logo, the others adapting it, so
+ *   1. the art director writes a creative brief (concept, mood, composition,
+ *      where the product and the words go, light, colour, type, what to
+ *      avoid) from the post, its facts, the brand and the product photo;
+ *   2. the image model makes three finished options at the lead's first
+ *      size from that brief and the exact words, with the real product
+ *      (its cutout when it has one), the logo and up to three of the
+ *      brand's style references attached;
+ *   3. the reviewer scores the options side by side as a senior designer
+ *      would; the best is kept, if it is good enough;
+ *   4. the winner is made at the campaign's other sizes, from itself, so
  *      every channel shows the same design;
- *   2. a vision model reads where each part sits (headline, subline, badge,
- *      button, logo, product) and how it is set;
- *   3. the image model makes a clean copy without the words, logo, button and
- *      badge: the plate, kept as one of the post's own assets;
- *   4. lib/design/ai-post.ts draws the post's own words, the real logo and the
- *      button on the plate, in every language, from the same plates.
+ *   5. a vision model reads where each part sits, and the image model makes
+ *      a clean copy without the words, logo, button, badge and product: the
+ *      plate, kept as one of the post's own assets;
+ *   6. lib/design/ai-post.ts draws the real product, the post's own words,
+ *      the real logo and the button on the plate, in every language.
  *
  * Any step that fails, runs out of time or budget, or gives an image the app
- * cannot rebuild (a part missing, off the canvas or overlapping another; words
- * that would not fit in some language) gives up quietly: the art director's
- * design, saved before this starts, stays. A post never waits for this.
+ * cannot rebuild (no option good enough; a part missing, off the canvas or
+ * overlapping another; words that would not fit in some language) gives up
+ * quietly: the art director's design, saved before this starts, stays. A
+ * post never waits for this, and nobody sees the scores.
  */
 
 type PostRow = Database["public"]["Tables"]["post_variants"]["Row"];
 
-/** Lets tests run the flow with AI_MOCK=1, where it is off unless AI_POST_DESIGN is "on". */
-let onForTests = false;
-export function setAiPostForTests(on: boolean) {
-  onForTests = on;
+/** Lets tests switch the flow on (true) or off (false) whatever AI_FINISHED_POSTS says; null follows it. */
+let forTests: boolean | null = null;
+export function setAiPostForTests(on: boolean | null) {
+  forTests = on;
 }
 
-/** Whether lead posts are made by the image model: set up, and not switched off. */
+/** Whether lead posts are made by the image model: switched on, and every model it needs is set up. */
 export function aiPostEnabled(): boolean {
-  const setting = env().AI_POST_DESIGN;
-  if (setting === "off") return false;
-  // The offline stand-in draws plain shapes: the seeded demo and the browser tests keep the art director's layouts.
-  if (env().AI_MOCK) return setting === "on" || onForTests;
-  return configuredChain("generate_post", "none").length > 0 && configuredChain("clean_post", "none").length > 0 && configuredChain("read_post_layout", "image").length > 0;
+  if (!(forTests ?? env().AI_FINISHED_POSTS)) return false;
+  if (env().AI_MOCK) return true;
+  return (
+    configuredChain("generate_post", "none").length > 0 &&
+    configuredChain("clean_post", "none").length > 0 &&
+    configuredChain("read_post_layout", "image").length > 0 &&
+    configuredChain("judge_post", "image").length > 0 &&
+    configuredChain("post_brief", "none").length > 0
+  );
 }
 
-/** The least of the run left to start: two images made one after the other, then a reading and a clean copy side by side. */
-export const AI_POST_MIN_MS = 110_000;
+/**
+ * The least of the run left to start: a brief, the options, their judging,
+ * the other sizes, then a reading and a clean copy side by side. Each later
+ * stage checks again, so nothing is paid for that could not be finished.
+ */
+export const AI_POST_MIN_MS = 160_000;
+const OPTIONS_MIN_MS = 140_000;
+const JUDGE_MIN_MS = 100_000;
+const SIZES_MIN_MS = 65_000;
 /** Kept back from the run's deadline for storing the plates and saving the design. */
 const SAVE_MS = 10_000;
+/** Options made for a first design; a redesign from a reviewer's notes makes one, judged the same way. */
+export const FIRST_OPTIONS = 3;
+const MAX_STYLE_REFERENCES = 3;
 const MAX_REFERENCE_BYTES = 8 * 1024 * 1024;
 const MAX_PLATE_BYTES = 9 * 1024 * 1024;
 const RASTER = new Set(["image/png", "image/jpeg", "image/webp"]);
@@ -70,6 +104,10 @@ export interface AiPostInput {
   contents: TemplateContent[];
   /** The post's visual idea. */
   idea: string;
+  /** The lead's caption and creative idea, and what it states from the business's facts, for the brief. */
+  caption: string;
+  concept: { angle?: string; hook?: string; visual?: string } | null;
+  facts: string[];
   /** Which time this is: 1 for the first design, 2 for a redesign. */
   tries: number;
   /** What a reviewer or a person asked to change. */
@@ -96,18 +134,51 @@ async function download(db: ServiceClient, bucket: string, path: string): Promis
   return bytes.byteLength > 0 && bytes.byteLength <= MAX_REFERENCE_BYTES ? bytes : null;
 }
 
-/** The product photo to work from: its cut-out when there is one (a clean product on transparency), else the photo. */
-async function productImage(db: ServiceClient, workspaceId: string, assetId: string | null): Promise<Uint8Array | null> {
+interface ProductImage {
+  bytes: Uint8Array;
+  kind: "cutout" | "photo";
+  /** What the photo shows, for the brief. */
+  description: string | null;
+}
+
+/** The business's product photo to work from: its cutout when there is one (a clean product on transparency), else the photo. */
+async function productImage(db: ServiceClient, workspaceId: string, assetId: string | null): Promise<ProductImage | null> {
   if (!assetId) return null;
-  const { data } = await db.from("assets").select("*").eq("id", assetId).eq("workspace_id", workspaceId).maybeSingle();
-  if (!data || data.kind !== "image") return null;
-  // Not in every database yet: read defensively.
-  const cutout = (data as { cutout_path?: string | null }).cutout_path;
-  if (typeof cutout === "string" && cutout) {
-    const bytes = await download(db, "assets", cutout);
-    if (bytes) return bytes;
+  const { data } = await db.from("assets").select("kind, mime, bucket, storage_path, cutout_path, description, tags").eq("id", assetId).eq("workspace_id", workspaceId).maybeSingle();
+  // An illustration the app made is no product: the image model pictures the idea itself.
+  if (!data || data.kind !== "image" || (data.tags as { generated?: unknown } | null)?.generated === true) return null;
+  if (data.cutout_path) {
+    const bytes = await download(db, "assets", data.cutout_path);
+    if (bytes) return { bytes, kind: "cutout", description: data.description };
   }
-  return RASTER.has(data.mime ?? "") ? download(db, data.bucket, data.storage_path) : null;
+  const bytes = RASTER.has(data.mime ?? "") ? await download(db, data.bucket, data.storage_path) : null;
+  return bytes ? { bytes, kind: "photo", description: data.description } : null;
+}
+
+/**
+ * Up to three pictures of the brand's own work (Library files marked as
+ * style references), for the image model to match in style and quality.
+ * None is fine: everything works without them.
+ */
+async function styleReferences(db: ServiceClient, workspaceId: string): Promise<Uint8Array[]> {
+  const sources = await db.from("sources").select("id").eq("workspace_id", workspaceId).eq("role", "style_reference").eq("business", true).eq("status", "ready").limit(20);
+  const ids = (sources.data ?? []).map((row) => row.id);
+  if (ids.length === 0) return [];
+  const assets = await db
+    .from("assets")
+    .select("bucket, storage_path, mime")
+    .eq("workspace_id", workspaceId)
+    .in("source_id", ids)
+    .eq("kind", "image")
+    .order("created_at")
+    .limit(MAX_STYLE_REFERENCES * 2);
+  const pictures: Uint8Array[] = [];
+  for (const asset of assets.data ?? []) {
+    if (pictures.length >= MAX_STYLE_REFERENCES || !RASTER.has(asset.mime ?? "")) continue;
+    const bytes = await download(db, asset.bucket, asset.storage_path);
+    if (bytes) pictures.push(bytes);
+  }
+  return pictures;
 }
 
 /** The brand's logo file, when it is a picture an image model can take (not an SVG). */
@@ -164,66 +235,131 @@ function sameShape(a: { width: number; height: number }, b: { width: number; hei
 
 const describe = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
+const left = (deadline: number | undefined) => (deadline === undefined ? Number.POSITIVE_INFINITY : deadline - Date.now());
+
+type Made = { bytes: Uint8Array; mediaType: string };
+
 /**
- * Makes the lead post as a finished banner at every size its campaign needs
+ * Makes the lead post as a finished design at every size its campaign needs
  * and returns it rebuilt (DesignDoc.aiPost), or why not. Never throws: a
  * failure is a reason, and the art director's design stays.
  */
 export async function makeAiPost(db: ServiceClient, input: AiPostInput, deps: Omit<RouterDeps, "db">, deadline: number | undefined): Promise<AiPostResult> {
-  if (!aiPostEnabled()) return { reason: "not set up" };
-  if (deadline !== undefined && deadline - Date.now() < AI_POST_MIN_MS) return { reason: "too little time left in this run" };
+  if (!aiPostEnabled()) return { reason: "not switched on or not set up" };
+  if (left(deadline) < AI_POST_MIN_MS) return { reason: "too little time left in this run" };
   const [content, ...others] = input.contents;
   if (!content || !present(content.headline)) return { reason: "no headline to draw" };
   const all = [content, ...others];
-  const needs: PostNeeds = {
-    subline: all.some((item) => present(item.subhead)),
-    button: all.some((item) => present(item.cta)),
-    badge: all.some((item) => present(item.badge)),
-    logo: input.drawn.hasLogo,
-  };
   const words: PostWords = { headline: content.headline, subline: content.subhead, badge: content.badge, button: content.cta };
   const sizes = sizesFor(input.campaign.channels, input.lead.channel);
   const [master, ...rest] = sizes;
   if (!master) return { reason: "no sizes to make" };
   const workspaceId = input.lead.workspace_id;
+  const textDeps = { db, deadline, ...deps };
   const imageDeps = { db, deadline: deadline === undefined ? undefined : deadline - SAVE_MS };
+  const fonts = { heading: brandFont(input.drawn.fonts.heading).family, body: brandFont(input.drawn.fonts.body).family };
   try {
-    const [product, logo] = await Promise.all([productImage(db, workspaceId, input.photo), input.drawn.hasLogo ? logoImage(db, workspaceId) : null]);
-    const brief = (ratio: Ratio, adapting: Ratio | null): PostImageBrief => ({
+    const [product, logo, styles] = await Promise.all([
+      productImage(db, workspaceId, input.photo),
+      input.drawn.hasLogo ? logoImage(db, workspaceId) : null,
+      input.tries === 1 ? styleReferences(db, workspaceId) : [],
+    ]);
+    const needs: PostNeeds = {
+      subline: all.some((item) => present(item.subhead)),
+      button: all.some((item) => present(item.cta)),
+      badge: all.some((item) => present(item.badge)),
+      logo: input.drawn.hasLogo,
+      // The real product is drawn back where the image put it.
+      product: product !== null,
+    };
+
+    // 1. The art director's brief. Without one (no answer in time) the image model works from the idea alone.
+    const creative: CreativeBrief | null = await writePostBrief(
+      {
+        workspaceId,
+        words,
+        caption: input.caption,
+        concept: input.concept,
+        facts: input.facts,
+        colors: input.drawn.colors,
+        fonts,
+        mood: input.look.mood,
+        imagery: input.look.imagery,
+        product: product ? (product.description ?? "the business's product") : null,
+        notes: input.notes,
+      },
+      textDeps,
+    ).catch(() => null);
+
+    // The images attached, and what the prompt says each is, from one list.
+    const attached = (adapting: Made | null): { kinds: ReferenceKind[]; images: Uint8Array[] } => {
+      const list: [ReferenceKind, Uint8Array][] = [];
+      if (adapting) list.push(["adapting", adapting.bytes]);
+      if (product) list.push([product.kind, product.bytes]);
+      if (logo) list.push(["logo", logo]);
+      if (!adapting) for (const style of styles) list.push(["style", style]);
+      return { kinds: list.map(([kind]) => kind), images: list.map(([, bytes]) => bytes) };
+    };
+    const brief = (ratio: Ratio, references: ReferenceKind[]): PostImageBrief => ({
       workspaceId,
       ratio,
       words,
       colors: input.drawn.colors,
-      fonts: { heading: brandFont(input.drawn.fonts.heading).family, body: brandFont(input.drawn.fonts.body).family },
+      fonts,
       mood: input.look.mood,
       imagery: input.look.imagery,
       idea: input.idea,
-      hasProduct: product !== null,
-      hasLogo: logo !== null,
-      adapting,
+      creative,
+      references,
+      adapting: references.includes("adapting") ? master : null,
       notes: input.notes,
     });
-    const generate = async (ratio: Ratio, from: Uint8Array | null): Promise<{ bytes: Uint8Array; mediaType: string } | string> => {
-      const references = [from, product, logo].filter((image): image is Uint8Array => image !== null);
-      const made = await generatePostImage(brief(ratio, from ? master : null), references, imageDeps);
+
+    // 2. The options at the lead's first size: one request for all, topped up one by one if the model gave fewer.
+    if (left(deadline) < OPTIONS_MIN_MS) return { reason: "too little time left for the options" };
+    const wanted = input.tries === 1 ? FIRST_OPTIONS : 1;
+    const first = attached(null);
+    const options: Made[] = [];
+    const take = (made: { images: Uint8Array[]; mediaType: string }) => {
+      for (const bytes of made.images) if (bytes.byteLength > 0 && options.length < wanted) options.push({ bytes, mediaType: made.mediaType });
+    };
+    take(await generatePostImage(brief(master, first.kinds), first.images, imageDeps, wanted));
+    for (let attempt = options.length; attempt < wanted && options.length > 0 && left(deadline) >= JUDGE_MIN_MS; attempt++) {
+      const more = await generatePostImage(brief(master, first.kinds), first.images, imageDeps, 1);
+      if (more.images.length === 0) break;
+      take(more);
+    }
+    if (options.length === 0) return { reason: `no image at ${master}` };
+
+    // 3. The reviewer's scores, side by side; the best is kept if it is good enough.
+    if (left(deadline) < JUDGE_MIN_MS) return { reason: "too little time left to judge the options" };
+    const judged = await judgePostImages({ workspaceId, words, colors: input.drawn.colors, images: options }, textDeps);
+    const best = pickBest(judged, options.length);
+    if (best === null) return { reason: "no option was good enough" };
+    const winner = options[best]!;
+    if (rest.length > 0 && left(deadline) < SIZES_MIN_MS) return { reason: "too little time left for the other sizes" };
+
+    const adapt = async (ratio: Ratio): Promise<Made | string> => {
+      const references = attached(winner);
+      const made = await generatePostImage(brief(ratio, references.kinds), references.images, imageDeps);
       const bytes = made.images[0];
       return bytes && bytes.byteLength > 0 ? { bytes, mediaType: made.mediaType } : `no image at ${ratio}`;
     };
-    // Reads the banner and cleans it side by side, checks every language's words against what was read, then keeps the plate.
-    const finish = async (ratio: Ratio, made: { bytes: Uint8Array; mediaType: string } | string): Promise<AiFrame | string> => {
+    // 5. Reads the design and cleans it side by side, checks every language's words against what was read, then keeps the plate.
+    const finish = async (ratio: Ratio, made: Made | string): Promise<AiFrame | string> => {
       if (typeof made === "string") return made;
       const size = imageDimensions(made.bytes);
       if (!size) return `an unreadable image at ${ratio}`;
       const [reading, cleaned] = await Promise.all([
-        readPostLayout({ workspaceId, ratio, image: made.bytes, mediaType: made.mediaType, words, needs }, { db, deadline, ...deps }).catch((error: unknown) => describe(error)),
-        cleanPostImage({ workspaceId, ratio, image: made.bytes, colors: input.drawn.colors }, imageDeps),
+        readPostLayout({ workspaceId, ratio, image: made.bytes, mediaType: made.mediaType, words, needs }, textDeps).catch((error: unknown) => describe(error)),
+        cleanPostImage({ workspaceId, ratio, image: made.bytes, colors: input.drawn.colors, product: needs.product }, imageDeps),
       ]);
       if (typeof reading === "string") return `no reading at ${ratio}: ${reading}`;
       const plate = cleaned.images[0];
       if (!plate || plate.byteLength === 0 || plate.byteLength > MAX_PLATE_BYTES) return `no clean copy at ${ratio}`;
       const plateSize = imageDimensions(plate);
       if (!plateSize || !sameShape(plateSize, size)) return `the clean copy changed shape at ${ratio}`;
-      // The plate is drawn covering the canvas from its centre, as the banner was read.
+      // The plate is drawn covering the canvas from its centre, as the design was read.
       if (coverCrop(plateSize, ratio).width < 0.75 || coverCrop(plateSize, ratio).height < 0.75) return `the image is the wrong shape for ${ratio}`;
       const read = frameFromReading(reading, size, ratio, "00000000-0000-4000-8000-000000000000", needs);
       if ("reason" in read) return read.reason;
@@ -235,10 +371,8 @@ export async function makeAiPost(db: ServiceClient, input: AiPostInput, deps: Om
       return { ...read.frame, plate: id };
     };
 
-    const first = await generate(master, null);
-    const masterBytes = typeof first === "string" ? null : first.bytes;
-    if (!masterBytes) return { reason: typeof first === "string" ? first : "no image" };
-    const results = await Promise.all([finish(master, first), ...rest.map(async (ratio) => finish(ratio, await generate(ratio, masterBytes)))]);
+    // 4 and 5. The winner's own size is finished while its other sizes are made from it.
+    const results = await Promise.all([finish(master, winner), ...rest.map(async (ratio) => finish(ratio, await adapt(ratio)))]);
     const failed = results.filter((result): result is string => typeof result === "string");
     if (failed.length) return { reason: failed.join("; ") };
     const frames = Object.fromEntries(sizes.map((ratio, index) => [ratio, results[index] as AiFrame]));

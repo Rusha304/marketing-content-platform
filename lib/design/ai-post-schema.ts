@@ -66,6 +66,12 @@ export const AiFrame = z
     button: AiShape.optional(),
     badge: AiShape.optional(),
     logo: AiBox.optional(),
+    /**
+     * Where the product stands, when the plate was cleaned of it: the post's
+     * real photo (its cutout when it has one) is drawn there, whole, so the
+     * product is exactly the business's own.
+     */
+    product: AiBox.optional(),
   })
   .strict();
 export type AiFrame = z.infer<typeof AiFrame>;

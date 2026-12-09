@@ -2600,44 +2600,71 @@ page closed the post waited 20 minutes and was reviewed from its words alone.
 The client wants the AI to make the finished post the way a designer makes a
 banner, with every part of it still editable.
 
+- **Off unless switched on.** `AI_FINISHED_POSTS=1` turns it on (default 0:
+  the art director's layouts only, exactly as before). On, it also needs an
+  image model (AI_CHAIN_IMAGE), a vision model, the design chain and the
+  review chain; with AI_MOCK the offline stand-ins run it.
 - **The lead is made whole by the image model, on top of the art director's
   design.** The art director designs the lead as before and that design is
-  saved first. Then (lib/jobs/handlers/ai-post.ts) the image model makes the
-  finished banner from the product photo (its cut-out when there is one) and
-  the logo, with the brand's colours, type and mood, the post's idea and its
-  exact words (generate_post on AI_CHAIN_IMAGE). It is made at the first size
-  of the lead's channel, then at every other size the campaign's channels
-  need, each adapting the first, so every channel shows one design.
+  saved first. Then (lib/jobs/handlers/ai-post.ts):
+  1. the art director writes a short creative brief (post_brief on
+     AI_CHAIN_DESIGN): concept, mood, composition, where the product and the
+     words go, light, colour grading from the brand's colours, the feel of
+     the type, what to avoid, from the post, its facts, the brand kit and
+     what the product photo shows. Without an answer the image model works
+     from the post's idea;
+  2. the image model makes three finished options at the first size of the
+     lead's channel in one request (generate_post, n=3, topped up one by one
+     if the model gives fewer) from the brief and the exact words, with the
+     product (its cutout when it has one), the logo and up to three of the
+     business's style references (Library files marked style_reference)
+     attached; the prompt names each attached image from the same list the
+     images are attached in;
+  3. the reviewer scores the options side by side as a senior designer would
+     (judge_post on AI_CHAIN_REVIEW: composition and hierarchy, the product
+     whole and attractive, the words legible and exact, brand fit, polish,
+     whether a top agency would publish it). The best is kept when its
+     overall score is at least 6 of 10 with no part under 4; otherwise the
+     art director's design stays. The scores are never stored or shown;
+  4. only the winner is made at the campaign's other sizes, from itself, so
+     every channel shows one design.
+  A redesign from a reviewer's notes makes one option, judged the same way.
 - **Read, cleaned, rebuilt.** A vision model reads where the headline,
   subline, badge, button, logo and product sit and how they are set
   (read_post_layout on AI_CHAIN_VISION), and the image model makes a copy
-  without the words, logo, button and badge (clean_post): the plate, stored
-  as the post's own asset (tags role "plate", never offered as a photo).
-  `DesignDoc.aiPost` keeps only the plates and the places and colours, never
-  the words: the scene draws the post's own words in the brand's fonts, the
-  real logo (contained, never cropped, grown to its readable size, on a plate
-  where it would not show), and the button and badge as shapes that widen to
-  their label (lib/design/ai-post.ts). The layers keep the templates' ids and
-  slots, so the editor moves, recolours and retypes each one, and another
-  language draws its words in the same places from the same plates.
-- **It gives up quietly.** No image or vision model, the day's budget spent,
-  under 110 s left in the run, an error, a missing headline, button, subline
-  or badge the post needs, a part off the canvas (after the plate is cropped
-  to the size, a 16:9 image for 1.91:1 included), parts overlapping, no clear
-  corner for the logo, or any language's words not fitting their place: the
-  art director's design stays, and the post goes on to review as before.
-  Every call is logged with its cost in ai_calls.
+  without the words, logo, button and badge, and without the product when a
+  real product photo was given (clean_post): the plate, stored as the post's
+  own asset (tags role "plate", never offered as a photo). `DesignDoc.aiPost`
+  keeps only the plates and the places and colours, never the words: the
+  scene draws the real product (its cutout, else the photo, contained, never
+  cropped) where the image showed it, the post's own words in the brand's
+  fonts, the real logo (contained, never cropped, grown to its readable size,
+  on a plate where it would not show), and the button and badge as shapes
+  that widen to their label (lib/design/ai-post.ts). The layers keep the
+  templates' ids and slots, so the editor moves, recolours and retypes each
+  one, and another language draws its words in the same places from the
+  same plates. An illustration the app made is not a product: the image
+  model pictures the idea itself.
+- **It gives up quietly.** Switched off, no image or vision model, the day's
+  budget spent, too little time left in the run (checked before the brief,
+  the options, the judging and the other sizes), an error, no option good
+  enough, a missing headline, button, subline, badge or product the post
+  needs, a part off the canvas (after the plate is cropped to the size, a
+  16:9 image for 1.91:1 included), parts overlapping, no clear place for the
+  logo, or any language's words not fitting their place: the art director's
+  design stays, and the post goes on to review as before. Every call is
+  logged with its cost in ai_calls.
 - **Redesigns.** A redesign of an AI-made post makes it once more (with the
   reviewer's notes), within the usual design rounds; after that, or if it
   fails, the art director's new design is drawn. A text fix changes only the
   words: the plates stay. A bigger logo applies as with any design. Followers
   copy the lead's `aiPost` with the rest of its design.
 - **Only single images.** A carousel's slides are drawn from the layout.
-- **A switch.** `AI_POST_DESIGN` is "auto" (on whenever image and vision
-  models are set up), "on" or "off". With AI_MOCK the flow is off unless
-  "on" (or a test turns it on), because the offline stand-in draws plain
-  shapes and the demo seed and browser tests keep the art director's layouts.
-- **The database.** Approved versions freeze the plates with their photos,
-  a person's save may only name plates of the workspace, and the sweep
-  removes a plate once no design or approved version draws it
-  (20261231290000_ai_post_layers.sql).
+- **Drawn on the server too.** draw_post loads a design's plates like its
+  photo (drawnImages), so an AI-made post is drawn for review with no page
+  open.
+- **The database.** Approved versions freeze the plates with their photos
+  (each photo's cutout and backdrop colour kept), a person's save may only
+  name plates of the workspace, and the sweep removes a plate once no design
+  or approved version draws it (20261231300000_ai_post_layers.sql, after
+  every migration in production).
