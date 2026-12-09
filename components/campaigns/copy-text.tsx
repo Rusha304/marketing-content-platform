@@ -43,7 +43,8 @@ export function CopyText({ text, className, testId, unsure = [] }: { text: strin
             key={i}
             data-testid="placeholder-chip"
             data-field={part.field}
-            className="mx-0.5 rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-xs font-medium whitespace-nowrap text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200"
+            // Calm, like the "Details your posts need" card that asks for it: ink on the muted surface, a dashed edge for a gap.
+            className="mx-0.5 rounded-md border border-dashed border-foreground/30 bg-muted px-1.5 py-0.5 text-xs font-medium whitespace-nowrap text-foreground"
           >
             {t("chip", { field: t(`fields.${part.field}`) })}
           </mark>

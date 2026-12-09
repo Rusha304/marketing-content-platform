@@ -1,7 +1,7 @@
 import { ArrowLeftIcon } from "lucide-react";
 import Link from "next/link";
 import { getFormatter, getLocale, getTranslations } from "next-intl/server";
-import { FlagItem, ResolvedFlag, ReviewNote } from "@/components/campaigns/post-card";
+import { AltText, FlagItem } from "@/components/campaigns/post-card";
 import { AutoRefresh } from "@/components/library/auto-refresh";
 import { Comments } from "@/components/review/comments";
 import { ExportProvider } from "@/components/review/export-images";
@@ -49,8 +49,8 @@ export default async function PostReviewPage({ params }: PageProps<"/[workspace]
   };
   const editsCopy = workspace.role !== "reviewer";
   const unlocked = post.status === "draft" || post.status === "changes_requested";
+  // Only what is still open: settled details are in the post itself.
   const open = review.flags.filter((flag) => flag.status === "open");
-  const closed = review.flags.filter((flag) => flag.status === "resolved");
   const approved = post.approved_version_id ? (review.versions.find((version) => version.id === post.approved_version_id) ?? null) : null;
   const slides = frameKinds(design.design.doc, {
     post: design.post.copy,
@@ -177,7 +177,7 @@ export default async function PostReviewPage({ params }: PageProps<"/[workspace]
             stem={`${post.channel}-${post.language}`}
           />
 
-          <ReviewNote review={post.review} state={post.review_state} altText={post.alt_text} language={post.language} />
+          <AltText text={post.alt_text} language={post.language} />
           <section aria-labelledby="flags-title" className="flex flex-col gap-2">
             <h2 id="flags-title" className="text-sm font-medium">
               {t("flags.title")}
@@ -195,15 +195,6 @@ export default async function PostReviewPage({ params }: PageProps<"/[workspace]
                     canEdit={editsCopy && unlocked}
                     defaultCurrency={defaultCurrencyFor(post.language)}
                   />
-                ))}
-              </ul>
-            )}
-            {closed.length > 0 && (
-              <ul className="flex flex-col gap-1 text-xs text-muted-foreground">
-                {closed.map((flag) => (
-                  <li key={flag.id}>
-                    <ResolvedFlag flag={flag} />
-                  </li>
                 ))}
               </ul>
             )}

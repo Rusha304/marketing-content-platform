@@ -174,6 +174,40 @@ export async function dismissOfferHint(_previous: FormResult, formData: FormData
   return { ok: true };
 }
 
+export interface MoveResult {
+  ok?: boolean;
+  /** Where the file went, for the link in the toast. */
+  campaign?: string;
+  error?: "invalid" | "notAllowed" | "alreadyThere" | "unexpected";
+}
+
+/**
+ * Moves a Library file that looks like a one-time offer to one campaign: it
+ * becomes that campaign's own file, leaves the Library and the Facts page,
+ * and no new campaign uses it.
+ */
+export async function moveSourceToCampaign(_previous: MoveResult, formData: FormData): Promise<MoveResult> {
+  const parsed = sourceForm.extend({ campaign: z.uuid() }).safeParse({
+    workspace: formData.get("workspace"),
+    source: formData.get("source"),
+    campaign: formData.get("campaign"),
+  });
+  if (!parsed.success) return { error: "invalid" };
+  await requireUser(`/${parsed.data.workspace}/library`);
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("move_source_to_campaign", { source: parsed.data.source, campaign: parsed.data.campaign });
+  if (error) {
+    if (error.message === "already_there") return { error: "alreadyThere" };
+    if (error.code === "22023") return { error: "invalid" };
+    return { error: databaseFailure(error) === "notAllowed" ? "notAllowed" : "unexpected" };
+  }
+  kickJobRunner();
+  revalidatePath(`/${parsed.data.workspace}/library`, "layout");
+  revalidatePath(`/${parsed.data.workspace}/facts`);
+  revalidatePath(`/${parsed.data.workspace}/campaigns/${parsed.data.campaign}`, "layout");
+  return { ok: true, campaign: parsed.data.campaign };
+}
+
 /** Applies the label the AI suggested: the source is read again under it. */
 export async function relabelSource(_previous: FormResult, formData: FormData): Promise<FormResult> {
   const parsed = sourceForm.extend({ role: roleSchema }).safeParse({

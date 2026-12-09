@@ -1,6 +1,7 @@
 "use client";
 
 import { LoaderCircleIcon, SparklesIcon } from "lucide-react";
+import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { startTransition, useActionState, useEffect, useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -47,6 +48,7 @@ type Suggesting = "idle" | "working" | "done" | "failed";
 export function CampaignForm({
   workspace,
   sources,
+  leftOutOffers = 0,
   details = [],
   defaultLanguage,
   prefill = null,
@@ -56,6 +58,8 @@ export function CampaignForm({
   workspace: string;
   /** The business files every campaign uses. */
   sources: SourceOption[];
+  /** How many Library files new campaigns leave out because they look like an old offer. */
+  leftOutOffers?: number;
   /** The facts of the workspace's business files, for the key details. */
   details?: KeyDetail[];
   defaultLanguage: string;
@@ -234,7 +238,22 @@ export function CampaignForm({
           onChange={(list, found, busy) => setOwn((current) => ({ files: list, details: found ?? current.details, busy }))}
         />
         <p className="text-xs text-muted-foreground" data-testid="business-files">
-          {sources.length === 0 ? t("form.material.noBusinessFiles") : t("form.material.businessFiles", { count: sources.length })}
+          {sources.length > 0
+            ? t("form.material.businessFiles", { count: sources.length })
+            : leftOutOffers === 0 && t("form.material.noBusinessFiles")}
+          {leftOutOffers > 0 && (
+            <span data-testid="offer-files-left-out">
+              {sources.length > 0 && " "}
+              {t.rich("form.material.offersLeftOut", {
+                count: leftOutOffers,
+                library: (chunks) => (
+                  <Link href={`/${workspace}/library`} className="underline underline-offset-3 hover:text-foreground">
+                    {chunks}
+                  </Link>
+                ),
+              })}
+            </span>
+          )}
         </p>
         {picked.length > 0 && (
           <div className="flex flex-wrap items-center gap-3 pt-1">

@@ -142,6 +142,10 @@ exports[`documents without art direction > draw exactly as before 1`] = `
           "fill": "#c2410c",
           "opacity": 1,
           "radius": 0.5,
+          "stroke": {
+            "color": "#ffffff",
+            "width": 0.004,
+          },
         },
         "type": "shape",
         "width": 0.32,
@@ -370,7 +374,7 @@ exports[`documents without art direction > draw exactly as before 1`] = `
         "y": 0,
       },
       {
-        "height": 0.06,
+        "height": 0.075,
         "id": "logo",
         "slot": "logo",
         "style": {
@@ -378,7 +382,7 @@ exports[`documents without art direction > draw exactly as before 1`] = `
           "fit": "contain",
         },
         "type": "logo",
-        "width": 0.16,
+        "width": 0.2,
         "x": 0.07,
         "y": 0.07,
       },
@@ -1241,7 +1245,7 @@ exports[`documents without art direction > draw exactly as before 1`] = `
         "y": 0.47,
       },
       {
-        "height": 0.032,
+        "height": 0.042187499999999996,
         "id": "logo",
         "slot": "logo",
         "style": {
@@ -1513,7 +1517,7 @@ exports[`documents without art direction > draw exactly as before 1`] = `
         "y": 0.027,
       },
       {
-        "height": 0.045,
+        "height": 0.06,
         "id": "logo",
         "slot": "logo",
         "style": {
@@ -1521,7 +1525,7 @@ exports[`documents without art direction > draw exactly as before 1`] = `
           "fit": "contain",
         },
         "type": "logo",
-        "width": 0.16,
+        "width": 0.2,
         "x": 0.07,
         "y": 0.056,
       },

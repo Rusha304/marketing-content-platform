@@ -98,6 +98,15 @@ export const MAX_SOURCES = 50;
 /** Files of a campaign's own (a flyer, a promo sheet) dropped in the new-campaign form. Mirrors create_campaign. */
 export const MAX_CAMPAIGN_FILES = 20;
 
+/**
+ * The business files a new campaign uses, and those it leaves out because
+ * they look like a one-time offer (`offers`, as private.looks_like_offer
+ * reads them): the form says how many were left out.
+ */
+export function splitOfferFiles<T extends { id: string }>(files: T[], offers: ReadonlySet<string>): { used: T[]; leftOut: T[] } {
+  return { used: files.filter((file) => !offers.has(file.id)), leftOut: files.filter((file) => offers.has(file.id)) };
+}
+
 const knownLanguages = new Intl.DisplayNames(["en"], { type: "language", fallback: "none" });
 
 /**

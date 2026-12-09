@@ -67,3 +67,29 @@ export function asFact(value: TypedValue, field: ChecklistField, language: strin
     kind: valueKind(field),
   };
 }
+
+/** The fact's value as Supply writes it for a reader of `language`: dates and amounts in their own format. */
+export function filledValue(
+  fact: { value_text: string; value_number: number | null; currency: string | null; value_date: string | null },
+  field: ChecklistField,
+  language: string,
+): string {
+  const number = fact.value_number === null ? null : Number(fact.value_number);
+  let value: TypedValue = { kind: "text", text: fact.value_text.trim() };
+  if ((field === "promo_start_date" || field === "promo_end_date") && fact.value_date) {
+    value = { kind: "date", date: fact.value_date.slice(0, 10) };
+  } else if ((field === "price" || field === "discount") && number !== null && Number.isFinite(number) && fact.currency) {
+    value = { kind: "amount", amount: number, currency: fact.currency.toUpperCase() };
+  } else if (field === "discount" && number !== null && Number.isFinite(number) && number > 0 && number <= 100) {
+    value = { kind: "percent", percent: number };
+  }
+  try {
+    return formatValue(value, language).trim();
+  } catch {
+    // A language or currency Intl does not know: the words as the fact has them.
+    return fact.value_text.trim();
+  }
+}
+
+/** The same words, ignoring case and spacing. */
+export const sameWords = (a: string, b: string) => a.trim().toLowerCase().replace(/\s+/g, " ") === b.trim().toLowerCase().replace(/\s+/g, " ");

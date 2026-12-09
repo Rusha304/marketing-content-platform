@@ -4,6 +4,7 @@ import { unreadableDetails } from "@/lib/facts/readable";
 import { embedTexts, queryInput } from "@/lib/ai/embed";
 import type { RouterDeps } from "@/lib/ai/router";
 import type { ContentType, Tone } from "@/lib/analytics/taxonomy";
+import { filledValue, sameWords } from "@/lib/campaigns/format";
 import type { Channel, DesiredAction, FactAttributeName, FactValue, Objective } from "@/lib/campaigns/model";
 import { offeredAsPhoto } from "@/lib/campaigns/photo-words";
 import { CHANNEL_LIMITS, type ChannelLimits } from "@/lib/channels/specs";
@@ -410,7 +411,7 @@ export async function savedContext(db: ServiceClient, campaign: CampaignRow, opt
     surroundings(db, campaign, options.post),
     db
       .from("flags")
-      .select("field, resolution_value, post_variants(language)")
+      .select("field, detail, resolution_value, post_variants(language)")
       .eq("campaign_id", campaign.id)
       .eq("kind", "missing_fact")
       .eq("status", "resolved")
@@ -419,14 +420,36 @@ export async function savedContext(db: ServiceClient, campaign: CampaignRow, opt
   ]);
   if (facts.error || manual.error || chunks.error || resolved.error) throw new Error("Could not read the campaign's grounding");
   const supplied = new Map<string, { field: ChecklistField; language: string; value: string }>();
+  // A value filled in from a file's fact is that fact's, not a person's: it
+  // counts only while the fact still gives it, so a correction or rejection
+  // leaves the old value with nothing behind it, for the check to catch.
+  const fills: { from: string; field: ChecklistField; language: string; value: string }[] = [];
   for (const row of resolved.data) {
     const language = row.post_variants?.language;
     if (!language || !row.resolution_value || !isChecklistField(row.field)) continue;
-    supplied.set(`${row.field} ${language}`, { field: row.field, language, value: row.resolution_value });
+    const from = (row.detail as { filled_from?: unknown } | null)?.filled_from;
+    if (typeof from === "string") fills.push({ from, field: row.field, language, value: row.resolution_value });
+    else supplied.set(`${row.field} ${language}`, { field: row.field, language, value: row.resolution_value });
   }
+  const unread = [...new Set(fills.map((fill) => fill.from))].filter((id) => !usableIds.includes(id));
+  const filled = unread.length
+    ? await db
+        .from("facts")
+        .select("id, source_id, subject, attribute, value_text, value_number, currency, value_date, page")
+        .eq("workspace_id", campaign.workspace_id)
+        .in("id", unread)
+        .or(USABLE)
+    : { data: [], error: null };
+  if (filled.error) throw new Error(`Could not read the facts filled into the posts: ${filled.error.message}`);
   const byId = new Map<string, ContextFact>();
-  for (const row of [...(facts.data ?? []), ...(manual.data ?? [])]) byId.set(row.id, toFact(row as FactRow));
+  for (const row of [...(facts.data ?? []), ...(manual.data ?? []), ...(filled.data ?? [])]) byId.set(row.id, toFact(row as FactRow));
   const contextFacts = [...byId.values()].filter((fact) => !isExcluded(campaign, fact));
+  for (const fill of fills) {
+    const fact = contextFacts.find((candidate) => candidate.id === fill.from && candidate.attribute === fill.field);
+    const now = fact && filledValue({ value_text: fact.valueText, value_number: fact.valueNumber, currency: fact.currency, value_date: fact.valueDate }, fill.field, fill.language);
+    const key = `${fill.field} ${fill.language}`;
+    if (now && sameWords(now, fill.value) && !supplied.has(key)) supplied.set(key, { field: fill.field, language: fill.language, value: fill.value });
+  }
   // Required details are worked out again, so a confirmed one is no longer
   // missing; one only a left-out fact would give never is.
   const missing = missingFields(

@@ -1,8 +1,8 @@
 "use client";
 
-import { BadgeCheckIcon, HourglassIcon, Loader2Icon, PencilIcon, ScanEyeIcon } from "lucide-react";
+import { HourglassIcon, Loader2Icon, PencilIcon } from "lucide-react";
 import Link from "next/link";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { startTransition, useActionState, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { CopyText } from "@/components/campaigns/copy-text";
@@ -70,7 +70,6 @@ export function PostCard({
   post,
   flags,
   canEdit,
-  timeZone,
   defaultCurrency,
   graphic,
   canWriteAgain = false,
@@ -82,7 +81,6 @@ export function PostCard({
   post: PostRow;
   flags: FlagRow[];
   canEdit: boolean;
-  timeZone: string;
   defaultCurrency: string;
   /** Whether the campaign's posts can be written again now, so a flag may suggest it. */
   canWriteAgain?: boolean;
@@ -101,7 +99,6 @@ export function PostCard({
   const t = useTranslations("campaigns");
   const statuses = useTranslations("review.status");
   const types = useTranslations("contentTypes");
-  const format = useFormatter();
   const id = useId();
   const card = useRef<HTMLElement>(null);
   const limits = CHANNEL_LIMITS[post.channel];
@@ -111,8 +108,8 @@ export function PostCard({
   const overBytes = limits.maxBytes !== null && length <= limits.maxLength && bytes > limits.maxBytes;
   const slides = (Array.isArray(post.slides) ? post.slides : []) as { headline?: string; body?: string }[];
   // A missing detail is asked for once for the campaign (MissingDetails); the copy shows where it goes.
+  // What is already settled is not listed again: the post itself shows it.
   const open = flags.filter((flag) => flag.status === "open" && flag.kind !== "missing_fact");
-  const closed = flags.filter((flag) => flag.status === "resolved");
   // Sentences the facts do not back, underlined where they are in the copy.
   const unsure = open
     .filter((flag) => flag.kind === "unverified_claim" && (flag.detail as { kind?: string } | null)?.kind === "statement")
@@ -254,9 +251,9 @@ export function PostCard({
 
       {!written && graphic}
 
-      {!written && <ReviewNote review={post.review} state={post.review_state} altText={post.alt_text} language={post.language} />}
+      {!written && graphic && <AltText text={post.alt_text} language={post.language} />}
 
-      {!checking && (open.length > 0 || closed.length > 0) && (
+      {!checking && open.length > 0 && (
         <section aria-label={t("flags.title")} className="flex flex-col gap-2 border-t pt-3">
           <h4 className="text-xs font-medium text-muted-foreground">{t("flags.title")}</h4>
           <ul className="flex flex-col gap-2">
@@ -273,16 +270,6 @@ export function PostCard({
               />
             ))}
           </ul>
-          {closed.length > 0 && (
-            <ul className="flex flex-col gap-1 text-xs text-muted-foreground" data-testid="resolved-flags">
-              {closed.map((flag) => (
-                <li key={flag.id}>
-                  <ResolvedFlag flag={flag} />
-                  {flag.resolved_at && ` · ${format.dateTime(new Date(flag.resolved_at), { dateStyle: "medium", timeZone })}`}
-                </li>
-              ))}
-            </ul>
-          )}
         </section>
       )}
 
@@ -334,51 +321,20 @@ function isField(value: string): value is ChecklistField {
   return (CHECKLIST_FIELDS as readonly string[]).includes(value);
 }
 
-/** What happened to a closed flag, in words. */
-export function ResolvedFlag({ flag }: { flag: FlagRow }) {
-  const t = useTranslations("campaigns.flags");
-  if (flag.kind === "missing_fact") {
-    const name = isField(flag.field) ? t(`fields.${flag.field}`) : flag.field;
-    return <>{`${name} · ${flag.resolution_value ? t("resolved", { value: flag.resolution_value }) : t("goneFromPost")}`}</>;
-  }
-  if (flag.kind === "over_limit") return <>{t("fitsNow")}</>;
-  if (flag.kind === "unverified_claim" && flag.resolution_value === "removed") return <>{`“${flag.field}” · ${t("removedNote")}`}</>;
-  return <>{`“${flag.field}” · ${t("checked")}`}</>;
-}
-
 /**
- * What the AI review made of the post, without its score: that it was checked,
- * one short note when something is worth a look, and the alt text it wrote.
+ * The alt text written for the post's graphic, folded away. The AI review's
+ * own notes are not shown: what it finds is fixed in the background.
  */
-export function ReviewNote({ review, state, altText, language }: { review: unknown; state: string; altText: string | null; language: string }) {
-  const t = useTranslations("campaigns.post.review");
-  const data = (review ?? {}) as { score?: unknown; summary?: unknown; round?: unknown; by?: unknown; images?: unknown };
-  // A review that was never saved (a post from before the pipeline) shows nothing.
-  if (typeof data.score !== "number") return null;
-  const attention = state === "attention";
-  // Said as it happened: a model with the graphic, a model from the words alone, or the offline check.
-  const how = data.by === "offline" ? "offline" : data.images === 0 ? "words" : "model";
+export function AltText({ text, language }: { text: string | null; language: string }) {
+  const t = useTranslations("campaigns.post");
+  if (!text) return null;
   return (
-    <div
-      className={`flex flex-col gap-1.5 rounded-md border p-3 text-sm ${attention ? "border-amber-200 bg-amber-50/60 dark:border-amber-900 dark:bg-amber-950/40" : "bg-muted/40"}`}
-      data-testid="ai-review"
-      data-state={state}
-    >
-      <p className="flex items-center gap-1.5 font-medium">
-        {attention ? <ScanEyeIcon aria-hidden className="size-4" /> : <BadgeCheckIcon aria-hidden className="size-4 text-primary" />}
-        {attention ? t(`attention.${how}`) : t(`passed.${how}`)}
+    <details className="text-xs" data-testid="alt-text">
+      <summary className="cursor-pointer text-muted-foreground">{t("altText")}</summary>
+      <p className="mt-1" lang={language}>
+        {text}
       </p>
-      {/* One plain note, and only when something is worth a look: a post that passed needs none. */}
-      {attention && typeof data.summary === "string" && data.summary && <p className="text-xs text-muted-foreground">{data.summary}</p>}
-      {altText && (
-        <details className="text-xs">
-          <summary className="cursor-pointer text-muted-foreground">{t("altText")}</summary>
-          <p className="mt-1" lang={language}>
-            {altText}
-          </p>
-        </details>
-      )}
-    </div>
+    </details>
   );
 }
 
@@ -401,7 +357,7 @@ export function FlagItem({
   defaultCurrency: string;
   /** After a flag is dealt with: where focus should go. */
   onDone?: () => void;
-  /** A missing detail as one quiet row (its name, its value, Add), for a list of them. */
+  /** A missing detail as one calm row (its name, its value, Add), for the campaign's list of them. */
   compact?: boolean;
 }) {
   const t = useTranslations("campaigns.flags");
@@ -477,40 +433,23 @@ export function FlagItem({
               </Button>
             </form>
           ) : (
-            <p className="text-sm">{t("missing", { field: name })}</p>
+            // The card's help says who can add it.
+            <p className="text-sm">{label}</p>
           )}
-          {detail.reason === "awaiting_confirmation" && (
-            <p className="text-xs text-muted-foreground" data-testid="flag-awaiting">
-              {t("awaiting", { count: detail.facts?.length ?? 1 })}
-            </p>
-          )}
+          <Reason workspace={workspace} reason={detail.reason} facts={detail.facts?.length ?? 1} canEdit={canEdit} canWriteAgain={canWriteAgain} />
         </li>
       );
     }
     return (
-
       <li
-        className="flex flex-col gap-2 rounded-md border border-amber-200 bg-amber-50/60 p-3 text-sm dark:border-amber-900 dark:bg-amber-950/40"
+        className="flex flex-col gap-2 rounded-md border bg-muted/40 p-3 text-sm"
         data-testid="flag"
         data-kind={flag.kind}
         data-field={flag.field}
       >
         <p className="font-medium">{t("missing", { field: t(`fields.${flag.field}`) })}</p>
-        {detail.reason === "awaiting_confirmation" ? (
-          <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground" data-testid="flag-awaiting">
-            {t("awaiting", { count: detail.facts?.length ?? 1 })}
-            {canEdit ? (
-              <Link href={`/${workspace}/facts`} className="font-medium text-foreground underline underline-offset-4">
-                {t("reviewFacts")}
-              </Link>
-            ) : (
-              <span>{t("awaitingAsk")}</span>
-            )}
-          </p>
-        ) : detail.reason === "confirmed_since" ? (
-          <p className="text-xs text-muted-foreground" data-testid="flag-confirmed-since">
-            {canEdit ? (canWriteAgain ? t("confirmedSince") : t("confirmedSinceSupply")) : t("confirmedSinceAsk")}
-          </p>
+        {detail.reason ? (
+          <Reason workspace={workspace} reason={detail.reason} facts={detail.facts?.length ?? 1} canEdit={canEdit} canWriteAgain={canWriteAgain} />
         ) : (
           <p className="text-xs text-muted-foreground">{canEdit ? t("missingHelp") : t("askEditor")}</p>
         )}
@@ -579,15 +518,11 @@ export function FlagItem({
   }
 
   if (flag.kind === "review_issue") {
-    const review = (flag.detail ?? {}) as { area?: string; instruction?: string };
+    // Left open by an earlier version of the AI review, and still holding approval back. The
+    // review's own words are not shown: a person is only asked whether the post is fine.
     return (
-      <li
-        className="flex flex-col gap-2 rounded-md border border-sky-200 bg-sky-50/60 p-3 text-sm dark:border-sky-900 dark:bg-sky-950/40"
-        data-testid="flag"
-        data-kind={flag.kind}
-      >
-        <p className="font-medium [overflow-wrap:anywhere]">{t("reviewIssue", { problem: flag.field })}</p>
-        {review.instruction && review.instruction !== flag.field && <p className="text-xs text-muted-foreground">{review.instruction}</p>}
+      <li className="flex flex-col gap-2 rounded-md border bg-muted/40 p-3 text-sm" data-testid="flag" data-kind={flag.kind}>
+        <p>{t("reviewIssueQuiet")}</p>
         {canEdit && (
           <form
             onSubmit={(event) => {
@@ -665,11 +600,7 @@ export function FlagItem({
   }
 
   return (
-    <li
-      className="flex flex-col gap-2 rounded-md border border-amber-200 bg-amber-50/60 p-3 text-sm dark:border-amber-900 dark:bg-amber-950/40"
-      data-testid="flag"
-      data-kind={flag.kind}
-    >
+    <li className="flex flex-col gap-2 rounded-md border bg-muted/40 p-3 text-sm" data-testid="flag" data-kind={flag.kind}>
       <p className="font-medium [overflow-wrap:anywhere]">{t("unverified", { claim: flag.field })}</p>
       <p className="text-xs text-muted-foreground">{canEdit ? t("unverifiedHelp") : t("askEditorCheck")}</p>
       {canEdit && (
@@ -688,6 +619,45 @@ export function FlagItem({
       )}
     </li>
   );
+}
+
+/** Why a missing detail is asked for when the files seem to give it, and what to do about it. */
+function Reason({
+  workspace,
+  reason,
+  facts,
+  canEdit,
+  canWriteAgain,
+}: {
+  workspace: string;
+  reason?: "awaiting_confirmation" | "confirmed_since";
+  facts: number;
+  canEdit: boolean;
+  canWriteAgain: boolean;
+}) {
+  const t = useTranslations("campaigns.flags");
+  if (reason === "awaiting_confirmation") {
+    return (
+      <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground" data-testid="flag-awaiting">
+        {t("awaiting", { count: facts })}
+        {canEdit ? (
+          <Link href={`/${workspace}/facts`} className="font-medium text-foreground underline underline-offset-4">
+            {t("reviewFacts")}
+          </Link>
+        ) : (
+          <span>{t("awaitingAsk")}</span>
+        )}
+      </p>
+    );
+  }
+  if (reason === "confirmed_since") {
+    return (
+      <p className="text-xs text-muted-foreground" data-testid="flag-confirmed-since">
+        {canEdit ? (canWriteAgain ? t("confirmedSince") : t("confirmedSinceSupply")) : t("confirmedSinceAsk")}
+      </p>
+    );
+  }
+  return null;
 }
 
 function ValueInput({ id, label, ...props }: { id: string; label: string } & React.ComponentProps<"input">) {

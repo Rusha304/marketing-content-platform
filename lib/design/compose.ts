@@ -4,6 +4,7 @@ import type { ArtDirection } from "@/lib/design/art-schema";
 import { frameKey, textKey, type ColorRef, type DesignDoc, type FrameEdits, type LayerPatch, type TextSlot } from "@/lib/design/document";
 import type { DesignInputs } from "@/lib/design/inputs";
 import { buildComposed } from "@/lib/design/layout/engine";
+import { keepDesignRules } from "@/lib/design/layout/rules";
 import type { Layer, Ratio, Scene, ShapeLayer } from "@/lib/design/scene";
 import { buildScene, type FrameKind, type TemplateContent } from "@/lib/design/templates";
 
@@ -205,11 +206,14 @@ export function composeScene(doc: DesignDoc, inputs: DesignInputs, slide: number
   const kinds = frameKinds(doc, inputs);
   const index = frameIndex(kinds, slide);
   const art = layoutArt(doc);
-  const look = artLook(inputs.brand, art);
+  const look = { ...artLook(inputs.brand, art), ...(doc.logoScale ? { logoScale: doc.logoScale } : {}) };
   const kind = kinds[index] ?? "single";
   const content = frameContent(doc, inputs, index);
   const built = doc.layout ? builtScene(ratio, buildComposed(doc.layout, kind, ratio, look, content)) : buildScene(doc.template, kind, ratio, look, content);
-  const scene = applyArt(built, art, {
+  // The rules every design keeps (a readable logo, a framed button, no stray dots), whatever was chosen,
+  // before the art direction places the logo and plates it; a person's own edits come after.
+  // A composed layout already drew the logo at its scale (the engine keeps it clear of everything); only a template is grown here.
+  const scene = applyArt(keepDesignRules(built, doc.layout ? 1 : (doc.logoScale ?? 1)), art, {
     colors: look.colors,
     hasLogo: look.hasLogo,
     logoTone: inputs.brand.logoTone ?? null,

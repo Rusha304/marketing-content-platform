@@ -2433,3 +2433,52 @@ hashtags, the event's name and sentences taken from the fact sheet.
   play, PowerPoint and Word show the text read from them; "Open in new tab"
   and "Download" (under its own name) use 10-minute links and refuse blocked,
   failed or unchecked files, as before. Pictures in the Library open larger.
+
+## One look that fixes itself, and a quiet review (Dec 8)
+
+The first live pizza campaign ended with a different design per channel and
+language, and every post showed the reviewer's notes ("logo is rendered too
+small", "vast empty space") as "Worth a look".
+
+- **A follower is never designed on its own.** The lead (first language,
+  first channel, among posts a person can still change; a post that will
+  never be designed is passed over) is the only post the art director
+  designs. A follower's design problems go to the lead (one of its design
+  rounds each, so they cannot bounce for ever); whenever the lead's design
+  changes, every follower takes it again and is drawn and reviewed again.
+  The workspace's variety memory no longer counts the campaign's own posts.
+- **Rules every design keeps** (lib/design/layout/rules.ts): the logo is at
+  least a readable share of the canvas; words in their own space never
+  leave an empty band over 40% of it; a badge never crosses the split of a
+  two-colour page (left out before the photo is, when nothing else fits);
+  no punched hole in a tag badge; every button has a frame ("underline" is a
+  slim framed button now), and one whose fill melts into its backdrop gets
+  an outline.
+- **The review is quiet.** Out of rounds, a post is shown as the best version
+  ('passed', review.unresolved) rather than 'attention'; the notes stay in
+  post_variants.review for us. 'attention' remains for a post the pipeline
+  could not go on with.
+- **Adjusting a campaign's look** (adjust_campaign_look: bigger logo, another
+  layout, shorter, more playful) runs a finished campaign again: the lead is
+  designed again (or its logo grown, logoScale on the design) and every post
+  takes it, or every post's words are rewritten one per run, each language's
+  first post first, the others sharing its headline and graphic words. An
+  adjustment that gives up returns the campaign to ready, never failed.
+- **People are asked, never told off.** No reviewer prose reaches a screen:
+  the "Worth a look" note and "Checked by AI" are gone, and so is the list of
+  details already supplied under each post. What a person can still do is
+  one calm card ("One detail to add") for a detail the files do not give,
+  and, once a campaign is ready, "Happy with this look?" with Looks great,
+  Bigger logo, Try another layout, Shorter text and More playful; one tap
+  changes every channel. (This replaces the "Worth a look" note above.)
+- **A confirmed detail fills the posts.** However a detail is confirmed (in
+  Facts, in the form's Key details, by Supply, or by choosing a value in a
+  conflict), the posts waiting for it take it in every language, in their
+  copy, slides and graphic words. A value confirmed for the campaign wins;
+  otherwise a confirmed fact the post waited for fills it, unless one of the
+  campaign's own files still waits for the same detail. Each filled value is
+  tied to its fact, so a later correction or rejection is caught.
+- **Old offers stay out.** A Library file that looks like a one-time offer
+  (a discount or promotion dates among its facts) is not used by new
+  campaigns unless someone keeps it as a business file; the form says how
+  many were left out. "Move to a campaign" gives it to one campaign.

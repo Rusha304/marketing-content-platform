@@ -11,7 +11,7 @@ import { computeRecommendations } from "@/lib/jobs/handlers/recommendations";
 import { ingestStyle } from "@/lib/jobs/handlers/style";
 import { checkCopyJob, checkPost, generateCampaign, rewritePostJob, transcreateCampaignJob, verifyClaimsJob } from "@/lib/jobs/handlers/campaign";
 import { analyzeBrandJob, generateBackgroundsJob, suggestCampaignJob } from "@/lib/jobs/handlers/brand";
-import { designPostJob, polishPostJob, reviewPostJob } from "@/lib/jobs/handlers/pipeline";
+import { adjustCampaignLookJob, designPostJob, polishPostJob, reviewPostJob } from "@/lib/jobs/handlers/pipeline";
 import type { JobContext } from "@/lib/jobs/runner";
 
 type JobType = Database["public"]["Enums"]["job_type"];
@@ -43,4 +43,5 @@ export const handlers: Record<JobType, JobHandler> = {
   analyze_brand: analyzeBrandJob,
   generate_backgrounds: generateBackgroundsJob,
   suggest_campaign: suggestCampaignJob,
+  adjust_campaign_look: adjustCampaignLookJob,
 };

@@ -4,6 +4,7 @@ import { backdropColor } from "@/lib/design/contrast";
 import { labelEms } from "@/lib/design/designs/label-width";
 import { seededRandom } from "@/lib/design/layout/random";
 import { anchorParts, bottom, inset, intersects, metrics, rect, regions, right, type Metrics, type Rect, type Regions } from "@/lib/design/layout/regions";
+import { balancedTop, readableLogo, straddles } from "@/lib/design/layout/rules";
 import type { Composition, HeadlineStyle, Motif } from "@/lib/design/layout/schema";
 import type { Clip, Gradient, ImageLayer, Layer, LogoLayer, Ratio, Scene, ShapeLayer, TextLayer, TextStyle } from "@/lib/design/scene";
 import { isEmpty, type Built, type FrameKind, type TemplateContent, type TemplateLook } from "@/lib/design/template-kit";
@@ -387,7 +388,7 @@ function layoutWords(ctx: Ctx, room: Rect, pal: Palette, level: number, eyebrow 
   const ctaDrawn = ctaCaps ? content.cta.toUpperCase() : content.cta;
   const buttonFor = (size: number) => {
     const height = ctaStyle === "underline" ? size * 1.5 : size * (ctaStyle === "block" || ctaStyle === "tab" ? 2.6 : 2.4);
-    const padX = ctaStyle === "underline" ? 0 : height * (ctaStyle === "block" || ctaStyle === "tab" ? 0.55 : 0.5);
+    const padX = height * (ctaStyle === "underline" ? 0.36 : ctaStyle === "block" || ctaStyle === "tab" ? 0.55 : 0.5);
     const dot = ctaStyle === "arrow" ? height * 0.72 : 0;
     const dotGap = ctaStyle === "arrow" ? height * 0.22 : 0;
     // A hair of slack, so a guess that comes up short still fits at the starting size.
@@ -488,7 +489,13 @@ function layoutWords(ctx: Ctx, room: Rect, pal: Palette, level: number, eyebrow 
 
   const height = total();
   const x = h === "left" ? inner.x : h === "right" ? right(inner) - width : inner.x + (inner.w - width) / 2;
-  const y = v === "top" ? inner.y : v === "bottom" ? bottom(inner) - height : inner.y + (inner.h - height) / 2;
+  // Words in a space of their own never leave a large empty band in it: they move toward the middle just
+  // far enough (lib/design/layout/rules.ts). Over a photo the anchor holds, keeping them off its subject;
+  // in a tab that runs from the words to the canvas's top or bottom edge too (panelParts: centred, top or
+  // bottom), which would hold the empty band. A sideways tab is as tall as the words, so they balance as usual.
+  const y = overPhoto || (panel === "tab" && h === "center" && v !== "middle")
+    ? v === "top" ? inner.y : v === "bottom" ? bottom(inner) - height : inner.y + (inner.h - height) / 2
+    : balancedTop(v, { y: inner.y, h: inner.h }, height);
   const bounds = rect(x, y, width, height);
   const layers: Layer[] = [];
   const boxes: Rect[] = [];
@@ -652,9 +659,9 @@ function ctaLayers(ctx: Ctx, box: Rect, button: ButtonSize, size: number, caps: 
         boxes: [box],
       };
     case "underline": {
-      const rule = rect(labelBox.x, bottom(box) - Math.max(2, size * 0.1), labelBox.w, Math.max(2, size * 0.1));
+      // A slim button framed in the accent: a call to action always has a visible frame (it once had only a rule under it).
       return {
-        layers: [shapeLayer("cta-button", rule, pal.accent, { radius: 0.5 }), label({ align: ctx.layout.text.align, verticalAlign: "top" })],
+        layers: [shapeLayer("cta-button", box, pal.page, { radius: 0.14, stroke: { color: pal.accent, width: round5(Math.max(2, size * 0.1) / m.W) } }), label()],
         boxes: [box],
       };
     }
@@ -1053,7 +1060,8 @@ function badgeParts(ctx: Ctx, at: { x: number; y: number }, pal: Palette, scale 
   }
   // Pill, ribbon and tag are as wide as their words.
   const height = size * 2.3;
-  const hole = style === "tag" ? height * 0.34 : 0;
+  // A tag keeps its shape but no punched hole: drawn small, the hole read as a stray dot in the badge.
+  const hole = 0;
   const padX = style === "ribbon" ? height * 0.5 : height * 0.48;
   const labelWidth = labelPx(drawn, size, caps ? 0.04 : 0) * 1.04 + 2;
   const width = labelWidth + 2 * padX + (hole ? hole + padX * 0.5 : 0);
@@ -1460,7 +1468,7 @@ function attempt(ctx: Ctx, options: { photoScale: number; level: number; logoRow
 
   // The logo first, when the words need its corner: then it takes a row of its own.
   const showLogo = look.hasLogo && ctx.kind !== "content";
-  const size = logoSize(m);
+  const size = readableLogo(logoSize(m), m.S, look.logoScale);
   let room = region.free;
   let reserved: Rect | null = null;
   if (showLogo && options.logoRow) {
@@ -1545,7 +1553,8 @@ function attempt(ctx: Ctx, options: { photoScale: number; level: number; logoRow
   });
 
   // The badge: on a corner of the photo where it can straddle the edge, else a free corner of the page.
-  // A badge may sit over a panel's corner like a sticker, but never on a word or the logo's clear space.
+  // A badge may sit over a panel's corner like a sticker, but never on a word, the button or the logo's
+  // clear space, and never across the split between two fields of the page (lib/design/layout/rules.ts).
   const keepOffBadge = [...block.boxes, ...(logoZone ? [logoZone] : [])];
   let badge: { layers: Layer[]; box: Rect } | null = null;
   if (!isEmpty(content.badge)) {
@@ -1578,7 +1587,7 @@ function attempt(ctx: Ctx, options: { photoScale: number; level: number; logoRow
         const inSafe = b.x >= safe.x - 0.5 && b.y >= safe.y - 0.5 && right(b) <= right(safe) + 0.5 && bottom(b) <= bottom(safe) + 0.5;
         const clear = keepOffBadge.every((r) => !intersects(grow(b, 0.012 * m.S), r));
         const subjectClear = !photo || !intersects(b, subject(photo.box));
-        if (inSafe && clear && subjectClear) {
+        if (inSafe && clear && subjectClear && !straddles(b, page.fields)) {
           badge = candidate;
           break;
         }
@@ -1598,9 +1607,9 @@ function attempt(ctx: Ctx, options: { photoScale: number; level: number; logoRow
       if (probe && words.y - probe.box.h - 0.02 * m.S >= m.safe.y && !layout.text.panel.match(/band|tab/)) {
         const x = layout.text.align === "right" ? right(words) - probe.box.w / 2 : layout.text.align === "center" ? words.x + words.w / 2 : words.x + probe.box.w / 2;
         const placed = badgeParts(sub, { x, y: words.y - 0.02 * m.S - probe.box.h / 2 }, pal, 0.82);
-        if (placed && keepOffBadge.every((r) => !intersects(placed.box, r)) && (!photo || !intersects(placed.box, photo.box) || region.overPhoto)) badge = placed;
+        if (placed && keepOffBadge.every((r) => !intersects(placed.box, r)) && (!photo || !intersects(placed.box, photo.box) || region.overPhoto) && !straddles(placed.box, page.fields)) badge = placed;
       }
-      if (!badge) return "no place for the badge";
+      if (!badge) return page.fields.length > 0 ? "no place for the badge off the page's split" : "no place for the badge";
     }
   }
 
@@ -1705,6 +1714,28 @@ function compose(layout: Composition, kind: FrameKind, ratio: Ratio, look: Templ
       // When it gave way, the last line says how it was drawn in the end.
       if (typeof built !== "string") return { built, reasons: reasons.length > 0 ? [...reasons, `drawn with ${how}`] : reasons };
       reasons.push(`${built} (${how})`);
+    }
+  }
+  // A badge with no place off the page's split is left out (the offer is in the words) before a photo that
+  // spans a side of the page is; an inset, corner or band photo would be small, so it goes to the poster as before.
+  const spans = ["left", "right", "top", "bottom"].includes(frameLayout.photo.placement);
+  if (!isEmpty(content.badge) && spans && reasons.some((reason) => reason.includes("off the page's split"))) {
+    for (const [photoScale, level] of steps.filter(([scale]) => scale >= 0.7)) {
+      for (const logoRow of [false, true]) {
+        const unbadged = attempt({ ...ctx, content: { ...content, badge: null } }, { photoScale, level, logoRow, eyebrow: false });
+        const how = `photo ${photoScale}, words level ${level}${logoRow ? ", logo row" : ""}, without its badge`;
+        if (typeof unbadged !== "string") return { built: unbadged, reasons: [...reasons, `drawn with ${how}`] };
+        reasons.push(`${unbadged} (${how})`);
+      }
+    }
+  }
+  // A size that cannot take a person's bigger logo takes the size before it (each "Bigger logo" is ×1.3),
+  // down to the usual one, rather than lose its photo; so another click never draws a smaller logo.
+  if ((look.logoScale ?? 1) > 1) {
+    const previous = Math.max(1, Math.round(((look.logoScale ?? 1) / 1.3) * 1000) / 1000);
+    const smaller = compose(layout, kind, ratio, { ...look, logoScale: previous }, content);
+    if (!smaller.reasons.some((reason) => reason.includes("plain poster"))) {
+      return { built: smaller.built, reasons: [...smaller.reasons, previous === 1 ? "drawn with the logo at its usual size" : `drawn with the logo at ×${previous}`] };
     }
   }
   // Nothing fitted (very long copy on a small canvas): a typographic poster always does.

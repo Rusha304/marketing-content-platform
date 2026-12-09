@@ -2,9 +2,11 @@ import "server-only";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { generationsToday } from "@/lib/ai/quota";
+import { splitOfferFiles } from "@/lib/campaigns/model";
 import { limits } from "@/lib/config";
 import { createClient } from "@/lib/db/server";
 import type { Database } from "@/lib/db/types";
+import { OFFER_ATTRIBUTES } from "@/lib/library/queries";
 
 type Tables = Database["public"]["Tables"];
 export type CampaignListRow = Pick<Tables["campaigns"]["Row"], "id" | "name" | "status" | "stage" | "languages" | "channels" | "created_at">;
@@ -60,20 +62,55 @@ export async function getCampaign(workspace: string, id: string) {
   };
 }
 
-/** The workspace's ready business fact sources: what every new campaign uses. */
-export async function factSources(workspace: string) {
+/**
+ * The workspace's business files that look like a one-time offer (a discount
+ * or promotion dates among their facts, and nobody said they are business
+ * files): new campaigns leave them out unless chosen, as create_campaign does
+ * (private.looks_like_offer).
+ */
+export async function offerFileIds(workspace: string): Promise<Set<string>> {
   const supabase = await createClient();
   const { data, error } = await supabase
-    .from("sources")
-    .select("id, title, url, kind, created_at, facts(count)")
+    .from("facts")
+    .select("source_id, sources!facts_source_id_fkey!inner(business, offer_hint_dismissed)")
     .eq("workspace_id", workspace)
-    .eq("business", true)
-    .eq("role", "fact_source")
-    .eq("status", "ready")
-    .order("created_at", { ascending: false })
-    .limit(200);
+    .in("attribute", [...OFFER_ATTRIBUTES])
+    .neq("status", "rejected")
+    .eq("sources.business", true)
+    .eq("sources.offer_hint_dismissed", false)
+    .limit(2000);
+  if (error) throw new Error(`Could not load the offer files: ${error.message}`);
+  return new Set(data.flatMap((row) => (row.source_id ? [row.source_id] : [])));
+}
+
+/**
+ * The workspace's ready business fact sources: those every new campaign uses,
+ * and the old offers it leaves out unless chosen.
+ */
+export async function businessFiles(workspace: string) {
+  const supabase = await createClient();
+  const [{ data, error }, offers] = await Promise.all([
+    supabase
+      .from("sources")
+      .select("id, title, url, kind, created_at, facts(count)")
+      .eq("workspace_id", workspace)
+      .eq("business", true)
+      .eq("role", "fact_source")
+      .eq("status", "ready")
+      .order("created_at", { ascending: false })
+      .limit(200),
+    offerFileIds(workspace),
+  ]);
   if (error) throw new Error(`Could not load sources: ${error.message}`);
-  return data.map(({ facts, ...row }) => ({ ...row, factCount: facts[0]?.count ?? 0 }));
+  return splitOfferFiles(
+    data.map(({ facts, ...row }) => ({ ...row, factCount: facts[0]?.count ?? 0 })),
+    offers,
+  );
+}
+
+/** The workspace's ready business fact sources: what every new campaign uses (old offers aside). */
+export async function factSources(workspace: string) {
+  return (await businessFiles(workspace)).used;
 }
 
 export interface KeyDetail {
@@ -98,6 +135,8 @@ const DETAIL_ORDER = ["price", "discount", "promo_start_date", "promo_end_date",
  */
 export async function keyDetails(workspace: string, files?: string[]): Promise<KeyDetail[]> {
   const supabase = await createClient();
+  // The business files' details leave out old offers, which new campaigns do not use unless chosen.
+  const offers = files ? new Set<string>() : await offerFileIds(workspace);
   let query = supabase
     .from("facts")
     .select("id, source_id, subject, attribute, value_text, status, needs_person, check_status, sources!inner(role, status, business, pending_campaign)")
@@ -109,7 +148,7 @@ export async function keyDetails(workspace: string, files?: string[]): Promise<K
   const { data, error } = await query.order("created_at").limit(600);
   if (error) throw new Error(`Could not load the key details: ${error.message}`);
   return data
-    .filter((fact) => fact.source_id !== null)
+    .filter((fact) => fact.source_id !== null && !offers.has(fact.source_id))
     .map((fact) => ({
       id: fact.id,
       sourceId: fact.source_id!,

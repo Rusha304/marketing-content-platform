@@ -13,6 +13,7 @@ import type { Database, Json } from "@/lib/db/types";
 import { pickBadge } from "@/lib/design/badge";
 import { placeholdersIn, unknownTokens, withoutPlaceholders, type ChecklistField } from "@/lib/facts/placeholders";
 import { extractClaims, unmatchedClaims } from "@/lib/facts/verify";
+import { fillConfirmedDetails, filledFromFiles } from "@/lib/jobs/handlers/confirmed";
 import { copyFields, excludedMentions, typedText, type TypedText } from "@/lib/jobs/handlers/copy";
 import { afterWriting, draftOf, finishCampaign, refreshStage, resume, settled } from "@/lib/jobs/handlers/pipeline";
 import { replaceStatementFlags, rewriteProblems, STATEMENT_ROUNDS, unsupportedIn, type Unsupported } from "@/lib/jobs/handlers/statements";
@@ -373,13 +374,27 @@ export async function checkPost({ db, job }: JobContext) {
     .order("created_at", { ascending: false });
   if (flags.error) throw new Error(`Could not read flags: ${flags.error.message}`);
   const now = () => new Date().toISOString();
-  const copy = copyFields(row, (await graphicText(db, [row.id])).get(row.id));
+  // A detail confirmed for the campaign since the post was written (saved
+  // with Supply, confirmed in Facts or the form, chosen in a conflict) fills
+  // its placeholder first, written for this post's language.
+  const written = copyFields(row, (await graphicText(db, [row.id])).get(row.id));
+  const filled = await fillConfirmedDetails(db, campaign, row, flags.data, written.map((part) => part.text).join("\n"));
+  const copy = filled.length ? copyFields(row, (await graphicText(db, [row.id])).get(row.id)) : written;
   const text = copy.map((part) => part.text).join("\n");
   await labelPost(db, row, text);
 
+  // Values filled from a file's fact before that the fact no longer gives
+  // (corrected or rejected since): flagged below as claims nothing backs.
+  const stale = filledFromFiles(flags.data, context.facts, row.language).filter(
+    (fill) => !fill.backed && !filled.some((now) => now.field === fill.field),
+  );
+
   // Missing details.
   const tokens = placeholdersIn(text);
-  const supplied = context.supplied.filter((value) => value.language === row.language);
+  const supplied = [
+    ...context.supplied.filter((value) => value.language === row.language && !filled.some((fill) => fill.field === value.field)),
+    ...filled.map((fill) => ({ ...fill, language: row.language })),
+  ];
   const fields = new Set<ChecklistField>([...context.missing, ...tokens]);
   for (const field of fields) {
     const mine = flags.data.filter((flag) => flag.kind === "missing_fact" && flag.field === field);
@@ -438,6 +453,11 @@ export async function checkPost({ db, job }: JobContext) {
     ...unmatched.map((claim) => ({ text: claim.text, detail: { kind: claim.kind, part: claim.field } })),
     ...unknownTokens(text).map((token) => ({ text: token, detail: { kind: "token", part: "caption" } })),
   ];
+  for (const fill of stale) {
+    const part = copy.find((candidate) => candidate.text.includes(fill.value));
+    if (!part || claims.some((claim) => claim.text === fill.value)) continue;
+    claims.push({ text: fill.value, detail: { kind: "filled", part: part.field } });
+  }
   // A link the source checks would block (a lookalike of the business's own
   // site, a hidden user name, an unsafe scheme) is flagged however it got
   // here, even when a fact backs it: approval waits for a person to look.

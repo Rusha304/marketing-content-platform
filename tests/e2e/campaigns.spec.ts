@@ -54,13 +54,16 @@ test("a campaign is written in English and Korean, flags the missing end date, a
   // Asked for once for the whole campaign, not on each of its eight posts.
   await expect(page.locator('[data-testid="flag"][data-field="promo_end_date"]')).toHaveCount(1);
   await expect(page.getByTestId("missing-details")).toBeVisible();
+  await expect(page.getByTestId("missing-details").getByRole("heading")).toHaveText(/^(One detail|A few details) to add$/);
+  // The AI review's own notes are never shown on the posts.
+  await expect(page.getByText("Worth a look")).toHaveCount(0);
   // Every number in every post comes from a cited fact.
   await expect(page.locator('[data-testid="flag"][data-kind="unverified_claim"]')).toHaveCount(0);
 
   // Supplying the date fixes every post, each in its own language.
   const flag = page.locator('[data-testid="flag"][data-field="promo_end_date"]').first();
-  await flag.getByLabel("Date").fill("2027-03-31");
-  await flag.getByRole("button", { name: "Supply" }).click();
+  await flag.getByLabel("End date").fill("2027-03-31");
+  await flag.getByRole("button", { name: "Add" }).click();
   await expect(page.getByText(/^Updated \d+ posts$/)).toBeVisible();
   await expect(page.locator('[data-testid="placeholder-chip"][data-field="promo_end_date"]')).toHaveCount(0);
   await expect(page.locator('[data-testid="post-card"][data-language="en"]').first()).toContainText("March 31, 2027");
@@ -68,6 +71,19 @@ test("a campaign is written in English and Korean, flags the missing end date, a
   await expect(page.getByTestId("confirmed-facts")).toContainText("March 31, 2027");
   // Once checked again, the supplied date counts as backed.
   await expect(page.locator('[data-testid="flag"][data-kind="unverified_claim"]')).toHaveCount(0);
+  // A detail once supplied is in the posts, not listed again under each of them.
+  await expect(page.getByText("Supplied:")).toHaveCount(0);
+
+  // Once ready, the campaign asks once whether the look is right; "Looks great" puts that away for this campaign.
+  const look = page.getByTestId("look-check");
+  await expect(look).toBeVisible({ timeout: 30_000 });
+  await expect(look.getByTestId("look-choice")).toHaveCount(4);
+  await look.getByRole("button", { name: "Looks great" }).click();
+  await expect(look).toHaveCount(0);
+  await page.reload();
+  await ready(page);
+  await expect(page.getByTestId("post-card").first()).toBeVisible();
+  await expect(look).toHaveCount(0);
 });
 
 test("a post can be rewritten to an instruction, and is checked again", async ({ page }) => {
@@ -114,7 +130,8 @@ test("a reviewer reads campaigns but cannot create or change them", async ({ pag
   await ready(reviewer);
   await expect(posts(reviewer)).toHaveCount(8);
   await expect(reviewer.getByRole("button", { name: "Rewrite" })).toHaveCount(0);
-  await expect(reviewer.getByRole("button", { name: "Supply" })).toHaveCount(0);
+  await expect(reviewer.getByRole("button", { name: "Add", exact: true })).toHaveCount(0);
+  await expect(reviewer.getByTestId("look-check")).toHaveCount(0);
   await reviewer.context().close();
 });
 

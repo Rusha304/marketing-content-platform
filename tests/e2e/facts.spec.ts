@@ -73,6 +73,16 @@ test("a disagreement between sources is settled, the posts are written again and
   await expect(page.getByTestId("source-row").filter({ hasText: "Spring flyer" }).locator("[data-status]")).toHaveAttribute("data-status", "ready", {
     timeout: 45_000,
   });
+  // Both state a discount, so they look like one-time offers new campaigns leave out: here they are the business's own.
+  const keep = page.getByTestId("offer-hint").getByRole("button", { name: "Keep as a business file" });
+  await expect(async () => {
+    await page.reload();
+    await expect(keep).toHaveCount(2, { timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
+  await keep.first().click();
+  await expect(keep).toHaveCount(1);
+  await keep.first().click();
+  await expect(keep).toHaveCount(0);
 
   // A campaign written before anyone settles it: the discount waits for a person.
   await page.goto(`/${ws}/campaigns/new`);

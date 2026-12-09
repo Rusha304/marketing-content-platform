@@ -1,32 +1,151 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useActionState, useEffect } from "react";
+import { useActionState, useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { deleteSource, dismissOfferHint, relabelSource, retrySource } from "@/lib/library/actions";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { deleteSource, dismissOfferHint, moveSourceToCampaign, relabelSource, retrySource } from "@/lib/library/actions";
+import { reach } from "@/lib/reach";
 
-/** A Library file that looks like a one-time offer: it probably belongs to one campaign. */
-export function OfferHint({ workspace, source, canEdit }: { workspace: string; source: string; canEdit: boolean }) {
+export interface CampaignChoice {
+  id: string;
+  name: string;
+}
+
+/**
+ * A Library file that looks like a one-time offer: it probably belongs to one
+ * campaign, and new campaigns leave it out. It can move to that campaign, or
+ * stay a business file.
+ */
+export function OfferHint({
+  workspace,
+  source,
+  name,
+  canEdit,
+  campaigns,
+}: {
+  workspace: string;
+  source: string;
+  name: string;
+  canEdit: boolean;
+  /** The workspace's campaigns, newest first. */
+  campaigns: CampaignChoice[];
+}) {
   const t = useTranslations();
   const [state, action, pending] = useActionState(dismissOfferHint, {});
   useEffect(() => {
     if (state.error) toast.error(t("common.unexpectedError"));
   }, [state, t]);
   return (
-    <form action={action} className="mt-1 flex flex-col items-start gap-1 text-xs text-muted-foreground" data-testid="offer-hint">
+    <div className="mt-1 flex flex-col items-start gap-1 text-xs text-muted-foreground" data-testid="offer-hint">
       <span>{t("library.offerHint.text")}</span>
       {canEdit && (
-        <>
-          <input type="hidden" name="workspace" value={workspace} />
-          <input type="hidden" name="source" value={source} />
-          <Button type="submit" variant="outline" size="sm" disabled={pending}>
-            {t("library.offerHint.keep")}
-          </Button>
-        </>
+        <div className="flex flex-wrap gap-2">
+          <MoveToCampaign workspace={workspace} source={source} name={name} campaigns={campaigns} />
+          <form action={action}>
+            <input type="hidden" name="workspace" value={workspace} />
+            <input type="hidden" name="source" value={source} />
+            <Button type="submit" variant="outline" size="sm" disabled={pending}>
+              {t("library.offerHint.keep")}
+            </Button>
+          </form>
+        </div>
       )}
-    </form>
+    </div>
+  );
+}
+
+const NEW_CAMPAIGN = "new";
+
+/** "Move to a campaign": the workspace's campaigns, newest first, or the new-campaign form. */
+function MoveToCampaign({ workspace, source, name, campaigns }: { workspace: string; source: string; name: string; campaigns: CampaignChoice[] }) {
+  const t = useTranslations("library.offerHint");
+  const common = useTranslations("common");
+  const [open, setOpen] = useState(false);
+  const [choice, setChoice] = useState<string>(campaigns[0]?.id ?? NEW_CAMPAIGN);
+  const [pending, start] = useTransition();
+  const move = (data: FormData) =>
+    start(async () => {
+      const result = await reach(() => moveSourceToCampaign({}, data));
+      if (result?.ok) {
+        toast.success(t("moved", { name: campaigns.find((row) => row.id === result.campaign)?.name ?? "" }));
+        setOpen(false);
+        return;
+      }
+      toast.error(result?.error === "alreadyThere" ? t("alreadyThere") : common("unexpectedError"));
+    });
+  return (
+    <>
+      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
+        {t("move")}
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="[overflow-wrap:anywhere]">{t("moveTitle", { name })}</DialogTitle>
+            <DialogDescription>{t("moveHelp")}</DialogDescription>
+          </DialogHeader>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (choice === NEW_CAMPAIGN || pending) return;
+              move(new FormData(event.currentTarget));
+            }}
+            className="flex flex-col gap-4"
+          >
+            <input type="hidden" name="workspace" value={workspace} />
+            <input type="hidden" name="source" value={source} />
+            <fieldset className="flex min-w-0 flex-col gap-1">
+              <legend className="mb-1 text-sm font-medium">{t("campaigns")}</legend>
+              <div className="flex max-h-64 flex-col divide-y overflow-y-auto rounded-md border" data-testid="move-campaigns">
+                {campaigns.map((campaign) => (
+                  <label key={campaign.id} className="flex min-w-0 items-center gap-2 px-3 py-2 text-sm">
+                    <input
+                      type="radio"
+                      name="campaign"
+                      value={campaign.id}
+                      checked={choice === campaign.id}
+                      onChange={() => setChoice(campaign.id)}
+                      className="shrink-0"
+                    />
+                    <span className="min-w-0 truncate" title={campaign.name}>
+                      {campaign.name}
+                    </span>
+                  </label>
+                ))}
+                <label className="flex items-center gap-2 px-3 py-2 text-sm">
+                  <input
+                    type="radio"
+                    name="campaign"
+                    value={NEW_CAMPAIGN}
+                    checked={choice === NEW_CAMPAIGN}
+                    onChange={() => setChoice(NEW_CAMPAIGN)}
+                    className="shrink-0"
+                  />
+                  {t("newCampaign")}
+                </label>
+              </div>
+              {choice === NEW_CAMPAIGN && <p className="text-xs text-muted-foreground">{t("newCampaignNote")}</p>}
+            </fieldset>
+            <DialogFooter>
+              <DialogClose render={<Button type="button" variant="outline" />}>{common("cancel")}</DialogClose>
+              {choice === NEW_CAMPAIGN ? (
+                <Link href={`/${workspace}/campaigns/new`} className={buttonVariants()}>
+                  {t("openForm")}
+                </Link>
+              ) : (
+                <Button type="submit" disabled={pending}>
+                  {t("submit")}
+                </Button>
+              )}
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 

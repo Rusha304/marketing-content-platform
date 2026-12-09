@@ -25,7 +25,7 @@ function Words({ text }: { text: string }) {
     "field" in part ? (
       <mark
         key={i}
-        className="mx-0.5 rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-xs font-medium whitespace-nowrap text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200"
+        className="mx-0.5 rounded-md border border-dashed border-foreground/30 bg-muted px-1.5 py-0.5 text-xs font-medium whitespace-nowrap text-foreground"
       >
         {flags("chip", { field: flags(`fields.${part.field}`) })}
       </mark>

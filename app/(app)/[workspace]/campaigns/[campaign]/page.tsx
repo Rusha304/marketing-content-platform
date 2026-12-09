@@ -7,6 +7,7 @@ import { LiveCampaign } from "@/components/campaigns/live-campaign";
 import { PreviewDrafter } from "@/components/campaigns/preview-drafter";
 import { CampaignStatus } from "@/components/campaigns/campaign-status";
 import { CampaignViews } from "@/components/campaigns/campaign-views";
+import { LookCheck } from "@/components/campaigns/look-check";
 import { PostCard } from "@/components/campaigns/post-card";
 import { WrittenReview, type PostOption } from "@/components/campaigns/written-review";
 import { MissingDetails } from "@/components/campaigns/missing-details";
@@ -16,6 +17,7 @@ import { AutoRefresh } from "@/components/library/auto-refresh";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
 import { defaultCurrencyFor } from "@/lib/campaigns/format";
+import { offerLookCheck } from "@/lib/campaigns/look";
 import { pulseSignature } from "@/lib/campaigns/pulse";
 import { generationQuota, getCampaign } from "@/lib/campaigns/queries";
 import { campaignDesigns } from "@/lib/design/queries";
@@ -115,6 +117,13 @@ export default async function CampaignPage({ params }: PageProps<"/[workspace]/c
         .reverse(),
     ).values(),
   ].reverse();
+  // "Happy with this look?" once the campaign is ready and its posts can still change.
+  const askLook = offerLookCheck({
+    canEdit,
+    status: campaign.status,
+    working,
+    posts: shownPosts.map((post) => ({ status: post.status, busy: post.busy, designed: designByPost.has(post.id) })),
+  });
   const confirmedSince = flags.some(
     (flag) => flag.status === "open" && (flag.detail as { reason?: string } | null)?.reason === "confirmed_since",
   );
@@ -300,6 +309,8 @@ export default async function CampaignPage({ params }: PageProps<"/[workspace]/c
         />
       )}
 
+      {askLook && <LookCheck workspace={workspace.id} campaign={campaign.id} />}
+
       {campaign.languages.map((language) => {
         const languagePosts = shownPosts.filter((post) => post.language === language);
         if (languagePosts.length === 0) return null;
@@ -320,7 +331,6 @@ export default async function CampaignPage({ params }: PageProps<"/[workspace]/c
                   flags={flags.filter((flag) => flag.post_variant_id === post.id)}
                   canEdit={canEdit}
                   canWriteAgain={canWriteAgain}
-                  timeZone={workspace.timezone}
                   defaultCurrency={defaultCurrency}
                   graphic={
                     designByPost.has(post.id) ? (

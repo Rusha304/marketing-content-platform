@@ -86,6 +86,12 @@ export const DesignDoc = z
      * switch to in the editor.
      */
     layout: Composition.optional(),
+    /**
+     * How much larger than its standard size the logo is drawn (a person
+     * asked for a bigger logo). Absent: the standard size, which is never
+     * smaller than a readable minimum (lib/design/layout/rules.ts).
+     */
+    logoScale: z.number().finite().min(1).max(2).optional(),
   })
   .strict();
 export type DesignDoc = z.infer<typeof DesignDoc>;

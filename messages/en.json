@@ -389,8 +389,18 @@
     "applySuggestedRole": "Use this label",
     "relabeled": "Label changed. The file is being read again.",
     "offerHint": {
-      "text": "This looks like a one-time offer. Files for one campaign belong in that campaign: add them in the new-campaign form so no other campaign uses them.",
-      "keep": "Keep as a business file"
+      "text": "This looks like a one-time offer, so new campaigns leave it out. Move it to the campaign it is for, or keep it as a business file.",
+      "keep": "Keep as a business file",
+      "move": "Move to a campaign",
+      "moveTitle": "Move “{name}” to a campaign",
+      "moveHelp": "It becomes that campaign's own file. It leaves the Library and the Facts page, and no other campaign uses it.",
+      "campaigns": "Campaigns",
+      "newCampaign": "A new campaign",
+      "newCampaignNote": "Drop this file in the new-campaign form. It is then that campaign's alone.",
+      "openForm": "Open the new-campaign form",
+      "submit": "Move file",
+      "moved": "Moved to {name}.",
+      "alreadyThere": "That campaign already has this file."
     }
   },
   "facts": {
@@ -944,6 +954,7 @@
         "dismiss": "Dismiss",
         "waiting": "Reading this campaign's files. You can send the form once they are read.",
         "businessFiles": "Also uses {count, plural, one {# business file} other {# business files}} from your library.",
+        "offersLeftOut": "{count, plural, one {# file that looks like an old offer is left out. Keep it as a business file in the <library>Library</library> to use it.} other {# files that look like old offers are left out. Keep them as business files in the <library>Library</library> to use them.}}",
         "noBusinessFiles": "No business files in your library yet. Add your website, menu or regular prices there and every campaign uses them.",
         "errors": {
           "type": "This file type is not supported.",
@@ -1030,19 +1041,7 @@
         "published": "Open",
         "failed": "See what went wrong"
       },
-      "review": {
-        "passed": {
-          "model": "Checked by AI",
-          "words": "Checked by AI from the words and design",
-          "offline": "Checked without an AI model"
-        },
-        "attention": {
-          "model": "Worth a look",
-          "words": "Worth a look",
-          "offline": "Worth a look"
-        },
-        "altText": "Alt text"
-      }
+      "altText": "Alt text"
     },
     "flags": {
       "title": "To check",
@@ -1080,15 +1079,12 @@
         "link": "Link",
         "text": "Value"
       },
-      "resolved": "Supplied: {value}",
       "checked": "Checked by a person",
       "chip": "To confirm: {field}",
       "errors": {
         "invalid": "Check the value and try again."
       },
       "updatedCount": "{count, plural, =0 {Saved as a confirmed fact} one {Updated # post} other {Updated # posts}}",
-      "fitsNow": "Now within the limit",
-      "goneFromPost": "No longer in the post",
       "askEditor": "An owner or editor can supply it.",
       "askEditorCheck": "An owner or editor can check it.",
       "awaiting": "{count, plural, one {A fact in your sources gives this, but it waits for a person to confirm it.} other {# facts in your sources give this, but they wait for a person to confirm them.}}",
@@ -1099,13 +1095,12 @@
       "confirmedSinceAsk": "Confirmed in Facts after these posts were written. An owner or editor can supply it or write the posts again.",
       "excluded": "Mentions \"{claim}\", which you chose to leave out.",
       "excludedHelp": "Rewrite the post without it, or switch the detail back on for a new campaign.",
-      "reviewIssue": "AI review: {problem}",
+      "reviewIssueQuiet": "An earlier check asked for a second look at this post. If it looks right to you, say so.",
       "reviewLooksFine": "Looks fine to me",
       "statementHelp": "Keep it if it is true, or remove it.",
       "keep": "Keep",
       "remove": "Remove",
       "removed": "Removed. The post is being checked again.",
-      "removedNote": "Removed",
       "add": "Add"
     },
     "languages": {
@@ -1250,10 +1245,27 @@
       "onGraphic": "On the graphic:"
     },
     "missingDetails": {
-      "title": "Details your posts need",
-      "help": "Your files do not give these. Fill each in once: it goes into every post that needs it, in every language.",
-      "compactTitle": "{count, plural, one {# detail to add} other {# details to add}}",
-      "compactHelp": "Your files do not give these. Each one you add goes into every post that needs it."
+      "title": "{count, plural, one {One detail to add} other {A few details to add}}",
+      "help": "Add each one once. It goes into every post that needs it, in every language.",
+      "helpReadOnly": "Your files don't say these yet. An owner or editor can add them."
+    },
+    "look": {
+      "title": "Happy with this look?",
+      "help": "One tap changes every channel.",
+      "looksGreat": "Looks great",
+      "choices": {
+        "bigger_logo": "Bigger logo",
+        "another_layout": "Try another layout",
+        "shorter": "Shorter text",
+        "more_playful": "More playful"
+      },
+      "updating": "Updating every channel…",
+      "errors": {
+        "notAllowed": "Only an owner or editor can change the look.",
+        "invalidChoice": "That change isn't available. Try another one.",
+        "busy": "The posts are still being worked on. Try again in a moment.",
+        "rateLimited": "You've made a lot of changes in the last hour. Try again a little later."
+      }
     }
   },
   "design": {

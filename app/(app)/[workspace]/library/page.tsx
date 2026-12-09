@@ -7,6 +7,7 @@ import { OfferHint } from "@/components/library/source-actions";
 import { SourceError } from "@/components/library/source-error";
 import { StatusBadge } from "@/components/library/status-badge";
 import { Uploader } from "@/components/library/uploader";
+import { listCampaigns } from "@/lib/campaigns/queries";
 import { limits } from "@/lib/config";
 import { env } from "@/lib/env";
 import { IN_PROGRESS, listSources } from "@/lib/library/queries";
@@ -20,6 +21,10 @@ export default async function LibraryPage({ params, searchParams }: PageProps<"/
     getTranslations("library"),
     getFormatter(),
   ]);
+  // Where a file that looks like a one-time offer can move: the campaigns, newest first.
+  const campaigns = sources.some((source) => source.looksLikeOffer)
+    ? (await listCampaigns(workspace.id)).map((campaign) => ({ id: campaign.id, name: campaign.name }))
+    : [];
   const pageSize = limits.library.pageSize;
   const pageHref = (target: number) => (target === 1 ? `/${workspace.id}/library` : `/${workspace.id}/library?page=${target}`);
   const canEdit = workspace.role !== "reviewer";
@@ -75,7 +80,9 @@ export default async function LibraryPage({ params, searchParams }: PageProps<"/
                         {source.page_count ? ` · ${t("pages", { count: source.page_count })}` : ""}
                         <span className="sm:hidden"> · {t(`roles.${source.role}`)}</span>
                       </span>
-                      {source.looksLikeOffer && <OfferHint workspace={workspace.id} source={source.id} canEdit={workspace.role !== "reviewer"} />}
+                      {source.looksLikeOffer && (
+                        <OfferHint workspace={workspace.id} source={source.id} name={name} canEdit={canEdit} campaigns={campaigns} />
+                      )}
                     </td>
                     <td className="hidden px-3 py-2 whitespace-nowrap sm:table-cell">{t(`roles.${source.role}`)}</td>
                     <td className="px-3 py-2">

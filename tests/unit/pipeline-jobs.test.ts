@@ -7,7 +7,7 @@ import type { ArtDirection } from "@/lib/design/art-schema";
 import { compositionKey, type Composition } from "@/lib/design/layout/schema";
 import { checkedAltText, copyFields, excludedMentions, typedText } from "@/lib/jobs/handlers/copy";
 import { fitLayout, layoutKey, layoutVariants, makeLayoutUnique } from "@/lib/jobs/handlers/layouts";
-import { describeDesign, fitFinding, makeUnique, reviewRecord } from "@/lib/jobs/handlers/pipeline";
+import { describeDesign, fitFinding, lookAsDrawn, makeUnique, reviewRecord } from "@/lib/jobs/handlers/pipeline";
 import { DEFAULT_COLORS, DEFAULT_FONTS } from "@/lib/brand/defaults";
 import { defaultDesign } from "@/lib/design/document";
 import { randomComposition } from "@/lib/design/layout/random";
@@ -323,6 +323,19 @@ describe("fitFinding", () => {
 
   it("finds nothing when the words fit", () => {
     expect(across(postWith({ image_text: imageText("Ready the same day.") }))).toEqual([]);
+  });
+
+  it("checks the words with the logo at the size the design keeps", () => {
+    const brand = { colors: DEFAULT_COLORS, fonts: DEFAULT_FONTS, logoTone: null };
+    expect(lookAsDrawn(brand, true, undefined, 1.69).logoScale).toBe(1.69);
+    expect(lookAsDrawn(brand, true, undefined, undefined)).not.toHaveProperty("logoScale");
+    // A bigger logo takes room from the words: somewhere, words that fit beside the usual logo do not beside it.
+    const row = postWith({ image_text: imageText("A full service with new brake pads, gear tuning and a wheel true") });
+    const findings = (logoScale?: number) =>
+      Array.from({ length: 300 }, (_, seed) => fitFinding(row, null, null, lookAsDrawn(brand, true, undefined, logoScale), randomComposition(seed, { photo: false }), doc) !== null);
+    const usual = findings();
+    const bigger = findings(1.69);
+    expect(bigger.some((found, seed) => found && !usual[seed])).toBe(true);
   });
 
   it("always asks for fewer characters than there are, however short the line", () => {

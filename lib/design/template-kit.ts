@@ -27,6 +27,8 @@ export interface TemplateLook {
   colors: BrandColors;
   fonts: BrandFonts;
   hasLogo: boolean;
+  /** How much larger than its standard size the logo is drawn (DesignDoc.logoScale). */
+  logoScale?: number;
 }
 
 export type Box = { x: number; y: number; width: number; height: number };

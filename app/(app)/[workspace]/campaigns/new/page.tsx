@@ -5,7 +5,7 @@ import { CampaignForm } from "@/components/campaigns/campaign-form";
 import { recommendationPrefill } from "@/lib/analytics/recommendation-queries";
 import { subjectOf } from "@/lib/analytics/subject";
 import { requireUser } from "@/lib/auth/session";
-import { campaignFiles, factSources, generationQuota, keyDetails } from "@/lib/campaigns/queries";
+import { businessFiles, campaignFiles, generationQuota, keyDetails } from "@/lib/campaigns/queries";
 import { env } from "@/lib/env";
 import { getWorkspace } from "@/lib/workspaces/queries";
 
@@ -13,8 +13,8 @@ export default async function NewCampaignPage({ params, searchParams }: PageProp
   const workspace = await getWorkspace((await params).workspace);
   const query = await searchParams;
   const user = await requireUser(`/${workspace.id}/campaigns/new`);
-  const [sources, details, files, quota, t, locale, format, prefill] = await Promise.all([
-    factSources(workspace.id),
+  const [{ used: sources, leftOut }, details, files, quota, t, locale, format, prefill] = await Promise.all([
+    businessFiles(workspace.id),
     keyDetails(workspace.id),
     campaignFiles(workspace.id, user.id),
     generationQuota(workspace.id),
@@ -58,6 +58,7 @@ export default async function NewCampaignPage({ params, searchParams }: PageProp
             }
           }
           sources={sources.map((source) => ({ id: source.id, title: source.title, url: source.url, factCount: source.factCount }))}
+          leftOutOffers={leftOut.length}
           details={details}
           files={files}
           publicKey={env().NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}

@@ -25,6 +25,7 @@ import { nodeSpecs, prepareScene } from "@/lib/design/render";
 import { readSnapshot, snapshotDesign, snapshotInputs } from "@/lib/review/snapshot";
 import { RATIO_KEYS, RATIOS, SHAPE_KINDS, type Layer, type Ratio, type Scene, type ShapeLayer, type TextLayer } from "@/lib/design/scene";
 import { buildScene, type FrameKind, type TemplateContent, type TemplateLook } from "@/lib/design/templates";
+import { keepDesignRules } from "@/lib/design/layout/rules";
 
 const POST_PHOTO = "0b8f1e52-7c4d-4a1b-9e3f-2d6c8a7b5e41";
 
@@ -813,7 +814,7 @@ describe("the button", () => {
     for (const template of TEMPLATE_KEYS) {
       const doc = { ...defaultDesign(template), text: { "0:cta": LONG_CTA } };
       const scene = composeScene(doc, inputs(), 0, "4:5");
-      const plain = buildScene(template, "single", "4:5", inputs().brand, frameContent(doc, inputs(), 0));
+      const plain = keepDesignRules(buildScene(template, "single", "4:5", inputs().brand, frameContent(doc, inputs(), 0)));
       expect(scene).toEqual({ ...plain, language: "en" });
     }
   });
@@ -925,11 +926,11 @@ describe("stored documents", () => {
     expect(find(moved, "art-extra-0")).toMatchObject({ x: 0.5, y: 0.5 });
   });
 
-  it("without art direction draw every template exactly as the template does", () => {
+  it("without art direction draw every template as the template does, with the rules every design keeps", () => {
     for (const template of TEMPLATE_KEYS) {
       for (const ratio of RATIO_KEYS) {
         const doc = defaultDesign(template);
-        const plain = buildScene(template, "single", ratio, inputs().brand, frameContent(doc, inputs(), 0));
+        const plain = keepDesignRules(buildScene(template, "single", ratio, inputs().brand, frameContent(doc, inputs(), 0)));
         expect(composeScene(doc, inputs(), 0, ratio)).toEqual({ ...plain, language: "en" });
       }
     }

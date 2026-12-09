@@ -5,7 +5,7 @@ import type { Database } from "@/lib/db/types";
 import { PermanentJobError, RetryLaterError, WaitForModelError } from "@/lib/jobs/errors";
 import { handlers } from "@/lib/jobs/handlers";
 import { processMetaRevocations } from "@/lib/jobs/meta";
-import { afterWriting, reviewUndrawnPosts, settleWrittenPosts } from "@/lib/jobs/handlers/pipeline";
+import { abandonAdjustment, afterWriting, reviewUndrawnPosts, settleWrittenPosts } from "@/lib/jobs/handlers/pipeline";
 import { sweepAbandonedUploads, sweepOrphanedFiles, sweepStalePreviews, sweepUnusedBackgrounds } from "@/lib/jobs/sweep";
 
 export type Job = Database["public"]["Tables"]["jobs"]["Row"];
@@ -207,6 +207,12 @@ async function markSubject(
       return;
     }
     if (job.type !== "check_post") return;
+  }
+  // A person's adjustment of a finished campaign that gave up never fails the
+  // campaign (Retry would write it anew): its posts go back as they were.
+  if (job.type === "adjust_campaign_look" && campaign && status === "failed") {
+    await abandonAdjustment(db, campaign);
+    return;
   }
   if (campaign) {
     await db
