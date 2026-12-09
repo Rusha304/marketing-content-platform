@@ -671,8 +671,15 @@ export async function reviewUndrawnPosts(db: ServiceClient, olderThanMs = UNDRAW
   return moved;
 }
 
+/**
+ * Asks the server to draw the post's previews. Best effort: if it cannot be
+ * queued, the post waits for the open page (or the review without images), as
+ * before server drawing, and never fails because of it.
+ */
 const queueDraw = (db: ServiceClient, row: PostRow) =>
-  enqueue(db, row.workspace_id, "draw_post", { post_id: row.id, campaign_id: row.campaign_id }, `draw_post:${row.id}`);
+  enqueue(db, row.workspace_id, "draw_post", { post_id: row.id, campaign_id: row.campaign_id }, `draw_post:${row.id}`).catch((error: unknown) => {
+    console.warn(`draw_post not queued for ${row.id}: ${error instanceof Error ? error.message : String(error)}`);
+  });
 const queueReview = (db: ServiceClient, row: PostRow) =>
   enqueue(db, row.workspace_id, "review_post", { post_id: row.id, campaign_id: row.campaign_id }, `review_post:${row.id}`);
 const queuePolish = (db: ServiceClient, row: PostRow) =>
