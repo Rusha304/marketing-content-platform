@@ -200,6 +200,23 @@ export const PostDraft = z.object({
 });
 export type PostDraft = z.infer<typeof PostDraft>;
 
+/**
+ * One option for a campaign's one post: the same post runs on every channel
+ * once a person picks it. The caption is the message as it reads on a
+ * roomy channel; each channel's version is written from it afterwards.
+ */
+export const CampaignOption = z.object({
+  angle: z.string().trim().min(1).max(200),
+  headline: z.string().trim().min(1).max(300),
+  caption: z.string().trim().min(1).max(3000),
+  imageText: ImageText,
+  claims: z.array(Claim).max(60),
+});
+export type CampaignOption = z.infer<typeof CampaignOption>;
+
+export const CampaignOptions = z.object({ options: z.array(CampaignOption).min(1).max(3) });
+export type CampaignOptions = z.infer<typeof CampaignOptions>;
+
 /** What a language's posts were adapted for: a register and up to six notes on what changed and why. */
 export const ADAPTATION_ASPECTS = ["tone", "formality", "cta", "numbers_dates", "imagery", "humor", "holidays", "length", "hashtags"] as const;
 export type AdaptationAspect = (typeof ADAPTATION_ASPECTS)[number];

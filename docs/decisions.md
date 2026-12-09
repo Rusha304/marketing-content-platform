@@ -2395,3 +2395,41 @@ hashtags, the event's name and sentences taken from the fact sheet.
 - **The post classifier judges what a post leads with.** A price or a button
   along the way no longer makes a post "promotional"; it was labelling eight
   different types all promotional.
+
+## One post per campaign, and material that belongs to it (Dec 8)
+
+- **One campaign, one post, picked from options.** The writer offers up to 3
+  options (an angle, headline, caption and the words for the graphic); with
+  the pause after writing on, "Pick your post" opens over the progress and
+  the person picks one, otherwise the first is taken. The pick is written for
+  every channel and language with the same headline, graphic words and
+  claims, each fitted to its channel. Variety is between campaigns now, so
+  the review no longer asks posts of one campaign to differ.
+- **One design for every channel.** The first post (first language, first
+  channel) is designed; the moment it is, the others take its art, layout
+  and photo at their own sizes. A post left waiting 3 minutes (its lead
+  failed) runs its own design. Carousels have arrows and a "2 / 5" count.
+- **A picture that is mostly words is not a photo.** An image whose
+  description says it is text, a sign, a poster or a screenshot (the old
+  "Spring sale" graphic) is not offered as a post's photo; a wordless drawing
+  still is.
+- **Where a file is uploaded decides whose it is.** The Library is "about
+  your business": every campaign uses its files (the newest 100). A file
+  dropped in the new-campaign form, or an offer typed there, is that
+  campaign's alone: its facts are not on the Facts page and no other
+  campaign sees them or its photos. The "Use facts from" checklist is gone.
+  Only files dropped in this tab's form go with it (a form given up in
+  another tab or yesterday never leaks in), they must be read before the
+  campaign is written, and unsent ones are swept after a day.
+- **Conflicts stay inside one place.** Business files are compared with
+  business files, one campaign's files with that campaign's. Two campaigns
+  never clash, so choosing a value can never reject another campaign's
+  price. A campaign's own price, discount, dates or hours beat the business
+  files' for that campaign without a conflict; clashes between one
+  campaign's own files show on the Facts page, named by campaign.
+- **A file is kept once per place.** The same flyer can be one campaign's and
+  again another's; a colleague's waiting file never blocks yours.
+- **Files open on their own page.** PDFs show in place, images large, videos
+  play, PowerPoint and Word show the text read from them; "Open in new tab"
+  and "Download" (under its own name) use 10-minute links and refuse blocked,
+  failed or unchecked files, as before. Pictures in the Library open larger.

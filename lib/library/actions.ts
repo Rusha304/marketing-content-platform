@@ -21,31 +21,38 @@ const prepareSchema = z.object({
   size: z.number().int().positive(),
   /** Computed in the browser. Only used to spot a duplicate before uploading. */
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  /** Dropped in the new-campaign form: the file is that campaign's alone, never a business file. */
+  forCampaign: z.boolean().optional(),
 });
 
 export type PrepareResult =
   | { ok: true; sourceId: string; uploadUrl: string; frameUrls: string[] }
-  | { ok: false; duplicateOf: string }
+  /** The same file is already a business file, or (in the new-campaign form) one of this person's waiting for the campaign. */
+  | { ok: false; duplicateOf: string; duplicateScope: "business" | "pending" }
   | { ok: false; error: "type" | "size" | "quota" | "notAllowed" | "unexpected" };
 
 export async function prepareUpload(input: z.input<typeof prepareSchema>): Promise<PrepareResult> {
   const parsed = prepareSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "unexpected" };
-  const { workspace, role, name, mime, size, sha256 } = parsed.data;
-  await requireUser(`/${workspace}/library`);
+  const { workspace, role, name, mime, size, sha256, forCampaign } = parsed.data;
+  const user = await requireUser(forCampaign ? `/${workspace}/campaigns/new` : `/${workspace}/library`);
 
   if (!isAcceptedMime(mime)) return { ok: false, error: "type" };
   if (size > maxUploadBytes(ACCEPTED_TYPES[mime])) return { ok: false, error: "size" };
 
   const supabase = await createClient();
-  const duplicate = await supabase
-    .from("sources")
-    .select("id")
-    .eq("workspace_id", workspace)
-    .eq("sha256", sha256)
-    .neq("status", "failed")
-    .maybeSingle();
-  if (duplicate.data) return { ok: false, duplicateOf: duplicate.data.id };
+  // A file is in a place once (see sources_one_per_hash_idx): the Library looks among the business
+  // files; the form also among this person's own files waiting for the campaign. Another campaign's
+  // copy, or a colleague's waiting one, is not this place's.
+  const same = supabase.from("sources").select("id, pending_campaign").eq("workspace_id", workspace).eq("sha256", sha256).neq("status", "failed");
+  // In the form, a business copy only counts when every campaign uses it: a ready fact source.
+  const duplicate = await (forCampaign
+    ? same.or(`and(business.eq.true,role.eq.fact_source,status.eq.ready),and(pending_campaign.eq.true,created_by.eq.${user.id})`)
+    : same.eq("business", true))
+    .order("pending_campaign", { ascending: false })
+    .limit(1);
+  const found = duplicate.data?.[0];
+  if (found) return { ok: false, duplicateOf: found.id, duplicateScope: found.pending_campaign ? "pending" : "business" };
 
   const created = await supabase.rpc("create_file_source", {
     ws: workspace,
@@ -53,6 +60,7 @@ export async function prepareUpload(input: z.input<typeof prepareSchema>): Promi
     file_name: name,
     file_mime: mime,
     file_size: size,
+    for_campaign: forCampaign === true,
   });
   if (created.error) {
     // The database checks the quota while holding the workspace's lock.
@@ -89,6 +97,26 @@ export async function finishUpload(workspace: string, sourceId: string): Promise
   kickJobRunner();
   revalidatePath(`/${workspace}/library`);
   return { ok: true };
+}
+
+/**
+ * A file dropped in the new-campaign form, taken out again. Only the person's
+ * own file still waiting for its campaign: never a business file, nor one a
+ * campaign has taken since (another tab may have sent it).
+ */
+export async function removeCampaignFile(workspace: string, sourceId: string): Promise<{ ok: boolean }> {
+  if (!workspaceIdSchema.safeParse(workspace).success || !z.uuid().safeParse(sourceId).success) return { ok: false };
+  const user = await requireUser(`/${workspace}/campaigns/new`);
+  const supabase = await createClient();
+  const removed = await supabase
+    .from("sources")
+    .delete()
+    .eq("workspace_id", workspace)
+    .eq("id", sourceId)
+    .eq("pending_campaign", true)
+    .eq("created_by", user.id)
+    .select("id");
+  return { ok: !removed.error && removed.data.length > 0 };
 }
 
 export interface FormResult {
@@ -133,6 +161,18 @@ export async function retrySource(_previous: FormResult, formData: FormData): Pr
   return { ok: true };
 }
 
+
+/** A Library file that looks like a one-time offer stays a business file: the hint goes. */
+export async function dismissOfferHint(_previous: FormResult, formData: FormData): Promise<FormResult> {
+  const parsed = sourceForm.safeParse({ workspace: formData.get("workspace"), source: formData.get("source") });
+  if (!parsed.success) return { error: "invalid" };
+  await requireUser(`/${parsed.data.workspace}/library`);
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("dismiss_offer_hint", { source: parsed.data.source });
+  if (error) return { error: databaseFailure(error) === "notAllowed" ? "notAllowed" : "unexpected" };
+  revalidatePath(`/${parsed.data.workspace}/library`, "layout");
+  return { ok: true };
+}
 
 /** Applies the label the AI suggested: the source is read again under it. */
 export async function relabelSource(_previous: FormResult, formData: FormData): Promise<FormResult> {

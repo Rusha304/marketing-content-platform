@@ -1,9 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { confirmAgreedFacts, postsWritten, ready, signUp, uniqueEmail, workspaceId } from "./helpers";
 
-// Posts written by AI: a new workspace's campaign stops after writing, so a
-// person can read the posts before they are designed. In mock mode a
-// sentence saying "guaranteed" counts as one no fact backs.
+// A campaign is one post: the writer offers a few options in a dialog over the
+// progress, a person picks one, and it goes on every channel with one look.
 
 test.describe.configure({ timeout: 150_000 });
 
@@ -35,48 +34,37 @@ async function writtenCampaign(page: Page) {
   return ws;
 }
 
-test("written posts open in a dialog over the progress, a sentence nothing backs can be removed, and the step can be skipped next time", async ({ page }) => {
+test("a campaign's post is picked from a few options over the progress, then runs on every channel, and the step can be skipped next time", async ({ page }) => {
   const ws = await writtenCampaign(page);
 
-  // Written and checked: the progress stays on screen, and the posts open over it.
-  const review = page.getByRole("dialog", { name: "Your posts are written" });
-  await expect(review).toBeVisible({ timeout: 90_000 });
+  // The options open over the progress, which stays on screen.
+  const pick = page.getByRole("dialog", { name: "Pick your post" });
+  await expect(pick).toBeVisible({ timeout: 90_000 });
   await expect(page.getByTestId("campaign-progress")).toHaveAttribute("data-stage", "written");
   await expect(page.getByText("Waiting for you", { exact: true })).toBeVisible();
-  await expect(review.getByTestId("written-tab")).toHaveCount(4);
-  await expect(review.getByTestId("design-written")).toBeEnabled();
+  const options = pick.getByTestId("post-option");
+  await expect(options.first()).toBeVisible();
+  expect(await options.count()).toBeGreaterThanOrEqual(2);
   await ready(page);
-  const card = review.getByTestId("post-card");
-  await expect(card.getByTestId("post-caption")).toBeVisible();
-  await expect(review.getByText(/\/10/)).toHaveCount(0);
-  await shot(page, "2-posts-written-by-ai");
+  await shot(page, "2-pick-your-post");
 
-  // Closed, it waits behind a button in the progress panel; the posts show their own words there.
+  // Closed, it waits behind a button in the progress panel.
   await page.keyboard.press("Escape");
-  await expect(review).toBeHidden();
-  await expect(page.getByTestId("written-preview").first()).toBeVisible();
+  await expect(pick).toBeHidden();
   await shot(page, "2b-progress-waiting");
   await page.getByTestId("open-written").click();
-  await expect(review).toBeVisible();
+  await expect(pick).toBeVisible();
 
-  // A person's edit is checked again; a promise no fact makes is pointed out, and can be taken out.
-  await card.getByTestId("edit-written").click();
-  await card.getByTestId("copy-editor").getByLabel("Caption").fill("Fresh bread every morning. Results guaranteed.");
-  await card.getByTestId("copy-editor").getByRole("button", { name: "Save copy" }).click();
-  const unsure = card.locator('[data-testid="flag"][data-detail="statement"]');
-  await expect(unsure).toContainText("Not found in your files:", { timeout: 60_000 });
-  await expect(unsure).toContainText("Results guaranteed.");
-  await expect(card.getByTestId("unsure-sentence")).toHaveText("Results guaranteed.");
-  await shot(page, "3-sentence-not-in-your-files");
-  await unsure.getByTestId("remove-sentence").click();
-  await expect(card.getByTestId("post-caption")).toHaveText("Fresh bread every morning.", { timeout: 60_000 });
-  await expect(card.locator('[data-testid="flag"][data-detail="statement"]')).toHaveCount(0);
-
-  // Designed on request, the progress moves on; and next time the step is skipped.
-  await expect(review.getByTestId("design-written")).toBeEnabled({ timeout: 60_000 });
-  await review.getByTestId("skip-written").check();
+  // The second option, picked: it goes on every channel.
+  const second = options.nth(1);
+  await second.click();
+  await expect(second).toHaveAttribute("data-selected", "true");
+  const headline = (await second.locator("span.text-base").innerText()).trim();
+  await pick.getByTestId("skip-written").check();
   await postsWritten(page, 90_000);
-  await expect(page.getByTestId("post-card").first().getByTestId("post-action")).toBeVisible();
+  const headlines = page.getByTestId("post-card").getByTestId("post-headline");
+  await expect(headlines.first()).toBeVisible();
+  for (const text of await headlines.allInnerTexts()) expect(text.trim()).toBe(headline);
   await shot(page, "4-finished-posts");
 
   await page.goto(`/${ws}/settings`);

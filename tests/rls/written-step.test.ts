@@ -107,8 +107,8 @@ const queued = async (ws: string, type: string) =>
 const edit = (post: string, caption: string) =>
   owner.client.rpc("edit_post", { post, new_headline: "Pasta Weekends", new_caption: caption, new_cta: "Visit us", new_link: "", new_hashtags: [], new_slides: [] });
 
-/** A paused workspace whose campaign has been written and checked, waiting for a person. */
-async function writtenCampaign() {
+/** A paused workspace whose campaign has written its post's options, waiting for a person to pick one. */
+async function optionsCampaign() {
   const ws = await createWorkspace(owner, "Written", { pauseAfterWriting: true });
   const source = await factSource(ws);
   const id = await campaign(ws, source);
@@ -116,39 +116,52 @@ async function writtenCampaign() {
   return { ws, id };
 }
 
-describe("posts written by AI", () => {
-  it("wait after writing, checked, until a person has them designed", async () => {
-    const { ws, id } = await writtenCampaign();
-    const row = (await db.from("campaigns").select("status, stage, pause_after_writing, written_released_at").eq("id", id).single()).data!;
-    expect(row).toMatchObject({ status: "generating", stage: "written", pause_after_writing: true, written_released_at: null });
+/**
+ * Posts written from the picked option and checked, then held as written
+ * (as a campaign waiting for a person holds them), for the tests of what a
+ * person may do to a written post.
+ */
+async function writtenCampaign() {
+  const { ws, id } = await optionsCampaign();
+  expect((await owner.client.rpc("choose_campaign_option", { campaign: id, choice: 0 })).error).toBeNull();
+  await drain(ws, ["generate_campaign", "transcreate_campaign", "check_post", "check_copy", "rewrite_post"]);
+  await db.from("jobs").delete().eq("workspace_id", ws).eq("type", "design_post");
+  await db.from("campaigns").update({ written_released_at: null }).eq("id", id);
+  await db.from("post_variants").update({ review_state: "written" }).eq("campaign_id", id);
+  return { ws, id };
+}
+
+describe("a campaign's post", () => {
+  it("is offered as a few options, and the one a person picks goes on every channel", async () => {
+    const { ws, id } = await optionsCampaign();
+    const row = (await db.from("campaigns").select("status, stage, pause_after_writing, options, chosen_option").eq("id", id).single()).data!;
+    expect(row).toMatchObject({ status: "generating", stage: "written", pause_after_writing: true, chosen_option: null });
+    const options = row.options as { headline: string; caption: string; imageText: { headline: string } }[];
+    expect(options.length).toBeGreaterThanOrEqual(1);
+    expect(options.length).toBeLessThanOrEqual(3);
+    // Nothing is written for the channels until one is picked.
+    expect(await posts(id)).toEqual([]);
+
+    expect((await outsider.client.rpc("choose_campaign_option", { campaign: id, choice: 0 })).error?.message).toBe("not_allowed");
+    expect((await owner.client.rpc("choose_campaign_option", { campaign: id, choice: 9 })).error?.message).toBe("invalid_choice");
+    const pick = options.length - 1;
+    expect((await owner.client.rpc("choose_campaign_option", { campaign: id, choice: pick })).error).toBeNull();
+    await drain(ws);
+
+    expect((await db.from("campaigns").select("status, chosen_option").eq("id", id).single()).data).toEqual({ status: "ready", chosen_option: pick });
     const written = await posts(id);
     expect(written).toHaveLength(2);
+    // One post, one look: the same headline and words for the graphic on every channel.
     for (const post of written) {
-      expect(post.review_state).toBe("written");
-      expect(post.checked_at).not.toBeNull();
-      expect(post.statements_checked_at).not.toBeNull();
+      expect(post.headline).toBe(options[pick]!.headline);
+      expect((post.image_text as { headline: string }).headline).toBe(options[pick]!.imageText.headline);
     }
-    expect(await queued(ws, "design_post")).toEqual([]);
-
-    // Only the workspace's owners and editors can send them on.
-    expect((await outsider.client.rpc("design_written_posts", { campaign: id })).error?.message).toBe("not_allowed");
-
-    const released = await owner.client.rpc("design_written_posts", { campaign: id });
-    expect(released.error).toBeNull();
-    expect(released.data).toBe(2);
-    expect((await posts(id)).map((post) => post.review_state)).toEqual(["designing", "designing"]);
-    expect(await queued(ws, "design_post")).toHaveLength(2);
-    expect((await db.from("campaigns").select("stage").eq("id", id).single()).data?.stage).toBe("designing");
-
-    await drain(ws);
-    expect((await db.from("campaigns").select("status").eq("id", id).single()).data?.status).toBe("ready");
-    // Once designed, sending them on again is refused.
-    expect((await owner.client.rpc("design_written_posts", { campaign: id })).error?.message).toBe("campaign_busy");
+    expect((await owner.client.rpc("choose_campaign_option", { campaign: id, choice: 0 })).error?.message).toBe("campaign_busy");
   });
 
-  it("go straight on to designing where the workspace skips the step, and the skip is remembered", async () => {
-    const { ws, id } = await writtenCampaign();
-    expect((await owner.client.rpc("design_written_posts", { campaign: id, skip_next_time: true })).error).toBeNull();
+  it("takes the first option by itself where the workspace skips the step, and the skip is remembered", async () => {
+    const { ws, id } = await optionsCampaign();
+    expect((await owner.client.rpc("choose_campaign_option", { campaign: id, choice: 0, skip_next_time: true })).error).toBeNull();
     expect((await db.from("workspaces").select("review_written_posts").eq("id", ws).single()).data?.review_written_posts).toBe(false);
     await drain(ws);
 
@@ -156,10 +169,10 @@ describe("posts written by AI", () => {
     const next = await campaign(ws, source);
     expect((await db.from("campaigns").select("pause_after_writing").eq("id", next).single()).data?.pause_after_writing).toBe(false);
     await drain(ws);
-    expect((await db.from("campaigns").select("status").eq("id", next).single()).data?.status).toBe("ready");
+    expect((await db.from("campaigns").select("status, chosen_option").eq("id", next).single()).data).toEqual({ status: "ready", chosen_option: 0 });
   });
 
-  it("can be edited and rewritten while waiting, but not submitted or approved", async () => {
+  it("written can be edited and rewritten while it waits, but not submitted or approved", async () => {
     const { ws, id } = await writtenCampaign();
     const [post] = await posts(id);
     expect((await edit(post!.id, "Bronze-cut fresh pasta, made in Seongsu.")).error).toBeNull();

@@ -95,6 +95,8 @@ export const CONTENT_LANGUAGES = ["en", "ko", "es", "ja", "zh-Hans", "hi"] as co
 export type ContentLanguage = (typeof CONTENT_LANGUAGES)[number];
 /** The most sources one campaign can draw on (create_campaign enforces it too). */
 export const MAX_SOURCES = 50;
+/** Files of a campaign's own (a flyer, a promo sheet) dropped in the new-campaign form. Mirrors create_campaign. */
+export const MAX_CAMPAIGN_FILES = 20;
 
 const knownLanguages = new Intl.DisplayNames(["en"], { type: "language", fallback: "none" });
 

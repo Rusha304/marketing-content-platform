@@ -3,6 +3,7 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import { Pager } from "@/components/app/pager";
 import { AutoRefresh } from "@/components/library/auto-refresh";
 import { LibraryTabs } from "@/components/library/library-tabs";
+import { OfferHint } from "@/components/library/source-actions";
 import { SourceError } from "@/components/library/source-error";
 import { StatusBadge } from "@/components/library/status-badge";
 import { Uploader } from "@/components/library/uploader";
@@ -74,6 +75,7 @@ export default async function LibraryPage({ params, searchParams }: PageProps<"/
                         {source.page_count ? ` · ${t("pages", { count: source.page_count })}` : ""}
                         <span className="sm:hidden"> · {t(`roles.${source.role}`)}</span>
                       </span>
+                      {source.looksLikeOffer && <OfferHint workspace={workspace.id} source={source.id} canEdit={workspace.role !== "reviewer"} />}
                     </td>
                     <td className="hidden px-3 py-2 whitespace-nowrap sm:table-cell">{t(`roles.${source.role}`)}</td>
                     <td className="px-3 py-2">

@@ -330,7 +330,20 @@
     "assetsTitle": "Images and video",
     "noAssets": "No images or video from this source.",
     "backToLibrary": "Back to the library",
-    "openFile": "Open file",
+    "openInNewTab": "Open in new tab",
+    "download": "Download",
+    "preview": {
+      "title": "Preview",
+      "frameTitle": "{name}, page by page",
+      "frameHelp": "If the file does not show here, open it in a new tab.",
+      "videoUnplayable": "This video cannot play in this browser. Download it to watch.",
+      "textNote": "The text read from this file. Download the original to see its layout and pictures.",
+      "textLabel": "Text read from {name}",
+      "textEmpty": "No text was read from this file. Download the original to see it.",
+      "textMore": "Only the start is shown. Download the original for the rest.",
+      "page": "Page {page}",
+      "slide": "Slide {page}"
+    },
     "updating": "Updating…",
     "readOnly": "Only owners and editors can change the library.",
     "sourceErrors": {
@@ -374,7 +387,11 @@
     },
     "suggestedRole": "The AI thinks this is a {role}.",
     "applySuggestedRole": "Use this label",
-    "relabeled": "Label changed. The file is being read again."
+    "relabeled": "Label changed. The file is being read again.",
+    "offerHint": {
+      "text": "This looks like a one-time offer. Files for one campaign belong in that campaign: add them in the new-campaign form so no other campaign uses them.",
+      "keep": "Keep as a business file"
+    }
   },
   "facts": {
     "title": "Facts",
@@ -482,7 +499,8 @@
       "kept": "Kept every value",
       "closed": "Someone has already settled this.",
       "confirmed": "Confirmed",
-      "changed": "This conflict changed while you were looking at it. Look at it again before deciding."
+      "changed": "This conflict changed while you were looking at it. Look at it again before deciding.",
+      "inCampaign": "In the campaign “{name}”"
     }
   },
   "brand": {
@@ -781,6 +799,7 @@
     "descriptionSaved": "Description saved",
     "edited": "Described by hand",
     "from": "From {name}",
+    "viewLarger": "View larger",
     "video": "Video",
     "useAsLogo": "Use as logo",
     "isLogo": "Brand logo",
@@ -855,17 +874,16 @@
       "linkHelp": "Where readers go. It becomes the posts' link.",
       "keyMessage": "Key message (optional)",
       "sources": "Use facts from",
-      "sourcesHelp": "Only facts from these sources are used. Details you confirm later count for this campaign only.",
       "noSources": "No fact sources are ready yet. Add material to the library first; you can still create the campaign and confirm details yourself.",
-      "factCount": "{count, plural, one {# fact} other {# facts}}",
       "submit": "Write the posts",
       "errors": {
         "invalid": "Check the fields and try again.",
         "languages": "Use language tags such as en, ko or pt-BR, five at most.",
         "notAllowed": "Only owners and editors can create campaigns.",
         "rateLimited": "Too many campaigns in the last hour. Try again later.",
-        "sources": "Choose ready fact sources from this workspace.",
-        "tooManySources": "Choose at most 50 sources."
+        "sources": "One of this campaign's files is no longer available. Remove it and try again.",
+        "tooManySources": "At most 20 files per campaign.",
+        "filesReading": "This campaign's files are still being read. Wait a moment, then send the form again."
       },
       "sourcesLimit": "You have more than 50 ready sources; choose up to 50.",
       "languagesLimit": "At most {max} languages per campaign: each language is written separately, which uses one AI writing call.",
@@ -877,7 +895,7 @@
       "suggesting": "Reading your material…",
       "suggested": "Filled in from your material. Change anything you like.",
       "suggestFailed": "The AI could not suggest details right now. Fill them in yourself.",
-      "suggestHelp": "The AI reads the chosen material and suggests the name, audience, message and key details.",
+      "suggestHelp": "The AI reads this campaign's files and your business files and suggests the name, audience, message and key details.",
       "details": {
         "title": "Key details",
         "help": "The details from your material that fit this campaign. Switch off anything you'd rather leave out.",
@@ -912,6 +930,31 @@
         "fewer": "Show fewer",
         "waiting": "{count, plural, one {# detail needs a quick yes before writing.} other {# details need a quick yes before writing.}}",
         "unreadable": "{count, plural, one {# detail could not be read from your files, so it is left out.} other {# details could not be read from your files, so they are left out.}}"
+      },
+      "material": {
+        "title": "What's this campaign about? (optional)",
+        "help": "Drop the flyer or promo sheet here, or type the offer. Files added here are this campaign's alone; skip this for a general post.",
+        "offer": "Or type the offer",
+        "offerPlaceholder": "20% off lattes, Dec 1–14",
+        "reading": "Reading…",
+        "ready": "Read",
+        "failed": "Could not be read",
+        "uploading": "Uploading",
+        "remove": "Remove {name}",
+        "dismiss": "Dismiss",
+        "waiting": "Reading this campaign's files. You can send the form once they are read.",
+        "businessFiles": "Also uses {count, plural, one {# business file} other {# business files}} from your library.",
+        "noBusinessFiles": "No business files in your library yet. Add your website, menu or regular prices there and every campaign uses them.",
+        "errors": {
+          "type": "This file type is not supported.",
+          "size": "This file is larger than allowed for its type.",
+          "quota": "Your workspace is out of storage space.",
+          "network": "The upload was interrupted. Try again.",
+          "business": "Already in your business files, so every campaign uses it.",
+          "campaign": "Already one of another campaign's files.",
+          "unexpected": "The upload failed. Try again."
+        },
+        "accepted": "PDF, PowerPoint, Word or a picture: documents up to {documentMb} MB, pictures up to {imageMb} MB."
       }
     },
     "page": {
@@ -1156,7 +1199,7 @@
       "title": "Making your posts",
       "now": {
         "writing": "Writing posts from your material…",
-        "written": "Your posts are written. Have a look, then continue to design.",
+        "written": "Your post options are ready. Pick one to continue.",
         "designing": "Designing {designing, plural, one {# graphic} other {# graphics}} for your brand…",
         "reviewing": "Reviewing {reviewing, plural, one {# post} other {# posts}}: copy and graphic together. {done} of {total} ready.",
         "polishing": "Polishing {polishing, plural, one {# post} other {# posts}} the review sent back. {done} of {total} ready.",
@@ -1164,7 +1207,7 @@
       },
       "steps": {
         "writing": "Writing",
-        "written": "Your check",
+        "written": "Your pick",
         "designing": "Designing",
         "reviewing": "Reviewing",
         "polishing": "Polishing",
@@ -1186,23 +1229,25 @@
       "checking": "Checking the words…"
     },
     "written": {
-      "title": "Your posts are written",
-      "help": "Read them and change anything you like. Then they go on to design.",
+      "title": "Pick your post",
+      "help": "A few takes on your campaign. The one you pick runs on every channel, sized for each, and you can still change any post afterwards.",
       "checking": "Checking the words…",
       "edit": "Edit",
-      "design": "Continue to design",
+      "design": "Use this post",
       "skip": "Skip this step next time",
       "skipHelp": "Later campaigns go straight to designing. You can turn this step back on in Settings.",
       "stillChecking": "{count, plural, one {# post is} other {# posts are}} still being checked.",
       "reviewerWait": "An editor will have these posts designed.",
-      "started": "Designing your posts…",
+      "started": "Writing your post for every channel…",
       "errors": {
         "invalid": "Something was missing. Try again.",
         "notAllowed": "Only owners and editors can have posts designed.",
         "busy": "These posts are already being designed.",
         "unexpected": "Something went wrong. Try again."
       },
-      "reopen": "Review your posts"
+      "reopen": "Pick your post",
+      "option": "Option {number}",
+      "onGraphic": "On the graphic:"
     },
     "missingDetails": {
       "title": "Details your posts need",

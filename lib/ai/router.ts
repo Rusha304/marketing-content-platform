@@ -38,6 +38,7 @@ export type AiTask =
   | "describe_image"
   | "style_profile"
   | "draft_campaign"
+  | "campaign_options"
   | "transcreate"
   | "rewrite_post"
   | "verify_claims"
@@ -72,6 +73,7 @@ export const CHAIN_VARIABLE: Record<AiTask, ChainVariable> = {
   read_document: "AI_CHAIN_DOCUMENT",
   describe_image: "AI_CHAIN_VISION",
   draft_campaign: "AI_CHAIN_DRAFT",
+  campaign_options: "AI_CHAIN_DRAFT",
   transcreate: "AI_CHAIN_DRAFT",
   rewrite_post: "AI_CHAIN_DRAFT",
   // Judging what a sentence states against the facts needs a careful reader:
@@ -101,7 +103,7 @@ const CALL_TIMEOUT_MS = 45_000;
  * 300 s, so one long call still fits.
  */
 const WRITING_TIMEOUT_MS = 110_000;
-const WRITING_TASKS: ReadonlySet<AiTask> = new Set(["draft_campaign", "transcreate", "rewrite_post", "polish_post"]);
+const WRITING_TASKS: ReadonlySet<AiTask> = new Set(["draft_campaign", "campaign_options", "transcreate", "rewrite_post", "polish_post"]);
 /** A review reads several images and the copy together. */
 const REVIEW_TIMEOUT_MS = 75_000;
 const IMAGE_TIMEOUT_MS = 90_000;

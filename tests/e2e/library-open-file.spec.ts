@@ -26,7 +26,12 @@ test("a member opens the uploaded PDF; someone outside the workspace gets a 404"
   await row.getByRole("link", { name: "brochure.pdf" }).click();
   await ready(page);
 
-  const open = page.getByRole("link", { name: "Open file" });
+  // The PDF's pages show on its own page, from a short-lived storage link.
+  const frameSrc = await page.getByTestId("file-preview").getAttribute("src");
+  expect(isSignedFile(frameSrc!)).toBe(true);
+  expect(new URL(frameSrc!).searchParams.has("download")).toBe(false);
+
+  const open = page.getByRole("link", { name: "Open in new tab" });
   await expect(open).toHaveAttribute("target", "_blank");
   await expect(open).toHaveAttribute("rel", "noopener noreferrer");
   const href = await open.getAttribute("href");
@@ -52,10 +57,23 @@ test("a member opens the uploaded PDF; someone outside the workspace gets a 404"
   if (origin) expect(new URL(response.url()).origin).toBe(origin);
   await popup.close();
 
+  // Download saves the original under its own name.
+  const download = page.getByRole("link", { name: "Download" });
+  const downloadHref = await download.getAttribute("href");
+  expect(downloadHref).toBe(`${href}?download=1`);
+  const saved = await page.request.get(downloadHref!, { maxRedirects: 0 });
+  expect(saved.status()).toBe(302);
+  const savedLocation = saved.headers()["location"]!;
+  expect(isSignedFile(savedLocation)).toBe(true);
+  expect(new URL(savedLocation).searchParams.get("download")).toBe("brochure.pdf");
+  const [file] = await Promise.all([page.waitForEvent("download"), download.click()]);
+  expect(file.suggestedFilename()).toBe("brochure.pdf");
+
   const context = await browser.newContext();
   const outsider = await context.newPage();
   await signUp(outsider, uniqueEmail("outsider"));
   await expect(outsider).toHaveURL(/\/dashboard$/);
   expect((await outsider.request.get(href!, { maxRedirects: 0 })).status()).toBe(404);
+  expect((await outsider.request.get(downloadHref!, { maxRedirects: 0 })).status()).toBe(404);
   await context.close();
 });

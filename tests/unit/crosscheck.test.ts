@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FactValue } from "@/lib/campaigns/model";
 import {
+  overriddenByCampaign,
   checkStatus,
   compareSecondReading,
   findConflicts,
@@ -9,6 +10,7 @@ import {
   needsPerson,
   ruleBasedReading,
   sameFactValue,
+  scopeOf,
   sourceReading,
   statesMoneyOrDate,
   storedReading,
@@ -199,6 +201,35 @@ describe("conflicts between sources", () => {
   it("leave out details a person supplied to a campaign", () => {
     expect(findConflicts([from("a", { attribute: "discount", valueText: "20%" }), { ...fact({ attribute: "discount", valueText: "25%" }), sourceId: null }])).toEqual([]);
   });
+
+  it("never cross campaigns: two campaigns' flyers may name different prices", () => {
+    const winter = { ...from("winter-flyer", { attribute: "price", subject: "Latte", valueText: "$3.50" }), scope: "campaign-winter" };
+    const spring = { ...from("spring-flyer", { attribute: "price", subject: "Latte", valueText: "$3" }), scope: "campaign-spring" };
+    expect(findConflicts([winter, spring])).toEqual([]);
+  });
+
+  it("let a campaign's own file beat a business file instead of clashing", () => {
+    const menu = { ...from("menu", { attribute: "price", subject: "Latte", valueText: "$4" }), scope: null };
+    const flyer = { ...from("flyer", { attribute: "price", subject: "Latte", valueText: "$3.50" }), scope: "campaign-winter" };
+    expect(findConflicts([menu, flyer])).toEqual([]);
+  });
+
+  it("still clash within one campaign's files, and within the business files", () => {
+    const flyer = { ...from("flyer", { attribute: "price", subject: "Latte", valueText: "$3.50" }), scope: "campaign-winter" };
+    const sheet = { ...from("sheet", { attribute: "price", subject: "Latte", valueText: "$3" }), scope: "campaign-winter" };
+    expect(findConflicts([flyer, sheet])).toEqual([{ attribute: "price", subject: "Latte", factIds: [flyer.id, sheet.id].sort() }]);
+    const menu = { ...from("menu", { attribute: "price", subject: "Latte", valueText: "$4" }), scope: null };
+    const site = { ...from("site", { attribute: "price", subject: "Latte", valueText: "$4.50" }) };
+    expect(findConflicts([menu, site, flyer])).toEqual([{ attribute: "price", subject: "Latte", factIds: [menu.id, site.id].sort() }]);
+  });
+});
+
+describe("whose material a file is", () => {
+  it("is the business's, a campaign's, or its own while it waits for its campaign", () => {
+    expect(scopeOf({ id: "s1", campaign_id: null, pending_campaign: false })).toBeNull();
+    expect(scopeOf({ id: "s1", campaign_id: "c1", pending_campaign: false })).toBe("c1");
+    expect(scopeOf({ id: "s1", campaign_id: null, pending_campaign: true })).toBe("pending:s1");
+  });
 });
 
 describe("the status shown", () => {
@@ -368,5 +399,21 @@ describe("sources that write numbers and dates another way", () => {
     expect(storedReading({ reading: { language: "fr" } })).toBeUndefined();
     expect(storedReading({})).toBeUndefined();
     expect(storedReading(null)).toBeUndefined();
+  });
+});
+
+describe("a campaign's own details beat the business files'", () => {
+  const fact = (id: string, subject: string, attribute: string, own: boolean) => ({ id, subject, attribute, own });
+  it("leaves out the business price of what the campaign's flyer prices", () => {
+    const left = overriddenByCampaign([
+      fact("flyer", "Oat latte", "price", true),
+      fact("menu", "Oat Latte", "price", false),
+      fact("other", "Croissant", "price", false),
+      fact("feature", "Oat latte", "feature", false),
+    ]);
+    expect([...left]).toEqual(["menu"]);
+  });
+  it("keeps everything when the campaign has no details of its own", () => {
+    expect(overriddenByCampaign([fact("menu", "Oat latte", "price", false)]).size).toBe(0);
   });
 });

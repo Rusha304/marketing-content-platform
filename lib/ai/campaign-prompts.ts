@@ -1,6 +1,6 @@
 import { contentTypeGuidance } from "@/lib/ai/content-types";
 import { untrusted } from "@/lib/ai/prompts";
-import { IMAGE_TEXT_LIMITS, type CampaignDraft, type PostDraft } from "@/lib/ai/schemas";
+import { IMAGE_TEXT_LIMITS, type CampaignDraft, type CampaignOption, type PostDraft } from "@/lib/ai/schemas";
 import { TEMPLATE_KEYS, type Channel } from "@/lib/campaigns/model";
 import type { GenerationContext } from "@/lib/campaigns/context";
 import { LEFT_OUT, leftOut, type LeftOut } from "@/lib/campaigns/sanitize";
@@ -35,6 +35,20 @@ const RULES = [
 /** Asked of drafts and transcreations: what was adapted for this language's readers, for the side-by-side comparison. */
 const ADAPTATION_RULE =
   "In adaptation, give the register you wrote in (formality: casual, neutral, polite or formal) and up to six short notes, in English, on what you adapted for readers of this language and why. Each note has an aspect: tone, formality, cta, numbers_dates, imagery, humor, holidays, length or hashtags. Notes describe choices only: never put a price, discount, date or other number in a note.";
+
+/** Asked for the options of a campaign's one post, before a person picks one. */
+export const OPTIONS_INSTRUCTIONS = [
+  "You are a careful social media copywriter for a small business. Write options for the campaign's one post: the same post will run on every channel (sized for each), so write each option to work everywhere.",
+  RULES,
+  "Write exactly 3 options, each a clearly different angle on the campaign (where a content type is asked for, each a different shape of it), so a person can pick the one they like best. Each option has: angle (a few plain words naming the take, in English), headline, caption (40 to 120 words: the message as it reads on Instagram or Facebook, no hashtags and no link), imageText (the words on its graphic) and claims.",
+].join("\n");
+
+/**
+ * A person picked this post for the whole campaign: every channel carries it.
+ * Replaces the rule that a campaign's posts take different angles.
+ */
+const SAME_POST =
+  "A person picked the post below for the whole campaign. Every channel's post is this same post: use its headline and its imageText exactly as given (in the language asked for), and keep its angle, message, facts and claims. Adapt only the caption to each channel (shorter and tighter on Bluesky, more considered on LinkedIn, conversational on Facebook; on Instagram it may be a carousel telling the same message). This replaces any rule that the campaign's posts take different angles or shapes.";
 
 export const DRAFT_CAMPAIGN_INSTRUCTIONS = [
   "You are a careful social media copywriter for a small business. Write a campaign brief and one post per requested channel.",
@@ -211,19 +225,38 @@ function requirementLines(context: GenerationContext, language?: string): string
 }
 
 /** The message for the first language's draft. */
-export function draftPrompt(context: GenerationContext, language: string): string {
+/** The message asking for the options of the campaign's one post. */
+export function optionsPrompt(context: GenerationContext, language: string): string {
+  const left = leftOutOf(context);
+  return [
+    campaignBlock(context, left),
+    ...groundingBlocks(context, left),
+    requirementLines(context),
+    `Write 3 options for the campaign's post, in the language with BCP 47 tag ${JSON.stringify(language)}.`,
+  ].join("\n\n");
+}
+
+/** The post a person picked, as the writer is given it. */
+function chosenBlock(chosen: CampaignOption | null | undefined, left: LeftOut): string[] {
+  if (!chosen) return [];
+  const shown = { ...chosen, headline: left.hide(chosen.headline), caption: left.hide(chosen.caption) };
+  return [untrusted("the chosen post", JSON.stringify(shown)), SAME_POST];
+}
+
+export function draftPrompt(context: GenerationContext, language: string, chosen?: CampaignOption | null): string {
   const left = leftOutOf(context);
   return [
     campaignBlock(context, left),
     ...groundingBlocks(context, left),
     `Channels and limits:\n${limitLines(context.campaign.channels, context)}`,
     requirementLines(context),
+    ...chosenBlock(chosen, left),
     `Write the brief and exactly one post for each of these channels: ${context.campaign.channels.join(", ")}. Write every post in the language with BCP 47 tag ${JSON.stringify(language)}. In the brief, sourcesUsed lists the source ids of the facts you used: ${[...new Set(context.facts.map((fact) => fact.sourceId).filter(Boolean))].join(", ") || "none"}. In missing, list each required detail above that is missing.`,
   ].join("\n\n");
 }
 
 /** The message for one more language, written from the brief and the facts. */
-export function transcreatePrompt(context: GenerationContext, brief: CampaignDraft["brief"], language: string): string {
+export function transcreatePrompt(context: GenerationContext, brief: CampaignDraft["brief"], language: string, chosen?: CampaignOption | null): string {
   const left = leftOutOf(context);
   // The brief was written by the model from the same material, so its words may repeat a left-out value.
   const shownBrief = {
@@ -239,7 +272,8 @@ export function transcreatePrompt(context: GenerationContext, brief: CampaignDra
     ...groundingBlocks(context, left),
     `Channels and limits:\n${limitLines(context.campaign.channels, context)}`,
     requirementLines(context),
-    `Write exactly one post for each of these channels: ${context.campaign.channels.join(", ")}, in the language with BCP 47 tag ${JSON.stringify(language)}.`,
+    ...chosenBlock(chosen, left),
+    `Write exactly one post for each of these channels: ${context.campaign.channels.join(", ")}, in the language with BCP 47 tag ${JSON.stringify(language)}.${chosen ? " The chosen post is written in another language: write it natively in this one, with one headline and one imageText shared by every channel." : ""}`,
   ].join("\n\n");
 }
 

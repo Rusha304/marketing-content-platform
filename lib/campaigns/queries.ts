@@ -60,13 +60,14 @@ export async function getCampaign(workspace: string, id: string) {
   };
 }
 
-/** The workspace's ready fact sources, to choose from when creating a campaign. */
+/** The workspace's ready business fact sources: what every new campaign uses. */
 export async function factSources(workspace: string) {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("sources")
     .select("id, title, url, kind, created_at, facts(count)")
     .eq("workspace_id", workspace)
+    .eq("business", true)
     .eq("role", "fact_source")
     .eq("status", "ready")
     .order("created_at", { ascending: false })
@@ -89,21 +90,23 @@ export interface KeyDetail {
 const DETAIL_ORDER = ["price", "discount", "promo_start_date", "promo_end_date", "feature", "terms", "location", "hours", "contact", "other"];
 
 /**
- * The facts of the workspace's ready fact sources, for the form's key
- * details: each with whether it can be used as it is, confirmed in one click,
- * or needs a look on the Facts page first.
+ * The facts of the workspace's ready business fact sources, for the form's
+ * key details: each with whether it can be used as it is, confirmed in one
+ * click, or needs a look on the Facts page first. With `files`, the facts of
+ * those files instead (the person's own files waiting for the new campaign);
+ * never another campaign's.
  */
-export async function keyDetails(workspace: string): Promise<KeyDetail[]> {
+export async function keyDetails(workspace: string, files?: string[]): Promise<KeyDetail[]> {
   const supabase = await createClient();
-  const { data, error } = await supabase
+  let query = supabase
     .from("facts")
-    .select("id, source_id, subject, attribute, value_text, status, needs_person, check_status, sources!inner(role, status)")
+    .select("id, source_id, subject, attribute, value_text, status, needs_person, check_status, sources!inner(role, status, business, pending_campaign)")
     .eq("workspace_id", workspace)
     .eq("sources.role", "fact_source")
     .eq("sources.status", "ready")
-    .neq("status", "rejected")
-    .order("created_at")
-    .limit(600);
+    .neq("status", "rejected");
+  query = files ? query.in("source_id", files.length ? files : ["00000000-0000-0000-0000-000000000000"]).eq("sources.pending_campaign", true) : query.eq("sources.business", true);
+  const { data, error } = await query.order("created_at").limit(600);
   if (error) throw new Error(`Could not load the key details: ${error.message}`);
   return data
     .filter((fact) => fact.source_id !== null)
@@ -122,6 +125,32 @@ export async function keyDetails(workspace: string): Promise<KeyDetail[]> {
             : "check") as KeyDetail["state"],
     }))
     .sort((a, b) => DETAIL_ORDER.indexOf(a.attribute) - DETAIL_ORDER.indexOf(b.attribute));
+}
+
+export interface CampaignFile {
+  id: string;
+  title: string;
+  status: Tables["sources"]["Row"]["status"];
+}
+
+/**
+ * The files this person dropped in the new-campaign form that no campaign has
+ * taken yet, so a reload does not lose them. Swept after a day.
+ */
+export async function campaignFiles(workspace: string, user: string): Promise<CampaignFile[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("sources")
+    .select("id, title, status")
+    .eq("workspace_id", workspace)
+    .eq("pending_campaign", true)
+    .eq("created_by", user)
+    .neq("status", "uploading")
+    // The newest: a file just dropped is never pushed out by older ones the form does not send.
+    .order("created_at", { ascending: false })
+    .limit(50);
+  if (error) throw new Error(`Could not load the campaign's files: ${error.message}`);
+  return data.reverse();
 }
 
 /** How many generations the workspace has left today, as an estimate. */

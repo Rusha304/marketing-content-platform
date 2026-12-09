@@ -81,7 +81,7 @@ export async function dashboardSummary(workspace: string): Promise<DashboardSumm
       .eq("workspace_id", workspace)
       .eq("status", "published")
       .gte("published_at", new Date(now.getTime() - 30 * DAY).toISOString()),
-    supabase.from("sources").select("id", { count: "exact", head: true }).eq("workspace_id", workspace),
+    supabase.from("sources").select("id", { count: "exact", head: true }).eq("workspace_id", workspace).eq("business", true),
     supabase.from("campaigns").select("id", { count: "exact", head: true }).eq("workspace_id", workspace),
     supabase.from("social_accounts_safe").select("id", { count: "exact", head: true }).eq("workspace_id", workspace).eq("status", "active"),
     supabase
@@ -100,7 +100,7 @@ export async function dashboardSummary(workspace: string): Promise<DashboardSumm
       .eq("status", "scheduled")
       .gte("scheduled_at", now.toISOString())
       .lte("scheduled_at", weekAhead),
-    supabase.from("facts").select("id", { count: "exact", head: true }).eq("workspace_id", workspace).eq("status", "extracted").eq("needs_person", true),
+    supabase.from("facts").select("id, sources!facts_source_id_fkey!inner(business)", { count: "exact", head: true }).eq("workspace_id", workspace).eq("sources.business", true).eq("status", "extracted").eq("needs_person", true),
     supabase
       .from("security_events")
       .select("id", { count: "exact", head: true })

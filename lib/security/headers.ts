@@ -61,7 +61,9 @@ export function contentSecurityPolicy({
     ["media-src", ["'self'", "blob:", supabase]],
     ["connect-src", ["'self'", supabase, realtime, ...(sentry ? [sentry] : [])]],
     ["worker-src", ["'self'", "blob:"]],
-    ["frame-src", ["'none'"]],
+    // Only a library PDF, shown on its file's page from a short-lived link to
+    // the sources bucket.
+    ["frame-src", [`${supabase}/storage/v1/object/sign/sources/`]],
     ["frame-ancestors", ["'none'"]],
     ["object-src", ["'none'"]],
     ["base-uri", ["'self'"]],

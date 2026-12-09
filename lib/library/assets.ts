@@ -1,7 +1,9 @@
 import "server-only";
+import { z } from "zod";
 import { limits, SIGNED_URL_SECONDS } from "@/lib/config";
 import { createClient } from "@/lib/db/server";
 import type { Database } from "@/lib/db/types";
+import { assetDownloadName, opensInTab, passedChecks, withDownload } from "@/lib/library/preview";
 
 type AssetKind = Database["public"]["Enums"]["asset_kind"];
 
@@ -21,6 +23,10 @@ export interface AssetItem {
   /** An uploaded image that could be the brand logo (not a video frame or page image). */
   canBeLogo: boolean;
   isLogo: boolean;
+  /** Its file passed the safety checks, so it can be viewed large, opened and downloaded. */
+  canOpen: boolean;
+  /** The browser can show it in a tab of its own (not a QuickTime video). */
+  opensInTab: boolean;
 }
 
 export interface AssetPage {
@@ -30,13 +36,22 @@ export interface AssetPage {
   pageCount: number;
 }
 
-/** One page of the workspace's assets matching a plain-text query, newest first. */
+/**
+ * One page of the workspace's assets matching a plain-text query, newest
+ * first: business images and images made by the app, plus, with `campaign`,
+ * that campaign's own. Never another campaign's.
+ */
 export async function listAssets(
   workspace: string,
-  { query = "", kind = null, page: requested = 1 }: { query?: string; kind?: AssetKind | null; page?: number },
+  {
+    query = "",
+    kind = null,
+    page: requested = 1,
+    campaign = null,
+  }: { query?: string; kind?: AssetKind | null; page?: number; campaign?: string | null },
 ): Promise<AssetPage> {
   const supabase = await createClient();
-  const filter = { ws: workspace, query, ...(kind ? { only_kind: kind } : {}) };
+  const filter = { ws: workspace, query, ...(kind ? { only_kind: kind } : {}), ...(campaign ? { for_campaign: campaign } : {}) };
   const counted = await supabase.rpc("count_assets", filter);
   if (counted.error) throw new Error(`Could not count assets: ${counted.error.message}`);
   const total = Number(counted.data ?? 0);
@@ -78,10 +93,37 @@ export async function listAssets(
         previewUrl: previews.get(`${row.bucket}/${row.storage_path}`) ?? null,
         canBeLogo: uploadedImage && row.source_status === "ready",
         isLogo: uploadedImage && logo !== null && row.source_id === logo,
+        canOpen: row.source_id !== null && passedChecks(row.source_status),
+        opensInTab: opensInTab(row.mime),
       };
     }),
     total,
     page,
     pageCount,
   };
+}
+
+/**
+ * A short-lived link to an image or video in the library, or null when there
+ * is none to give: not the person's workspace, or its file has not passed the
+ * safety checks. With `download`, the link saves it under a name taken from
+ * its file instead of showing it.
+ */
+export async function assetFileLink(workspace: string, id: string, { download = false } = {}): Promise<string | null> {
+  if (!z.uuid().safeParse(id).success) return null;
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("assets")
+    .select("bucket, storage_path, mime, source:sources(status, title)")
+    .eq("workspace_id", workspace)
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw new Error(`Could not load the asset: ${error.message}`);
+  if (!data?.source || !passedChecks(data.source.status)) return null;
+  if (data.bucket !== "sources" && data.bucket !== "assets") return null;
+  const signed = await supabase.storage.from(data.bucket).createSignedUrl(data.storage_path, SIGNED_URL_SECONDS);
+  if (!signed.data?.signedUrl) return null;
+  if (!download && opensInTab(data.mime)) return signed.data.signedUrl;
+  const name = assetDownloadName({ bucket: data.bucket, storagePath: data.storage_path, mime: data.mime, sourceTitle: data.source.title });
+  return withDownload(signed.data.signedUrl, name);
 }

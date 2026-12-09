@@ -29,7 +29,7 @@ export async function analyzeBrandJob({ db, job }: JobContext) {
   const [kit, style, references] = await Promise.all([
     db.from("brand_kits").select("logo_source_id, voice_notes").eq("workspace_id", workspace).maybeSingle(),
     db.from("style_profiles").select("tone, visual").eq("workspace_id", workspace).maybeSingle(),
-    db.from("sources").select("id").eq("workspace_id", workspace).eq("role", "style_reference").eq("status", "ready").limit(20),
+    db.from("sources").select("id").eq("workspace_id", workspace).eq("role", "style_reference").eq("business", true).eq("status", "ready").limit(20),
   ]);
   const images: { label: string; bytes: Uint8Array; mediaType: string }[] = [];
   const logoSource = kit.data?.logo_source_id;
@@ -50,8 +50,10 @@ export async function analyzeBrandJob({ db, job }: JobContext) {
   }
   const chunks = await db
     .from("source_chunks")
-    .select("content, sources!inner(workspace_id, role)")
+    .select("content, sources!inner(workspace_id, role, business)")
     .eq("sources.workspace_id", workspace)
+    // A one-time offer in one campaign's file is not the brand every campaign uses.
+    .eq("sources.business", true)
     .eq("quarantined", false)
     .order("ordinal")
     .limit(6);

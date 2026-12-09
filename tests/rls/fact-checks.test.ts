@@ -143,6 +143,8 @@ describe("checking a source's facts", () => {
         ]),
     });
     setCrosscheckDepsForTests({ chain: [{ provider: "google", model: "second" }], model: () => model, mockMode: false });
+    // An answer kept from an earlier run of this test would be reused without calling (or logging) the model.
+    await db.from("ai_calls").delete().eq("task", "crosscheck_facts").eq("model", "second");
     await drain(ws);
 
     const facts = await factsOf(source);

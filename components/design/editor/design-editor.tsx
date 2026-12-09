@@ -700,6 +700,7 @@ export function DesignEditor({
       {editable && (
         <PhotoPicker
           workspace={workspace}
+          campaign={campaign}
           open={pickerOpen}
           onClose={() => setPickerOpen(false)}
           onChoose={(photo: PhotoChoice) => {

@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { draftCampaign, polishPost, rewritePost, transcreateCampaign } from "@/lib/ai/campaign";
+import { campaignOptions, draftCampaign, polishPost, rewritePost, transcreateCampaign } from "@/lib/ai/campaign";
 import type { RouterDeps } from "@/lib/ai/router";
-import type { Adaptation, PostDraft } from "@/lib/ai/schemas";
+import { CampaignOption, type Adaptation, type PostDraft } from "@/lib/ai/schemas";
 import { generationsToday } from "@/lib/ai/quota";
 import { labelPost } from "@/lib/analytics/label-post";
 import { gatherContext, savedContext, type CampaignRow, type GenerationContext } from "@/lib/campaigns/context";
@@ -118,6 +118,36 @@ async function startingTemplates(db: ServiceClient, campaign: CampaignRow, posts
 }
 
 /** Replaces one language's posts (so running a step twice is harmless) and queues their checks. */
+/** The campaign's options as stored; anything malformed is dropped. */
+function optionsOf(value: Json | null): CampaignOption[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((option) => {
+    const parsed = CampaignOption.safeParse(option);
+    return parsed.success ? [parsed.data] : [];
+  });
+}
+
+/**
+ * Every channel's post is the same post: one headline and one set of words
+ * for the graphic, whatever the writer did with each channel's caption. The
+ * shared words come from the picked option (or, in another language, from
+ * its first post), and the claims they state come with them.
+ */
+function oneLook(posts: PostDraft[], chosen: Pick<PostDraft, "headline" | "imageText" | "claims"> | null): PostDraft[] {
+  const lead = chosen ?? posts[0];
+  if (!lead) return posts;
+  return posts.map((post) => {
+    const claims = [...post.claims];
+    for (const claim of lead.claims) if (!claims.some((own) => own.text === claim.text)) claims.push(claim);
+    return {
+      ...post,
+      headline: lead.headline,
+      ...(lead.imageText ? { imageText: { ...lead.imageText } } : {}),
+      claims: claims.slice(0, 60),
+    };
+  });
+}
+
 async function savePosts(db: ServiceClient, campaign: CampaignRow, language: string, posts: PostDraft[]) {
   const templates = await startingTemplates(db, campaign, posts);
   const removed = await db.from("post_variants").delete().eq("campaign_id", campaign.id).eq("language", language);
@@ -226,7 +256,30 @@ export async function generateCampaign({ db, job, deadline }: JobContext) {
 
   const { context, snapshot } = await gatherContext(db, campaign);
   const [primary, ...others] = campaign.languages;
-  const draft = await draftCampaign(context, primary!, { db, deadline, ...testDeps });
+
+  // One post for the whole campaign: first a few options for it. A person
+  // picks one (choose_campaign_option queues this job again); where the
+  // workspace skips that step, the first option is taken at once.
+  let options = optionsOf(campaign.options);
+  if (options.length === 0) {
+    options = await campaignOptions(context, primary!, { db, deadline, ...testDeps });
+    const stored = await db.from("campaigns").update({ options: options as unknown as NonNullable<Json> }).eq("id", campaign.id);
+    if (stored.error) throw new Error(`Could not save the post's options: ${stored.error.message}`);
+  }
+  let choice = campaign.chosen_option;
+  if (choice === null) {
+    if (campaign.pause_after_writing && !campaign.written_released_at) {
+      const paused = await db.from("campaigns").update({ stage: "written" }).eq("id", campaign.id);
+      if (paused.error) throw new Error(`Could not show the post's options: ${paused.error.message}`);
+      return;
+    }
+    choice = 0;
+    const taken = await db.from("campaigns").update({ chosen_option: 0, written_released_at: new Date().toISOString() }).eq("id", campaign.id);
+    if (taken.error) throw new Error(`Could not take the first option: ${taken.error.message}`);
+  }
+  const chosen = options[Math.min(choice, options.length - 1)] ?? null;
+  const draft = await draftCampaign(context, primary!, { db, deadline, ...testDeps }, chosen);
+  draft.posts = oneLook(draft.posts, chosen);
 
   const previous = await db.from("briefs").select("version").eq("campaign_id", campaign.id).order("version", { ascending: false }).limit(1);
   const version = (previous.data?.[0]?.version ?? 0) + 1;
@@ -259,8 +312,11 @@ export async function transcreateCampaignJob({ db, job, deadline }: JobContext) 
   const context = await savedContext(db, campaign);
   const brief = await db.from("briefs").select("content").eq("campaign_id", campaign.id).order("version", { ascending: false }).limit(1).single();
   if (brief.error) throw new Error(`Could not read the brief: ${brief.error.message}`);
-  const { posts, adaptation } = await transcreateCampaign(context, brief.data.content as never, language, { db, deadline, ...testDeps });
-  await savePosts(db, campaign, language, posts);
+  // The post a person picked, written natively in this language; one look on every channel.
+  const options = optionsOf(campaign.options);
+  const chosen = campaign.chosen_option === null ? null : (options[Math.min(campaign.chosen_option, options.length - 1)] ?? null);
+  const { posts, adaptation } = await transcreateCampaign(context, brief.data.content as never, language, { db, deadline, ...testDeps }, chosen);
+  await savePosts(db, campaign, language, oneLook(posts, null));
   await saveNotes(db, campaign, language, adaptation);
 }
 

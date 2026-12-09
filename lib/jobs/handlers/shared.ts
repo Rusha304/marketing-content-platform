@@ -26,7 +26,7 @@ export async function loadSource(db: ServiceClient, workspaceId: string, sourceI
   return data;
 }
 
-export async function setSource(db: ServiceClient, source: Source, change: Partial<Source>) {
+export async function setSource(db: ServiceClient, source: Source, change: Partial<Omit<Source, "business">>) {
   const { error } = await db.from("sources").update(change).eq("id", source.id).eq("workspace_id", source.workspace_id);
   if (error) throw new Error(`Could not update the source: ${error.message}`);
 }

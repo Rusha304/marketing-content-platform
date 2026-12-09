@@ -120,6 +120,8 @@ test("a disagreement between sources is settled, the posts are written again and
   await again.getByRole("button", { name: "Write the posts again" }).click();
   await expect(again.getByRole("alert")).toContainText("Write every post again");
   await again.getByRole("button", { name: "Write the posts again" }).click();
+  // The old "Posts written" status goes first: until it does, the page still shows the last run.
+  await expect(page.getByText("Posts written", { exact: true })).toBeHidden({ timeout: 30_000 });
   await postsWritten(page, 90_000);
   await ready(page);
   await expect(page.locator('[data-testid="flag"][data-field="price"]')).toHaveCount(0);

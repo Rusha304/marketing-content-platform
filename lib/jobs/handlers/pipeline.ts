@@ -179,8 +179,12 @@ export async function refreshStage(db: ServiceClient, campaign: CampaignRow) {
     (language) => posts.filter((post) => post.language === language).length === campaign.channels.length,
   );
   const has = (state: ReviewState) => posts.some((post) => post.review_state === state);
-  const waiting = campaign.pause_after_writing && !campaign.written_released_at;
-  const stage = !written
+  const waiting = campaign.pause_after_writing && !campaign.written_released_at && Array.isArray(campaign.options);
+  // Options written, none picked yet: waiting for a person.
+  const choosing = waiting && campaign.chosen_option === null && Array.isArray(campaign.options) && campaign.options.length > 0;
+  const stage = choosing
+    ? "written"
+    : !written
     ? "writing"
     : waiting && has("written")
       ? "written"
@@ -214,7 +218,9 @@ export async function afterWriting(db: ServiceClient, campaignId: string, postId
   const row = post.data;
   const c = campaign.data;
   const going = c.status === "generating" || c.status === "needs_model";
-  if (row && going && row.review_state === "written" && row.checked_at && row.statements_checked_at && !row.busy && (!c.pause_after_writing || c.written_released_at)) {
+  // Posts written before campaigns had options (no options to pick from) are not held back.
+  const released = !c.pause_after_writing || !!c.written_released_at || !Array.isArray(c.options);
+  if (row && going && row.review_state === "written" && row.checked_at && row.statements_checked_at && !row.busy && released) {
     if (await transition(db, row, "written", { review_state: "designing" })) {
       await enqueue(db, row.workspace_id, "design_post", { post_id: row.id, campaign_id: row.campaign_id }, `design_post:${row.id}`);
     }
@@ -254,7 +260,27 @@ export async function settleWrittenPosts(db: ServiceClient, stalledAfterMs = CHE
   if (waiting.error) throw new Error(`Could not read written posts: ${waiting.error.message}`);
   const posts = [...stalled.data, ...waiting.data];
   for (const post of posts) await afterWriting(db, post.campaign_id, post.id);
-  return posts.length;
+  // A post still waiting to be designed a while after its campaign's first post went on (that post
+  // failed, or the hand-off was missed) runs its design again: it takes the shared design, or makes its own.
+  const undesigned = await db
+    .from("post_variants")
+    .select("id, campaign_id, workspace_id")
+    .eq("review_state", "designing")
+    .lt("updated_at", new Date(Date.now() - 3 * 60 * 1000).toISOString())
+    .limit(50);
+  if (undesigned.error) throw new Error(`Could not read posts waiting to be designed: ${undesigned.error.message}`);
+  // Not one whose design is already queued or running: queueing it again would cut short a wait for a model.
+  const keys = undesigned.data.map((post) => `design_post:${post.id}`);
+  const busy = keys.length
+    ? await db.from("jobs").select("dedupe_key").in("dedupe_key", keys).in("status", ["queued", "running"])
+    : { data: [], error: null };
+  if (busy.error) throw new Error(`Could not read design jobs: ${busy.error.message}`);
+  const queued = new Set(busy.data.map((job) => job.dedupe_key));
+  for (const post of undesigned.data) {
+    if (queued.has(`design_post:${post.id}`)) continue;
+    await enqueue(db, post.workspace_id, "design_post", { post_id: post.id, campaign_id: post.campaign_id }, `design_post:${post.id}`);
+  }
+  return posts.length + undesigned.data.length;
 }
 
 /**
@@ -849,6 +875,19 @@ export async function designPostJob({ db, job, deadline }: JobContext) {
     await showAsIs(db, campaign, row, "designing");
     return;
   }
+  // One campaign, one look: the campaign's first post is designed, and every
+  // other post takes its layout, colours and photo, drawn at its own sizes.
+  const lead = await designLead(db, campaign, row);
+  // The first post hands its design on to the others the moment it is done (shareWithFollowers).
+  if (lead === "wait") return;
+  if (lead) {
+    // No model was needed: a post that waited for one is going again.
+    await resume(db, campaign, row);
+    await shareDesign(db, row, lead.row, lead.doc, lead.template);
+    await toReview(db, row, "designing");
+    await refreshStage(db, campaign);
+    return;
+  }
   // Read for this post, so a run again can keep the illustration it made.
   const context = await savedContext(db, campaign, { post: row.id });
   const brief = await designBrief(db, campaign, row);
@@ -867,7 +906,89 @@ export async function designPostJob({ db, job, deadline }: JobContext) {
   const photo = await pictureFor(db, row, choice, brief.look, deadline);
   await saveDesign(db, row, { ...choice, photo }, choice.rationale, brief.hasLogo, brief.look);
   await toReview(db, row, "designing");
+  await shareWithFollowers(db, campaign, row);
   await refreshStage(db, campaign);
+}
+
+/**
+ * The campaign's first post is designed: every other post waiting to be
+ * designed takes its design now, rather than when its own job comes round.
+ */
+async function shareWithFollowers(db: ServiceClient, campaign: CampaignRow, leadRow: PostRow) {
+  const { data: waiting, error } = await db
+    .from("post_variants")
+    .select("*")
+    .eq("campaign_id", campaign.id)
+    .eq("review_state", "designing")
+    .neq("id", leadRow.id);
+  if (error) throw new Error(`Could not read the posts waiting for the design: ${error.message}`);
+  for (const row of waiting) {
+    if (!editable(row)) continue;
+    const lead = await designLead(db, campaign, row);
+    if (!lead || lead === "wait") continue;
+    await resume(db, campaign, row);
+    await shareDesign(db, row, lead.row, lead.doc, lead.template);
+    await toReview(db, row, "designing");
+  }
+}
+
+/**
+ * The post whose design the others take: the campaign's first language and
+ * channel. Null when this post is it (or the lead could not be designed, so
+ * this post is designed on its own); "wait" while the lead is still being
+ * designed.
+ */
+async function designLead(
+  db: ServiceClient,
+  campaign: CampaignRow,
+  row: PostRow,
+): Promise<{ row: PostRow; doc: DesignDoc; template: TemplateKey } | "wait" | null> {
+  const { data: posts, error } = await db.from("post_variants").select("*").eq("campaign_id", campaign.id);
+  if (error) throw new Error(`Could not read the campaign's posts: ${error.message}`);
+  const order = (post: PostRow) => campaign.languages.indexOf(post.language) * 100 + campaign.channels.indexOf(post.channel as never);
+  const lead = [...posts].sort((a, b) => order(a) - order(b))[0];
+  if (!lead || lead.id === row.id) return null;
+  const design = await db.from("designs").select("scene, template_key").eq("post_variant_id", lead.id).maybeSingle();
+  if (design.error) throw new Error(`Could not read the lead design: ${design.error.message}`);
+  const doc = readDesign(design.data?.scene, (design.data?.template_key ?? "announcement") as TemplateKey);
+  // The art director's design is in place once the lead moved past designing.
+  if (doc.art && !["written", "designing"].includes(lead.review_state)) return { row: lead, doc, template: doc.template };
+  // A lead that will never be designed (shown as it is, or stuck with an error for a while) leaves each
+  // post to its own design. An error left from an earlier step does not: the lead may still go on.
+  if (settled(lead.review_state)) return null;
+  if (lead.error_code && Date.parse(lead.updated_at) < Date.now() - 3 * 60 * 1000) return null;
+  return "wait";
+}
+
+/** This post takes the lead's design: its template, art direction, layout and photo. */
+async function shareDesign(db: ServiceClient, row: PostRow, lead: PostRow, leadDoc: DesignDoc, template: TemplateKey) {
+  const stored = await db.from("designs").select("scene, revision").eq("post_variant_id", row.id).maybeSingle();
+  if (stored.error) throw new Error(`Could not read the design: ${stored.error.message}`);
+  const previous = readDesign(stored.data?.scene, template);
+  const doc: DesignDoc = { ...previous, template, ...(leadDoc.art ? { art: leadDoc.art } : {}), ...(leadDoc.layout ? { layout: leadDoc.layout } : {}) };
+  delete doc.photo;
+  if (!leadDoc.layout) delete doc.layout;
+  const lookup = await db.from("designs").select("fingerprint").eq("post_variant_id", lead.id).maybeSingle();
+  const fingerprint = lookup.data?.fingerprint ?? null;
+  const saved = stored.data
+    ? await db
+        .from("designs")
+        .update({ scene: doc as unknown as NonNullable<Json>, template_key: template, fingerprint, revision: (stored.data.revision ?? 0) + 1, updated_at: new Date().toISOString() })
+        .eq("post_variant_id", row.id)
+    : await db.from("designs").insert({ workspace_id: row.workspace_id, post_variant_id: row.id, scene: doc as unknown as NonNullable<Json>, template_key: template, fingerprint });
+  if (saved.error) throw new Error(`Could not save the shared design: ${saved.error.message}`);
+  const post = await db
+    .from("post_variants")
+    .update({
+      template_key: template,
+      asset_id: lead.asset_id,
+      // Only the lead holds the campaign's layout key.
+      layout_key: null,
+      alt_text: null,
+      review: { ...((row.review as Record<string, Json>) ?? {}), design: "The campaign's shared design." } as NonNullable<Json>,
+    })
+    .eq("id", row.id);
+  if (post.error) throw new Error(`Could not save the post's design: ${post.error.message}`);
 }
 
 /** What the deterministic checks found, as review problems. */
@@ -911,22 +1032,6 @@ async function previewImages(db: ServiceClient, row: PostRow, preview: string | 
 }
 
 /** The campaign's other posts in this language, each with its design, so the reviewer can judge variety. */
-/** The layouts the campaign's other posts in this language were given, so the reviewer sees a repeat. */
-async function siblingLayouts(db: ServiceClient, row: PostRow): Promise<Composition[]> {
-  const { data: posts } = await db
-    .from("post_variants")
-    .select("id")
-    .eq("campaign_id", row.campaign_id)
-    .eq("language", row.language)
-    .neq("id", row.id);
-  if (!posts?.length) return [];
-  const { data: designs } = await db.from("designs").select("scene, template_key").in("post_variant_id", posts.map((post) => post.id));
-  return (designs ?? []).flatMap((design) => {
-    const layout = readDesign(design.scene, design.template_key as TemplateKey).layout;
-    return layout ? [layout] : [];
-  });
-}
-
 async function otherPosts(db: ServiceClient, row: PostRow): Promise<string[]> {
   const { data } = await db
     .from("post_variants")
@@ -1070,7 +1175,8 @@ export async function reviewPostJob({ db, job, deadline }: JobContext) {
     hasLogo,
     design: describeDesign(doc.template, doc.art, doc.layout),
     layout: doc.layout ?? null,
-    otherLayouts: await siblingLayouts(db, row),
+    // A campaign's posts share one look on purpose; variety is between campaigns.
+    otherLayouts: [],
     found,
     others: await otherPosts(db, row),
     images,

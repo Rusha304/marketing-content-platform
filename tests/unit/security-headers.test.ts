@@ -23,6 +23,10 @@ describe("content security policy", () => {
     expect(directive(policy(false), "base-uri")).toBe("base-uri 'self'");
   });
 
+  it("frames nothing but a signed link to an uploaded file, for a library PDF's own page", () => {
+    expect(directive(policy(false), "frame-src")).toBe("frame-src https://proj.supabase.co/storage/v1/object/sign/sources/");
+  });
+
   it("talks only to itself and Supabase, and lets sign-in forms go to the providers", () => {
     expect(directive(policy(false), "connect-src")).toBe("connect-src 'self' https://proj.supabase.co wss://proj.supabase.co");
     const forms = directive(policy(false), "form-action");

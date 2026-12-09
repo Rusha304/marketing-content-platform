@@ -1,14 +1,16 @@
-import { ArrowLeftIcon, ExternalLinkIcon } from "lucide-react";
+import { ArrowLeftIcon, DownloadIcon, ExternalLinkIcon } from "lucide-react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { AutoRefresh } from "@/components/library/auto-refresh";
 import { FactTable } from "@/components/library/fact-table";
+import { FilePreview } from "@/components/library/file-preview";
 import { SourceError } from "@/components/library/source-error";
 import { DeleteButton, RetryButton, SuggestedRole } from "@/components/library/source-actions";
 import { StatusBadge } from "@/components/library/status-badge";
 import { SourceSecurity } from "@/components/security/source-security";
 import { buttonVariants } from "@/components/ui/button";
-import { IN_PROGRESS, canOpenFile, getSource } from "@/lib/library/queries";
+import { isSlides, opensInTab, previewKind } from "@/lib/library/preview";
+import { IN_PROGRESS, canOpenFile, getSource, sourceFileLink, sourceText } from "@/lib/library/queries";
 import { canRetry } from "@/lib/library/retry";
 import { getWorkspace } from "@/lib/workspaces/queries";
 
@@ -19,6 +21,13 @@ export default async function SourcePage({ params }: PageProps<"/[workspace]/lib
   const canEdit = workspace.role !== "reviewer";
   const name = source.title || source.url || "—";
   const openable = canOpenFile(source);
+  // Addressed by the source id alone, so a campaign's files open this same page.
+  const fileHref = `/${workspace.id}/library/${source.id}/file`;
+  const preview = openable ? previewKind(source.mime) : "none";
+  const [text, frameSrc] = await Promise.all([
+    preview === "text" ? sourceText(workspace.id, source.id) : null,
+    preview === "pdf" ? sourceFileLink(workspace.id, source.id) : null,
+  ]);
 
   return (
     <>
@@ -52,16 +61,17 @@ export default async function SourcePage({ params }: PageProps<"/[workspace]/lib
         {source.status === "needs_model" && <p className="text-sm text-muted-foreground">{t("library.statusHelp.needs_model")}</p>}
         {(canEdit || openable) && (
           <div className="flex flex-wrap gap-2">
-            {openable && (
-              // A plain link, not next/link: prefetching it would mint storage links nobody asked for.
-              <a
-                href={`/${workspace.id}/library/${source.id}/file`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={buttonVariants({ variant: "outline", size: "sm" })}
-              >
+            {/* Plain links, not next/link: prefetching them would mint storage links nobody asked for. */}
+            {openable && opensInTab(source.mime) && (
+              <a href={fileHref} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline", size: "sm" })}>
                 <ExternalLinkIcon aria-hidden data-icon="inline-start" />
-                {t("library.openFile")}
+                {t("library.openInNewTab")}
+              </a>
+            )}
+            {openable && (
+              <a href={`${fileHref}?download=1`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                <DownloadIcon aria-hidden data-icon="inline-start" />
+                {t("library.download")}
               </a>
             )}
             {canEdit &&
@@ -78,6 +88,16 @@ export default async function SourcePage({ params }: PageProps<"/[workspace]/lib
       )}
 
       <SourceSecurity workspace={workspace.id} source={source.id} security={source.security} held={quarantined} isOwner={workspace.role === "owner"} />
+
+      <FilePreview
+        key={source.id}
+        href={fileHref}
+        frameSrc={frameSrc}
+        kind={preview}
+        name={name}
+        slides={isSlides(source.mime)}
+        text={text}
+      />
 
       {source.summary && (
         <section className="flex flex-col gap-1">

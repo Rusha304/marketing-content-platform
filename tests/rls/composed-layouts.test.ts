@@ -111,41 +111,42 @@ describe("a campaign's composed layouts", () => {
     }
   });
 
-  it("gives no two posts the same layout, even designed side by side", async () => {
+  it("gives the campaign one look: its first post's layout, shared by every post", async () => {
     const designs = await layouts(posts);
-    const keys = designs.map(({ doc }) => compositionKey(doc.layout!));
-    // Not only different keys: no two posts look alike at a glance (mirrored, or only a different badge).
-    const looks = designs.map(({ doc }) => lookKey(doc.layout!));
-    expect(new Set(looks).size).toBe(looks.length);
-    expect(new Set(keys).size).toBe(posts.length);
-    expect(new Set(designs.map(({ fingerprint }) => fingerprint)).size).toBe(posts.length);
-    // Each post holds its layout's look, which the database keeps unique in the campaign.
+    const lead = designs.find(({ post }) => post === posts[0])!;
+    for (const { doc } of designs) {
+      expect(compositionKey(doc.layout!)).toBe(compositionKey(lead.doc.layout!));
+      expect(doc.art).toEqual(lead.doc.art);
+    }
+    // Only the first post holds the campaign's layout key; the database keeps it unique among campaigns' posts.
     const { data } = await db.from("post_variants").select("id, layout_key").eq("campaign_id", campaign);
     const held = new Map((data ?? []).map((row) => [row.id, row.layout_key]));
-    for (const { post, doc } of designs) expect(held.get(post)).toBe(lookKey(doc.layout!));
+    expect(held.get(posts[0]!)).toBe(lookKey(lead.doc.layout!));
+    for (const post of posts.slice(1)) expect(held.get(post)).toBeNull();
   });
 
   it("refuses a second post of the campaign the key another holds", async () => {
-    const { data } = await db.from("post_variants").select("id, layout_key").eq("campaign_id", campaign).limit(2);
-    const [first, second] = data!;
-    const clash = await db.from("post_variants").update({ layout_key: first!.layout_key }).eq("id", second!.id);
+    const { data } = await db.from("post_variants").select("id, layout_key").eq("campaign_id", campaign);
+    const holder = data!.find((row) => row.layout_key !== null)!;
+    const other = data!.find((row) => row.id !== holder.id)!;
+    const clash = await db.from("post_variants").update({ layout_key: holder.layout_key }).eq("id", other.id);
     expect(clash.error?.code).toBe("23505");
   });
 
-  it("makes an illustration for a post no photo fits, as that post's own image", async () => {
+  it("makes an illustration for the campaign's first post when no photo fits, which every post then shows", async () => {
     const designs = await layouts(posts);
     const pictured = designs.filter(({ doc }) => doc.layout!.photo.placement !== "none");
-    // The offline art director shows a picture in most of its layouts.
-    expect(pictured.length).toBeGreaterThan(0);
+    const lead = posts[0]!;
     const { data: rows } = await db.from("post_variants").select("id, asset_id").in("id", posts);
     const assetOf = new Map((rows ?? []).map((row) => [row.id, row.asset_id]));
     for (const { post } of pictured) {
+      expect(assetOf.get(post)).toBe(assetOf.get(lead));
       const asset = await db.from("assets").select("id, bucket, storage_path, tags, source_id").eq("id", assetOf.get(post)!).single();
       expect(asset.data).toMatchObject({
         bucket: "assets",
         source_id: null,
-        storage_path: `${ws}/generated/${campaign}/post-${post}.png`,
-        tags: { role: "illustration", generated: true, campaign, post },
+        storage_path: `${ws}/generated/${campaign}/post-${lead}.png`,
+        tags: { role: "illustration", generated: true, campaign, post: lead },
       });
       const file = await db.storage.from("assets").download(asset.data!.storage_path);
       expect(file.error).toBeNull();
@@ -155,7 +156,8 @@ describe("a campaign's composed layouts", () => {
   });
 
   it("offers an illustration only to its own post, never as a background", async () => {
-    const { data: rows } = await db.from("post_variants").select("id, asset_id").in("id", posts).not("asset_id", "is", null);
+    // The first post's own illustration (the others show it too).
+    const { data: rows } = await db.from("post_variants").select("id, asset_id").eq("id", posts[0]!).not("asset_id", "is", null);
     expect(rows!.length).toBeGreaterThan(0);
     const illustrations = new Set(rows!.map((row) => row.asset_id));
     const { data: row } = await db.from("campaigns").select("*").eq("id", campaign).single();
@@ -226,7 +228,7 @@ const SAME: ArtAnswer = {
 };
 
 describe("an art director that repeats itself", () => {
-  it("still gives every post of the campaign a layout of its own, designed side by side", async () => {
+  it("still gives the campaign one layout, with the others designed side by side after the first", async () => {
     const model = new MockLanguageModelV4({
       doGenerate: async () => ({
         content: [{ type: "text" as const, text: JSON.stringify(SAME) }],
@@ -238,9 +240,11 @@ describe("an art director that repeats itself", () => {
     setPipelineDepsForTests({ chain: [{ provider: "google", model: "same" }], model: () => model, mockMode: false });
     try {
       const { campaign, posts } = await campaignWithPosts("Repeats");
-      await Promise.all(posts.map((post) => design(campaign.id, post)()));
+      // The others wait for the first post's design, then take it.
+      await design(campaign.id, posts[0]!)();
+      await Promise.all(posts.slice(1).map((post) => design(campaign.id, post)()));
       const designs = await layouts(posts);
-      expect(new Set(designs.map(({ doc }) => compositionKey(doc.layout!))).size).toBe(posts.length);
+      expect(new Set(designs.map(({ doc }) => compositionKey(doc.layout!))).size).toBe(1);
       // Each kept its photo's place, filled by its own illustration.
       for (const { doc } of designs) expect(doc.layout!.photo.placement).not.toBe("none");
     } finally {

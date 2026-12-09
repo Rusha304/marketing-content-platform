@@ -14,6 +14,7 @@ import {
   findConflicts,
   ground,
   ruleBasedReading,
+  scopeOf,
   sourceReading,
   storedReading,
   type CheckedFact,
@@ -252,21 +253,21 @@ async function openConflictIds(db: ServiceClient, workspaceId: string): Promise<
   return new Set(data.map((row) => row.id));
 }
 
-/** Every fact of the workspace's sources that is not rejected, a page at a time. */
-async function sourceFacts(db: ServiceClient, workspaceId: string): Promise<FactRow[]> {
-  const rows: FactRow[] = [];
+/** Every fact of the workspace's sources that is not rejected, with its scope, a page at a time. */
+async function sourceFacts(db: ServiceClient, workspaceId: string): Promise<(FactRow & { scope: string | null })[]> {
+  const rows: (FactRow & { scope: string | null })[] = [];
   const PAGE = 1000;
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await db
       .from("facts")
-      .select(FACT_COLUMNS)
+      .select(`${FACT_COLUMNS}, sources!facts_source_id_fkey!inner(id, campaign_id, pending_campaign)`)
       .eq("workspace_id", workspaceId)
       .not("source_id", "is", null)
       .neq("status", "rejected")
       .order("id")
       .range(from, from + PAGE - 1);
     if (error) throw new Error(`Could not read facts: ${error.message}`);
-    rows.push(...data);
+    rows.push(...data.map(({ sources, ...fact }) => ({ ...fact, scope: scopeOf(sources) })));
     if (data.length < PAGE) return rows;
   }
 }
@@ -308,7 +309,7 @@ export async function recomputeConflicts(db: ServiceClient, workspaceId: string)
 
   const wanted = new Map<string, string>();
   const kept = new Set<string>();
-  for (const group of findConflicts(facts.map(asFact))) {
+  for (const group of findConflicts(facts.map((fact) => ({ ...asFact(fact), scope: fact.scope })))) {
     const keptBoth = decided.some((decision) => decision.chosen === null && group.factIds.every((id) => decision.members.has(id)));
     if (keptBoth) continue;
     const linked = group.factIds.map((id) => byId.get(id)!.conflict_id);

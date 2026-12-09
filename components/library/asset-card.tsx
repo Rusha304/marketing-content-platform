@@ -1,13 +1,15 @@
 "use client";
 
-import { VideoIcon } from "lucide-react";
+import { DownloadIcon, ExternalLinkIcon, VideoIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { startTransition, useActionState, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
+import { VideoPreview } from "@/components/library/video-preview";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { setBrandLogoForm, type BrandState } from "@/lib/brand/actions";
@@ -34,6 +36,7 @@ export function AssetCard({
   const [relinked, setRelinked] = useState(false);
   const [editing, setEditing] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [viewing, setViewing] = useState(false);
   const card = useRef<HTMLLIElement>(null);
   const editButton = useRef<HTMLButtonElement>(null);
   const id = useId();
@@ -85,6 +88,29 @@ export function AssetCard({
 
   const long = (asset.description?.length ?? 0) > LONG_DESCRIPTION;
 
+  const media = asset.previewUrl ? (
+    // Signed, short-lived storage links; next/image would need the host configured.
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={asset.previewUrl}
+      alt={asset.description ?? t("library.assetAlt", { name })}
+      loading="lazy"
+      decoding="async"
+      className="aspect-video w-full bg-muted object-cover"
+      onError={() => {
+        // The link is short-lived; one that expired before the image scrolled into view gets fresh ones.
+        if (relinked) return;
+        setRelinked(true);
+        router.refresh();
+      }}
+    />
+  ) : (
+    <div className="flex aspect-video w-full flex-col items-center justify-center gap-1 bg-muted text-sm text-muted-foreground">
+      <VideoIcon aria-hidden className="size-5" />
+      {t(`library.assetKinds.${asset.kind}`)}
+    </div>
+  );
+
   return (
     <li
       ref={card}
@@ -93,27 +119,21 @@ export function AssetCard({
       data-testid="asset-card"
       data-kind={asset.kind}
     >
-      {asset.previewUrl ? (
-        // Signed, short-lived storage links; next/image would need the host configured.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={asset.previewUrl}
-          alt={asset.description ?? t("library.assetAlt", { name })}
-          loading="lazy"
-          decoding="async"
-          className="aspect-video w-full bg-muted object-cover"
-          onError={() => {
-            // The link is short-lived; one that expired before the image scrolled into view gets fresh ones.
-            if (relinked) return;
-            setRelinked(true);
-            router.refresh();
-          }}
-        />
+      {asset.canOpen ? (
+        <>
+          <button
+            type="button"
+            onClick={() => setViewing(true)}
+            className="block w-full cursor-zoom-in outline-none focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-inset"
+            data-testid="asset-view"
+          >
+            {media}
+            <span className="sr-only">{t("assets.viewLarger")}</span>
+          </button>
+          <AssetViewer workspace={workspace} asset={asset} name={name} open={viewing} onOpenChange={setViewing} />
+        </>
       ) : (
-        <div className="flex aspect-video w-full flex-col items-center justify-center gap-1 bg-muted text-sm text-muted-foreground">
-          <VideoIcon aria-hidden className="size-5" />
-          {t(`library.assetKinds.${asset.kind}`)}
-        </div>
+        media
       )}
 
       <div className="flex flex-1 flex-col gap-2 p-3 text-sm">
@@ -222,5 +242,66 @@ export function AssetCard({
         )}
       </div>
     </li>
+  );
+}
+
+/**
+ * The picture shown large, or the video playing, with Download and Open in
+ * new tab. Everything goes through the asset's /file route, which checks the
+ * person and the file again and hands out a fresh ten-minute link; nothing
+ * loads until the dialog opens.
+ */
+function AssetViewer({
+  workspace,
+  asset,
+  name,
+  open,
+  onOpenChange,
+}: {
+  workspace: string;
+  asset: AssetItem;
+  name: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const t = useTranslations();
+  const href = `/${workspace}/library/assets/${asset.id}/file`;
+  const title = name || t(`library.assetKinds.${asset.kind}`);
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-3xl" data-testid="asset-viewer">
+        <DialogHeader className="min-w-0 pr-8">
+          <DialogTitle className="truncate" title={title}>
+            {title}
+          </DialogTitle>
+          {asset.description && <DialogDescription className="line-clamp-3">{asset.description}</DialogDescription>}
+        </DialogHeader>
+        {asset.kind === "video" ? (
+          <VideoPreview src={href} label={title} className="max-h-[70vh] rounded-md" />
+        ) : (
+          // A redirect to a short-lived storage link; next/image would need the host configured.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={href}
+            alt={asset.description ?? t("library.assetAlt", { name })}
+            decoding="async"
+            className="max-h-[70vh] w-full rounded-md bg-muted object-contain"
+          />
+        )}
+        <DialogFooter>
+          {/* Plain links: the routes answer with a redirect to storage. */}
+          {asset.opensInTab && (
+            <a href={href} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline" })}>
+              <ExternalLinkIcon aria-hidden data-icon="inline-start" />
+              {t("library.openInNewTab")}
+            </a>
+          )}
+          <a href={`${href}?download=1`} className={buttonVariants()}>
+            <DownloadIcon aria-hidden data-icon="inline-start" />
+            {t("library.download")}
+          </a>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

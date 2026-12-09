@@ -13,8 +13,11 @@ export function PhotoPicker({
   open,
   onClose,
   onChoose,
+  campaign,
 }: {
   workspace: string;
+  /** The graphic's campaign: its own photos are offered with the business ones. */
+  campaign?: string;
   open: boolean;
   onClose: () => void;
   onChoose: (photo: PhotoChoice) => void;
@@ -38,7 +41,7 @@ export function PhotoPicker({
   const load = useCallback(
     (text: string, page: number) =>
       startTransition(async () => {
-        const found = await reach(() => searchPhotos({ workspace, query: text, page }));
+        const found = await reach(() => searchPhotos({ workspace, campaign, query: text, page }));
         if (!found || "error" in found) {
           setFailed(true);
           return;
@@ -50,7 +53,7 @@ export function PhotoPicker({
           pageCount: found.pageCount,
         }));
       }),
-    [workspace],
+    [workspace, campaign],
   );
 
   // The first page loads when the picker first opens.

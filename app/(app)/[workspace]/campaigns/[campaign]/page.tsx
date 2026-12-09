@@ -8,7 +8,7 @@ import { PreviewDrafter } from "@/components/campaigns/preview-drafter";
 import { CampaignStatus } from "@/components/campaigns/campaign-status";
 import { CampaignViews } from "@/components/campaigns/campaign-views";
 import { PostCard } from "@/components/campaigns/post-card";
-import { WrittenReview } from "@/components/campaigns/written-review";
+import { WrittenReview, type PostOption } from "@/components/campaigns/written-review";
 import { MissingDetails } from "@/components/campaigns/missing-details";
 import { PostGraphic } from "@/components/design/post-graphic";
 import { ContentTypeBadge } from "@/components/insights/content-type-badge";
@@ -60,9 +60,9 @@ export default async function CampaignPage({ params }: PageProps<"/[workspace]/c
   const sourceTitle = new Map(sources.map((source) => [source.id, source.title || source.url || source.id]));
   const shownPosts = posts.filter(visible);
   const stageNow = isStage(campaign.stage) ? campaign.stage : null;
-  // Written posts waiting for a person to read them before they are designed.
-  const waitingForYou = campaign.status === "generating" && stageNow === "written";
-  const writtenPosts = waitingForYou ? posts.filter((post) => post.review_state === "written") : [];
+  // The campaign's post options, waiting for a person to pick one.
+  const postOptions = (Array.isArray(campaign.options) ? campaign.options : []) as unknown as PostOption[];
+  const waitingForYou = campaign.status === "generating" && stageNow === "written" && campaign.chosen_option === null && postOptions.length > 0;
   const inPipeline = posts.filter((post) => !visible(post));
   const working =
     campaign.status === "generating" ||
@@ -181,29 +181,8 @@ export default async function CampaignPage({ params }: PageProps<"/[workspace]/c
                 workspace={workspace.id}
                 campaign={campaign.id}
                 canEdit={canEdit}
-                stillChecking={writtenPosts.filter((post) => !post.checked_at || !post.statements_checked_at || post.busy).length}
-                details={
-                  missingDetails.length ? (
-                    <MissingDetails workspace={workspace.id} campaign={campaign.id} flags={missingDetails} canEdit={canEdit} defaultCurrency={defaultCurrency} compact />
-                  ) : null
-                }
-                tabs={writtenPosts.map((post) => ({
-                  id: post.id,
-                  label: `${t(`channels.${post.channel}`)} · ${languageName(post.language)}`,
-                  content: (
-                    <PostCard
-                      workspace={workspace.id}
-                      campaign={campaign.id}
-                      post={post}
-                      flags={flags.filter((flag) => flag.post_variant_id === post.id)}
-                      canEdit={canEdit}
-                      timeZone={workspace.timezone}
-                      defaultCurrency={defaultCurrency}
-                      written
-                      bare
-                    />
-                  ),
-                }))}
+                options={postOptions}
+                language={campaign.languages[0] ?? "en"}
               />
             ) : undefined
           }

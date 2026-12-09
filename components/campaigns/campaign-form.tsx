@@ -4,6 +4,8 @@ import { LoaderCircleIcon, SparklesIcon } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { startTransition, useActionState, useEffect, useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { CampaignMaterial } from "@/components/campaigns/campaign-material";
+import { overriddenByCampaign } from "@/lib/facts/crosscheck";
 import { ContentTypeFields } from "@/components/campaigns/content-type-fields";
 import { KeyDetails } from "@/components/campaigns/key-details";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -13,7 +15,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { createCampaign, readCampaignSuggestion, requestCampaignSuggestion, type CampaignFormState } from "@/lib/campaigns/actions";
-import type { KeyDetail } from "@/lib/campaigns/queries";
+import type { CampaignFile, KeyDetail } from "@/lib/campaigns/queries";
 import type { ContentType, Tone } from "@/lib/analytics/taxonomy";
 import { canonicalLanguage, CHANNELS, CONTENT_LANGUAGES, DESIRED_ACTIONS, MAX_LANGUAGES, MAX_SOURCES, OBJECTIVES, type Channel } from "@/lib/campaigns/model";
 import { unreadableDetails } from "@/lib/facts/readable";
@@ -48,13 +50,19 @@ export function CampaignForm({
   details = [],
   defaultLanguage,
   prefill = null,
+  publicKey = "",
+  files = [],
 }: {
   workspace: string;
+  /** The business files every campaign uses. */
   sources: SourceOption[];
-  /** The facts of the workspace's fact sources, for the key details. */
+  /** The facts of the workspace's business files, for the key details. */
   details?: KeyDetail[];
   defaultLanguage: string;
   prefill?: CampaignPrefill | null;
+  publicKey?: string;
+  /** Files this person already dropped for the new campaign (kept across a reload). */
+  files?: CampaignFile[];
 }) {
   const t = useTranslations("campaigns");
   const common = useTranslations("common");
@@ -90,8 +98,11 @@ export function CampaignForm({
   ].filter((tag, i, list) => list.indexOf(tag) === i);
   const firstChoice = all.includes(first) ? first : all[0];
 
-  // The material comes first: the AI fills in the rest from it.
-  const [picked, setPicked] = useState<string[]>(sources.length <= MAX_SOURCES ? sources.map((source) => source.id) : []);
+  // The material comes first: the AI fills in the rest from it. A campaign
+  // always uses the business files and its own, never another campaign's.
+  const [own, setOwn] = useState<{ files: CampaignFile[]; details: KeyDetail[]; busy: boolean }>({ files, details: [], busy: false });
+  const ownReady = own.files.filter((file) => file.status === "ready").map((file) => file.id);
+  const picked = [...ownReady, ...sources.map((source) => source.id)].slice(0, MAX_SOURCES);
   const [fields, setFields] = useState({
     name: "",
     audience: "",
@@ -119,16 +130,24 @@ export function CampaignForm({
       alive.current = false;
     };
   }, []);
+  // The campaign's own files beat the business files: the flyer's price is listed, the menu's is not.
+  const overridden = useMemo(
+    () =>
+      overriddenByCampaign([
+        ...own.details.map((detail) => ({ ...detail, own: true })),
+        ...details.map((detail) => ({ ...detail, own: false })),
+      ]),
+    [details, own.details],
+  );
   const chosenDetails = useMemo(
     () =>
-      details
-        .filter((detail) => picked.includes(detail.sourceId))
+      [...own.details, ...details.filter((detail) => !overridden.has(detail.id))]
         .map((detail) => ({
           ...detail,
           value: edited[detail.id] ?? detail.value,
           state: confirmed.includes(detail.id) ? ("confirmed" as const) : detail.state,
         })),
-    [details, picked, confirmed, edited],
+    [details, own.details, overridden, confirmed, edited],
   );
   // Details read badly from a file are neither listed nor used in the posts.
   const unreadable = useMemo(() => unreadableDetails(chosenDetails), [chosenDetails]);
@@ -207,41 +226,17 @@ export function CampaignForm({
           <input type="hidden" name="recommendation" value={prefill.recommendation} />
         </Alert>
       )}
-      <fieldset className="flex flex-col gap-2" aria-describedby={`${id}-sources-help`}>
-        <legend className="mb-1 text-sm font-medium">{t("form.sources")}</legend>
-        <p id={`${id}-sources-help`} className="text-xs text-muted-foreground">
-          {t("form.sourcesHelp")}
-          {sources.length > MAX_SOURCES && ` ${t("form.sourcesLimit")}`}
+      <div className="flex flex-col gap-2">
+        <CampaignMaterial
+          workspace={workspace}
+          publicKey={publicKey}
+          initial={files}
+          onChange={(list, found, busy) => setOwn((current) => ({ files: list, details: found ?? current.details, busy }))}
+        />
+        <p className="text-xs text-muted-foreground" data-testid="business-files">
+          {sources.length === 0 ? t("form.material.noBusinessFiles") : t("form.material.businessFiles", { count: sources.length })}
         </p>
-        {sources.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t("form.noSources")}</p>
-        ) : (
-          <ul className="flex max-h-72 flex-col divide-y overflow-y-auto rounded-md border">
-            {sources.map((source) => (
-              <li key={source.id}>
-                <label className="flex items-center gap-3 px-3 py-2 text-sm">
-                  <input
-                    type="checkbox"
-                    name="sources"
-                    value={source.id}
-                    checked={picked.includes(source.id)}
-                    onChange={(event) =>
-                      setPicked((current) => (event.target.checked ? [...current, source.id] : current.filter((other) => other !== source.id)))
-                    }
-                    className="accent-primary"
-                  />
-                  <span className="min-w-0 flex-1 truncate" title={source.title || source.url || ""}>
-                    {source.title || source.url}
-                  </span>
-                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                    {t("form.factCount", { count: source.factCount })}
-                  </span>
-                </label>
-              </li>
-            ))}
-          </ul>
-        )}
-        {sources.length > 0 && (
+        {picked.length > 0 && (
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <Button type="button" variant="secondary" onClick={suggest} disabled={picked.length === 0 || suggesting === "working"} data-testid="suggest">
               {suggesting === "working" ? (
@@ -256,7 +251,7 @@ export function CampaignForm({
             </span>
           </div>
         )}
-      </fieldset>
+      </div>
 
       <div className="flex flex-col gap-2">
         <Label htmlFor={`${id}-name`}>{t("form.name")}</Label>
@@ -456,7 +451,13 @@ export function CampaignForm({
         </Alert>
       )}
       {/* Writing is never locked: a kept price or date nobody confirmed shows in the posts as a detail to confirm. */}
-      <Button type="submit" className="self-start" disabled={pending || all.length === 0}>
+      {/* The campaign's own files are read before it is written, or the posts would miss them. */}
+      {own.busy && (
+        <p className="text-xs text-muted-foreground" role="status" data-testid="material-reading">
+          {t("form.material.waiting")}
+        </p>
+      )}
+      <Button type="submit" className="self-start" disabled={pending || all.length === 0 || own.busy}>
         {pending ? common("loading") : t("form.submit")}
       </Button>
     </form>

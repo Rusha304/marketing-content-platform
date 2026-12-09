@@ -54,10 +54,12 @@ export interface ConflictView {
   attribute: Attribute;
   subject: string;
   facts: ReviewFact[];
+  /** The campaign whose own files disagree; null for business files. */
+  campaign: string | null;
 }
 
 const COLUMNS =
-  "id, subject, attribute, value_text, page, status, edited, check_status, checks, needs_person, conflict_id, source_id, created_at, sources!facts_source_id_fkey(id, title, url), source_chunks(content)";
+  "id, subject, attribute, value_text, page, status, edited, check_status, checks, needs_person, conflict_id, source_id, created_at, sources!facts_source_id_fkey!inner(id, title, url, business), source_chunks(content)";
 
 const AROUND = 60;
 
@@ -145,12 +147,20 @@ export interface FactsPage {
 /** A check that has not run this long after its fact was read is not waited for. */
 const CHECKING_WINDOW_MS = 10 * 60 * 1000;
 
-/** One tab of the Facts page, 50 a page, newest first, with every tab's count. */
+/** Only facts of business files: a campaign's own files' facts show in that campaign alone. */
+const BUSINESS = "sources!facts_source_id_fkey!inner(business)";
+
+/** One tab of the Facts page (the business details), 50 a page, newest first, with every tab's count. */
 export async function listFacts(workspace: string, tab: FactTab, requestedPage = 1): Promise<FactsPage> {
   const supabase = await createClient();
   const count = (which: FactTab) =>
     filter(
-      supabase.from("facts").select("id", { count: "exact", head: true }).eq("workspace_id", workspace).not("source_id", "is", null),
+      supabase
+        .from("facts")
+        .select(`id, ${BUSINESS}`, { count: "exact", head: true })
+        .eq("workspace_id", workspace)
+        .not("source_id", "is", null)
+        .eq("sources.business", true),
       which,
     );
   const [needs, inUse, confirmed, rejected, agreed] = await Promise.all([
@@ -175,7 +185,7 @@ export async function listFacts(workspace: string, tab: FactTab, requestedPage =
   const page = Math.min(Math.max(1, Math.floor(requestedPage) || 1), pageCount);
 
   const { data, error } = await filter(
-    supabase.from("facts").select(COLUMNS).eq("workspace_id", workspace).not("source_id", "is", null),
+    supabase.from("facts").select(COLUMNS).eq("workspace_id", workspace).not("source_id", "is", null).eq("sources.business", true),
     tab,
   )
     .order("created_at", { ascending: false })
@@ -196,7 +206,11 @@ export async function listFacts(workspace: string, tab: FactTab, requestedPage =
   };
 }
 
-/** Open conflicts between sources, oldest first, each with its facts side by side. */
+/**
+ * Open conflicts between sources, oldest first, each with its facts side by
+ * side: the business files', and those inside one campaign's own files
+ * (named, as nowhere else shows them). Two campaigns never conflict.
+ */
 export async function openConflicts(workspace: string): Promise<ConflictView[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -216,8 +230,21 @@ export async function openConflicts(workspace: string): Promise<ConflictView[]> 
     .order("created_at");
   if (facts.error) throw new Error(`Could not load the conflicting facts: ${facts.error.message}`);
   const rows = (facts.data as unknown as Row[]).map(toFact);
+  const owners = await supabase
+    .from("sources")
+    .select("id, campaign_id, campaigns!sources_campaign_fkey(name)")
+    .eq("workspace_id", workspace)
+    .in("id", [...new Set(rows.map((fact) => fact.source.id).filter(Boolean))])
+    .not("campaign_id", "is", null);
+  if (owners.error) throw new Error(`Could not load the conflicting files: ${owners.error.message}`);
+  const campaignOf = new Map(
+    owners.data.map((row) => [row.id, (row.campaigns as unknown as { name: string } | null)?.name ?? null]),
+  );
   return data
-    .map((conflict) => ({ ...conflict, facts: rows.filter((fact) => fact.conflictId === conflict.id) }))
+    .map((conflict) => {
+      const list = rows.filter((fact) => fact.conflictId === conflict.id);
+      return { ...conflict, facts: list, campaign: list.map((fact) => campaignOf.get(fact.source.id) ?? null).find(Boolean) ?? null };
+    })
     .filter((conflict) => conflict.facts.length > 1);
 }
 
@@ -226,9 +253,10 @@ export async function factsNeedingPerson(workspace: string): Promise<number> {
   const supabase = await createClient();
   const { count, error } = await supabase
     .from("facts")
-    .select("id", { count: "exact", head: true })
+    .select(`id, ${BUSINESS}`, { count: "exact", head: true })
     .eq("workspace_id", workspace)
     .not("source_id", "is", null)
+    .eq("sources.business", true)
     .eq("status", "extracted")
     .eq("needs_person", true);
   if (error) throw new Error(`Could not count facts: ${error.message}`);

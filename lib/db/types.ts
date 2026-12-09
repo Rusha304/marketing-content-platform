@@ -275,14 +275,14 @@ isOneToOne: false
                   ]
                 },"campaigns": {
                   Row: {
-                    "audience": string,"channels": (Database["public"]['Enums']["channel"])[],"content_type": Database["public"]['Enums']["content_type"] | null,"context": NonNullable<Json>,"created_at": string,"created_by": string | null,"desired_action": Database["public"]['Enums']["desired_action"],"error_code": string | null,"error_params": NonNullable<Json>,"excluded_attributes": (string)[],"excluded_fact_ids": (string)[],"experiment_arm_id": string | null,"id": string,"key_message": string | null,"languages": (string)[],"name": string,"objective": Database["public"]['Enums']["campaign_objective"],"objective_details": string | null,"pause_after_writing": boolean,"recommendation_id": string | null,"stage": string | null,"status": Database["public"]['Enums']["campaign_status"],"target_url": string | null,"tone": Database["public"]['Enums']["content_tone"] | null,"updated_at": string,"workspace_id": string,"written_released_at": string | null
+                    "audience": string,"channels": (Database["public"]['Enums']["channel"])[],"chosen_option": number | null,"content_type": Database["public"]['Enums']["content_type"] | null,"context": NonNullable<Json>,"created_at": string,"created_by": string | null,"desired_action": Database["public"]['Enums']["desired_action"],"error_code": string | null,"error_params": NonNullable<Json>,"excluded_attributes": (string)[],"excluded_fact_ids": (string)[],"experiment_arm_id": string | null,"id": string,"key_message": string | null,"languages": (string)[],"name": string,"objective": Database["public"]['Enums']["campaign_objective"],"objective_details": string | null,"options": Json | null,"pause_after_writing": boolean,"recommendation_id": string | null,"stage": string | null,"status": Database["public"]['Enums']["campaign_status"],"target_url": string | null,"tone": Database["public"]['Enums']["content_tone"] | null,"updated_at": string,"workspace_id": string,"written_released_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "audience": string,"channels": (Database["public"]['Enums']["channel"])[],"content_type"?: Database["public"]['Enums']["content_type"] | null,"context"?: NonNullable<Json>,"created_at"?: string,"created_by"?: string | null,"desired_action": Database["public"]['Enums']["desired_action"],"error_code"?: string | null,"error_params"?: NonNullable<Json>,"excluded_attributes"?: (string)[],"excluded_fact_ids"?: (string)[],"experiment_arm_id"?: string | null,"id"?: string,"key_message"?: string | null,"languages": (string)[],"name": string,"objective": Database["public"]['Enums']["campaign_objective"],"objective_details"?: string | null,"pause_after_writing"?: boolean,"recommendation_id"?: string | null,"stage"?: string | null,"status"?: Database["public"]['Enums']["campaign_status"],"target_url"?: string | null,"tone"?: Database["public"]['Enums']["content_tone"] | null,"updated_at"?: string,"workspace_id": string,"written_released_at"?: string | null
+                    "audience": string,"channels": (Database["public"]['Enums']["channel"])[],"chosen_option"?: number | null,"content_type"?: Database["public"]['Enums']["content_type"] | null,"context"?: NonNullable<Json>,"created_at"?: string,"created_by"?: string | null,"desired_action": Database["public"]['Enums']["desired_action"],"error_code"?: string | null,"error_params"?: NonNullable<Json>,"excluded_attributes"?: (string)[],"excluded_fact_ids"?: (string)[],"experiment_arm_id"?: string | null,"id"?: string,"key_message"?: string | null,"languages": (string)[],"name": string,"objective": Database["public"]['Enums']["campaign_objective"],"objective_details"?: string | null,"options"?: Json | null,"pause_after_writing"?: boolean,"recommendation_id"?: string | null,"stage"?: string | null,"status"?: Database["public"]['Enums']["campaign_status"],"target_url"?: string | null,"tone"?: Database["public"]['Enums']["content_tone"] | null,"updated_at"?: string,"workspace_id": string,"written_released_at"?: string | null
                   }
                   Update: {
-                    "audience"?: string,"channels"?: (Database["public"]['Enums']["channel"])[],"content_type"?: Database["public"]['Enums']["content_type"] | null,"context"?: NonNullable<Json>,"created_at"?: string,"created_by"?: string | null,"desired_action"?: Database["public"]['Enums']["desired_action"],"error_code"?: string | null,"error_params"?: NonNullable<Json>,"excluded_attributes"?: (string)[],"excluded_fact_ids"?: (string)[],"experiment_arm_id"?: string | null,"id"?: string,"key_message"?: string | null,"languages"?: (string)[],"name"?: string,"objective"?: Database["public"]['Enums']["campaign_objective"],"objective_details"?: string | null,"pause_after_writing"?: boolean,"recommendation_id"?: string | null,"stage"?: string | null,"status"?: Database["public"]['Enums']["campaign_status"],"target_url"?: string | null,"tone"?: Database["public"]['Enums']["content_tone"] | null,"updated_at"?: string,"workspace_id"?: string,"written_released_at"?: string | null
+                    "audience"?: string,"channels"?: (Database["public"]['Enums']["channel"])[],"chosen_option"?: number | null,"content_type"?: Database["public"]['Enums']["content_type"] | null,"context"?: NonNullable<Json>,"created_at"?: string,"created_by"?: string | null,"desired_action"?: Database["public"]['Enums']["desired_action"],"error_code"?: string | null,"error_params"?: NonNullable<Json>,"excluded_attributes"?: (string)[],"excluded_fact_ids"?: (string)[],"experiment_arm_id"?: string | null,"id"?: string,"key_message"?: string | null,"languages"?: (string)[],"name"?: string,"objective"?: Database["public"]['Enums']["campaign_objective"],"objective_details"?: string | null,"options"?: Json | null,"pause_after_writing"?: boolean,"recommendation_id"?: string | null,"stage"?: string | null,"status"?: Database["public"]['Enums']["campaign_status"],"target_url"?: string | null,"tone"?: Database["public"]['Enums']["content_tone"] | null,"updated_at"?: string,"workspace_id"?: string,"written_released_at"?: string | null
                   }
                   Relationships: [
                     {
@@ -917,17 +917,23 @@ isOneToOne: false
                   ]
                 },"sources": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"error": string | null,"error_code": string | null,"error_params": NonNullable<Json>,"id": string,"kind": Database["public"]['Enums']["source_kind"],"mime": string | null,"page_count": number | null,"role": Database["public"]['Enums']["source_role"],"security": NonNullable<Json>,"sha256": string | null,"size_bytes": number | null,"status": Database["public"]['Enums']["source_status"],"storage_path": string | null,"suggested_role": Database["public"]['Enums']["source_role"] | null,"summary": string | null,"title": string,"updated_at": string,"url": string | null,"workspace_id": string
+                    "business": boolean | null,"campaign_id": string | null,"created_at": string,"created_by": string | null,"error": string | null,"error_code": string | null,"error_params": NonNullable<Json>,"id": string,"kind": Database["public"]['Enums']["source_kind"],"mime": string | null,"offer_hint_dismissed": boolean,"page_count": number | null,"pending_campaign": boolean,"role": Database["public"]['Enums']["source_role"],"security": NonNullable<Json>,"sha256": string | null,"size_bytes": number | null,"status": Database["public"]['Enums']["source_status"],"storage_path": string | null,"suggested_role": Database["public"]['Enums']["source_role"] | null,"summary": string | null,"title": string,"updated_at": string,"url": string | null,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"error"?: string | null,"error_code"?: string | null,"error_params"?: NonNullable<Json>,"id"?: string,"kind": Database["public"]['Enums']["source_kind"],"mime"?: string | null,"page_count"?: number | null,"role": Database["public"]['Enums']["source_role"],"security"?: NonNullable<Json>,"sha256"?: string | null,"size_bytes"?: number | null,"status"?: Database["public"]['Enums']["source_status"],"storage_path"?: string | null,"suggested_role"?: Database["public"]['Enums']["source_role"] | null,"summary"?: string | null,"title"?: string,"updated_at"?: string,"url"?: string | null,"workspace_id": string
+                    "business"?: never,"campaign_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"error"?: string | null,"error_code"?: string | null,"error_params"?: NonNullable<Json>,"id"?: string,"kind": Database["public"]['Enums']["source_kind"],"mime"?: string | null,"offer_hint_dismissed"?: boolean,"page_count"?: number | null,"pending_campaign"?: boolean,"role": Database["public"]['Enums']["source_role"],"security"?: NonNullable<Json>,"sha256"?: string | null,"size_bytes"?: number | null,"status"?: Database["public"]['Enums']["source_status"],"storage_path"?: string | null,"suggested_role"?: Database["public"]['Enums']["source_role"] | null,"summary"?: string | null,"title"?: string,"updated_at"?: string,"url"?: string | null,"workspace_id": string
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"error"?: string | null,"error_code"?: string | null,"error_params"?: NonNullable<Json>,"id"?: string,"kind"?: Database["public"]['Enums']["source_kind"],"mime"?: string | null,"page_count"?: number | null,"role"?: Database["public"]['Enums']["source_role"],"security"?: NonNullable<Json>,"sha256"?: string | null,"size_bytes"?: number | null,"status"?: Database["public"]['Enums']["source_status"],"storage_path"?: string | null,"suggested_role"?: Database["public"]['Enums']["source_role"] | null,"summary"?: string | null,"title"?: string,"updated_at"?: string,"url"?: string | null,"workspace_id"?: string
+                    "business"?: never,"campaign_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"error"?: string | null,"error_code"?: string | null,"error_params"?: NonNullable<Json>,"id"?: string,"kind"?: Database["public"]['Enums']["source_kind"],"mime"?: string | null,"offer_hint_dismissed"?: boolean,"page_count"?: number | null,"pending_campaign"?: boolean,"role"?: Database["public"]['Enums']["source_role"],"security"?: NonNullable<Json>,"sha256"?: string | null,"size_bytes"?: number | null,"status"?: Database["public"]['Enums']["source_status"],"storage_path"?: string | null,"suggested_role"?: Database["public"]['Enums']["source_role"] | null,"summary"?: string | null,"title"?: string,"updated_at"?: string,"url"?: string | null,"workspace_id"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "sources_campaign_fkey"
+      columns: ["workspace_id","campaign_id"]
+isOneToOne: false
+      referencedRelation: "campaigns"
+      referencedColumns: ["workspace_id","id"]
+    },{
       foreignKeyName: "sources_workspace_id_fkey"
       columns: ["workspace_id"]
 isOneToOne: false
@@ -1124,6 +1130,11 @@ isOneToOne: false
 "brand_reading_pending":
 { Args: { "ws": string }; Returns: boolean
                            },
+"campaign_assets":
+{ Args: { "campaign": string }; Returns: {
+              "created_at": string,"description": string,"id": string,"kind": Database["public"]['Enums']["asset_kind"],"source_id": string,"tags": Json,"workspace_id": string
+            }[]
+                           },
 "campaign_facts":
 { Args: { "campaign": string,"k": number,"query": string }; Returns: {
               "attribute": Database["public"]['Enums']["fact_attribute"],"currency": string,"distance": number,"id": string,"page": number,"source_id": string,"status": Database["public"]['Enums']["fact_status"],"subject": string,"value_date": string,"value_number": number,"value_text": string
@@ -1134,6 +1145,9 @@ isOneToOne: false
                            },
 "change_member_role":
 { Args: { "member": string,"new_role": Database["public"]['Enums']["workspace_role"] }; Returns: Json
+                           },
+"choose_campaign_option":
+{ Args: { "campaign": string,"choice": number,"skip_next_time"?: boolean }; Returns: undefined
                            },
 "claim_jobs":
 { Args: { "batch": number }; Returns: {
@@ -1168,13 +1182,13 @@ isOneToOne: false
 { Args: { "access_enc": string,"access_expires": string,"account_display_name": string,"account_external_id": string,"account_handle": string,"account_meta": Json,"account_provider": Database["public"]['Enums']["channel"],"account_scopes": (string)[],"refresh_enc": string,"refresh_expires": string,"ws": string }; Returns: string
                            },
 "count_assets":
-{ Args: { "only_kind"?: Database["public"]['Enums']["asset_kind"],"query"?: string,"ws": string }; Returns: number
+{ Args: { "for_campaign"?: string,"only_kind"?: Database["public"]['Enums']["asset_kind"],"query"?: string,"ws": string }; Returns: number
                            },
 "create_campaign":
-{ Args: { "campaign_action": Database["public"]['Enums']["desired_action"],"campaign_audience": string,"campaign_channels": (Database["public"]['Enums']["channel"])[],"campaign_content_type"?: Database["public"]['Enums']["content_type"],"campaign_languages": (string)[],"campaign_link": string,"campaign_message": string,"campaign_name": string,"campaign_objective": Database["public"]['Enums']["campaign_objective"],"campaign_objective_details": string,"campaign_tone"?: Database["public"]['Enums']["content_tone"],"excluded_attrs"?: (string)[],"excluded_facts"?: (string)[],"recommendation"?: string,"source_ids": (string)[],"ws": string }; Returns: string
+{ Args: { "campaign_action": Database["public"]['Enums']["desired_action"],"campaign_audience": string,"campaign_channels": (Database["public"]['Enums']["channel"])[],"campaign_content_type"?: Database["public"]['Enums']["content_type"],"campaign_files"?: (string)[],"campaign_languages": (string)[],"campaign_link": string,"campaign_message": string,"campaign_name": string,"campaign_objective": Database["public"]['Enums']["campaign_objective"],"campaign_objective_details": string,"campaign_offer"?: string,"campaign_tone"?: Database["public"]['Enums']["content_tone"],"excluded_attrs"?: (string)[],"excluded_facts"?: (string)[],"recommendation"?: string,"source_ids"?: (string)[],"ws": string }; Returns: string
                            },
 "create_file_source":
-{ Args: { "file_mime": string,"file_name": string,"file_size": number,"source_role": Database["public"]['Enums']["source_role"],"ws": string }; Returns: {
+{ Args: { "file_mime": string,"file_name": string,"file_size": number,"for_campaign"?: boolean,"source_role": Database["public"]['Enums']["source_role"],"ws": string }; Returns: {
               "source_id": string,"storage_path": string
             }[]
                            },
@@ -1200,6 +1214,9 @@ isOneToOne: false
                            },
 "disconnect_social_account":
 { Args: { "account": string }; Returns: undefined
+                           },
+"dismiss_offer_hint":
+{ Args: { "source": string }; Returns: undefined
                            },
 "dismiss_recommendation":
 { Args: { "recommendation": string }; Returns: undefined
@@ -1398,7 +1415,7 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
 "search_assets":
-{ Args: { "only_kind"?: Database["public"]['Enums']["asset_kind"],"page_offset"?: number,"page_size"?: number,"query"?: string,"ws": string }; Returns: {
+{ Args: { "for_campaign"?: string,"only_kind"?: Database["public"]['Enums']["asset_kind"],"page_offset"?: number,"page_size"?: number,"query"?: string,"ws": string }; Returns: {
               "bucket": string,"created_at": string,"description": string,"description_edited": boolean,"height": number,"id": string,"kind": Database["public"]['Enums']["asset_kind"],"mime": string,"source_id": string,"source_status": Database["public"]['Enums']["source_status"],"source_title": string,"source_url": string,"storage_path": string,"width": number
             }[]
                            },

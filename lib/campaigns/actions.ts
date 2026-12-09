@@ -7,7 +7,8 @@ import { CONTENT_TYPES, TONES } from "@/lib/analytics/taxonomy";
 import { requireUser } from "@/lib/auth/session";
 import { asFact, formatValue, type TypedValue } from "@/lib/campaigns/format";
 import { FACT_ATTRIBUTES } from "@/lib/ai/schemas";
-import { canonicalLanguage, CHANNELS, DESIRED_ACTIONS, MAX_LANGUAGES, MAX_SOURCES, OBJECTIVES } from "@/lib/campaigns/model";
+import { canonicalLanguage, CHANNELS, DESIRED_ACTIONS, MAX_CAMPAIGN_FILES, MAX_LANGUAGES, MAX_SOURCES, OBJECTIVES } from "@/lib/campaigns/model";
+import { campaignFiles, keyDetails, type CampaignFile, type KeyDetail } from "@/lib/campaigns/queries";
 import { databaseFailure } from "@/lib/db/errors";
 import { createClient } from "@/lib/db/server";
 import { CHECKLIST_FIELDS, valueKind, type ChecklistField } from "@/lib/facts/placeholders";
@@ -15,7 +16,7 @@ import { kickJobRunner } from "@/lib/jobs/kick";
 import { workspaceIdSchema } from "@/lib/validation";
 
 export interface CampaignFormState {
-  error?: "invalid" | "languages" | "notAllowed" | "rateLimited" | "sources" | "tooManySources" | "unexpected";
+  error?: "invalid" | "languages" | "notAllowed" | "rateLimited" | "sources" | "filesReading" | "tooManySources" | "unexpected";
   ok?: boolean;
 }
 
@@ -25,6 +26,8 @@ function failure(error: { code?: string; message?: string }): CampaignFormState 
       return { error: "rateLimited" };
     case "invalid_sources":
       return { error: "sources" };
+    case "files_reading":
+      return { error: "filesReading" };
     case "invalid_recommendation":
       return { error: "invalid" };
   }
@@ -49,7 +52,10 @@ const campaignForm = z.object({
   desiredAction: z.enum(DESIRED_ACTIONS),
   targetUrl: z.union([z.url({ protocol: /^https?$/ }).max(2048), z.literal("")]).transform((value) => value || null),
   keyMessage: optionalText(500),
-  sources: z.array(z.uuid()).max(MAX_SOURCES),
+  // The campaign's own files, dropped in the form; it always uses the business files too.
+  campaignFiles: z.array(z.uuid()).max(MAX_CAMPAIGN_FILES),
+  // The offer as typed ("20% off lattes, Dec 1–14"), kept as this campaign's own confirmed detail.
+  offer: optionalText(500),
   contentType: z.union([z.enum(CONTENT_TYPES), z.literal("")]).transform((value) => value || null),
   tone: z.union([z.enum(TONES), z.literal("")]).transform((value) => value || null),
   recommendation: z.union([z.uuid(), z.literal("")]).transform((value) => value || null),
@@ -82,7 +88,8 @@ export async function createCampaign(_previous: CampaignFormState, formData: For
     desiredAction: formData.get("desiredAction"),
     targetUrl: formData.get("targetUrl") ?? "",
     keyMessage: formData.get("keyMessage") ?? "",
-    sources: formData.getAll("sources"),
+    campaignFiles: formData.getAll("campaignFiles"),
+    offer: formData.get("offer") ?? "",
     contentType: formData.get("contentType") ?? "",
     tone: formData.get("tone") ?? "",
     recommendation: formData.get("recommendation") ?? "",
@@ -90,7 +97,7 @@ export async function createCampaign(_previous: CampaignFormState, formData: For
     excludedAttributes: formData.getAll("excludedAttributes"),
   });
   if (!parsed.success) {
-    return { error: formData.getAll("sources").length > MAX_SOURCES ? "tooManySources" : "invalid" };
+    return { error: formData.getAll("campaignFiles").length > MAX_CAMPAIGN_FILES ? "tooManySources" : "invalid" };
   }
   const languages = languagesFrom(formData);
   if (!languages) return { error: "languages" };
@@ -109,7 +116,9 @@ export async function createCampaign(_previous: CampaignFormState, formData: For
     campaign_action: form.desiredAction,
     campaign_link: form.targetUrl ?? "",
     campaign_message: form.keyMessage ?? "",
-    source_ids: form.sources,
+    // No source_ids: every business file, plus the campaign's own files below.
+    campaign_files: [...new Set(form.campaignFiles)],
+    ...(form.offer ? { campaign_offer: form.offer } : {}),
     ...(form.contentType ? { campaign_content_type: form.contentType } : {}),
     ...(form.tone ? { campaign_tone: form.tone } : {}),
     ...(form.recommendation ? { recommendation: form.recommendation } : {}),
@@ -120,6 +129,18 @@ export async function createCampaign(_previous: CampaignFormState, formData: For
   kickJobRunner();
   revalidatePath(`/${form.workspace}/campaigns`);
   redirect(`/${form.workspace}/campaigns/${data}`);
+}
+
+/**
+ * The files this person dropped for the campaign being created, and their
+ * details once read: the form asks again while any is still being read.
+ */
+export async function readCampaignMaterial(workspace: string): Promise<{ files: CampaignFile[]; details: KeyDetail[] } | null> {
+  if (!workspaceIdSchema.safeParse(workspace).success) return null;
+  const user = await requireUser(`/${workspace}/campaigns/new`);
+  const files = await campaignFiles(workspace, user.id);
+  const ready = files.filter((file) => file.status === "ready").map((file) => file.id);
+  return { files, details: ready.length ? await keyDetails(workspace, ready) : [] };
 }
 
 const suggestionRequest = z.object({ workspace: workspaceIdSchema, sources: z.array(z.uuid()).min(1).max(MAX_SOURCES) });
@@ -391,6 +412,34 @@ export async function designWrittenPosts(_previous: DesignWrittenState, formData
   const { error } = await supabase.rpc("design_written_posts", { campaign: parsed.data.campaign, skip_next_time: parsed.data.skip });
   if (error) {
     if (error.message === "campaign_busy") return { error: "busy" };
+    return { error: databaseFailure(error) === "notAllowed" ? "notAllowed" : "unexpected" };
+  }
+  kickJobRunner();
+  revalidatePath(`/${parsed.data.workspace}`, "layout");
+  return { ok: true };
+}
+
+const chooseForm = z.object({ workspace: workspaceIdSchema, campaign: z.uuid(), choice: z.coerce.number().int().min(0).max(9), skip: z.boolean() });
+
+/** Picks the campaign's post from its options; with `skip`, later campaigns take the first option themselves. */
+export async function chooseCampaignOption(_previous: DesignWrittenState, formData: FormData): Promise<DesignWrittenState> {
+  const parsed = chooseForm.safeParse({
+    workspace: formData.get("workspace"),
+    campaign: formData.get("campaign"),
+    choice: formData.get("choice"),
+    skip: formData.get("skip") === "on",
+  });
+  if (!parsed.success) return { error: "invalid" };
+  await requireUser(`/${parsed.data.workspace}/campaigns/${parsed.data.campaign}`);
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("choose_campaign_option", {
+    campaign: parsed.data.campaign,
+    choice: parsed.data.choice,
+    skip_next_time: parsed.data.skip,
+  });
+  if (error) {
+    if (error.message === "campaign_busy") return { error: "busy" };
+    if (error.message === "invalid_choice") return { error: "invalid" };
     return { error: databaseFailure(error) === "notAllowed" ? "notAllowed" : "unexpected" };
   }
   kickJobRunner();

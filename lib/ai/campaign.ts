@@ -10,6 +10,8 @@ import {
   transcreatePrompt,
   VERIFY_CLAIMS_INSTRUCTIONS,
   verifyClaimsPrompt,
+  OPTIONS_INSTRUCTIONS,
+  optionsPrompt,
 } from "@/lib/ai/campaign-prompts";
 import { mockDraftCampaign, mockRewrite, mockTranscreate, type DraftInput } from "@/lib/ai/mock-campaign";
 import { NOTE_TEMPLATES } from "@/lib/ai/mock-words/notes";
@@ -24,6 +26,8 @@ import {
   Transcreation,
   type Adaptation,
   type PostDraft,
+  CampaignOptions,
+  type CampaignOption,
 } from "@/lib/ai/schemas";
 import type { GenerationContext } from "@/lib/campaigns/context";
 import { leftOut, sanitizeBrief, sanitizePost } from "@/lib/campaigns/sanitize";
@@ -43,12 +47,74 @@ function mockInput(context: GenerationContext, language: string): DraftInput {
 }
 
 /** The brief and one post per channel, in the campaign's first language. */
+/**
+ * Options for the campaign's one post, for a person to pick from. Offline,
+ * the offline writer's posts for the campaign's channels stand in, each a
+ * different shape of the same material.
+ */
+export async function campaignOptions(context: GenerationContext, language: string, deps: RouterDeps): Promise<CampaignOption[]> {
+  const prompt = optionsPrompt(context, language);
+  const result = await runTask(
+    {
+      task: "campaign_options",
+      workspaceId: context.campaign.workspaceId,
+      schema: CampaignOptions,
+      instructions: OPTIONS_INSTRUCTIONS,
+      messages: [{ role: "user", content: prompt }],
+      media: "none",
+      cacheInput: { prompt },
+      mock: () => ({
+        options: mockDraftCampaign(mockInput(context, language))
+          .posts.slice(0, 3)
+          .map((post, index) => ({
+            angle: post.concept?.shape ?? post.concept?.angle ?? `Option ${index + 1}`,
+            headline: post.headline,
+            caption: post.caption,
+            imageText: post.imageText ?? { headline: post.headline, subline: "", cta: post.cta, badge: null },
+            claims: post.claims,
+          })),
+      }),
+    },
+    deps,
+  );
+  // Each option is checked as a post is: left-out details, citations, words for the graphic.
+  const channel = context.campaign.channels[0]!;
+  return result.options.map((option) => {
+    const post = sanitizePost(
+      {
+        channel,
+        language,
+        format: "single",
+        headline: option.headline,
+        caption: option.caption,
+        cta: option.imageText.cta,
+        link: null,
+        hashtags: [],
+        claims: option.claims,
+        templateKey: "announcement",
+        assetId: null,
+        imageText: option.imageText,
+      },
+      context,
+      language,
+    );
+    return {
+      angle: option.angle,
+      headline: post.headline,
+      caption: post.caption,
+      imageText: post.imageText ?? option.imageText,
+      claims: post.claims,
+    };
+  });
+}
+
 export async function draftCampaign(
   context: GenerationContext,
   language: string,
   deps: RouterDeps,
+  chosen?: CampaignOption | null,
 ): Promise<Omit<CampaignDraft, "adaptation"> & { adaptation: Adaptation | null }> {
-  const prompt = draftPrompt(context, language);
+  const prompt = draftPrompt(context, language, chosen);
   const draft = await runTask(
     {
       task: "draft_campaign",
@@ -106,8 +172,9 @@ export async function transcreateCampaign(
   brief: CampaignDraft["brief"],
   language: string,
   deps: RouterDeps,
+  chosen?: CampaignOption | null,
 ): Promise<{ posts: PostDraft[]; adaptation: Adaptation | null }> {
-  const prompt = transcreatePrompt(context, brief, language);
+  const prompt = transcreatePrompt(context, brief, language, chosen);
   const result = await runTask(
     {
       task: "transcreate",

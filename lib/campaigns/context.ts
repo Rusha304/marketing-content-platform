@@ -1,9 +1,11 @@
 import "server-only";
+import { overriddenByCampaign } from "@/lib/facts/crosscheck";
 import { unreadableDetails } from "@/lib/facts/readable";
 import { embedTexts, queryInput } from "@/lib/ai/embed";
 import type { RouterDeps } from "@/lib/ai/router";
 import type { ContentType, Tone } from "@/lib/analytics/taxonomy";
 import type { Channel, DesiredAction, FactAttributeName, FactValue, Objective } from "@/lib/campaigns/model";
+import { offeredAsPhoto } from "@/lib/campaigns/photo-words";
 import { CHANNEL_LIMITS, type ChannelLimits } from "@/lib/channels/specs";
 import type { ServiceClient } from "@/lib/db/service";
 import type { Database, Json } from "@/lib/db/types";
@@ -234,9 +236,11 @@ async function surroundings(db: ServiceClient, campaign: CampaignRow, post?: str
   const [style, kit, assets, textures, own] = await Promise.all([
     db.from("style_profiles").select("tone, visual").eq("workspace_id", campaign.workspace_id).maybeSingle(),
     db.from("brand_kits").select("voice_notes, logo_source_id").eq("workspace_id", campaign.workspace_id).maybeSingle(),
+    // Business photos and this campaign's own, never another campaign's (campaign_assets).
     db
-      .from("assets")
-      .select("id, description, tags, source_id")
+      .rpc("campaign_assets", { campaign: campaign.id })
+      // created_at is selected because a function's rows can only be ordered by a column they return.
+      .select("id, description, tags, source_id, created_at")
       .eq("workspace_id", campaign.workspace_id)
       .eq("kind", "image")
       .not("tags", "cs", JSON.stringify({ generated: true }))
@@ -266,8 +270,10 @@ async function surroundings(db: ServiceClient, campaign: CampaignRow, post?: str
   if (assets.error || textures.error || own.error) throw new Error("Could not read the workspace's images");
   const logoSource = kit.data?.logo_source_id ?? null;
   const rows = assets.data.map((row) => ({ ...asAsset(row), sourceId: row.source_id, ...madeBy(row.tags) }));
-  // The brand logo is drawn in its own place, whole: it is never offered as a post's photo.
-  const photos = rows.filter((row) => !row.generated && row.role !== "logo" && row.role !== "texture" && (logoSource === null || row.sourceId !== logoSource));
+  // The brand logo is drawn in its own place, whole: it is never offered as a post's photo. Nor is
+  // an image that is mostly words (a flyer, a text card, a test square) unless the words are this campaign's.
+  const words = { name: campaign.name, keyMessage: campaign.key_message };
+  const photos = rows.filter((row) => !row.generated && (logoSource === null || row.sourceId !== logoSource) && offeredAsPhoto(row, words));
   const strip = (row: { id: string; description: string | null; role: string | null; focus: ContextAsset["focus"]; colors: string[] }): ContextAsset => ({
     id: row.id,
     description: row.description,
@@ -305,12 +311,14 @@ export async function gatherContext(
   const [vector] = await embedTexts([queryInput(query)], campaign.workspace_id, { db, mockMode: deps.mockMode });
   const embedding = JSON.stringify(vector);
 
-  const [facts, chunks, around] = await Promise.all([
+  const [facts, chunks, around, ownFiles] = await Promise.all([
     db.rpc("campaign_facts", { campaign: campaign.id, query: embedding, k: MAX_FACTS }),
     db.rpc("match_campaign_chunks", { campaign: campaign.id, query: embedding, k: MAX_CHUNKS }),
     surroundings(db, campaign),
+    db.from("sources").select("id").eq("campaign_id", campaign.id),
   ]);
   if (facts.error) throw new Error(`Could not read the campaign's facts: ${facts.error.message}`);
+  if (ownFiles.error) throw new Error(`Could not read the campaign's own files: ${ownFiles.error.message}`);
   if (chunks.error) throw new Error(`Could not read the campaign's sources: ${chunks.error.message}`);
 
   const ordered = [...facts.data].sort(
@@ -324,9 +332,18 @@ export async function gatherContext(
       return { id: fact.id, sourceId: fact.source_id ?? "", subject: fact.subject, value: fact.value_text, attribute: fact.attribute };
     }),
   );
+  // The campaign's own details (its files, or confirmed for it) beat the business files' (a promotion's price).
+  const ownIds = new Set(ownFiles.data.map((file) => file.id));
+  const overridden = overriddenByCampaign(
+    ordered.map((row) => {
+      const fact = row as FactRow;
+      // A fact with no file was confirmed for this campaign: its own.
+      return { id: fact.id, subject: fact.subject, attribute: fact.attribute, own: !fact.source_id || ownIds.has(fact.source_id) };
+    }),
+  );
   const contextFacts = ordered
     .map((row) => toFact(row as FactRow))
-    .filter((fact) => !isExcluded(campaign, fact) && !unreadable.has(fact.id));
+    .filter((fact) => !isExcluded(campaign, fact) && !unreadable.has(fact.id) && !overridden.has(fact.id));
   const excluded = await excludedFacts(db, campaign);
   // ...and a detail only a left-out fact would give is not missing either.
   const missing = missingFields(

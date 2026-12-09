@@ -47,6 +47,11 @@ export function ConflictCard({ workspace, conflict, canEdit }: { workspace: stri
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h3 ref={heading} id={headingId} tabIndex={-1} className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">
           {t("conflicts.heading", { attribute: t(`attributes.${conflict.attribute}`), subject: conflict.subject })}
+          {conflict.campaign && (
+            <span className="mt-0.5 block text-xs font-normal text-muted-foreground" data-testid="conflict-campaign">
+              {t("conflicts.inCampaign", { name: conflict.campaign })}
+            </span>
+          )}
         </h3>
         {canEdit && (
           <Button

@@ -241,9 +241,23 @@ describe("generating a campaign in mock mode", () => {
   });
 });
 
-/** Phrases only the statement check's and the rewrite's instructions use. */
+/** Phrases only the statement check's, the rewrite's and the options' instructions use. */
 const STATEMENT_CHECK = "check social media posts against the business's facts";
 const REWRITE = "You rewrite one social media post";
+const OPTIONS = "Write options for the campaign's one post";
+
+/** The options a fake model offers: the draft's own posts, one option each. */
+function optionsFrom(draft: { posts: { headline: string; caption: string; cta: string; imageText?: unknown; claims: unknown[] }[] }) {
+  return {
+    options: draft.posts.slice(0, 3).map((post, index) => ({
+      angle: `Option ${index + 1}`,
+      headline: post.headline,
+      caption: post.caption,
+      imageText: post.imageText ?? { headline: post.headline, subline: "", cta: post.cta, badge: null },
+      claims: post.claims,
+    })),
+  };
+}
 
 describe("when the first AI provider is rate-limited", () => {
   it("falls through to the second", async () => {
@@ -293,7 +307,7 @@ describe("when the first AI provider is rate-limited", () => {
       doGenerate: async (options) => {
         const prompt = JSON.stringify(options.prompt);
         // The statement check gets an empty list; everything else is the draft.
-        return prompt.includes(STATEMENT_CHECK) ? reply({ results: [] }) : reply(answer);
+        return prompt.includes(STATEMENT_CHECK) ? reply({ results: [] }) : prompt.includes(OPTIONS) ? reply(optionsFrom(answer)) : reply(answer);
       },
     });
     const models: Record<string, MockLanguageModelV4> = { busy, second };
@@ -368,6 +382,7 @@ describe("when the model misbehaves", () => {
         const prompt = JSON.stringify(options.prompt);
         let value: unknown = answer;
         if (prompt.includes(STATEMENT_CHECK)) value = { results: [] };
+        else if (prompt.includes(OPTIONS)) value = optionsFrom(answer);
         else if (prompt.includes(REWRITE)) {
           rewrites.count++;
           value = { post: rewrite(answer.posts[0]!) };

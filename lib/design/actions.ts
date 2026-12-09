@@ -55,14 +55,25 @@ export interface PhotoChoice {
   height: number | null;
 }
 
-const searchInput = z.object({ workspace: workspaceIdSchema, query: z.string().max(200), page: z.number().int().min(1).max(1000) });
+const searchInput = z.object({
+  workspace: workspaceIdSchema,
+  /** The campaign the graphic is for: its own photos are offered too. */
+  campaign: z.uuid().optional(),
+  query: z.string().max(200),
+  page: z.number().int().min(1).max(1000),
+});
 
 /** Images from the asset library to swap into a graphic. */
 export async function searchPhotos(input: unknown): Promise<{ photos: PhotoChoice[]; pageCount: number } | { error: "invalid" }> {
   const parsed = searchInput.safeParse(input);
   if (!parsed.success) return { error: "invalid" };
   await requireUser(`/${parsed.data.workspace}/library`);
-  const page = await listAssets(parsed.data.workspace, { query: parsed.data.query, kind: "image", page: parsed.data.page });
+  const page = await listAssets(parsed.data.workspace, {
+    query: parsed.data.query,
+    kind: "image",
+    page: parsed.data.page,
+    campaign: parsed.data.campaign ?? null,
+  });
   return {
     photos: page.assets.flatMap((asset) =>
       asset.previewUrl

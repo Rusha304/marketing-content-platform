@@ -12,12 +12,18 @@ export async function ingestStyle({ db, job }: JobContext) {
   const { source_id } = SourcePayload.parse(job.payload);
   const source = await loadSource(db, job.workspace_id, source_id);
   if (!source) return;
+  // A campaign's own file (or one waiting for its campaign) is never the workspace's style.
+  if (!source.business) {
+    await setSource(db, source, { status: "ready" });
+    return;
+  }
 
   const { data: references } = await db
     .from("sources")
     .select("id")
     .eq("workspace_id", source.workspace_id)
     .eq("role", "style_reference")
+    .eq("business", true)
     .in("status", ["processing", "ready"]);
   // The source being processed always counts, whatever status it shows.
   const ids = [...new Set([source.id, ...(references ?? []).map((row) => row.id)])];

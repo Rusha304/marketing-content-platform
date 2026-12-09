@@ -305,14 +305,21 @@ async function extractFile(
   }
 
   const sha256 = createHash("sha256").update(bytes).digest("hex");
-  const duplicate = await db
+  // The same file in the same place (business files, one campaign's, or one person's waiting for
+  // their campaign; see sources_one_per_hash_idx). Elsewhere it is that place's own copy.
+  const same = db
     .from("sources")
     .select("id")
     .eq("workspace_id", source.workspace_id)
     .eq("sha256", sha256)
     .neq("id", source.id)
-    .neq("status", "failed")
-    .maybeSingle();
+    .neq("status", "failed");
+  const duplicate = await (source.campaign_id
+    ? same.eq("campaign_id", source.campaign_id)
+    : source.pending_campaign
+      ? same.eq("pending_campaign", true).eq("created_by", source.created_by ?? "")
+      : same.eq("business", true)
+  ).maybeSingle();
   if (duplicate.data) {
     // Uploaded as the logo while the same file was still being checked: the
     // logo becomes that first copy.

@@ -175,19 +175,19 @@ describe("a campaign waiting for AI", () => {
     await db.from("campaigns").update({ channels: ["instagram", "facebook"] }).eq("id", campaign);
     const second = await db
       .from("post_variants")
-      .insert({ workspace_id: ws, campaign_id: campaign, channel: "facebook", language: "en", headline: "Two", caption: "Second post.", cta: "Shop", slides: [], review_state: "designing", checked_at: new Date().toISOString() })
+      // Waiting at another step than the first post: the first's design is shared, its review is its own.
+      .insert({ workspace_id: ws, campaign_id: campaign, channel: "facebook", language: "en", headline: "Two", caption: "Second post.", cta: "Shop", slides: [], review_state: "reviewing", checked_at: new Date().toISOString() })
       .select("id")
       .single();
     if (second.error) throw second.error;
-    for (const post of [first, second.data.id]) {
-      await settle(db, await runningJob("design_post", { post_id: post, campaign_id: campaign }), new WaitForModelError("No model"), summary());
-    }
+    await settle(db, await runningJob("design_post", { post_id: first, campaign_id: campaign }), new WaitForModelError("No model"), summary());
+    await settle(db, await runningJob("review_post", { post_id: second.data.id, campaign_id: campaign }), new WaitForModelError("No model"), summary());
     const status = async () => (await db.from("campaigns").select("status").eq("id", campaign).single()).data?.status;
     expect(await status()).toBe("needs_model");
 
     await handlers.design_post({ db, job: await runningJob("design_post", { post_id: first, campaign_id: campaign }) });
     expect(await status()).toBe("needs_model");
-    await handlers.design_post({ db, job: await runningJob("design_post", { post_id: second.data.id, campaign_id: campaign }) });
+    await handlers.review_post({ db, job: await runningJob("review_post", { post_id: second.data.id, campaign_id: campaign }) });
     expect(await status()).toBe("generating");
   });
 });

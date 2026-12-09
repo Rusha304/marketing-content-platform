@@ -53,9 +53,11 @@ export interface FactChecks {
 /**
  * A fact as the checks see it. `sourceId` is null for details a person
  * supplied to a campaign; `reading` is how its source writes numbers and
- * dates, when the checks found that out.
+ * dates, when the checks found that out. `scope` is whose material its file
+ * is: null for a business file, else the campaign's id (or the file's own id
+ * while it waits for its campaign). Facts are only compared within one scope.
  */
-export type CheckedFact = FactValue & { sourceId: string | null; reading?: ReadOptions };
+export type CheckedFact = FactValue & { sourceId: string | null; reading?: ReadOptions; scope?: string | null };
 
 // ---------------------------------------------------------------- how the source writes
 
@@ -233,6 +235,29 @@ function plainSimilarity(left: string, right: string): number {
 }
 
 export const SAME_SUBJECT = 0.8;
+
+/** What a promotion replaces: one value at a time, so the campaign's own is the one that counts. */
+const CAMPAIGN_WINS = new Set(["price", "discount", "promo_start_date", "promo_end_date", "hours"]);
+
+/**
+ * A campaign's own details beat the business files'. The business facts that
+ * say the same thing as one of the campaign's own (same attribute, a subject
+ * at least SAME_SUBJECT alike) are left out of that campaign: its flyer's
+ * "Latte $3.50" is used, the menu's "Latte $4" is not. Returns their ids.
+ */
+export function overriddenByCampaign(facts: { id: string; subject: string; attribute: string; own: boolean }[]): Set<string> {
+  const own = facts
+    .filter((fact) => fact.own && CAMPAIGN_WINS.has(fact.attribute))
+    .map((fact) => ({ attribute: fact.attribute, subject: plain(fact.subject) }));
+  const left = new Set<string>();
+  if (own.length === 0) return left;
+  for (const fact of facts) {
+    if (fact.own || !CAMPAIGN_WINS.has(fact.attribute)) continue;
+    const subject = plain(fact.subject);
+    if (own.some((mine) => mine.attribute === fact.attribute && plainSimilarity(mine.subject, subject) >= SAME_SUBJECT)) left.add(fact.id);
+  }
+  return left;
+}
 
 /**
  * Whether two facts state the same value. Facts whose values the claim check
@@ -453,6 +478,16 @@ function withYears(dates: WrittenDate[]): { value: WrittenDate; resolved: ReadVa
 
 // ---------------------------------------------------------------- 3. across sources
 
+/**
+ * Whose material a source is, for the conflict step: null for a business
+ * file, the campaign's id for a campaign's own file, and the file's own id
+ * while it waits for its campaign (so it clashes with nothing yet).
+ */
+export function scopeOf(source: { id: string; campaign_id: string | null; pending_campaign: boolean }): string | null {
+  if (source.campaign_id) return source.campaign_id;
+  return source.pending_campaign ? `pending:${source.id}` : null;
+}
+
 export interface ConflictGroup {
   attribute: FactAttributeName;
   /** The subject most of the facts use. */
@@ -468,15 +503,23 @@ export interface ConflictGroup {
  * sources disagree; every fact in it is listed. Each fact is read the way
  * its own source writes, so "39.000 KRW" from a Spanish page and "KRW 39,000"
  * from an English one agree.
+ *
+ * Facts are compared only within one scope: business files with business
+ * files, one campaign's files with that campaign's. Two campaigns never clash,
+ * and a campaign's own file beats a business file rather than clashing with
+ * it (a post may say "was $4, now $3.50").
  */
 export function findConflicts(facts: CheckedFact[]): ConflictGroup[] {
   const groups: ConflictGroup[] = [];
-  const byAttribute = new Map<FactAttributeName, CheckedFact[]>();
+  const byAttribute = new Map<string, { attribute: FactAttributeName; list: CheckedFact[] }>();
   for (const fact of facts) {
     if (!fact.sourceId || !hasComparableValue(fact, fact.reading)) continue;
-    byAttribute.set(fact.attribute, [...(byAttribute.get(fact.attribute) ?? []), fact]);
+    const key = `${fact.scope ?? ""} ${fact.attribute}`;
+    const entry = byAttribute.get(key) ?? { attribute: fact.attribute, list: [] };
+    entry.list.push(fact);
+    byAttribute.set(key, entry);
   }
-  for (const [attribute, list] of byAttribute) {
+  for (const { attribute, list } of byAttribute.values()) {
     // Read once: folding and reading values are the slow part.
     const subjects = list.map((fact) => plain(fact.subject));
     const values = list.map((fact) => decisive(fact, fact.reading));
