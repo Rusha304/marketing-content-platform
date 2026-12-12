@@ -86,6 +86,10 @@ test("long text with line breaks saves as typed, and a failed send names the fie
   await page.getByLabel("Link (optional)").fill("https://glowlab.example.test/serum");
   await page.getByLabel("Key message (optional)").fill(keyMessage);
   await page.getByLabel("Or type the offer").fill(offer);
+  // Choices the form leaves to the browser must survive a failed send too.
+  await page.getByRole("checkbox", { name: "LinkedIn" }).uncheck();
+  await page.getByRole("radio", { name: /^Promotional/ }).check();
+  await page.getByLabel("Tone").selectOption("warm");
 
   // The counters count what will be saved.
   // The counters count what will be saved: the offer (with the files, first), the objective, the key message.
@@ -101,6 +105,10 @@ test("long text with line breaks saves as typed, and a failed send names the fie
   await expect(page.getByLabel("Link (optional)")).toHaveValue("https://glowlab.example.test/serum");
   await expect(page.getByLabel("Key message (optional)")).toHaveValue(keyMessage);
   await expect(page.getByLabel("More about the objective (optional)")).toHaveValue(objectiveDetails);
+  await expect(page.getByRole("checkbox", { name: "LinkedIn" })).not.toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Instagram" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: /^Promotional/ })).toBeChecked();
+  await expect(page.getByLabel("Tone")).toHaveValue("warm");
 
   await name.fill("Glow Serum holidays");
   await page.getByRole("button", { name: "Write the posts" }).click();
@@ -108,7 +116,9 @@ test("long text with line breaks saves as typed, and a failed send names the fie
   const campaign = page.url().split("/").pop()!;
 
   // Saved with single line breaks, as typed.
-  const { data } = await serviceClient().from("campaigns").select("objective_details, key_message").eq("id", campaign).single();
+  const { data } = await serviceClient().from("campaigns").select("objective_details, key_message, channels, tone").eq("id", campaign).single();
   expect(data?.objective_details).toBe(objectiveDetails);
   expect(data?.key_message).toBe(keyMessage);
+  expect(data?.channels).not.toContain("linkedin");
+  expect(data?.tone).toBe("warm");
 });
