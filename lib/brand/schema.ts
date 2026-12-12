@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { formText } from "@/lib/forms/text";
 import { COLOR_ROLES, VOICE_NOTES_MAX, type BrandColors } from "@/lib/brand/defaults";
 import { normalizeHex } from "@/lib/design/color";
 import { BODY_FONT_KEYS, HEADING_FONT_KEYS } from "@/lib/design/fonts";
@@ -26,11 +27,7 @@ export const brandFontsSchema = z.object({
  * form text with CRLF line breaks while a textarea counts each as one
  * character, so without this a note at the limit would be refused.
  */
-export const multilineText = (max: number) =>
-  z
-    .string()
-    .transform((text) => text.replace(/\r\n?/g, "\n"))
-    .pipe(z.string().trim().max(max));
+export const multilineText = (max: number) => formText().max(max);
 
 export const brandKitSchema = z.object({
   colors: brandColorsSchema,

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth/session";
 import { multilineText } from "@/lib/brand/schema";
+import { formText } from "@/lib/forms/text";
 import { ACCEPTED_TYPES, isAcceptedMime, limits, maxUploadBytes } from "@/lib/config";
 import { databaseFailure } from "@/lib/db/errors";
 import { figuresOf } from "@/lib/facts/figures";
@@ -249,8 +250,8 @@ export async function deleteSource(_previous: FormResult, formData: FormData): P
 const factEdit = z.object({
   workspace: workspaceIdSchema,
   fact: z.uuid(),
-  subject: z.string().trim().min(1).max(300),
-  value: z.string().trim().min(1).max(2000),
+  subject: formText().min(1).max(300),
+  value: formText().min(1).max(2000),
 });
 
 export async function editFact(_previous: FormResult, formData: FormData): Promise<FormResult> {

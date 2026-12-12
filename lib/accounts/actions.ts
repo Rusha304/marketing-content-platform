@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { fieldError, type FieldProblem } from "@/lib/forms/text";
 import { mockAccount, saveConnected } from "@/lib/accounts/save";
 import { requireUser } from "@/lib/auth/session";
 import { connectBluesky } from "@/lib/channels/adapters/bluesky";
@@ -16,6 +17,11 @@ import { workspaceIdSchema } from "@/lib/validation";
 export interface AccountActionResult {
   ok?: boolean;
   error?: "invalid" | "invalidCredentials" | "notAllowed" | "notConfigured" | "network" | "busy" | "unexpected";
+  /** With "invalid", when one field is to blame: which, and why. */
+  field?: string;
+  problem?: FieldProblem;
+  max?: number;
+  length?: number;
 }
 
 const blueskyInput = z.object({
@@ -27,7 +33,10 @@ const blueskyInput = z.object({
 /** Connects a Bluesky account with its handle and an app password (never the account's own password). */
 export async function connectBlueskyAccount(input: unknown): Promise<AccountActionResult> {
   const parsed = blueskyInput.safeParse(input);
-  if (!parsed.success) return { error: "invalid" };
+  if (!parsed.success) {
+    const raw = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
+    return { error: "invalid", ...fieldError(parsed.error, raw, { identifier: { max: 253, required: true }, appPassword: { max: 100, required: true } }) };
+  }
   const { workspace, identifier, appPassword } = parsed.data;
   const user = await requireUser(`/${workspace}/settings/accounts`);
   if (!hasEncryptionKey()) return { error: "notConfigured" };

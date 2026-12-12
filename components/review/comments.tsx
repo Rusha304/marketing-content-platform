@@ -28,6 +28,7 @@ export function Comments({
   timeZone: string;
 }) {
   const t = useTranslations("review.comments");
+  const errors = useTranslations("review.errors");
   const common = useTranslations("common");
   const format = useFormatter();
   const id = useId();
@@ -40,6 +41,15 @@ export function Comments({
       if (result?.ok) {
         setBody("");
         toast.success(t("posted"));
+      } else if (result?.error === "invalid" && result.field === "body") {
+        const field = t("field");
+        toast.error(
+          result.problem === "tooLong"
+            ? errors("tooLong", { field, count: result.length ?? 0, max: result.max ?? 0 })
+            : result.problem === "required"
+              ? errors("required", { field })
+              : errors("fieldInvalid", { field }),
+        );
       } else toast.error(common("unexpectedError"));
     });
 

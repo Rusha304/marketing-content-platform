@@ -67,7 +67,17 @@ export function CopyEditor({
         toast.success(t("saved"));
         onClose();
       } else {
-        setError(result?.error && result.error !== "unexpected" ? errors(result.error) : common("unexpectedError"));
+        const named = result?.error === "invalid" && result.field && ["headline", "caption", "cta", "link"].includes(result.field) ? result : null;
+        if (named) {
+          const label = t(named.field as "headline" | "caption" | "cta" | "link");
+          setError(
+            named.problem === "tooLong"
+              ? errors("tooLong", { field: label, count: named.length ?? 0, max: named.max ?? 0 })
+              : named.problem === "link"
+                ? errors("link")
+                : errors("fieldInvalid", { field: label }),
+          );
+        } else setError(result?.error && result.error !== "unexpected" ? errors(result.error) : common("unexpectedError"));
       }
     });
 

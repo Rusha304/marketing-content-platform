@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { formText } from "@/lib/forms/text";
 import { StrategyDefinition } from "@/lib/analytics/strategy";
 import { CONTENT_TYPES, TONES } from "@/lib/analytics/taxonomy";
 import { requireUser } from "@/lib/auth/session";
@@ -22,7 +23,7 @@ const dimensionLists = ["contentTypes", "mediaKinds", "languages", "providers", 
 /** Saves a new strategy from the form: a name and the values ticked per dimension. */
 export async function saveStrategy(_previous: StrategyActionState, formData: FormData): Promise<StrategyActionState> {
   const workspace = workspaceIdSchema.safeParse(formData.get("workspace"));
-  const name = z.string().trim().min(1).max(80).safeParse(formData.get("name") ?? "");
+  const name = formText().min(1).max(80).safeParse(formData.get("name") ?? "");
   if (!workspace.success || !name.success) return { error: "invalid" };
   const raw: Record<string, unknown[]> = {};
   for (const key of dimensionLists) {
@@ -88,14 +89,14 @@ export interface ExperimentFormState {
 
 const experimentForm = z.object({
   workspace: workspaceIdSchema,
-  name: z.string().trim().min(1).max(120),
-  audience: z.string().trim().min(1).max(500),
+  name: formText().min(1).max(120),
+  audience: formText().min(1).max(500),
   objective: z.enum(OBJECTIVES),
-  objectiveDetails: z.string().trim().max(500),
+  objectiveDetails: formText().max(500),
   channels: z.array(z.enum(CHANNELS)).min(1).max(CHANNELS.length),
   desiredAction: z.enum(DESIRED_ACTIONS),
   targetUrl: z.union([z.url({ protocol: /^https?$/ }).max(2048), z.literal("")]),
-  keyMessage: z.string().trim().max(500),
+  keyMessage: formText().max(500),
   sources: z.array(z.uuid()).max(MAX_SOURCES),
   arms: z.array(z.enum(CONTENT_TYPES)).min(2).max(4),
   tone: z.union([z.enum(TONES), z.literal("")]).transform((value) => value || null),

@@ -31,6 +31,15 @@ export function BlueskyForm({ workspace }: { workspace: string }) {
           if (result?.ok) {
             toast.success(t("connected", { provider: "Bluesky" }));
             form.reset();
+          } else if (result?.error === "invalid" && (result.field === "identifier" || result.field === "appPassword")) {
+            const field = t(result.field === "identifier" ? "bluesky.handle" : "bluesky.appPassword");
+            setError(
+              result.problem === "required"
+                ? t("errors.required", { field })
+                : result.problem === "tooLong"
+                  ? t("errors.tooLong", { field, count: result.length ?? 0, max: result.max ?? 0 })
+                  : t("errors.fieldInvalid", { field }),
+            );
           } else setError(result?.error && result.error !== "unexpected" ? t(`errors.${result.error}`) : common("unexpectedError"));
         });
       }}

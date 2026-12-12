@@ -893,7 +893,11 @@
         "rateLimited": "지난 한 시간 동안 캠페인을 너무 많이 만들었습니다. 잠시 후 다시 시도해 주세요.",
         "sources": "이 캠페인의 파일 중 하나를 더 이상 쓸 수 없습니다. 삭제한 뒤 다시 시도해 주세요.",
         "tooManySources": "캠페인당 파일은 20개까지입니다.",
-        "filesReading": "이 캠페인의 파일을 아직 읽는 중입니다. 잠시 후 다시 보내 주세요."
+        "filesReading": "이 캠페인의 파일을 아직 읽는 중입니다. 잠시 후 다시 보내 주세요.",
+        "required": "‘{field}’ 항목을 입력해 주세요.",
+        "tooLong": "‘{field}’ 항목이 너무 깁니다({count}/{max}자).",
+        "link": "링크는 https:// (또는 http://)로 시작해야 합니다.",
+        "fieldInvalid": "‘{field}’ 항목을 확인한 뒤 다시 시도해 주세요."
       },
       "sourcesLimit": "준비된 자료가 50개보다 많습니다. 50개까지 골라 주세요.",
       "languagesLimit": "캠페인 하나에 언어는 최대 {max}개입니다. 언어마다 따로 쓰므로 AI 작성 호출을 한 번씩 씁니다.",
@@ -966,6 +970,14 @@
           "unexpected": "업로드하지 못했습니다. 다시 시도해 주세요."
         },
         "accepted": "PDF, 파워포인트, 워드 또는 이미지: 문서는 최대 {documentMb}MB, 이미지는 최대 {imageMb}MB."
+      },
+      "fields": {
+        "name": "캠페인 이름",
+        "audience": "대상",
+        "objectiveDetails": "목표에 대한 추가 설명",
+        "targetUrl": "링크",
+        "keyMessage": "핵심 메시지",
+        "offer": "혜택"
       }
     },
     "page": {
@@ -1453,7 +1465,11 @@
       "ownPost": "직접 검토를 요청한 게시물이라 다른 사람이 승인합니다.",
       "locked": "검토 중이거나 승인된 게시물이라 수정할 수 없습니다. 이 페이지에서 ‘요청 취소’(승인된 게시물은 ‘승인된 게시물 수정’)를 누른 뒤 다시 검토를 요청하세요.",
       "invalid": "입력한 내용을 확인한 뒤 다시 시도하세요.",
-      "ruleRequiresOwner": "소유자만 이 게시물을 승인할 수 있습니다(규칙: {rule}). 이 시도는 기록되었습니다."
+      "ruleRequiresOwner": "소유자만 이 게시물을 승인할 수 있습니다(규칙: {rule}). 이 시도는 기록되었습니다.",
+      "required": "‘{field}’ 항목을 입력해 주세요.",
+      "tooLong": "‘{field}’ 항목이 너무 깁니다({count}/{max}자).",
+      "link": "링크는 https:// (또는 http://)로 시작해야 합니다.",
+      "fieldInvalid": "‘{field}’ 항목을 확인한 뒤 다시 시도해 주세요."
     },
     "done": {
       "in_review": "검토를 요청했습니다",
@@ -1494,7 +1510,8 @@
       "resolved": "해결됨",
       "byline": "{person} · {date}",
       "someone": "이전 구성원",
-      "posted": "댓글을 달았습니다"
+      "posted": "댓글을 달았습니다",
+      "field": "댓글"
     },
     "versions": {
       "title": "버전",
@@ -1651,7 +1668,10 @@
       "invalid": "입력한 내용을 확인한 뒤 다시 시도하세요.",
       "expired": "연결하는 데 너무 오래 걸려 중단했습니다. 다시 시도하세요.",
       "busy": "지금 이 계정으로 게시물을 올리는 중입니다. 게시가 끝난 뒤 다시 시도하세요.",
-      "failed": "계정을 연결하지 못했습니다. 다시 시도하세요."
+      "failed": "계정을 연결하지 못했습니다. 다시 시도하세요.",
+      "required": "‘{field}’ 항목을 입력해 주세요.",
+      "tooLong": "‘{field}’ 항목이 너무 깁니다({count}/{max}자).",
+      "fieldInvalid": "‘{field}’ 항목을 확인한 뒤 다시 시도해 주세요."
     },
     "analytics": {
       "turnOn": "분석 켜기",

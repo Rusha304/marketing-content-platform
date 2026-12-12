@@ -149,3 +149,15 @@ export type FactAttributeName =
   | "location"
   | "hours"
   | "other";
+
+/** The limits the form and the server share; counted as the text will be saved. */
+export const CAMPAIGN_TEXT_LIMITS = {
+  name: { max: 120, required: true },
+  audience: { max: 500, required: true },
+  objectiveDetails: { max: 500 },
+  targetUrl: { max: 2048, link: true },
+  keyMessage: { max: 500 },
+  offer: { max: 500 },
+} as const;
+
+export type CampaignTextField = keyof typeof CAMPAIGN_TEXT_LIMITS;

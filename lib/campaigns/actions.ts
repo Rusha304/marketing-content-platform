@@ -3,20 +3,25 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { CONTENT_TYPES, TONES } from "@/lib/analytics/taxonomy";
 import { requireUser } from "@/lib/auth/session";
 import { asFact, formatValue, type TypedValue } from "@/lib/campaigns/format";
-import { FACT_ATTRIBUTES } from "@/lib/ai/schemas";
-import { canonicalLanguage, CHANNELS, DESIRED_ACTIONS, MAX_CAMPAIGN_FILES, MAX_LANGUAGES, MAX_SOURCES, OBJECTIVES } from "@/lib/campaigns/model";
+import { canonicalLanguage, MAX_LANGUAGES, MAX_SOURCES, type CampaignTextField } from "@/lib/campaigns/model";
 import { campaignFiles, keyDetails, type CampaignFile, type KeyDetail } from "@/lib/campaigns/queries";
 import { databaseFailure } from "@/lib/db/errors";
 import { createClient } from "@/lib/db/server";
 import { CHECKLIST_FIELDS, valueKind, type ChecklistField } from "@/lib/facts/placeholders";
 import { kickJobRunner } from "@/lib/jobs/kick";
 import { workspaceIdSchema } from "@/lib/validation";
+import { parseCampaignForm } from "@/lib/campaigns/form";
+import { formText, normaliseLineBreaks, type FieldProblem } from "@/lib/forms/text";
 
 export interface CampaignFormState {
-  error?: "invalid" | "languages" | "notAllowed" | "rateLimited" | "sources" | "filesReading" | "tooManySources" | "unexpected";
+  error?: "invalid" | "field" | "languages" | "notAllowed" | "rateLimited" | "sources" | "filesReading" | "tooManySources" | "unexpected";
+  /** With "field": which field, and why. */
+  field?: CampaignTextField;
+  problem?: FieldProblem;
+  max?: number;
+  length?: number;
   ok?: boolean;
 }
 
@@ -35,35 +40,6 @@ function failure(error: { code?: string; message?: string }): CampaignFormState 
   return { error: databaseFailure(error) === "notAllowed" ? "notAllowed" : "unexpected" };
 }
 
-const optionalText = (max: number) =>
-  z
-    .string()
-    .trim()
-    .max(max)
-    .transform((value) => value || null);
-
-const campaignForm = z.object({
-  workspace: workspaceIdSchema,
-  name: z.string().trim().min(1).max(120),
-  audience: z.string().trim().min(1).max(500),
-  objective: z.enum(OBJECTIVES),
-  objectiveDetails: optionalText(500),
-  channels: z.array(z.enum(CHANNELS)).min(1).max(CHANNELS.length),
-  desiredAction: z.enum(DESIRED_ACTIONS),
-  targetUrl: z.union([z.url({ protocol: /^https?$/ }).max(2048), z.literal("")]).transform((value) => value || null),
-  keyMessage: optionalText(500),
-  // The campaign's own files, dropped in the form; it always uses the business files too.
-  campaignFiles: z.array(z.uuid()).max(MAX_CAMPAIGN_FILES),
-  // The offer as typed ("20% off lattes, Dec 1–14"), kept as this campaign's own confirmed detail.
-  offer: optionalText(500),
-  contentType: z.union([z.enum(CONTENT_TYPES), z.literal("")]).transform((value) => value || null),
-  tone: z.union([z.enum(TONES), z.literal("")]).transform((value) => value || null),
-  recommendation: z.union([z.uuid(), z.literal("")]).transform((value) => value || null),
-  // Facts and kinds of fact the owner chose to leave out of the posts.
-  excludedFacts: z.array(z.uuid()).max(500),
-  excludedAttributes: z.array(z.enum(FACT_ATTRIBUTES)).max(FACT_ATTRIBUTES.length),
-});
-
 /** The chosen languages, the first one first, each a canonical BCP 47 tag; null when any is not one. */
 function languagesFrom(formData: FormData): string[] | null {
   const typed = String(formData.get("otherLanguages") ?? "")
@@ -78,27 +54,8 @@ function languagesFrom(formData: FormData): string[] | null {
 }
 
 export async function createCampaign(_previous: CampaignFormState, formData: FormData): Promise<CampaignFormState> {
-  const parsed = campaignForm.safeParse({
-    workspace: formData.get("workspace"),
-    name: formData.get("name") ?? "",
-    audience: formData.get("audience") ?? "",
-    objective: formData.get("objective"),
-    objectiveDetails: formData.get("objectiveDetails") ?? "",
-    channels: formData.getAll("channels"),
-    desiredAction: formData.get("desiredAction"),
-    targetUrl: formData.get("targetUrl") ?? "",
-    keyMessage: formData.get("keyMessage") ?? "",
-    campaignFiles: formData.getAll("campaignFiles"),
-    offer: formData.get("offer") ?? "",
-    contentType: formData.get("contentType") ?? "",
-    tone: formData.get("tone") ?? "",
-    recommendation: formData.get("recommendation") ?? "",
-    excludedFacts: formData.getAll("excludedFacts"),
-    excludedAttributes: formData.getAll("excludedAttributes"),
-  });
-  if (!parsed.success) {
-    return { error: formData.getAll("campaignFiles").length > MAX_CAMPAIGN_FILES ? "tooManySources" : "invalid" };
-  }
+  const parsed = parseCampaignForm(formData);
+  if (!("data" in parsed)) return parsed;
   const languages = languagesFrom(formData);
   if (!languages) return { error: "languages" };
   const form = parsed.data;
@@ -242,7 +199,7 @@ const rewriteForm = z.object({
   workspace: workspaceIdSchema,
   campaign: z.uuid(),
   post: z.uuid(),
-  instruction: z.string().trim().max(300),
+  instruction: formText().max(300),
 });
 
 /** Asks for a post to be written again, to an optional instruction. */
@@ -273,7 +230,7 @@ const resolveForm = z.object({
 
 /** The typed value for a field, from the form; null when it is not a valid value of the field's kind. */
 function typedValue(field: ChecklistField, formData: FormData): TypedValue | null {
-  const text = (name: string) => String(formData.get(name) ?? "").trim();
+  const text = (name: string) => normaliseLineBreaks(String(formData.get(name) ?? "")).trim();
   switch (valueKind(field)) {
     case "date": {
       const date = z.iso.date().safeParse(text("date"));

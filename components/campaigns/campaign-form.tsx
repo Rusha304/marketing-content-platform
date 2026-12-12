@@ -9,6 +9,7 @@ import { CampaignMaterial } from "@/components/campaigns/campaign-material";
 import { overriddenByCampaign } from "@/lib/facts/crosscheck";
 import { ContentTypeFields } from "@/components/campaigns/content-type-fields";
 import { KeyDetails } from "@/components/campaigns/key-details";
+import { CharacterCount } from "@/components/forms/character-count";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,7 +19,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { createCampaign, readCampaignSuggestion, requestCampaignSuggestion, type CampaignFormState } from "@/lib/campaigns/actions";
 import type { CampaignFile, KeyDetail } from "@/lib/campaigns/queries";
 import type { ContentType, Tone } from "@/lib/analytics/taxonomy";
-import { canonicalLanguage, CHANNELS, CONTENT_LANGUAGES, DESIRED_ACTIONS, MAX_LANGUAGES, MAX_SOURCES, OBJECTIVES, type Channel } from "@/lib/campaigns/model";
+import { CAMPAIGN_TEXT_LIMITS, canonicalLanguage, CHANNELS, CONTENT_LANGUAGES, DESIRED_ACTIONS, MAX_LANGUAGES, MAX_SOURCES, OBJECTIVES, type CampaignTextField, type Channel } from "@/lib/campaigns/model";
 import { unreadableDetails } from "@/lib/facts/readable";
 import { reach } from "@/lib/reach";
 import { cn } from "cn";
@@ -114,6 +115,9 @@ export function CampaignForm({
     objectiveDetails: "",
     objective: "promotion",
     desiredAction: "learn_more",
+    // Held here too, so a failed send never wipes what was typed.
+    targetUrl: "",
+    offer: "",
   });
   const set = (name: keyof typeof fields) => (event: { target: { value: string } }) =>
     setFields((current) => ({ ...current, [name]: event.target.value }));
@@ -233,9 +237,30 @@ export function CampaignForm({
     }
     return result;
   }, {});
+  const form = useRef<HTMLFormElement>(null);
+  const invalidField = state.error === "field" ? state.field : undefined;
+  const invalid = (name: CampaignTextField) => (invalidField === name ? true : undefined);
+  // The field the server named gets the focus, so the person sees what to fix.
+  useEffect(() => {
+    if (!invalidField) return;
+    const element = form.current?.elements.namedItem(invalidField);
+    if (element instanceof HTMLElement) element.focus();
+  }, [state, invalidField]);
+  const errorText = () => {
+    if (state.error === "unexpected") return common("unexpectedError");
+    if (state.error === "field" && state.field) {
+      const field = t(`form.fields.${state.field}`);
+      if (state.problem === "required") return t("form.errors.required", { field });
+      if (state.problem === "tooLong") return t("form.errors.tooLong", { field, count: state.length ?? 0, max: state.max ?? 0 });
+      if (state.problem === "link") return t("form.errors.link");
+      return t("form.errors.fieldInvalid", { field });
+    }
+    return t(`form.errors.${state.error === "field" ? "invalid" : state.error!}`);
+  };
 
   return (
     <form
+      ref={form}
       onSubmit={(event) => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
@@ -259,6 +284,9 @@ export function CampaignForm({
           publicKey={publicKey}
           initial={files}
           onChange={(list, found, busy) => setOwn((current) => ({ files: list, details: found ?? current.details, busy }))}
+          offer={fields.offer}
+          onOffer={(offer) => setFields((current) => ({ ...current, offer }))}
+          offerInvalid={invalidField === "offer"}
         />
         <p className="text-xs text-muted-foreground" data-testid="business-files">
           {sources.length > 0
@@ -297,7 +325,15 @@ export function CampaignForm({
 
       <div className="flex flex-col gap-2">
         <Label htmlFor={`${id}-name`}>{t("form.name")}</Label>
-        <Input id={`${id}-name`} name="name" required maxLength={120} value={fields.name} onChange={set("name")} />
+        <Input
+          id={`${id}-name`}
+          name="name"
+          required
+          maxLength={CAMPAIGN_TEXT_LIMITS.name.max}
+          value={fields.name}
+          onChange={set("name")}
+          aria-invalid={invalid("name")}
+        />
       </div>
 
       <div className="flex flex-col gap-2">
@@ -306,10 +342,11 @@ export function CampaignForm({
           id={`${id}-audience`}
           name="audience"
           required
-          maxLength={500}
+          maxLength={CAMPAIGN_TEXT_LIMITS.audience.max}
           aria-describedby={`${id}-audience-help`}
           value={fields.audience}
           onChange={set("audience")}
+          aria-invalid={invalid("audience")}
         />
         <p id={`${id}-audience-help`} className="text-xs text-muted-foreground">
           {t("form.audienceHelp")}
@@ -360,11 +397,14 @@ export function CampaignForm({
         <Textarea
           id={`${id}-details`}
           name="objectiveDetails"
-          maxLength={500}
+          maxLength={CAMPAIGN_TEXT_LIMITS.objectiveDetails.max}
           rows={2}
           value={fields.objectiveDetails}
           onChange={set("objectiveDetails")}
+          aria-invalid={invalid("objectiveDetails")}
+          aria-describedby={`${id}-details-count`}
         />
+        <CharacterCount id={`${id}-details-count`} value={fields.objectiveDetails} max={CAMPAIGN_TEXT_LIMITS.objectiveDetails.max} />
       </div>
 
       <div className="flex flex-col gap-2">
@@ -375,8 +415,11 @@ export function CampaignForm({
           type="url"
           inputMode="url"
           placeholder="https://"
-          maxLength={2048}
+          maxLength={CAMPAIGN_TEXT_LIMITS.targetUrl.max}
           aria-describedby={`${id}-link-help`}
+          value={fields.targetUrl}
+          onChange={set("targetUrl")}
+          aria-invalid={invalid("targetUrl")}
         />
         <p id={`${id}-link-help`} className="text-xs text-muted-foreground">
           {t("form.linkHelp")}
@@ -385,7 +428,17 @@ export function CampaignForm({
 
       <div className="flex flex-col gap-2">
         <Label htmlFor={`${id}-message`}>{t("form.keyMessage")}</Label>
-        <Textarea id={`${id}-message`} name="keyMessage" maxLength={500} rows={2} value={fields.keyMessage} onChange={set("keyMessage")} />
+        <Textarea
+          id={`${id}-message`}
+          name="keyMessage"
+          maxLength={CAMPAIGN_TEXT_LIMITS.keyMessage.max}
+          rows={2}
+          value={fields.keyMessage}
+          onChange={set("keyMessage")}
+          aria-invalid={invalid("keyMessage")}
+          aria-describedby={`${id}-message-count`}
+        />
+        <CharacterCount id={`${id}-message-count`} value={fields.keyMessage} max={CAMPAIGN_TEXT_LIMITS.keyMessage.max} />
       </div>
 
       <fieldset className="flex flex-col gap-2" aria-describedby={`${id}-details-help`}>
@@ -486,10 +539,8 @@ export function CampaignForm({
 
 
       {state.error && (
-        <Alert variant="destructive">
-          <AlertDescription>
-            {state.error === "unexpected" ? common("unexpectedError") : t(`form.errors.${state.error}`)}
-          </AlertDescription>
+        <Alert variant="destructive" data-testid="campaign-form-error">
+          <AlertDescription>{errorText()}</AlertDescription>
         </Alert>
       )}
       {/* Writing is never locked: a kept price or date nobody confirmed shows in the posts as a detail to confirm. */}

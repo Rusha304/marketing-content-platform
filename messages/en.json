@@ -893,7 +893,11 @@
         "rateLimited": "Too many campaigns in the last hour. Try again later.",
         "sources": "One of this campaign's files is no longer available. Remove it and try again.",
         "tooManySources": "At most 20 files per campaign.",
-        "filesReading": "This campaign's files are still being read. Wait a moment, then send the form again."
+        "filesReading": "This campaign's files are still being read. Wait a moment, then send the form again.",
+        "required": "{field} is required.",
+        "tooLong": "{field} is too long ({count} of {max} characters).",
+        "link": "Link must start with https:// (or http://).",
+        "fieldInvalid": "Check {field} and try again."
       },
       "sourcesLimit": "You have more than 50 ready sources; choose up to 50.",
       "languagesLimit": "At most {max} languages per campaign: each language is written separately, which uses one AI writing call.",
@@ -966,6 +970,14 @@
           "unexpected": "The upload failed. Try again."
         },
         "accepted": "PDF, PowerPoint, Word or a picture: documents up to {documentMb} MB, pictures up to {imageMb} MB."
+      },
+      "fields": {
+        "name": "Campaign name",
+        "audience": "Audience",
+        "objectiveDetails": "More about the objective",
+        "targetUrl": "Link",
+        "keyMessage": "Key message",
+        "offer": "Offer"
       }
     },
     "page": {
@@ -1453,7 +1465,11 @@
       "ownPost": "You submitted this post, so someone else approves it.",
       "locked": "This post is in review or approved, so it can't be edited. Use “Take back” (or “Edit approved post” if it's approved) on this page, then submit it again.",
       "invalid": "Check the fields and try again.",
-      "ruleRequiresOwner": "Only an owner can approve this post (rule: {rule}). The attempt was logged."
+      "ruleRequiresOwner": "Only an owner can approve this post (rule: {rule}). The attempt was logged.",
+      "required": "{field} is required.",
+      "tooLong": "{field} is too long ({count} of {max} characters).",
+      "link": "Link must start with https:// (or http://).",
+      "fieldInvalid": "Check {field} and try again."
     },
     "done": {
       "in_review": "Submitted for review",
@@ -1494,7 +1510,8 @@
       "resolved": "Resolved",
       "byline": "{person} · {date}",
       "someone": "A former member",
-      "posted": "Comment added"
+      "posted": "Comment added",
+      "field": "Comment"
     },
     "versions": {
       "title": "Versions",
@@ -1651,7 +1668,10 @@
       "invalid": "Check the fields and try again.",
       "expired": "Connecting took too long, so it was stopped. Try again.",
       "busy": "A post is going out on this account right now. Try again once it has finished.",
-      "failed": "The account couldn't be connected. Try again."
+      "failed": "The account couldn't be connected. Try again.",
+      "required": "{field} is required.",
+      "tooLong": "{field} is too long ({count} of {max} characters).",
+      "fieldInvalid": "Check the {field} and try again."
     },
     "analytics": {
       "turnOn": "Turn on analytics",

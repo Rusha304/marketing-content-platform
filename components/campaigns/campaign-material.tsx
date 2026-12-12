@@ -6,6 +6,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { CharacterCount } from "@/components/forms/character-count";
+import { CAMPAIGN_TEXT_LIMITS } from "@/lib/campaigns/model";
 import { readCampaignMaterial } from "@/lib/campaigns/actions";
 import { MAX_CAMPAIGN_FILES } from "@/lib/campaigns/model";
 import type { CampaignFile, KeyDetail } from "@/lib/campaigns/queries";
@@ -56,10 +58,17 @@ export function CampaignMaterial({
   publicKey,
   initial,
   onChange,
+  offer,
+  onOffer,
+  offerInvalid = false,
 }: {
   workspace: string;
   publicKey: string;
   initial: CampaignFile[];
+  /** The offer as typed; held by the form so a failed send keeps it. */
+  offer: string;
+  onOffer: (offer: string) => void;
+  offerInvalid?: boolean;
   /** `details` is null when only the files or the busy flag changed. */
   onChange: (files: CampaignFile[], details: KeyDetail[] | null, busy: boolean) => void;
 }) {
@@ -270,7 +279,18 @@ export function CampaignMaterial({
       ))}
       <div className="flex flex-col gap-2">
         <Label htmlFor={`${id}-offer`}>{t("offer")}</Label>
-        <Textarea id={`${id}-offer`} name="offer" maxLength={500} rows={2} placeholder={t("offerPlaceholder")} />
+        <Textarea
+          id={`${id}-offer`}
+          name="offer"
+          maxLength={CAMPAIGN_TEXT_LIMITS.offer.max}
+          rows={2}
+          placeholder={t("offerPlaceholder")}
+          value={offer}
+          onChange={(event) => onOffer(event.target.value)}
+          aria-invalid={offerInvalid || undefined}
+          aria-describedby={`${id}-offer-count`}
+        />
+        <CharacterCount id={`${id}-offer-count`} value={offer} max={CAMPAIGN_TEXT_LIMITS.offer.max} />
       </div>
     </fieldset>
   );

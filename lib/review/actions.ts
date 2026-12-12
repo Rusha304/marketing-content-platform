@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 import { z } from "zod";
+import { fieldError, formText, type FieldProblem } from "@/lib/forms/text";
 import { requireUser } from "@/lib/auth/session";
 import { databaseFailure } from "@/lib/db/errors";
 import { cutoutKey } from "@/lib/design/cutout-key";
@@ -19,7 +20,14 @@ export interface ReviewResult {
   error?: "notAllowed" | "ruleRequiresOwner" | "invalidTransition" | "openFlags" | "notChecked" | "busy" | "ownPost" | "locked" | "invalid" | "unexpected";
   /** The approval rule that refused the step, when one did. */
   rule?: string;
+  /** With "invalid", when one field is to blame: which, and why. */
+  field?: string;
+  problem?: FieldProblem;
+  max?: number;
+  length?: number;
 }
+
+const asRecord = (input: unknown): Record<string, unknown> => (typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {});
 
 /** A step the database refused (and logged) comes back as a result, not an error. */
 type StepResult = { ok: true; version_id?: string } | { ok: false; denied: string; rule?: string };
@@ -164,7 +172,15 @@ const copyInput = target.extend({
 /** Saves a person's edit of the copy; it is checked again like any change. */
 export async function editPostCopy(input: unknown): Promise<ReviewResult> {
   const parsed = copyInput.safeParse(input);
-  if (!parsed.success) return { error: "invalid" };
+  if (!parsed.success) {
+    const named = fieldError(parsed.error, asRecord(input), {
+      headline: { max: 300 },
+      caption: { max: 5000 },
+      cta: { max: 120 },
+      link: { max: 2048, link: true },
+    });
+    return { error: "invalid", ...named };
+  }
   const { workspace, campaign, post, ...copy } = parsed.data;
   await requireUser(`/${workspace}/campaigns/${campaign}/posts/${post}`);
   const supabase = await createClient();
@@ -184,8 +200,8 @@ export async function editPostCopy(input: unknown): Promise<ReviewResult> {
 }
 
 export async function addComment(input: unknown): Promise<ReviewResult> {
-  const parsed = target.extend({ body: z.string().trim().min(1).max(2000) }).safeParse(input);
-  if (!parsed.success) return { error: "invalid" };
+  const parsed = target.extend({ body: formText().min(1).max(2000) }).safeParse(input);
+  if (!parsed.success) return { error: "invalid", ...fieldError(parsed.error, asRecord(input), { body: { max: 2000, required: true } }) };
   const { workspace, campaign, post, body } = parsed.data;
   await requireUser(`/${workspace}/campaigns/${campaign}/posts/${post}`);
   const supabase = await createClient();

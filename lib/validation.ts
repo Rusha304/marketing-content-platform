@@ -1,5 +1,6 @@
 import { CONTENT_LANGUAGES } from "@/lib/campaigns/model";
 import { z } from "zod";
+import { formText } from "@/lib/forms/text";
 
 export const PASSWORD_MIN_LENGTH = 8;
 export const LOCALES = ["en", "ko"] as const;
@@ -30,7 +31,7 @@ export const credentialsSchema = z.object({
 
 export const workspaceIdSchema = z.uuid();
 
-export const workspaceNameSchema = z.string().trim().min(1).max(120);
+export const workspaceNameSchema = formText().min(1).max(120);
 
 export const workspaceSettingsSchema = z.object({
   name: workspaceNameSchema,
