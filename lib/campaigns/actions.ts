@@ -16,7 +16,7 @@ import { parseCampaignForm } from "@/lib/campaigns/form";
 import { formText, normaliseLineBreaks, type FieldProblem } from "@/lib/forms/text";
 
 export interface CampaignFormState {
-  error?: "invalid" | "field" | "languages" | "notAllowed" | "rateLimited" | "sources" | "filesReading" | "tooManySources" | "unexpected";
+  error?: "invalid" | "field" | "languages" | "notAllowed" | "rateLimited" | "sources" | "filesReading" | "tooManySources" | "channels" | "unexpected";
   /** With "field": which field, and why. */
   field?: CampaignTextField;
   problem?: FieldProblem;

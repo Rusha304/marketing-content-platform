@@ -897,7 +897,8 @@
         "required": "‘{field}’ 항목을 입력해 주세요.",
         "tooLong": "‘{field}’ 항목이 너무 깁니다({count}/{max}자).",
         "link": "링크는 https:// (또는 http://)로 시작해야 합니다.",
-        "fieldInvalid": "‘{field}’ 항목을 확인한 뒤 다시 시도해 주세요."
+        "fieldInvalid": "‘{field}’ 항목을 확인한 뒤 다시 시도해 주세요.",
+        "channels": "채널을 하나 이상 선택해 주세요."
       },
       "sourcesLimit": "준비된 자료가 50개보다 많습니다. 50개까지 골라 주세요.",
       "languagesLimit": "캠페인 하나에 언어는 최대 {max}개입니다. 언어마다 따로 쓰므로 AI 작성 호출을 한 번씩 씁니다.",

@@ -92,9 +92,15 @@ describe("parseCampaignForm", () => {
     expect(parseCampaignForm(campaignData({ targetUrl: "shop.example.test" }))).toEqual({ error: "field", field: "targetUrl", problem: "link" });
   });
 
-  it("falls back to invalid when no text field is to blame", () => {
+  it("says so plainly when no channel is ticked", () => {
     const data = campaignData({});
     data.delete("channels");
+    expect(parseCampaignForm(data)).toEqual({ error: "channels" });
+  });
+
+  it("falls back to invalid when no field is to blame", () => {
+    const data = campaignData({});
+    data.set("objective", "not-an-objective");
     expect(parseCampaignForm(data)).toEqual({ error: "invalid" });
   });
 });

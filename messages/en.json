@@ -897,7 +897,8 @@
         "required": "{field} is required.",
         "tooLong": "{field} is too long ({count} of {max} characters).",
         "link": "Link must start with https:// (or http://).",
-        "fieldInvalid": "Check {field} and try again."
+        "fieldInvalid": "Check {field} and try again.",
+        "channels": "Choose at least one channel."
       },
       "sourcesLimit": "You have more than 50 ready sources; choose up to 50.",
       "languagesLimit": "At most {max} languages per campaign: each language is written separately, which uses one AI writing call.",

@@ -33,6 +33,7 @@ export type CampaignFormData = z.output<typeof campaignForm>;
 
 export type CampaignFormFailure =
   | { error: "tooManySources" }
+  | { error: "channels" }
   | { error: "field"; field: CampaignTextField; problem: FieldProblem; max?: number; length?: number }
   | { error: "invalid" };
 
@@ -59,6 +60,8 @@ export function parseCampaignForm(formData: FormData): { data: CampaignFormData 
   const parsed = campaignForm.safeParse(raw);
   if (parsed.success) return { data: parsed.data };
   if (raw.campaignFiles.length > MAX_CAMPAIGN_FILES) return { error: "tooManySources" };
+  // Every channel unticked: said plainly, not as a field to check.
+  if (raw.channels.length === 0) return { error: "channels" };
   const named = fieldError(parsed.error, raw, CAMPAIGN_TEXT_LIMITS);
   if (named) return { error: "field", ...named, field: named.field as CampaignTextField };
   return { error: "invalid" };
